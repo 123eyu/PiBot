@@ -182,9 +182,70 @@ jobs:
           cache: pnpm
       - run: pnpm check
 
+  build-work-location:
+    name: Build work location package (${{ matrix.target }})
+    needs: [prepare, check]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: macos-latest, target: darwin-arm64 }
+          - { host: macos-15-intel, target: darwin-x64 }
+          - { host: ubuntu-latest, target: linux-x64 }
+          - { host: ubuntu-24.04-arm, target: linux-arm64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Bundle and record checksums
+        env:
+          TARGET: ${{ matrix.target }}
+          RELEASE: ${{ needs.prepare.outputs.download_folder }}
+        run: |
+          pnpm runner:package --work-location --platform "${TARGET%-*}" --arch "${TARGET#*-}" --out-dir dist/work-location
+          mkdir -p release-location
+          archive="release-location/PiBot-Work-Location-$RELEASE-$TARGET.tar.gz"
+          tar -czf "$archive" -C "dist/work-location/$TARGET" pibot manifest.json resources
+          node tools/release/work-location-assets.mjs record "$RELEASE" "$TARGET" "$archive" "dist/work-location/$TARGET/pibot"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: work-location-${{ matrix.target }}
+          path: release-location/*
+          if-no-files-found: error
+
+  pin-work-locations:
+    name: Pin work location archives in desktop packages
+    needs: [prepare, build-work-location]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: work-location-*
+          path: release-location
+          merge-multiple: true
+      - name: Verify and merge the four checksums
+        env:
+          RELEASE: ${{ needs.prepare.outputs.download_folder }}
+        run: node tools/release/work-location-assets.mjs pin "$RELEASE" release-location
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-work-location-pins
+          path: release-location/work-location-assets.json
+          if-no-files-found: error
+
   build-mac-arm64:
     name: Build macOS arm64 (+ Runner)
-    needs: [prepare, check]
+    needs: [prepare, check, pin-work-locations]
     # Native Apple silicon by default, so packaging also launches the app's Node helper. When hosted
     # Apple silicon runners can't be acquired (the 0.1.3 build was cancelled three times waiting),
     # set the repository variable MAC_ARM64_RUNNER=macos-15-intel and rerun this job: packaging
@@ -199,6 +260,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-work-location-pins
+          path: apps/desktop/resources/work-location-assets
       # A certificate-backed signature keeps the same identity across releases, so macOS keeps the
       # keychain's "Always Allow" and Squirrel.Mac can update the installed app in place; an ad-hoc
       # signature changes with every build. Stable releases refuse to fall back to ad-hoc.
@@ -303,7 +368,7 @@ jobs:
 
   build-mac-x64:
     name: Build macOS x64 (+ Runner)
-    needs: [prepare, check]
+    needs: [prepare, check, pin-work-locations]
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
@@ -314,6 +379,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-work-location-pins
+          path: apps/desktop/resources/work-location-assets
       # A certificate-backed signature keeps the same identity across releases, so macOS keeps the
       # keychain's "Always Allow" and Squirrel.Mac can update the installed app in place; an ad-hoc
       # signature changes with every build. Stable releases refuse to fall back to ad-hoc.
@@ -418,7 +487,7 @@ jobs:
 
   build-win-x64:
     name: Build Windows x64 (+ Runner)
-    needs: [prepare, check]
+    needs: [prepare, check, pin-work-locations]
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -429,6 +498,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-work-location-pins
+          path: apps/desktop/resources/work-location-assets
       - name: Package Windows x64 release
         run: pnpm --filter @pibot/desktop package -- --release --win --x64
       - name: Ensure NSIS makensis is available for Runner installer
@@ -459,7 +532,7 @@ jobs:
 
   build-linux-x64:
     name: Build Linux x64 (+ Runner)
-    needs: [prepare, check]
+    needs: [prepare, check, pin-work-locations]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -470,6 +543,10 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-work-location-pins
+          path: apps/desktop/resources/work-location-assets
       - name: Enable unprivileged user namespaces for Electron sandbox on Ubuntu 24.04
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Package Linux x64 release
@@ -667,6 +744,11 @@ jobs:
           [ "$DESKTOP_ONLY" = "true" ] && ARGS+=(--desktop-only)
           [ "$UPDATE_ONLY" = "true" ] && ARGS+=(--update-only)
           node tools/release/publish.mjs "${ARGS[@]}"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: work-location-*
+          path: release-location
+          merge-multiple: true
       - name: Collect release assets, SHA256SUMS and bilingual release notes
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -686,6 +768,7 @@ jobs:
           [ -f "dist/runner/installer/pibot-runner_${VERSION}_amd64.deb" ] && cp "dist/runner/installer/pibot-runner_${VERSION}_amd64.deb" "release-assets/PiBot-Runner-${VERSION}-linux-x64.deb"
           [ -f "apps/mobile/android/app/build/outputs/apk/release/app-release.apk" ] && cp "apps/mobile/android/app/build/outputs/apk/release/app-release.apk" "release-assets/PiBot-${VERSION}-android.apk"
           if [ -d dist/resident ]; then cp dist/resident/PiBot-Resident-*-linux-*.tar.gz release-assets/; fi
+          cp release-location/PiBot-Work-Location-*.tar.gz release-assets/
           (cd release-assets && sha256sum * > SHA256SUMS)
           node - <<'EOF'
           import { readFileSync, writeFileSync } from "node:fs";

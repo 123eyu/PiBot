@@ -36,6 +36,8 @@ asarUnpack:
 beforePack: ./scripts/package/prepare-resources.mjs
 afterPack: ./scripts/package/linux-launcher.mjs
 extraResources:
+  - from: resources/work-location-assets
+    to: work-location-assets
   - from: out/plugins
     to: plugins
   - from: out/native-resources/${os}-${arch}/bin

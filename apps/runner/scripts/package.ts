@@ -33,6 +33,7 @@ function parseTargets(args: readonly string[]) {
   let output = defaultOutput;
   let all = false;
   let fixture = false;
+  let workLocation = false;
   let installer = false;
   let makensis: string | undefined;
   let fpm: string | undefined;
@@ -41,6 +42,7 @@ function parseTargets(args: readonly string[]) {
     if (argument === "--") continue;
     if (argument === "--all") all = true;
     else if (argument === "--fixture") fixture = true;
+    else if (argument === "--work-location") workLocation = true;
     else if (argument === "--installer") installer = true;
     else if (argument === "--makensis") {
       makensis = resolve(args[++index] ?? "");
@@ -66,7 +68,12 @@ function parseTargets(args: readonly string[]) {
         architectures.map((targetArch) => ({ platform: item, arch: targetArch })),
       )
     : [{ platform, arch }];
-  return { fpm, fixture, installer, makensis, output, targets };
+  if (
+    workLocation &&
+    (fixture || installer || targets.some((target) => target.platform === "win32"))
+  )
+    throw new Error("Work locations require a production Linux or macOS package");
+  return { fpm, fixture, installer, makensis, output, targets, workLocation };
 }
 
 async function packageTarget(
@@ -74,6 +81,7 @@ async function packageTarget(
   output: string,
   versions: { node: string; app: string },
   fixture: boolean,
+  workLocation: boolean,
 ) {
   if (process.version !== `v${versions.node}`) throw new Error("runner_build_node_version");
   const directory = join(output, `${target.platform}-${target.arch}`);
@@ -154,7 +162,7 @@ async function packageTarget(
     if (target.platform !== "win32") await chmod(executable, 0o755);
     // macOS ships as Pi Bot Runner.app (LSUIElement tray, login item, permission prompts that name
     // it); a fixture package keeps the bare layout its probes call. One copy of the resources only.
-    const macApp = target.platform === "darwin" && !fixture;
+    const macApp = target.platform === "darwin" && !fixture && !workLocation;
     const bundle = join(directory, "Pi Bot Runner.app");
     const shippedPath = macApp ? "Pi Bot Runner.app/Contents/MacOS/runner-core" : executableName;
     // The runtime check compares this exact list with the digest built into the executable.
@@ -234,6 +242,7 @@ for (const target of options.targets) {
     options.output,
     { node: nodeVersion, app: version },
     options.fixture,
+    options.workLocation,
   );
   if (!options.installer) continue;
   if (target.platform === "win32")
