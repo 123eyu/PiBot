@@ -15,25 +15,42 @@ export function PhoneControlSettings({ pairingAnchor }: { pairingAnchor: string 
   const [view, setView] = useState<PhoneControlView>();
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [revision, setRevision] = useState(0);
   const [confirm, setConfirm] = useState<{ set: PhoneControlSet; name: string }>();
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
       if (!peer) return;
       try {
-        setView(await peer.call("remote.phoneControl.get", undefined, signal ? { signal } : {}));
-        setFailed(false);
+        const next = await peer.call(
+          "remote.phoneControl.get",
+          undefined,
+          signal ? { signal } : {},
+        );
+        if (!signal?.aborted) {
+          setView(next);
+          setFailed(false);
+        }
       } catch {
         if (!signal?.aborted) setFailed(true);
       }
     },
     [peer],
   );
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
+  useRpcEvent("devices.changed", refresh);
+  useRpcEvent("endpoints.changed", refresh);
   useEffect(() => {
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [refresh]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision tracks pairing and phone-side changes.
+  useEffect(() => {
+    if (saving) return;
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
-  }, [load]);
+  }, [load, revision, saving]);
 
   const save = async (set: PhoneControlSet) => {
     if (!peer) return;
@@ -68,7 +85,7 @@ export function PhoneControlSettings({ pairingAnchor }: { pairingAnchor: string 
           role="alert"
           tone="danger"
           action={
-            <Button variant="secondary" onClick={() => void load()}>
+            <Button variant="secondary" onClick={refresh}>
               {t("remote.retry")}
             </Button>
           }
@@ -160,9 +177,11 @@ export function PhoneControlSettings({ pairingAnchor }: { pairingAnchor: string 
             <li>
               {paired?.noteCode === "switch_off"
                 ? t("remote.phoneControl.setupPairedSwitchOff", { name: paired.name })
-                : paired?.online && !paired.noteCode
-                  ? t("remote.phoneControl.setupPhoneEnabled", { name: paired.name })
-                  : t("remote.phoneControl.setupEnable")}
+                : paired?.noteCode === "accessibility_off"
+                  ? t("remote.phoneControl.noteCode.accessibility_off")
+                  : paired?.online && !paired.noteCode
+                    ? t("remote.phoneControl.setupPhoneEnabled", { name: paired.name })
+                    : t("remote.phoneControl.setupEnable")}
             </li>
           </ol>
           <SettingsLine>{t("remote.phoneControl.setupIphone")}</SettingsLine>
