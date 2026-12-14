@@ -136,6 +136,8 @@ export class SidebarRepo {
   }
   list(page: Page = {}, includeHidden = false): SidebarEntry[] {
     const { before, limit = 50 } = PageSchema.parse(page);
+    // While the default Pi is pinned it stays first among pins (owner 2026-12-14); pinning
+    // another chat later lists it below Pi, and unpinning Pi drops it back to activity order.
     // Each topic can use the end of messages_conversation_created. Aggregating the join would
     // visit old messages too, even though only one timestamp per topic can affect the order.
     const base = `WITH activity AS (
@@ -152,7 +154,7 @@ export class SidebarRepo {
         ''
       ) AS activityAt
       FROM sidebar_entries e WHERE (chat_group_id IS NULL OR EXISTS(SELECT 1 FROM groups g WHERE g.id=e.chat_group_id AND g.archived_at IS NULL)) AND (? OR hidden_at IS NULL) AND (bot_id IS NULL OR EXISTS(SELECT 1 FROM bots b WHERE b.id=e.bot_id AND b.archived_at IS NULL))
-    ), ranked AS (SELECT *,ROW_NUMBER() OVER(ORDER BY (pinned_at IS NOT NULL) DESC,pinned_at DESC,activityAt DESC,conversation_key DESC) AS rank FROM activity)`;
+    ), ranked AS (SELECT *,ROW_NUMBER() OVER(ORDER BY (pinned_at IS NOT NULL) DESC,(pinned_at IS NOT NULL AND EXISTS(SELECT 1 FROM bots b WHERE b.id=activity.bot_id AND b.is_main=1)) DESC,pinned_at DESC,activityAt DESC,conversation_key DESC) AS rank FROM activity)`;
     const cursor = before
       ? this.db
           .prepare(`${base} SELECT rank FROM ranked WHERE bot_id=? OR chat_group_id=?`)
