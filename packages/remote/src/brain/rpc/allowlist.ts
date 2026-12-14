@@ -105,6 +105,8 @@ export const phoneMethods = [
   "inbox.counts",
   "inbox.dismissMemoryDream",
   "devices.self",
+  // A paired phone may request a one-time runner pairing code only; narrowed below and in gateway.ts.
+  "devices.pairStart",
   "languagePacks.list",
   "languagePacks.read",
   "remote.session.update",
@@ -233,6 +235,8 @@ const phoneReads = new Set<string>([
   "inbox.now",
   "inbox.counts",
   "devices.self",
+  // A paired phone may request a one-time runner pairing code only; narrowed below and in gateway.ts.
+  "devices.pairStart",
   "languagePacks.list",
   "languagePacks.read",
   "events.resume",
@@ -401,6 +405,9 @@ export function restrictPhoneParams(method: string, params: unknown) {
     throw new RpcError(RpcErrorCodes.invalidParams, "remote_parameter_unavailable");
   if (method === "endpoints.capability.set" && input.expected === undefined)
     throw new RpcError(RpcErrorCodes.invalidParams, "endpoint_snapshot_required");
+  // A paired phone may only create a one-time runner pairing code; phone pairing stays on the host.
+  if (method === "devices.pairStart" && input.kind !== "runner")
+    throw new RpcError(RpcErrorCodes.methodNotFound, "remote_method_unavailable");
   // Settings writes carry only reviewed keys; the unlock mark only on permissions.set.
   restrictSettingsParams(method, input);
 }

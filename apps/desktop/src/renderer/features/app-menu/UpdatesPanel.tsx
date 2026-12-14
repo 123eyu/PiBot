@@ -6,6 +6,8 @@ import {
   type ActionCardAction,
   Button,
   type DotState,
+  Icon,
+  IconTile,
   Logo,
   StatusDot,
 } from "@pibot/ui";
@@ -13,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { AppDialog } from "./AppDialog.tsx";
 import { openWebsite } from "./AppPanels.tsx";
 import styles from "./app-menu.module.css";
+import { ReleaseNotesPanel, useReleaseNotesCatalog } from "./ReleaseNotesPanel.tsx";
 import notesStyles from "./update-notes.module.css";
 import { useOptionalUpdates, useUpdates } from "./updates.tsx";
 
@@ -33,10 +36,12 @@ function UpdateStatus({
   state,
   place,
   details,
+  openNotes,
 }: {
   state: DesktopUpdateState;
   place: "panel" | "notice";
   details?: () => void;
+  openNotes?: (version?: string) => void;
 }) {
   const { t, language } = useSettings();
   const { openSettings } = useNavigation();
@@ -82,7 +87,7 @@ function UpdateStatus({
     case "downloaded":
       message = notice
         ? t("appMenu.update.readyVersion", { version })
-        : t("appMenu.update.downloaded");
+        : t("appMenu.update.readyVersion", { version });
       detail = state.error
         ? t("appMenu.update.error.install")
         : window.pibot.platform === "win32"
@@ -126,6 +131,7 @@ function UpdateStatus({
       if (notice) alternate = later;
       break;
   }
+
   const content = (
     <>
       {state.phase === "downloading" && (
@@ -137,9 +143,11 @@ function UpdateStatus({
         />
       )}
       {detail && <p className={styles.note}>{detail}</p>}
-      {state.notes && ["available", "downloading", "downloaded"].includes(state.phase) && (
-        <UpdateNotes notes={state.notes} limit={notice ? 3 : undefined} />
-      )}
+      {notice &&
+        state.notes &&
+        ["available", "downloading", "downloaded"].includes(state.phase) && (
+          <UpdateNotes notes={state.notes} limit={3} />
+        )}
       {state.phase === "error" && (state.error === "network" || state.error === "download") && (
         <div className={styles.actions}>
           <Button variant="ghost" onClick={() => openSettings("dataNetwork", "network-proxy")}>
@@ -162,6 +170,7 @@ function UpdateStatus({
       )}
     </>
   );
+
   if (notice || (state.phase === "error" && state.error === "signature")) {
     return (
       <div role="status" data-sidebar-update={notice ? state.phase : undefined}>
@@ -177,24 +186,129 @@ function UpdateStatus({
       </div>
     );
   }
+
+  const isCallout =
+    state.phase === "error" ||
+    (state.phase === "available" && !state.installable && !!state.reason);
+
+  if (isCallout) {
+    const calloutTitle = state.phase === "error" ? message : t("appMenu.update.cannotInApp");
+    const calloutBody =
+      state.phase === "error"
+        ? detail
+        : state.reason
+          ? t(`appMenu.update.reason.${state.reason}`)
+          : undefined;
+    return (
+      <div className={styles.updateSection}>
+        <div
+          className={styles.updateCallout}
+          data-tone={state.phase === "error" ? "danger" : "warn"}
+          role="status"
+        >
+          <Icon
+            name={state.phase === "error" ? "warning" : "info"}
+            size={16}
+            className={styles.updateCalloutIcon}
+          />
+          <div className={styles.updateCalloutText}>
+            <strong className={styles.updateCalloutTitle}>{calloutTitle}</strong>
+            {calloutBody && <p className={styles.updateCalloutBody}>{calloutBody}</p>}
+          </div>
+        </div>
+        <div className={styles.updatePrimaryActions}>
+          {primary && (
+            <Button variant="primary" className={styles.compactButton} onClick={primary.onClick}>
+              {primary.label}
+            </Button>
+          )}
+          {state.phase === "error" && (state.error === "network" || state.error === "download") && (
+            <>
+              <Button
+                variant="secondary"
+                className={styles.compactButton}
+                onClick={() => openSettings("dataNetwork", "network-proxy")}
+              >
+                {t("settings.proxy.expand")}
+              </Button>
+              <Button variant="ghost" className={styles.compactButton} onClick={download.onClick}>
+                {download.label}
+              </Button>
+            </>
+          )}
+          {openNotes && state.version && (
+            <Button
+              variant="secondary"
+              className={styles.compactButton}
+              onClick={() => openNotes(state.version)}
+            >
+              {t("appMenu.releaseNotesSeeChanges")}
+            </Button>
+          )}
+        </div>
+        {linkFailed && (
+          <p role="alert" className={styles.error}>
+            {t("workspace.failed")}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <>
-      <p role="status" className={styles.status}>
-        <StatusDot state={phaseDot[state.phase]} />
-        <span>{message}</span>
-      </p>
-      {content}
-      {(primary || alternate) && (
-        <div className={styles.actions}>
+    <div className={styles.updateSection}>
+      <div className={styles.updateHero}>
+        <Logo size={46} />
+        <div className={styles.updateHeroText}>
+          <strong role="status" className={styles.updateHeroTitle}>
+            <StatusDot state={phaseDot[state.phase]} />
+            <span>{message}</span>
+          </strong>
+          <p className={styles.updateHeroSub}>
+            {t("appMenu.currentVersion", { version: state.currentVersion.split(":")[0] ?? "" })}
+          </p>
+        </div>
+      </div>
+      {state.phase === "downloading" && (
+        <progress
+          className={styles.progress}
+          aria-label={message}
+          value={state.percent ?? 0}
+          max={100}
+        />
+      )}
+      {detail && <p className={styles.note}>{detail}</p>}
+      {(primary ||
+        alternate ||
+        (openNotes && ["available", "downloaded"].includes(state.phase))) && (
+        <div className={styles.updatePrimaryActions}>
+          {primary && (
+            <Button variant="primary" className={styles.compactButton} onClick={primary.onClick}>
+              {primary.label}
+            </Button>
+          )}
+          {openNotes && ["available", "downloaded"].includes(state.phase) && (
+            <Button
+              variant="secondary"
+              className={styles.compactButton}
+              onClick={() => openNotes(state.version)}
+            >
+              {t("appMenu.releaseNotesSeeChanges")}
+            </Button>
+          )}
           {alternate && (
-            <Button variant="ghost" onClick={alternate.onClick}>
+            <Button variant="ghost" className={styles.compactButton} onClick={alternate.onClick}>
               {alternate.label}
             </Button>
           )}
-          {primary && <Button onClick={primary.onClick}>{primary.label}</Button>}
         </div>
       )}
-    </>
+      {linkFailed && (
+        <p role="alert" className={styles.error}>
+          {t("workspace.failed")}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -220,12 +334,19 @@ function UpdateNotes({
   );
 }
 
-export function UpdatesPanel() {
+export function UpdatesPanel({
+  openReleaseNotes,
+}: {
+  openReleaseNotes?: (version?: string) => void;
+}) {
   const t = useT(),
     { peer } = useRpc(),
     { state, bridgeFailed, fallback, check, holdNotice } = useUpdates();
   const checked = useRef(false);
   const [linkFailed, setLinkFailed] = useState(false);
+  const [inlineNotesVersion, setInlineNotesVersion] = useState<string | null>(null);
+  const notesCatalog = useReleaseNotesCatalog(inlineNotesVersion ?? undefined);
+
   useEffect(() => holdNotice(), [holdNotice]);
   // Opening the panel is a manual check, once the bridge says which check applies.
   useEffect(() => {
@@ -237,63 +358,126 @@ export function UpdatesPanel() {
     )
       check();
   }, [state, bridgeFailed, check]);
+
+  const openNotes = (version?: string) => {
+    if (openReleaseNotes) openReleaseNotes(version);
+    else setInlineNotesVersion(version ?? state?.currentVersion.split(":")[0] ?? "");
+  };
+
+  if (inlineNotesVersion !== null) {
+    return <ReleaseNotesPanel catalog={notesCatalog} onBack={() => setInlineNotesVersion(null)} />;
+  }
+
   const legacy = state?.reason === "dev" || (!state && bridgeFailed);
   const result = fallback.result;
   const idle = !state || ["idle", "current", "available", "error"].includes(state.phase);
+  const currentVersion =
+    state?.currentVersion.split(":")[0] ?? result?.currentVersion.split(":")[0] ?? "";
+  const isErrorCallout =
+    !legacy &&
+    state &&
+    (state.phase === "error" ||
+      (state.phase === "available" && !state.installable && !!state.reason));
+
   return (
-    <>
-      <div className={styles.brand}>
-        <Logo size={64} />
-      </div>
+    <div className={styles.updatesRoot}>
       {legacy ? (
-        <>
-          <p role="status">
-            {fallback.busy
-              ? t("appMenu.checking")
-              : fallback.failed
-                ? t("appMenu.updateUnavailable")
-                : result
-                  ? result.status === "available"
-                    ? t("appMenu.update.available", { version: result.version })
-                    : t(`appMenu.update.${result.status}`)
-                  : null}
-          </p>
+        <div className={styles.updateSection}>
+          <div className={styles.updateHero}>
+            <Logo size={46} />
+            <div className={styles.updateHeroText}>
+              <strong role="status" className={styles.updateHeroTitle}>
+                <span>
+                  {fallback.busy
+                    ? t("appMenu.checking")
+                    : fallback.failed
+                      ? t("appMenu.updateUnavailable")
+                      : result
+                        ? result.status === "available"
+                          ? t("appMenu.update.available", { version: result.version })
+                          : t(`appMenu.update.${result.status}`)
+                        : t("appMenu.updates")}
+                </span>
+              </strong>
+              <p className={styles.updateHeroSub}>
+                {t("appMenu.currentVersion", { version: currentVersion })}
+              </p>
+            </div>
+          </div>
           {state?.reason === "dev" && (
-            <p className={styles.note}>{t("appMenu.update.reason.dev")}</p>
+            <div className={styles.updateCallout} data-tone="warn">
+              <Icon name="info" size={16} className={styles.updateCalloutIcon} />
+              <div className={styles.updateCalloutText}>
+                <p className={styles.updateCalloutBody}>{t("appMenu.update.reason.dev")}</p>
+              </div>
+            </div>
+          )}
+          {result?.status === "available" && (
+            <div className={styles.updatePrimaryActions}>
+              <Button
+                variant="primary"
+                className={styles.compactButton}
+                onClick={() => {
+                  setLinkFailed(false);
+                  void openWebsite(peer, result.url).catch(() => setLinkFailed(true));
+                }}
+              >
+                {t("appMenu.download")}
+              </Button>
+            </div>
           )}
           {linkFailed && (
             <p role="alert" className={styles.error}>
               {t("workspace.failed")}
             </p>
           )}
-        </>
+        </div>
       ) : (
-        state && <UpdateStatus state={state} place="panel" />
+        state && <UpdateStatus state={state} place="panel" openNotes={openNotes} />
       )}
-      <p className={styles.note}>
-        {t("appMenu.currentVersion", {
-          version: state?.currentVersion ?? result?.currentVersion.split(":")[0] ?? "",
-        })}
-      </p>
-      <p className={styles.note}>{t("appMenu.manualUpdates")}</p>
-      <div className={styles.actions}>
-        {(legacy || state?.phase !== "error") && (
-          <Button variant="secondary" disabled={legacy ? fallback.busy : !idle} onClick={check}>
+
+      {isErrorCallout && (
+        <p className={styles.updateHeroSub}>
+          {t("appMenu.currentVersion", { version: currentVersion })}
+        </p>
+      )}
+
+      <div className={styles.aboutCard}>
+        <div className={styles.aboutStaticRow}>
+          <IconTile icon="clock" tone="neutral" size="md" />
+          <span className={styles.aboutRowText}>
+            <span className={styles.aboutRowTitle}>{t("appMenu.autoCheckTitle")}</span>
+            <span className={styles.aboutRowSub}>{t("appMenu.manualUpdates")}</span>
+          </span>
+        </div>
+        <button
+          type="button"
+          className={styles.aboutRow}
+          onClick={() => openNotes(state?.version ?? currentVersion)}
+        >
+          <IconTile icon="star" tone="violet" size="md" />
+          <span className={styles.aboutRowText}>
+            <span className={styles.aboutRowTitle}>{t("appMenu.releaseNotes")}</span>
+            <span className={styles.aboutRowSub}>{t("appMenu.releaseNotesSummary")}</span>
+          </span>
+          <Icon name="chevronRight" size={14} className={styles.aboutRowTrail} />
+        </button>
+      </div>
+
+      {(legacy || state?.phase !== "error") && (
+        <div className={styles.updateFooter}>
+          <Button
+            variant="ghost"
+            className={styles.recheckButton}
+            disabled={legacy ? fallback.busy : !idle}
+            onClick={check}
+          >
+            <Icon name="refresh" size={14} />
             {t("appMenu.update.recheck")}
           </Button>
-        )}
-        {legacy && result?.status === "available" && (
-          <Button
-            onClick={() => {
-              setLinkFailed(false);
-              void openWebsite(peer, result.url).catch(() => setLinkFailed(true));
-            }}
-          >
-            {t("appMenu.download")}
-          </Button>
-        )}
-      </div>
-    </>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -315,7 +499,12 @@ function SidebarUpdateNotice() {
         <UpdateStatus state={state} place="notice" details={() => setDetails(true)} />
       )}
       {details && (
-        <AppDialog title={t("appMenu.updates")} close={() => setDetails(false)}>
+        <AppDialog
+          kind="updates"
+          title={t("appMenu.updates")}
+          mark={{ icon: "refresh", tone: "green" }}
+          close={() => setDetails(false)}
+        >
           <UpdatesPanel />
         </AppDialog>
       )}

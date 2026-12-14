@@ -51,6 +51,23 @@ export function ConversationRow({
   const t = useT();
   const { language } = useSettings();
   const name = bot?.name ?? group?.name ?? "";
+  const previewText =
+    activity && status !== "waiting"
+      ? activity
+      : status
+        ? t(
+            status === "waiting"
+              ? "workspace.inbox"
+              : status === "queued"
+                ? "workspace.queued"
+                : "workspace.running",
+          )
+        : group?.paused
+          ? // Maintainers 2026-11-20: a paused group says so instead of its last message.
+            t("workspace.groupPaused")
+          : failed
+            ? t("workspace.failedPreview", { reason: firstSentence(t(`errors.${failed}`)) })
+            : messagePreview(preview);
   const [value, setValue] = useState(name);
   const input = useRef<HTMLInputElement>(null);
   const cancelled = useRef(false);
@@ -151,32 +168,20 @@ export function ConversationRow({
           {bot?.kind === "agent" && (
             <AgentAccountBadge botId={bot.id} className={styles.accountBadge} />
           )}
-          <span
-            className={
-              status === "waiting" || (!status && group?.paused)
-                ? styles.waiting
-                : !status && failed
-                  ? styles.failed
-                  : undefined
-            }
-          >
-            {activity && status !== "waiting"
-              ? activity
-              : status
-                ? t(
-                    status === "waiting"
-                      ? "workspace.inbox"
-                      : status === "queued"
-                        ? "workspace.queued"
-                        : "workspace.running",
-                  )
-                : group?.paused
-                  ? // Maintainers 2026-11-20: a paused group says so instead of its last message.
-                    t("workspace.groupPaused")
-                  : failed
-                    ? t("workspace.failedPreview", { reason: firstSentence(t(`errors.${failed}`)) })
-                    : messagePreview(preview)}
-          </span>
+          {/* Omit the preview line when empty so single-line rows stay vertically centred beside the avatar. */}
+          {previewText && (
+            <span
+              className={
+                status === "waiting" || (!status && group?.paused)
+                  ? styles.waiting
+                  : !status && failed
+                    ? styles.failed
+                    : undefined
+              }
+            >
+              {previewText}
+            </span>
+          )}
         </span>
       </button>
       {editing && (

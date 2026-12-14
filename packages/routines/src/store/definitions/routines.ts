@@ -82,9 +82,10 @@ export class RoutinesRepo {
   }
   counts() {
     // Counts are authoritative over the whole DB; next cron time is computed by scheduler, not a page.
+    // Exclude routines belonging to archived Bots so switch and away counts match active Bots.
     const routines = this.db
       .prepare(
-        "SELECT COUNT(CASE WHEN enabled=1 AND paused_reason IS NULL AND b.archived_at IS NULL AND (r.check_json IS NOT NULL OR EXISTS (SELECT 1 FROM routine_triggers t WHERE t.routine_id=r.id AND t.deleted_at IS NULL AND (t.kind<>'once' OR json_extract(t.state,'$.consumedAt') IS NULL))) THEN 1 END) AS enabled,COUNT(CASE WHEN r.enabled=1 THEN 1 END) AS onCount,COUNT(CASE WHEN r.enabled=0 THEN 1 END) AS offCount,COUNT(CASE WHEN paused_reason='away_7d' THEN 1 END) AS awayPaused FROM routines r JOIN bots b ON b.id=r.bot_id WHERE r.deleted_at IS NULL",
+        "SELECT COUNT(CASE WHEN r.enabled=1 AND r.paused_reason IS NULL AND (r.check_json IS NOT NULL OR EXISTS (SELECT 1 FROM routine_triggers t WHERE t.routine_id=r.id AND t.deleted_at IS NULL AND (t.kind<>'once' OR json_extract(t.state,'$.consumedAt') IS NULL))) THEN 1 END) AS enabled,COUNT(CASE WHEN r.enabled=1 THEN 1 END) AS onCount,COUNT(CASE WHEN r.enabled=0 THEN 1 END) AS offCount,COUNT(CASE WHEN r.paused_reason='away_7d' THEN 1 END) AS awayPaused FROM routines r JOIN bots b ON b.id=r.bot_id WHERE r.deleted_at IS NULL AND b.archived_at IS NULL",
       )
       .get() as { enabled: number; onCount: number; offCount: number; awayPaused: number };
     const runs = this.db

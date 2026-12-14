@@ -1,12 +1,21 @@
 export const wslIsolationZh = {
   "permissions.wsl.title": "Windows 命令隔离",
   "permissions.wsl.active": "已启用 WSL 隔离",
+  "permissions.wsl.unsupported": "不支持",
+  "permissions.wsl.restartChip": "等待重启",
   "permissions.wsl.inactive": "这台电脑上的命令没有隔离",
   "permissions.wsl.summary":
     "支持的命令在 WSL 里运行，只能访问工作文件夹和明确允许的位置，默认断网。",
   "permissions.wsl.native": "Windows 专属命令（如 PowerShell 和 .exe）仍走原生审批。",
   "permissions.wsl.nativeContinue": "继续用原生审批",
   "permissions.wsl.settings": "打开权限设置",
+  "permissions.wsl.setup": "设置隔离",
+  "permissions.wsl.dismissNotice": "暂时关闭提示",
+  "permissions.wsl.helpLink": "查看 WSL 说明",
+  "permissions.wsl.virtualizationHelp":
+    "如需使用命令隔离，请在电脑的 BIOS/UEFI 中开启硬件虚拟化（Intel VT-x / AMD-V），或在虚拟机设置中开启嵌套虚拟化，重启电脑后重新检测。",
+  "permissions.wsl.unavailableObserved":
+    "未能确认 WSL 状态：系统中的 WSL 可能尚未安装、未启动，或暂时没有响应。你可以尝试开启 WSL，或查看帮助后重新检测。",
   "permissions.wsl.firstTitle": "给 Bot 的命令开启隔离？",
   "permissions.wsl.managedTitle": "使用 Pi Bot 自己的发行版",
   "permissions.wsl.download":
@@ -44,8 +53,9 @@ export const wslIsolationZh = {
   "permissions.wsl.reason.wsl_platform_unsupported": "此设备不支持 WSL 命令隔离。",
   "permissions.wsl.reason.wsl_feature_disabled": "这台电脑还没有开启 WSL。",
   "permissions.wsl.reason.wsl_kernel_missing": "这台电脑还缺少 WSL2 内核。",
-  "permissions.wsl.reason.wsl_virtualization_unavailable": "虚拟化不可用，或被系统策略禁用。",
-  "permissions.wsl.reason.wsl_unavailable": "暂时无法使用 WSL，请重新检测。",
+  "permissions.wsl.reason.wsl_virtualization_unavailable":
+    "这台电脑的虚拟化没有打开或不可用，或被系统策略禁用。",
+  "permissions.wsl.reason.wsl_unavailable": "未能确认 WSL 状态，可能尚未安装或暂时无响应。",
   "permissions.wsl.reason.wsl_arch_unsupported": "Pi Bot 没有适合此电脑的发行版。",
   "permissions.wsl.reason.wsl_busy": "另一项 WSL 操作正在进行，请稍后重试。",
   "permissions.wsl.reason.wsl_confirmation_required": "请先确认此操作。",
@@ -72,6 +82,8 @@ export const wslIsolationZh = {
 export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
   "permissions.wsl.title": "Windows command isolation",
   "permissions.wsl.active": "WSL isolation is on",
+  "permissions.wsl.unsupported": "Unsupported",
+  "permissions.wsl.restartChip": "Restart needed",
   "permissions.wsl.inactive": "Commands on this computer run without isolation",
   "permissions.wsl.summary":
     "Supported commands run in WSL with access to the working folder and explicitly allowed locations. Network access is off by default.",
@@ -79,6 +91,13 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
     "Windows-specific commands such as PowerShell and .exe programs still use native approvals.",
   "permissions.wsl.nativeContinue": "Continue with native approvals",
   "permissions.wsl.settings": "Open Permissions",
+  "permissions.wsl.setup": "Set up isolation",
+  "permissions.wsl.dismissNotice": "Dismiss notice",
+  "permissions.wsl.helpLink": "View WSL help",
+  "permissions.wsl.virtualizationHelp":
+    "To use command isolation, turn on hardware virtualization (Intel VT-x / AMD-V) in BIOS/UEFI or enable nested virtualization in your VM settings, then restart and check again.",
+  "permissions.wsl.unavailableObserved":
+    "WSL did not respond normally. It may not be installed, started, or ready yet. You can try enabling WSL, or check the help guide and test again.",
   "permissions.wsl.firstTitle": "Isolate the Bot’s commands?",
   "permissions.wsl.managedTitle": "Use Pi Bot’s distribution",
   "permissions.wsl.download":
@@ -120,8 +139,9 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
   "permissions.wsl.reason.wsl_feature_disabled": "WSL is off on this computer.",
   "permissions.wsl.reason.wsl_kernel_missing": "This computer needs the WSL2 kernel.",
   "permissions.wsl.reason.wsl_virtualization_unavailable":
-    "Virtualization is unavailable or blocked by system policy.",
-  "permissions.wsl.reason.wsl_unavailable": "WSL is unavailable right now. Check again.",
+    "Virtualization is turned off or unavailable on this computer, or blocked by system policy.",
+  "permissions.wsl.reason.wsl_unavailable":
+    "Could not verify WSL status; it may not be installed or responding yet.",
   "permissions.wsl.reason.wsl_arch_unsupported":
     "Pi Bot has no managed distribution for this computer.",
   "permissions.wsl.reason.wsl_busy": "Another WSL operation is in progress. Try again shortly.",

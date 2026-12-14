@@ -316,11 +316,14 @@ export function PermissionsSettings({
                     );
                   })}
                 </div>
-                <Switch
-                  checked={onlyChanged}
-                  onCheckedChange={setOnlyChanged}
-                  label={t("settings.permissions.onlyChanged")}
-                />
+                <div className={permissionStyles.onlyChangedToggle}>
+                  <span>{t("settings.permissions.onlyChanged")}</span>
+                  <Switch
+                    checked={onlyChanged}
+                    onCheckedChange={setOnlyChanged}
+                    label={t("settings.permissions.onlyChanged")}
+                  />
+                </div>
               </div>
             </SettingsSection>
             <SettingsSection title={t("settings.permissions.categories")}>

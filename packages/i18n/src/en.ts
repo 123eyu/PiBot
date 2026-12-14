@@ -422,6 +422,7 @@ const common = {
   "chat.send": "Send",
   "chat.stop": "Stop generating",
   "chat.generating": "{name} is replying…",
+  "chat.generatingPhase": "{name} is replying",
   "chat.answeredOnPhone": "Answered on the phone while this computer was offline",
   "chat.activity.waiting": "Waiting for model · {seconds}s",
   "chat.activity.preparingStep": "Preparing {tool} · {seconds}s",

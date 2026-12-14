@@ -22,6 +22,7 @@ import { TabHeader } from "../../ui/headers.tsx";
 import { SettingRow } from "../../ui/rows.tsx";
 import { Sheet, SheetText, SheetTitle } from "../../ui/sheet.tsx";
 import { useTabBarInset } from "../../ui/tab-bar.tsx";
+import { AddRunnerRow } from "../host/AddRunnerRow.tsx";
 import { AndroidUpdateCard } from "../updates/AndroidUpdateCard.tsx";
 import { useAndroidUpdate } from "../updates/AndroidUpdateProvider.tsx";
 import { DiagnosticsCard } from "./DiagnosticsCard.tsx";
@@ -230,6 +231,8 @@ export function DevicesScreen() {
                 hint={t("endpointsEntryHint")}
                 onPress={() => router.push("/endpoint-capabilities")}
               />
+              <Separator />
+              <AddRunnerRow />
               <Separator />
               <SettingRow
                 icon="camera"

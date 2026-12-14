@@ -192,9 +192,23 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
 }
 .input::placeholder {
   color: var(--text2);
+}
+.input:focus-visible,
+.textarea:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.input:disabled,
+.textarea:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .selectSmall {
   flex: 0 1 130px;
@@ -561,7 +575,8 @@ button.small {
   .editor,
   .chevron,
   .foldChevron,
-  .row {
+  .row,
+  .input {
     animation: none;
     transition: none;
   }

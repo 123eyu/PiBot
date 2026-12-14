@@ -19,6 +19,9 @@ export const remoteZh = {
   "remote.resident.addBot": "输入编号将已安装的外部 Agent 添加为 Bot（回车跳过）：",
   "remote.resident.installAdapter": "此 Agent 需要适配器。现在下载固定版本适配器？（y/N）：",
   "remote.resident.pair": "在手机扫描二维码或输入配对码（有效期至 {expires}）：",
+  "remote.resident.pairRunner": "在执行端使用此一次性配对码（有效期至 {expires}）：",
+  "remote.resident.pairRunnerHint":
+    '将其传给 PIBOT_RUNNER_PAIR_CODE，或在执行端运行 pibot runner pair "<配对码>"。',
   "remote.resident.generatedPassphrase":
     "请立即将加密口令保存到密码管理器。口令只显示一次；丢失后只能重新配对并重新填写密钥。请妥善保管这份日志。",
   "remote.resident.pairPrivate": "请勿分享配对码或含配对码的日志。",

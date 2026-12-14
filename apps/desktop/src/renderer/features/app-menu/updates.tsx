@@ -33,6 +33,8 @@ interface UpdatesValue {
   cancelWait(): void;
   /** Opens this platform's installer download (or the website) in the default browser. */
   openDownload(): Promise<void>;
+  /** True after the user has explicitly checked for updates in this session. */
+  checkedManually: boolean;
   /** The updates panel shows the same content, so the corner notice waits while it is open. */
   holdNotice(): () => void;
   noticeHeld: boolean;
@@ -55,6 +57,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DesktopUpdateState>();
   const [bridgeFailed, setBridgeFailed] = useState(false);
   const [held, setHeld] = useState(0);
+  const [checkedManually, setCheckedManually] = useState(false);
   const [fallback, setFallback] = useState<Fallback>({ busy: false, failed: false });
   const fallbackRequest = useRef(0);
   const [prompt, setPrompt] = useState<RestartPrompt>();
@@ -152,6 +155,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
   }, [cancelWait, peer, run, runRevision, waiting, waitingToInstall]);
   const legacy = state?.reason === "dev" || (!state && bridgeFailed);
   const check = useCallback(() => {
+    setCheckedManually(true);
     if (!legacy) {
       run("check");
       return;
@@ -191,6 +195,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       waitingToInstall,
       cancelWait,
       openDownload,
+      checkedManually,
       holdNotice,
       noticeHeld: held > 0,
     }),
@@ -204,6 +209,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       waitingToInstall,
       cancelWait,
       openDownload,
+      checkedManually,
       holdNotice,
       held,
     ],

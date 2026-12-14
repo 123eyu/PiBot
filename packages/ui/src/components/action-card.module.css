@@ -73,6 +73,9 @@
   padding-block-start: 0;
   overflow-wrap: anywhere;
 }
+.card[data-variant="panel"] .body {
+  padding-block-start: 12px;
+}
 .footer {
   display: flex;
   flex-wrap: wrap;

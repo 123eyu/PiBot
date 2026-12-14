@@ -338,6 +338,27 @@
 .connectorScope p {
   margin: 0;
 }
+.connectorScope select {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--b2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.connectorScope select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.connectorScope select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .connectorFacts {
   display: flex;
   flex-direction: column;

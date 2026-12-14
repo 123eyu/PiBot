@@ -366,7 +366,9 @@ export function renderChatComposer(
         onSubmit={(event) => {
           event.preventDefault();
           if (!sendingBlocked) {
-            textarea.current?.focus({ preventScroll: true });
+            if (document.activeElement !== textarea.current) {
+              textarea.current?.focus({ preventScroll: true });
+            }
             void send(text, undefined, undefined, true);
           }
         }}
@@ -382,13 +384,15 @@ export function renderChatComposer(
             placeholder={nextReply.text ? "" : t("chat.placeholder", { name })}
             value={text}
             disabled={disconnected || state.loading}
-            // Keep focus while the send receipt or pasted attachments are being read.
-            readOnly={state.pending || attachments.reading}
+            // Never toggle native readOnly during a send receipt: on Windows Chromium TSF that
+            // detaches and reattaches Microsoft Pinyin IME, popping a stray "中" indicator mid-chat.
+            aria-readonly={state.pending || attachments.reading || undefined}
             aria-busy={attachments.reading}
             aria-autocomplete="list"
             aria-controls={skillCommands.open ? skillCommands.id : undefined}
             aria-activedescendant={skillCommands.open ? skillCommands.activeId : undefined}
             onChange={(event) => {
+              if (state.pending || attachments.reading) return;
               nextReply.dismiss();
               editText(event.currentTarget.value);
             }}
@@ -454,10 +458,13 @@ export function renderChatComposer(
                 type="button"
                 label={t("chat.appendConfirm")}
                 disabled={disconnected || state.pending}
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
                   // A fast receipt can turn this reused button into Send before its default action.
                   event.preventDefault();
-                  textarea.current?.focus({ preventScroll: true });
+                  if (document.activeElement !== textarea.current) {
+                    textarea.current?.focus({ preventScroll: true });
+                  }
                   void controller.confirmAppend().then((confirmedText) => {
                     if (confirmedText === undefined) return;
                     resetInputHistory();
@@ -484,6 +491,8 @@ export function renderChatComposer(
                 type="submit"
                 variant="primary"
                 label={t("chat.send")}
+                // Keep keyboard focus on the composer textarea so clicking Send never tears down Windows IME.
+                onMouseDown={(event) => event.preventDefault()}
                 title={
                   runId && !waiting
                     ? t(
@@ -546,6 +555,7 @@ export function renderChatComposer(
                 type="button"
                 label={t("chat.stop")}
                 disabled={disconnected || state.stopping}
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={() => void controller.abort()}
               >
                 <svg

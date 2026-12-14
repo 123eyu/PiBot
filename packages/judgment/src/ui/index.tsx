@@ -7,10 +7,10 @@ import {
   scenarios,
 } from "@pibot/judgment-contract";
 import {
+  layoutStyles,
   SettingsPage,
   SettingsRow,
   SettingsSection,
-  setupStyles,
   useRpc,
   useSettings,
 } from "@pibot/renderer-kit";
@@ -119,19 +119,21 @@ export function JudgmentSettingsPage() {
         ))}
         {consent && (
           <SettingsRow label={t(confirmTitle[consent])} note={t(confirmNote[consent])} stacked>
-            <Button variant="secondary" onClick={() => setConsent(undefined)}>
-              {t("judgment.cancel")}
-            </Button>
-            <Button
-              disabled={busy}
-              onClick={() => {
-                const field = consent;
-                setConsent(undefined);
-                update({ ...settings, [field]: true }, field);
-              }}
-            >
-              {t("judgment.confirm")}
-            </Button>
+            <div className={layoutStyles.labelled}>
+              <Button variant="secondary" onClick={() => setConsent(undefined)}>
+                {t("judgment.cancel")}
+              </Button>
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  const field = consent;
+                  setConsent(undefined);
+                  update({ ...settings, [field]: true }, field);
+                }}
+              >
+                {t("judgment.confirm")}
+              </Button>
+            </div>
           </SettingsRow>
         )}
         <SettingsRow
@@ -139,23 +141,32 @@ export function JudgmentSettingsPage() {
           note={t(view.hasKey ? "judgment.keySaved" : "judgment.keyMissing")}
           stacked
         >
-          <input
-            type="password"
-            autoComplete="new-password"
-            aria-label={t("judgment.key")}
-            className={setupStyles.input}
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-            disabled={busy || !peer}
-          />
-          <Button disabled={busy || !key.trim() || !peer} onClick={() => setSecret(key)}>
-            {t("judgment.saveKey")}
-          </Button>
-          {view.hasKey && (
-            <Button variant="secondary" disabled={busy || !peer} onClick={() => setSecret("")}>
-              {t("judgment.clearKey")}
+          <form
+            className={layoutStyles.labelled}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy && peer && key.trim()) setSecret(key);
+            }}
+          >
+            <input
+              type="password"
+              autoComplete="new-password"
+              aria-label={t("judgment.key")}
+              placeholder={t(view.hasKey ? "judgment.keySaved" : "judgment.key")}
+              className={layoutStyles.input}
+              value={key}
+              onChange={(event) => setKey(event.target.value)}
+              disabled={busy || !peer}
+            />
+            <Button type="submit" disabled={busy || !key.trim() || !peer}>
+              {t("judgment.saveKey")}
             </Button>
-          )}
+            {view.hasKey && (
+              <Button variant="secondary" disabled={busy || !peer} onClick={() => setSecret("")}>
+                {t("judgment.clearKey")}
+              </Button>
+            )}
+          </form>
         </SettingsRow>
         {view.hasKey && <PhoneShares disabled={busy} />}
         <SettingsRow

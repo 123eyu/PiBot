@@ -286,6 +286,13 @@ export function phoneGateway(options: GatewayOptions) {
     requestSignal.throwIfAborted();
     options.active();
     options.authorize?.(method, input);
+    if (method === "devices.pairStart") {
+      // Defense in depth: paired phones may only initiate runner pairing, never phone pairing.
+      const kind =
+        input && typeof input === "object" ? (input as { kind?: unknown }).kind : undefined;
+      if (kind !== "runner")
+        throw new RpcError(RpcErrorCodes.methodNotFound, "remote_method_unavailable");
+    }
     if (method === "devices.self") {
       const selfParams = input as MethodParams["devices.self"];
       extendedThinking = selfParams?.extendedThinking === 1;

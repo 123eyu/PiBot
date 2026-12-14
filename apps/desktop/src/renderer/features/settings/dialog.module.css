@@ -1,8 +1,9 @@
 .dialog {
   position: fixed;
-  inset: 0;
+  /* Account for the Windows/Linux title strip so height: 100% never pushes the bottom footer off screen. */
+  inset: var(--titlebar-height, 0px) 0 0 0;
   width: 100%;
-  height: 100%;
+  height: calc(100% - var(--titlebar-height, 0px));
   max-width: none;
   max-height: none;
   margin: 0;
@@ -35,6 +36,7 @@
   line-height: 1.5;
 }
 .sidebar {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -43,6 +45,10 @@
   padding: var(--title-strip, 32px) 12px 14px;
   background: var(--side);
   border-inline-end: 1px solid var(--b1);
+}
+/* On Windows/Linux the dialog already starts below the title strip, so avoid double top inset. */
+:global(:root[data-title-strip]) .sidebar {
+  padding-top: 14px;
 }
 .return.return {
   justify-content: flex-start;
@@ -60,8 +66,10 @@
   flex: none;
 }
 .nav {
+  flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 .groups,
 .group {
@@ -110,6 +118,7 @@
   flex: 1;
 }
 .sidebarFooter {
+  flex: none;
   padding: 8px;
   margin-block-start: auto;
   color: var(--text2);

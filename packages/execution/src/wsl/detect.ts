@@ -70,13 +70,19 @@ function facts(result: WslProcessResult): string {
   return `${result.stdout} ${result.stderr} ${(Number(result.code) >>> 0).toString(16)}`;
 }
 
-export function classifyWslFailure(result: WslProcessResult): WslUnavailableReason | undefined {
+export function classifyWslFailure(
+  result: WslProcessResult,
+  options?: { fromStatus?: boolean },
+): WslUnavailableReason | undefined {
   const text = facts(result);
+  // Check explicit virtualization/policy denials first so a policy block with exit code 50
+  // is never misclassified as an optional feature that can be enabled via UAC.
   if (
-    result.missing ||
-    /8007019e|WSL_E_(?:WSL_)?OPTIONAL_COMPONENT_REQUIRED|WSL_E_WSL_NOT_INSTALLED/i.test(text)
+    /8037010[269]|800704ec|80070422|0xc0370102|HCS_E_(?:HYPERV_NOT_INSTALLED|SERVICE_NOT_AVAILABLE|VIRTUALIZATION_DISABLED)|WSL_E_(?:.*POLICY.*|VIRTUAL_MACHINE_PLATFORM_REQUIRED|WSL2_NOT_SUPPORTED)|ERROR_(?:ACCESS_DISABLED_BY_POLICY|SERVICE_DISABLED)/i.test(
+      text,
+    )
   )
-    return "wsl_feature_disabled";
+    return "wsl_virtualization_unavailable";
   if (
     /800701bc|\b1bc\b|WSL_E_WSL2_KERNEL_(?:FILE_)?NOT_FOUND|WSL_E_KERNEL_UPDATE_REQUIRED/i.test(
       text,
@@ -84,12 +90,69 @@ export function classifyWslFailure(result: WslProcessResult): WslUnavailableReas
   )
     return "wsl_kernel_missing";
   if (
-    /8037010[269]|800704ec|80070422|0xc0370102|HCS_E_(?:HYPERV_NOT_INSTALLED|SERVICE_NOT_AVAILABLE|VIRTUALIZATION_DISABLED)|WSL_E_(?:.*POLICY.*|VIRTUAL_MACHINE_PLATFORM_REQUIRED|WSL2_NOT_SUPPORTED)|ERROR_(?:ACCESS_DISABLED_BY_POLICY|SERVICE_DISABLED)/i.test(
-      text,
-    )
+    result.missing ||
+    /8007019e|WSL_E_(?:WSL_)?OPTIONAL_COMPONENT_REQUIRED|WSL_E_WSL_NOT_INSTALLED/i.test(text) ||
+    /wsl(?:\.exe)?\s+--install\b|aka\.ms\/wslinstall/i.test(text) ||
+    // Windows 11 24H2+/26300 `wsl.exe --status` exits with ERROR_NOT_SUPPORTED (50 / 0x32)
+    // and localized guidance when the WSL component has not been installed yet.
+    (options?.fromStatus === true && result.code === 50)
   )
-    return "wsl_virtualization_unavailable";
+    return "wsl_feature_disabled";
   return undefined;
+}
+
+/**
+ * Checks whether hardware virtualization is available on Windows.
+ * Inside a Hyper-V / VBS / WSL2 root partition Windows masks VirtualizationFirmwareEnabled to False
+ * while HypervisorPresent is True (and either VBS is active or the vmcompute service is installed).
+ * Conversely, inside a third-party VM guest without nested virtualization (such as Parallels on the
+ * Apple hypervisor), HypervisorPresent is also True (reflecting the host hypervisor), while
+ * VirtualizationFirmwareEnabled is False, VBS is off, and vmcompute is absent.
+ */
+async function probeVirtualization(
+  systemRoot: string,
+  run: WslProcess,
+  signal: AbortSignal,
+): Promise<"available" | "unavailable" | "unknown"> {
+  try {
+    const result = await run(
+      windowsPowerShell(systemRoot),
+      powerShellArgs(`
+$hostInfo = Get-CimInstance Win32_ComputerSystem
+$processors = @(Get-CimInstance Win32_Processor)
+$hypervisor = $hostInfo.HypervisorPresent
+$firmware = @($processors | ForEach-Object { $_.VirtualizationFirmwareEnabled })
+if ($firmware -contains $true) {
+  'available'
+} elseif ($hypervisor -eq $true) {
+  $vmcompute = Get-Service -Name vmcompute -ErrorAction SilentlyContinue
+  $dg = Get-CimInstance -Namespace root\\Microsoft\\Windows\\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
+  $vbsActive = $null -ne $dg -and $dg.VirtualizationBasedSecurityStatus -ge 1
+  if ($vbsActive -or ($null -ne $vmcompute -and $vmcompute.StartType -ne 'Disabled')) {
+    'available'
+  } elseif ($firmware.Count -gt 0 -and ($firmware | Where-Object { $_ -ne $false }).Count -eq 0) {
+    'unavailable'
+  } else {
+    'unknown'
+  }
+} elseif ($hypervisor -eq $false -and $firmware.Count -gt 0 -and ($firmware | Where-Object { $_ -ne $false }).Count -eq 0) {
+  'unavailable'
+} else {
+  'unknown'
+}
+`),
+      signal,
+      10_000,
+    );
+    if (result.code !== 0) return "unknown";
+    const outcome = result.stdout.trim();
+    return outcome === "available" || outcome === "unavailable" ? outcome : "unknown";
+  } catch {
+    signal.throwIfAborted();
+    // Query failure or timeout must fall through to wsl.exe classification rather than falsely
+    // claiming virtualization is unsupported.
+    return "unknown";
+  }
 }
 
 async function listDistributions(host: WslHost, signal: AbortSignal) {
@@ -160,8 +223,15 @@ export async function detectWsl(
   const program = win32.join(root, "System32", "wsl.exe");
   try {
     const status = await run(program, ["--status"], signal);
-    const statusFailure = classifyWslFailure(status);
-    if (statusFailure || status.code !== 0) return unavailable(statusFailure ?? "wsl_unavailable");
+    const statusFailure = classifyWslFailure(status, { fromStatus: true });
+    if (statusFailure || status.code !== 0) {
+      if (statusFailure === "wsl_virtualization_unavailable") return unavailable(statusFailure);
+      // Verify hardware virtualization before offering "Enable WSL": on machines without nested
+      // virtualization (e.g. a VM without VT-x) wsl --status also fails with feature-not-installed.
+      if ((await probeVirtualization(root, run, signal)) === "unavailable")
+        return unavailable("wsl_virtualization_unavailable");
+      return unavailable(statusFailure ?? "wsl_unavailable");
+    }
     const probe = await run(
       program,
       ["--system", "--cd", "/", "--exec", "/bin/sh", "-c", "printf pibot-wsl-ready"],
@@ -173,8 +243,11 @@ export async function detectWsl(
       const failure = classifyWslFailure(probe);
       if (failure) return unavailable(failure, distributions);
       const version = await run(program, ["--version"], signal);
-      if (/^\s*[^:\r\n]+:\s*\d+\.\d+/m.test(version.stdout))
+      if (/^\s*[^:\r\n]+:\s*\d+\.\d+/m.test(version.stdout)) {
+        if ((await probeVirtualization(root, run, signal)) === "unavailable")
+          return unavailable("wsl_virtualization_unavailable", distributions);
         return unavailable("wsl_unavailable", distributions);
+      }
       const inboxFailure = await inboxReadiness(root, run, signal);
       if (inboxFailure) return unavailable(inboxFailure, distributions);
     }

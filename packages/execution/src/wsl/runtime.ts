@@ -97,8 +97,10 @@ export function createWslRuntime(options: WslRuntimeOptions) {
       await locked(ctx, signal, async () => {
         const status = await detect(signal, true);
         if (status.available) return;
-        if (status.reason !== "wsl_feature_disabled" && status.reason !== "wsl_kernel_missing")
-          throw new WslError("wsl_unavailable");
+        if (status.reason === "wsl_platform_unsupported")
+          throw new WslError("wsl_platform_unsupported");
+        if (status.reason === "wsl_virtualization_unavailable")
+          throw new WslError("wsl_virtualization_unavailable");
         const path = win32.join(ctx.paths.state, preferencesFile);
         const saved = await readWslState(path, preferences);
         const boot = await wslBootSession(ctx.host, signal);

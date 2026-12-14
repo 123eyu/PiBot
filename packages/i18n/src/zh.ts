@@ -393,6 +393,7 @@ const common = {
   "chat.send": "发送",
   "chat.stop": "停止生成",
   "chat.generating": "{name} 正在回复…",
+  "chat.generatingPhase": "{name} 正在回复",
   "chat.answeredOnPhone": "电脑离线时在手机上回答",
   "chat.activity.waiting": "等待模型 · {seconds} 秒",
   "chat.activity.preparingStep": "正在准备 {tool} · {seconds} 秒",
