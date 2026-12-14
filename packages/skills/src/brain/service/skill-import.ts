@@ -102,9 +102,10 @@ export async function readImportSource(
   allowTemplate = false,
   asset?: { markdown?: "prompt" | "skill" },
 ): Promise<Source> {
-  const extension = extname(path).toLowerCase();
-  const kind = from === "folder" ? "folder" : extension === ".zip" ? "zip" : "file";
-  if (kind === "file" && !TEXT.has(extension)) throw invalid("skill_import_unsupported");
+  const extension = extname(path);
+  const kind = from === "folder" ? "folder" : extension.toLowerCase() === ".zip" ? "zip" : "file";
+  if (kind === "file" && !TEXT.has(extension.toLowerCase()))
+    throw invalid("skill_import_unsupported");
   let pack: ScannedSkillPackage;
   try {
     pack = await scanSkillPackage(path, kind, signal, activity, !!asset);
