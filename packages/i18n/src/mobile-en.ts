@@ -8,7 +8,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   activityWaiting: "Waiting for model · {seconds}s",
   addMember: "Add",
   addRunnerCodeHint:
-    'Paste this code into Pair… in Pi Bot, pass it via PIBOT_RUNNER_PAIR_CODE, or run pibot runner pair "<code>" on the work location. Use once and keep it private.',
+    "On the other device, open Pair… in Pi Bot and paste this code. If it has no desktop, follow the device setup guide. Use the code once and keep it private.",
   addRunnerCodeTitle: "One-time work location pairing code",
   addRunnerConfirmBody:
     "A work location can be another computer or server so Bots can work in folders you choose, under your permissions and approvals. This creates a one-time code valid for 10 minutes. Keep it private.",

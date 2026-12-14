@@ -96,7 +96,6 @@ export const remoteEn = {
   "remote.runnerControl.empty": "No device authorizations on this page.",
   "remote.runnerControl.first": "First page",
   "remote.runnerControl.next": "Next page",
-
   "remote.cap.title": "Device capabilities",
   "remote.cap.refresh": "Refresh capabilities",
   "remote.cap.disconnected": "Connect to the brain to manage device capabilities.",
@@ -144,8 +143,6 @@ export const remoteEn = {
   "remote.runner.openTray":
     "On Mac or Windows, choose Pair… from the Pi Bot on the other device menu in the menu bar or taskbar.",
   "remote.runner.pasteCode": "Copy the code below and paste it into Pi Bot on the other device.",
-  "remote.runner.commandLine":
-    "On Linux, or from a terminal on the other computer, run this command with the full code.",
   "remote.runner.creating": "Creating a pairing code…",
   "remote.privacyDetails": "Privacy details",
   "remote.disclosureDetails":
@@ -195,8 +192,6 @@ export const remoteEn = {
   "remote.runner.useLegacy": "Have a code from the other device? Enter it",
   "remote.runner.useGenerated": "Use a code from this computer",
   "remote.runner.closeCode": "Close",
-  "remote.runner.pairNote":
-    "Run the pairing command on the other computer and paste its one-use code here. Both devices must use this relay. Expires after 10 minutes.",
   "remote.runner.kind": "Work location",
   "remote.phone.kind": "Phone",
   "remote.runner.name": "Work location name",

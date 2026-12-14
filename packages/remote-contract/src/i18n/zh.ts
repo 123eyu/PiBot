@@ -87,7 +87,6 @@ export const remoteZh = {
   "remote.runnerControl.empty": "本页没有设备授权。",
   "remote.runnerControl.first": "第一页",
   "remote.runnerControl.next": "下一页",
-
   "remote.cap.title": "设备能力",
   "remote.cap.refresh": "刷新能力",
   "remote.cap.disconnected": "大脑未连接，暂不能管理设备能力。",
@@ -133,8 +132,6 @@ export const remoteZh = {
   "remote.runner.openTray":
     "在 Mac 菜单栏或 Windows 任务栏的 另一台设备上的 Pi Bot 菜单中选择「配对…」。",
   "remote.runner.pasteCode": "复制下面的配对码，再粘贴到另一台设备上的 Pi Bot。",
-  "remote.runner.commandLine":
-    "在 Linux 或另一台电脑的终端里运行下面的命令，把引号里的文字换成完整配对码。",
   "remote.runner.creating": "正在生成配对码…",
   "remote.privacyDetails": "隐私详情",
   "remote.disclosureDetails":
@@ -175,8 +172,6 @@ export const remoteZh = {
   "remote.runner.useLegacy": "工作位置已经给了配对码？改为输入",
   "remote.runner.useGenerated": "改用电脑给出的配对码",
   "remote.runner.closeCode": "收起",
-  "remote.runner.pairNote":
-    "在另一台电脑运行 配对命令，将一次性配对码粘贴到这里。两端须使用同一中继，配对码 10 分钟后过期。",
   "remote.runner.kind": "工作位置",
   "remote.phone.kind": "手机",
   "remote.runner.name": "工作位置名称",

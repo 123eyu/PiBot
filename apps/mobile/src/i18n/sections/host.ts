@@ -15,7 +15,7 @@ export const hostZh = {
   addRunnerCreating: "正在生成配对码…",
   addRunnerCodeTitle: "一次性工作位置配对码",
   addRunnerCodeHint:
-    '在另一台电脑的 Pi Bot菜单选「配对…」粘贴此码，或设为 PIBOT_RUNNER_PAIR_CODE，或在终端运行 pibot runner pair "<配对码>"。配对码只能用一次，请勿分享。',
+    "在另一台电脑的 Pi Bot 菜单中选「配对…」，粘贴此码。如果那台电脑没有桌面界面，请按设备设置指南配对。配对码只能用一次，请勿分享。",
   addRunnerExpires: "剩余 {seconds} 秒",
   addRunnerExpired: "配对码已过期，点「换一个」重新生成。",
   addRunnerCopy: "复制配对码",
@@ -206,7 +206,7 @@ export const hostEn: Record<keyof typeof hostZh, string> = {
   addRunnerCreating: "Creating pairing code…",
   addRunnerCodeTitle: "One-time work location pairing code",
   addRunnerCodeHint:
-    'Paste this code into Pair… in Pi Bot, pass it via PIBOT_RUNNER_PAIR_CODE, or run pibot runner pair "<code>" on the work location. Use once and keep it private.',
+    "On the other device, open Pair… in Pi Bot and paste this code. If it has no desktop, follow the device setup guide. Use the code once and keep it private.",
   addRunnerExpires: "Expires in {seconds}s",
   addRunnerExpired: "This code expired. Tap New code to create another.",
   addRunnerCopy: "Copy pairing code",
