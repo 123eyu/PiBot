@@ -83,7 +83,9 @@ export const connectionsZh = {
   "connections.dialog.imported": "已经带过来了",
   "connections.dialog.executable":
     "这是会在电脑上直接运行的代码。为了保护你的文件和密钥，Pi Bot 不会运行它。",
-  "connections.dialog.addDshAgent": "把 DeepSeek Harness 添加为外部 Agent",
+  "connections.dialog.dshAgentTip":
+    "这些插件要在 DeepSeek Harness 里运行。把它加成一个 Bot，就能在 Pi Bot 里用",
+  "connections.dialog.addDshAgent": "添加",
   "connections.dialog.internal": "这是 {tool} 自己内部用的，只能在 {tool} 里用",
   "connections.dialog.empty": "里面没有 Pi Bot 能用的技能或 MCP",
   "connections.dialog.invalid": "配置 Pi Bot 读不了，带不过来。可以继续在原来的工具里用",
@@ -274,7 +276,9 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.dialog.imported": "Already brought over",
   "connections.dialog.executable":
     "This code would run directly on your computer. Pi Bot skips it to protect your files and keys.",
-  "connections.dialog.addDshAgent": "Add DeepSeek Harness as an external agent",
+  "connections.dialog.dshAgentTip":
+    "These plugins run inside DeepSeek Harness. Add it as a Bot to use them in Pi Bot",
+  "connections.dialog.addDshAgent": "Add",
   "connections.dialog.internal": "{tool}'s own internal service; it only works inside {tool}",
   "connections.dialog.empty": "Nothing in it Pi Bot can use (no skills or MCP servers)",
   "connections.dialog.invalid":

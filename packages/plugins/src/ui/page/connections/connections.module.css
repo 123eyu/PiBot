@@ -703,19 +703,49 @@
   background: var(--tert);
   padding: 1px 8px;
 }
+.previewFoot,
 .dialogFoot {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
+  width: 100%;
+}
+.dialogFoot {
   padding-top: 12px;
   border-top: 1px solid var(--b1);
 }
 .dialogFoot > span {
-  flex: 1 1 200px;
+  flex: 1 1 144px;
+  min-width: 0;
   font-size: 12.5px;
   color: var(--text2);
+}
+.dialogFootActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.dialogFootActions > button {
+  white-space: nowrap;
+}
+.deepSeekTip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block: 4px 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-row);
+  color: var(--text2);
+  background: var(--tert);
+  font-size: 12.5px;
+}
+.deepSeekTip > button {
+  flex: none;
 }
 /* Import progress; the track is a border tone so it reads in both light and dark. */
 .bar {
@@ -1235,7 +1265,8 @@
   margin: 0 0 6px;
 }
 .previewFootNote {
-  flex: 1 1 200px;
+  flex: 1 1 144px;
+  min-width: 0;
   font-size: 12.5px;
   color: var(--text2);
 }

@@ -21,6 +21,7 @@ import { type OperationRow, operationPending } from "../../shell/operations.ts";
 import { BatchPreview } from "./BringOverPreview.tsx";
 import { BroughtSkills } from "./BroughtSkills.tsx";
 import styles from "./connections.module.css";
+import { DeepSeekAgentTip } from "./DeepSeekAgentTip.tsx";
 import { FacePicker } from "./Faces.tsx";
 import {
   type ImportedRuntimeSkill,
@@ -713,21 +714,23 @@ export function BringOverDialog({
       // The preview's buttons stay in view while a long list scrolls.
       footer={
         previews ? (
-          <>
+          <div className={styles.previewFoot}>
             <span className={styles.previewFootNote}>{t("connections.preview.note")}</span>
-            <Button variant="secondary" onClick={requestClose}>
-              {t(note || !importCount ? "skills.preview.close" : "common.cancel")}
-            </Button>
-            {!note && (
-              <Button
-                loading={stage === "import"}
-                disabled={stage !== undefined || !importCount || stoppingState || stopUnconfirmed}
-                onClick={() => void importAll()}
-              >
-                {t("connections.dialog.submit", { count: importCount })}
+            <div className={styles.dialogFootActions}>
+              <Button variant="secondary" onClick={requestClose}>
+                {t(note || !importCount ? "skills.preview.close" : "common.cancel")}
               </Button>
-            )}
-          </>
+              {!note && (
+                <Button
+                  loading={stage === "import"}
+                  disabled={stage !== undefined || !importCount || stoppingState || stopUnconfirmed}
+                  onClick={() => void importAll()}
+                >
+                  {t("connections.dialog.submit", { count: importCount })}
+                </Button>
+              )}
+            </div>
+          </div>
         ) : undefined
       }
     >
@@ -813,6 +816,12 @@ export function BringOverDialog({
               )}
               {sources.map((source) => {
                 const items = rows.filter((row) => row.sourceId === source.id);
+                const lastSkippedPlugin =
+                  source.id === "dsh"
+                    ? items.findLast(
+                        (row) => row.kind === "plugin" && row.unavailable === "executable",
+                      )
+                    : undefined;
                 return (
                   <Fragment key={source.id}>
                     <div className={styles.group}>
@@ -833,14 +842,14 @@ export function BringOverDialog({
                       )}
                     </div>
                     <div>
-                      {items.map((row) => {
+                      {items.flatMap((row) => {
                         const checked = offerable(row) && selected.has(row.key);
                         const bucketFull =
                           !checked &&
                           (row.kind === "skill"
                             ? selectedSkillCount >= MAX_BATCH_PER_KIND
                             : selectedOtherCount >= MAX_BATCH_PER_KIND);
-                        return (
+                        const option = (
                           <label
                             key={row.key}
                             className={styles.check}
@@ -910,16 +919,13 @@ export function BringOverDialog({
                             </span>
                           </label>
                         );
+                        return openDeepSeekAgent && row === lastSkippedPlugin
+                          ? [
+                              option,
+                              <DeepSeekAgentTip key="dsh-agent-tip" add={openDeepSeekAgent} />,
+                            ]
+                          : [option];
                       })}
-                      {openDeepSeekAgent &&
-                        source.id === "dsh" &&
-                        items.some(
-                          (row) => row.kind === "plugin" && row.unavailable === "executable",
-                        ) && (
-                          <Button variant="ghost" onClick={openDeepSeekAgent}>
-                            {t("connections.dialog.addDshAgent")}
-                          </Button>
-                        )}
                     </div>
                   </Fragment>
                 );
@@ -973,44 +979,46 @@ export function BringOverDialog({
             ))}
           <div className={styles.dialogFoot}>
             <span>{t("connections.dialog.footer")}</span>
-            {consent && (
-              <>
-                <Button
-                  variant="ghost"
-                  disabled={discovery.busy}
-                  onClick={() => void discovery.consent(false).then(() => requestClose())}
-                >
-                  {t("connections.dialog.stop")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  disabled={discovery.busy || discovery.loading}
-                  onClick={() => {
-                    clearSetupError?.();
-                    void discovery.load(true);
-                  }}
-                >
-                  {t("connections.dialog.rescan")}
-                </Button>
-              </>
-            )}
-            <Button variant="secondary" disabled={discovery.busy} onClick={requestClose}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              loading={stage !== undefined}
-              disabled={
-                !consent ||
-                !count ||
-                overBatchLimit ||
-                stage !== undefined ||
-                stoppingState ||
-                stopUnconfirmed
-              }
-              onClick={() => void submit()}
-            >
-              {t("connections.dialog.submit", { count })}
-            </Button>
+            <div className={styles.dialogFootActions}>
+              {consent && (
+                <>
+                  <Button
+                    variant="ghost"
+                    disabled={discovery.busy}
+                    onClick={() => void discovery.consent(false).then(() => requestClose())}
+                  >
+                    {t("connections.dialog.stop")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={discovery.busy || discovery.loading}
+                    onClick={() => {
+                      clearSetupError?.();
+                      void discovery.load(true);
+                    }}
+                  >
+                    {t("connections.dialog.rescan")}
+                  </Button>
+                </>
+              )}
+              <Button variant="secondary" disabled={discovery.busy} onClick={requestClose}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                loading={stage !== undefined}
+                disabled={
+                  !consent ||
+                  !count ||
+                  overBatchLimit ||
+                  stage !== undefined ||
+                  stoppingState ||
+                  stopUnconfirmed
+                }
+                onClick={() => void submit()}
+              >
+                {t("connections.dialog.submit", { count })}
+              </Button>
+            </div>
           </div>
         </>
       )}

@@ -16,6 +16,7 @@ import {
 import { Button, Chip, IconTile } from "@pibot/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { ConnectorPanel } from "../page/ConnectorPanel.tsx";
+import { DeepSeekAgentTip } from "../page/connections/DeepSeekAgentTip.tsx";
 import { ConnectionTile } from "../page/connections/DrawerParts.tsx";
 import drawerStyles from "../page/connections/drawer.module.css";
 import { localText } from "../page/connections/local-text.ts";
@@ -666,9 +667,7 @@ export function ImportPlugin({
       {assetSource === "dsh" &&
         openDeepSeekAgent &&
         preview?.plugin?.components.some(({ reason }) => reason === "asset-code") && (
-          <Button variant="ghost" onClick={openDeepSeekAgent}>
-            {t("connections.dialog.addDshAgent")}
-          </Button>
+          <DeepSeekAgentTip add={openDeepSeekAgent} />
         )}
       {preview && nothingToImport && (
         <p className={styles.note}>{t("connectors.nothingToImport")}</p>
