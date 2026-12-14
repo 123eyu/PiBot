@@ -82,6 +82,8 @@ export interface AgentDescriptor {
   loginCommand: string;
   /** First supported version of the executable. Omit when a floor has not been established. */
   minimumVersion?: string;
+  /** Override `--version` where the CLI documents a version subcommand. */
+  versionArgs?: readonly string[];
   /** Terminal login that works over SSH, with authorization on another device. */
   deviceLoginCommand?: string;
   /** Literal vendor settings added after filtering the host environment. */
@@ -490,6 +492,7 @@ export const AGENTS: readonly AgentDescriptor[] = [
     commands: ["cline"],
     nodePackage: { name: "cline", bin: "bin/cline", standalone: true },
     minimumVersion: "3.0.76",
+    versionArgs: ["version"],
     launch: { kind: "native", args: ["--acp", "--auto-approve", "false"] },
     installUrl: "https://github.com/cline/cline/tree/cli-v3.0.76/apps/cli#install",
     loginCommand: "cline auth",

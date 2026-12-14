@@ -11,6 +11,7 @@ import {
   type CustomAgent,
   type ExternalAgentId,
 } from "@pibot/external-agents-contract";
+import { agentNodeVersion } from "../detect/npm-package.ts";
 import { agentModelEndpoints, withEndpoints } from "./model-endpoints.ts";
 
 type NetworkProxy = { url: string };
@@ -161,7 +162,7 @@ export async function launchAgent(
   const nodeEntry =
     input.target.kind === "program" &&
     nodePackage &&
-    input.target.path.replaceAll("\\", "/").endsWith(`/${nodePackage.bin}`);
+    (await agentNodeVersion(input.target.path, nodePackage, deps.platform)) !== undefined;
   // Detection (offline) never talks to Pi Bot; Windows has no sandbox to open it in.
   const bridge = input.offline ? undefined : deps.bridge?.();
   return startExternalAgent({

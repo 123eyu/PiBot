@@ -21,12 +21,13 @@ import { dirname, isAbsolute, join, delimiter as posixDelimiter, relative, win32
 import { windowsInstalledPath } from "@pibot/execution";
 import {
   AGENTS,
-  type AgentDescriptor,
+  agentDescriptor,
   type CustomAgent,
   type KnownAgentId,
   presetCommand,
 } from "@pibot/external-agents-contract";
 import { type LaunchDeps, launchAgent } from "../acp/launch.ts";
+import { agentNodeVersion, type NodePackage } from "./npm-package.ts";
 
 /** Cursor took 3.3 s alone on an idle Mac (2026-11-14) and timed out at 10 s while the app ran. */
 const VERSION_TIMEOUT_MS = 25_000;
@@ -159,37 +160,6 @@ export async function findOnPath(
   return undefined;
 }
 
-type NodePackage = NonNullable<AgentDescriptor["nodePackage"]>;
-
-/** The package folder of an entry script (`<root>/<bin>`), compared by path segments. */
-function packageRoot(entry: string, bin: string, platform: string) {
-  const parts = entry.split(platform === "win32" ? /[\\/]/ : /\//);
-  const tail = bin.split("/");
-  if (parts.length <= tail.length) return undefined;
-  const ends = tail.every((part, index) => parts[parts.length - tail.length + index] === part);
-  if (!ends) return undefined;
-  // Cut by length (the separators are one character each) so a drive or UNC prefix stays intact.
-  return entry.slice(0, entry.length - bin.length - 1) || undefined;
-}
-
-/** The package's own name and version, or undefined when the folder is not that package. */
-async function packageVersion(root: string, pkg: NodePackage, platform: string) {
-  const file = platform === "win32" ? win32.join(root, "package.json") : join(root, "package.json");
-  try {
-    const parsed = JSON.parse(await readFile(file, "utf8")) as {
-      name?: unknown;
-      version?: unknown;
-    };
-    if (parsed.name !== pkg.name) return undefined;
-    return typeof parsed.version === "string" && /^[0-9][0-9A-Za-z.+-]{0,60}$/.test(parsed.version)
-      ? parsed.version
-      : "";
-  } catch {
-    // No readable package.json there: not an install of this package.
-    return undefined;
-  }
-}
-
 /**
  * The entry script of an npm-published agent, or undefined when the command found is some other
  * program of the same name. macOS / Linux: the resolved command is the entry itself (npm, pnpm
@@ -207,9 +177,7 @@ async function nodePackageEntry(command: string, pkg: NodePackage, platform: str
           )
         : undefined
       : command;
-  const root = entry && packageRoot(entry, pkg.bin, platform);
-  if (!entry || !root || (await packageVersion(root, pkg, platform)) === undefined)
-    return undefined;
+  if (!entry || (await agentNodeVersion(entry, pkg, platform)) === undefined) return undefined;
   return (await stat(entry).then(
     (info) => info.isFile(),
     () => false,
@@ -262,7 +230,11 @@ export async function programVersion(
   try {
     const stream = await launchAgent(deps, {
       agent: { id: agentId, custom: null },
-      target: { kind: "program", path: program, args: ["--version"] },
+      target: {
+        kind: "program",
+        path: program,
+        args: agentDescriptor(agentId).versionArgs ?? ["--version"],
+      },
       cwd: folder,
       writeRoots: [folder],
       isolation: deps.platform === "win32" ? "unisolated" : "sandbox",
@@ -395,8 +367,7 @@ async function npmShimVersion(agentId: KnownAgentId, program: string) {
 /** An npm-published agent's version, from its package.json beside the entry; nothing is started. */
 async function nodePackageVersion(agentId: KnownAgentId, entry: string, platform: string) {
   const pkg = AGENTS.find((agent) => agent.id === agentId)?.nodePackage;
-  const root = pkg && packageRoot(entry, pkg.bin, platform);
-  return (pkg && root && (await packageVersion(root, pkg, platform))) || undefined;
+  return (pkg && (await agentNodeVersion(entry, pkg, platform))) || undefined;
 }
 
 /** The version without a process where the path says it, else the cached or sandboxed probe. */
