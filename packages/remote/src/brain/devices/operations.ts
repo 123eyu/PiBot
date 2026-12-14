@@ -56,6 +56,7 @@ export class RemoteDeviceOperations {
       ...(phoneData ? { phoneData } : {}),
       ...(latency ? { latency } : {}),
       id: d.id,
+      workLocation: undefined,
       name: d.name,
       kind: d.kind,
       // A revoked runner keeps its key only to receive the deletion, not as a live target.

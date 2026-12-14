@@ -53,6 +53,30 @@ const endpointRow = {
   scope: { botIds: null, groupIds: null },
 } as const;
 export const remoteMethodCases = {
+  "remote.locations.discover": {
+    params: {},
+    result: { ssh: [], wsl: [] },
+    badParams: { unexpected: true },
+    badResult: {},
+  },
+  "remote.locations.add": {
+    params: { kind: "ssh", address: "test-host", requestId: id },
+    result: { ok: true },
+    badParams: { unexpected: true },
+    badResult: { ok: "false" },
+  },
+  "remote.locations.trust": {
+    params: { address: "test-host", fingerprint: `SHA256:${"a".repeat(43)}` },
+    result: { ok: true },
+    badParams: { unexpected: true },
+    badResult: { ok: "false" },
+  },
+  "remote.locations.act": {
+    params: { id, action: "disconnect" },
+    result: { ok: true },
+    badParams: {},
+    badResult: {},
+  },
   "remote.runnerControl.get": {
     params: { phoneId: id },
     result: { items: [] as never[], nextAfter: null },
@@ -350,6 +374,10 @@ export const remoteMethodCases = {
   },
 } as const;
 export const remoteEventCases = {
+  "remote.locations.progress": {
+    payload: { requestId: id, stage: "checking" },
+    bad: { requestId: id, stage: "finished" },
+  },
   "remote.offline.changed": { payload: {}, bad: { clear: false } },
   "endpoints.changed": { payload: {}, bad: { extra: true } },
   "devices.changed": { payload: {}, bad: { extra: true } },

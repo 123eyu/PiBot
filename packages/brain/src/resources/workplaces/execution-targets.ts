@@ -6,6 +6,7 @@ export interface RegisteredExecutionTarget {
   platform: "darwin" | "linux" | "win32";
   name: string;
   pairedDeviceId: string;
+  mapPath?(path: string, signal: AbortSignal): Promise<string>;
 }
 /** The connection owner disposes targets; deregistration closes admission immediately. */
 export class ExecutionTargets {

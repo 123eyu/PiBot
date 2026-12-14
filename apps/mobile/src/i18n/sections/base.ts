@@ -19,7 +19,8 @@ export const baseZh = {
   offline: "电脑离线",
   offlineLastSeen: "电脑离线 · 最后在线：{time}",
   linkLastSeen: "最后在线：{time}",
-  linkRetryQuiet: "电脑上线后会自动连上。这期间可以用手机上的模型直接对话，并指挥已授权的执行端。",
+  linkRetryQuiet:
+    "电脑上线后会自动连上。这期间可以用手机上的模型直接对话，并指挥已授权的工作位置。",
   updatedAgo: "更新于 {time}",
   connecting: "正在连接…",
   reconnecting: "重新连接中…",
@@ -90,7 +91,7 @@ export const baseEn: Record<keyof typeof baseZh, string> = {
   offlineLastSeen: "Computer offline · last seen: {time}",
   linkLastSeen: "Last seen: {time}",
   linkRetryQuiet:
-    "Connects again by itself when the computer is back. Meanwhile, chat with the phone's own model and direct authorized runners.",
+    "Connects again by itself when the computer is back. Meanwhile, chat with the phone's own model and direct authorized work locations.",
   updatedAgo: "Updated: {time}",
   connecting: "Connecting…",
   reconnecting: "Reconnecting…",

@@ -25,10 +25,13 @@ import { RemotePreviewChunkSchema, RemotePreviewReadSchema } from "./preview.ts"
 import { ResidentBrowserStatusSchema, ResidentHostInfoSchema } from "./resident.ts";
 import { RunnerControlMethods } from "./runner-control.ts";
 
+import { WorkLocationEvents, WorkLocationMethods } from "./work-locations.ts";
+
 const empty = z.union([z.undefined(), z.strictObject({})]);
 const id = z.strictObject({ id: IdSchema });
 const ok = z.strictObject({ ok: z.literal(true) });
 export const RemoteMethods = {
+  ...WorkLocationMethods,
   "remote.settings.get": { params: empty, result: RemoteSettingsSchema },
   "remote.settings.set": {
     params: z.strictObject({
@@ -201,6 +204,7 @@ export const RemoteMethods = {
   ...PhoneControlMethods,
 } as const;
 export const RemoteEvents = {
+  ...WorkLocationEvents,
   "devices.changed": z.strictObject({}),
   "remote.state": RemoteStateSchema,
   "remote.latency": z.strictObject({

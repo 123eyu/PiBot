@@ -311,3 +311,30 @@
   gap: 8px;
   padding: 0 14px 14px;
 }
+
+.locationChoices,
+.locationSelect {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.locationSelect {
+  margin-block: 12px;
+}
+
+.locationSelect select {
+  min-width: 0;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  padding: 8px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}
+
+.locationActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

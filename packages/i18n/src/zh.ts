@@ -575,8 +575,8 @@ export const zhSections = {
   topicFolderAudit: {
     "audit.topicFolderAdded": "话题追加可写文件夹",
     "audit.topicFolderRemoved": "话题移除可写文件夹",
-    "audit.topicFolderMoved": "话题工作文件夹换到执行端「{name}」的 {folder}",
-    "audit.topicFolderMoveDeclined": "拒绝把话题换到执行端「{name}」的 {folder}",
+    "audit.topicFolderMoved": "话题工作文件夹换到工作位置「{name}」的 {folder}",
+    "audit.topicFolderMoveDeclined": "拒绝把话题换到工作位置「{name}」的 {folder}",
     "audit.outputsMigrated": "旧产出移到 .pibot/out：{moved} 项，{skipped} 项因同名留在原处",
   },
   policyExplanationZh,

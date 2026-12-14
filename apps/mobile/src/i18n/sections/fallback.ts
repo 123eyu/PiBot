@@ -2,7 +2,7 @@
 export const fallbackZh = {
   replierComputer: "由电脑回复",
   replierResident: "由常驻主机回复",
-  replierRunner: "由手机的模型回复 · 命令在执行端「{name}」上运行",
+  replierRunner: "由手机的模型回复 · 命令在工作位置「{name}」上运行",
   replierPhone: "由手机的模型回复",
   fallbackReminderTitle: "提醒",
   fallbackRoutineDueTitle: "例行任务「{name}」到点了",
@@ -54,7 +54,7 @@ export const fallbackZh = {
 export const fallbackEn: Record<keyof typeof fallbackZh, string> = {
   replierComputer: "The computer replies",
   replierResident: "The resident host replies",
-  replierRunner: "The phone's model replies · commands run on the runner “{name}”",
+  replierRunner: "The phone's model replies · commands run on the work location “{name}”",
   replierPhone: "The phone's model replies",
   fallbackReminderTitle: "Reminder",
   fallbackRoutineDueTitle: "Routine “{name}” is due",

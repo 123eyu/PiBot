@@ -3,7 +3,7 @@
 export const controlsZh = {
   folderHome: "Bot 自己的文件夹",
   folderOther: "电脑上记录的文件夹",
-  folderRunnerOffline: "{name} · 执行端离线",
+  folderRunnerOffline: "{name} · 工作位置离线",
   folderTitle: "工作文件夹",
   folderHint: "Bot 在哪个文件夹里读写。下一条消息开始生效，正在进行的回复不受影响。",
   folderAddDesktop: "添加新文件夹要在电脑上选择。",
@@ -102,7 +102,7 @@ export const controlsZh = {
 export const controlsEn: Record<keyof typeof controlsZh, string> = {
   folderHome: "Bot's own folder",
   folderOther: "A folder recorded on the computer",
-  folderRunnerOffline: "{name} · runner offline",
+  folderRunnerOffline: "{name} · work location offline",
   folderTitle: "Working folder",
   folderHint:
     "Where the Bot reads and writes. Applies from the next message; a reply in progress is not affected.",

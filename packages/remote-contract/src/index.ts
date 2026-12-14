@@ -15,6 +15,7 @@ export * from "./api/preview.ts";
 export * from "./api/relay.ts";
 export * from "./api/resident.ts";
 export * from "./api/runner-control.ts";
+export * from "./api/work-locations.ts";
 export * from "./tools/endpoint-catalog.ts";
 export * from "./tools/index.ts";
 export * from "./tools/runners.ts";

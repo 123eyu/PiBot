@@ -1,15 +1,15 @@
 export const endpointsZh = {
-  runnerFolderOffline: "执行端已离线，请连接后重试。",
-  runnerFolderCapabilityOff: "执行端文件能力已关闭，请在设备与能力中开启。",
-  runnerFolderUnreadable: "无法读取此执行端目录，请选择其他文件夹。",
-  runnerFolderMixed: "主目录和参考目录必须在同一台设备上，执行端不支持追加可写目录。",
+  runnerFolderOffline: "工作位置已离线，请连接后重试。",
+  runnerFolderCapabilityOff: "工作位置文件能力已关闭，请在设备与能力中开启。",
+  runnerFolderUnreadable: "无法读取此工作位置目录，请选择其他文件夹。",
+  runnerFolderMixed: "主目录和参考目录必须在同一台设备上，工作位置不支持追加可写目录。",
   endpointComputer: "这台电脑",
   endpointPlatformUnknown: "平台未知（离线或旧版本）",
   endpointLan: "直连 · 局域网",
   endpointPunched: "直连 · 隧道",
   endpointRelay: "经中继",
   endpointDirect: "直连",
-  runnerFolder: "浏览执行端文件夹（更换主文件夹会清空原参考与追加可写目录）",
+  runnerFolder: "浏览工作位置文件夹（更换主文件夹会清空原参考与追加可写目录）",
   runnerFolderUse: "用这个文件夹",
   runnerFolderParent: "上一级",
   runnerFolderReadonly: "添加为只读参考",
@@ -50,11 +50,12 @@ export const endpointsZh = {
 };
 
 export const endpointsEn: Record<keyof typeof endpointsZh, string> = {
-  runnerFolderOffline: "The runner is offline. Reconnect and retry.",
-  runnerFolderCapabilityOff: "Runner file access is off. Enable it in Devices and capabilities.",
-  runnerFolderUnreadable: "This runner folder cannot be read. Choose another folder.",
+  runnerFolderOffline: "The work location is offline. Reconnect and retry.",
+  runnerFolderCapabilityOff:
+    "Work location file access is off. Enable it in Devices and capabilities.",
+  runnerFolderUnreadable: "This work location folder cannot be read. Choose another folder.",
   runnerFolderMixed:
-    "Primary and reference folders must be on the same device. Runners do not support additional write folders.",
+    "Primary and reference folders must be on the same device. work locations do not support additional write folders.",
   endpointComputer: "This computer",
   endpointPlatformUnknown: "Platform unknown (offline or older version)",
   endpointLan: "Direct · LAN",
@@ -62,7 +63,7 @@ export const endpointsEn: Record<keyof typeof endpointsZh, string> = {
   endpointRelay: "Via relay",
   endpointDirect: "Direct",
   runnerFolder:
-    "Browse runner folders (replacing the primary clears references and additional write folders)",
+    "Browse work location folders (replacing the primary clears references and additional write folders)",
   runnerFolderUse: "Use this folder",
   runnerFolderParent: "Parent folder",
   runnerFolderReadonly: "Add as read-only reference",
