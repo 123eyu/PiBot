@@ -13,7 +13,12 @@ export {
   type AgentBridgeEndpoint,
   externalAgentSandboxConfig,
 } from "./agents/external-agent-sandbox.ts";
-export { isWindowsCommandInterpreter } from "./agents/windows-agent-shim.ts";
+export {
+  isWindowsCommandInterpreter,
+  windowsAdapterBinary,
+  windowsQwenStandalone,
+} from "./agents/windows-agent-shim.ts";
+export { windowsAgentFileVersions } from "./agents/windows-agent-versions.ts";
 export { windowsInstalledPath } from "./agents/windows-install-path.ts";
 export type {
   BackgroundDrainEvent,

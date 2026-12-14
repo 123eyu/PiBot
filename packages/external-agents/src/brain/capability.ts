@@ -429,18 +429,32 @@ export function externalAgentsCapability(): BrainCapability {
         ctx.peer.emit("bots.changed", { botId, reason: "updated" });
         return { enabled };
       });
+      handle("externalAgents.chooseProgram", async ({ botId, program }, request) => {
+        requireLocal(request);
+        await service.chooseProgram(bound(botId), program, request.signal);
+        return { saved: true };
+      });
       handle("externalAgents.bot", async ({ botId }, { signal }) => {
         const record = bound(botId);
         const summary = service.summary(record);
         if (!summary) throw new RpcError(-32602, "Unknown agent Bot");
+        const chosenProgram = service.chosenProgram(botId);
+        const installations = service.knownAgent(record.agentId)
+          ? await service.installations(record.agentId, signal)
+          : undefined;
         return {
           bot: summary,
           isolation: service.isolation(record),
           strictSandbox: service.strictSandbox(),
           unisolatedNeedsDangerConfirmation: service.hasNoAskPreference(record),
-          detected: service.knownAgent(record.agentId)
-            ? await service.detectOne(record.agentId, signal)
-            : null,
+          detected:
+            service.knownAgent(record.agentId) && installations
+              ? await service.detectOne(record.agentId, signal, undefined, {
+                  program: chosenProgram,
+                  installations,
+                })
+              : null,
+          ...(installations ? { installations, chosenProgram } : {}),
           allowances: await service.allowanceView(record, signal),
         };
       });

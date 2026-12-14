@@ -981,6 +981,12 @@ const methodCases = {
     badParams: { botId: id, enabled: "yes" },
     badResult: { enabled: "yes" },
   },
+  "externalAgents.chooseProgram": {
+    params: { botId: id, program: null },
+    result: { saved: true },
+    badParams: { botId: id, program: false },
+    badResult: { saved: "yes" },
+  },
   "externalAgents.bot": {
     params: { botId: id },
     result: {

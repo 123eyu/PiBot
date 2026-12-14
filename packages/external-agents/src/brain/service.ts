@@ -54,8 +54,10 @@ import { pibotMcpServer } from "./bridge/bridge-config.ts";
 import { PibotBridge } from "./bridge/bridge-server.ts";
 import { AgentDelegations } from "./delegation/delegations.ts";
 import {
+  agentPrograms,
   agentVersion,
   findAgentProgram,
+  rankAgentPrograms,
   resolveCustomProgram,
   VersionCache,
 } from "./detect/detect.ts";
@@ -218,7 +220,7 @@ export class ExternalAgentsService {
       const isolation = this.isolation(record);
       if (isolation !== "sandbox" && isolation !== "unisolated") return prior;
       if (record.agentId === "custom") return prior;
-      const program = await findAgentProgram(record.agentId, this.deps, undefined, deadline);
+      const program = await this.program(record, deadline);
       if (!program) return prior;
       if (agentDescriptor(record.agentId).minimumVersion) {
         if (force) await this.probeDefaultOptions(record, deadline);
@@ -287,10 +289,59 @@ export class ExternalAgentsService {
     return this.deps.platform === "win32" ? ("unisolated" as const) : ("sandbox" as const);
   }
 
-  async program(record: Pick<AgentBotRecord, "agentId" | "custom">) {
+  async program(
+    record: Pick<AgentBotRecord, "agentId" | "custom"> & { botId?: string },
+    signal?: AbortSignal,
+  ) {
     if (record.agentId === "custom")
       return record.custom ? resolveCustomProgram(record.custom, this.deps) : undefined;
-    return findAgentProgram(record.agentId, this.deps);
+    const chosen = record.botId ? this.bots.defaults(record.botId).preferences.program : null;
+    if (chosen) {
+      const installed = await agentPrograms(record.agentId, this.deps, undefined, signal);
+      return installed.includes(chosen) ? chosen : undefined;
+    }
+    return findAgentProgram(
+      record.agentId,
+      this.deps,
+      undefined,
+      signal,
+      this.versions,
+      this.confirmations.confirmed(record.agentId),
+    );
+  }
+
+  async installations(id: KnownAgentId, signal: AbortSignal, registeredPath?: readonly string[]) {
+    return rankAgentPrograms(
+      id,
+      this.deps,
+      await agentPrograms(id, this.deps, registeredPath, signal),
+      signal,
+      this.versions,
+      this.confirmations.confirmed(id),
+    );
+  }
+
+  chosenProgram(botId: string) {
+    return this.bots.defaults(botId).preferences.program ?? null;
+  }
+
+  async chooseProgram(record: AgentBotRecord, program: string | null, signal: AbortSignal) {
+    if (
+      record.agentId === "custom" ||
+      (program &&
+        !(await agentPrograms(record.agentId, this.deps, undefined, signal)).includes(program))
+    )
+      throw new RpcError(-32602, "agent_unavailable");
+    signal.throwIfAborted();
+    if (program === this.chosenProgram(record.botId)) return;
+    transaction(this.deps.db, () => {
+      this.bots.setDefault(record.botId, { program });
+      this.bots.saveOptions(record.botId, null);
+    });
+    this.optionRefreshAttempted.delete(record.botId);
+    this.statusAttempts.delete(record.botId);
+    await this.sessions.retireBot(record.botId);
+    this.deps.optionsChanged?.({ botId: record.botId });
   }
 
   async detectPreset(presetId: AgentPresetId) {
@@ -373,9 +424,17 @@ export class ExternalAgentsService {
     id: KnownAgentId,
     signal: AbortSignal,
     registeredPath?: readonly string[],
+    selection?: {
+      program: string | null;
+      installations: Awaited<ReturnType<ExternalAgentsService["installations"]>>;
+    },
   ): Promise<DetectedAgent> {
     const agent = agentDescriptor(id);
-    const program = await findAgentProgram(id, this.deps, registeredPath, signal);
+    const installs =
+      selection?.installations ?? (await this.installations(id, signal, registeredPath));
+    const active = selection?.program
+      ? installs.find((install) => install.program === selection.program)
+      : installs[0];
     const adapter = isAdapterAgent(id)
       ? {
           version: this.adapters.manifest(id).version,
@@ -385,18 +444,9 @@ export class ExternalAgentsService {
       : null;
     return {
       agentId: id,
-      installed: !!program,
-      program: program ?? null,
-      version: program
-        ? await agentVersion(
-            this.deps,
-            id,
-            program,
-            signal,
-            this.versions,
-            this.confirmations.confirmed(id),
-          )
-        : null,
+      installed: !!active,
+      program: active?.program ?? null,
+      version: active?.version ?? null,
       adapter,
       confirmedUnisolated: this.confirmations.confirmed(id),
     };
@@ -497,7 +547,7 @@ export class ExternalAgentsService {
     signal: AbortSignal,
     isolation: "sandbox" | "unisolated",
   ) {
-    const program = await this.program(record);
+    const program = await this.program(record, signal);
     if (!program) throw new AgentRunError("agent_unavailable");
     if (record.agentId === "custom") {
       const presetId = record.custom?.presetId;

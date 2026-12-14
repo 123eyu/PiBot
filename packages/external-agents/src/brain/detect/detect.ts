@@ -15,7 +15,13 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, delimiter as posixDelimiter, win32 } from "node:path";
-import { isWindowsCommandInterpreter, windowsInstalledPath } from "@pibot/execution";
+import {
+  isWindowsCommandInterpreter,
+  windowsAdapterBinary,
+  windowsAgentFileVersions,
+  windowsInstalledPath,
+  windowsQwenStandalone,
+} from "@pibot/execution";
 import {
   AGENTS,
   agentDescriptor,
@@ -27,7 +33,7 @@ import {
 import { type LaunchDeps, launchAgent } from "../acp/launch.ts";
 import {
   commonDirs,
-  findBundledAgentProgram,
+  findBundledAgentPrograms,
   insidePath,
   probeExecutable,
   resolveStandaloneNodeWrapper,
@@ -46,13 +52,13 @@ async function executable(path: string, platform: string) {
  * First match of `names` on PATH, then in the common folders, as the launchable program path.
  * `accept` maps a match to the path to use, or refuses it (the next match is tried).
  */
-export async function findOnPath(
+async function* programsOnPath(
   names: readonly string[],
   deps: Pick<LaunchDeps, "env" | "platform" | "dataDir" | "userHome">,
   accept: (path: string) => Promise<string | undefined> = async (path) => path,
   registeredPath?: readonly string[],
   signal?: AbortSignal,
-): Promise<string | undefined> {
+): AsyncGenerator<string> {
   const env = Object.fromEntries(
     Object.entries(deps.env).map(([key, value]) => [key.toUpperCase(), value]),
   );
@@ -82,6 +88,7 @@ export async function findOnPath(
     const candidates = dirs.flatMap((dir) => extensions.map((ext) => join_(dir, `${name}${ext}`)));
     const found = await Promise.all(candidates.map((path) => probeExecutable(path, deps.platform)));
     for (const hit of found) {
+      signal?.throwIfAborted();
       // Never treat something inside Pi Bot's own data as the user's agent.
       if (
         !hit ||
@@ -96,8 +103,20 @@ export async function findOnPath(
       // Preserve a Volta shim path when accept() kept it unchanged; otherwise use its realpath.
       const resolved = await realpath(accepted).catch(() => undefined);
       if (!resolved || insidePath(dataDir, resolved, deps.platform)) continue;
-      return accepted === hit.path ? hit.path : resolved;
+      yield accepted === hit.path ? hit.path : resolved;
     }
+  }
+}
+
+export async function findOnPath(
+  names: readonly string[],
+  deps: Pick<LaunchDeps, "env" | "platform" | "dataDir" | "userHome">,
+  accept?: (path: string) => Promise<string | undefined>,
+  registeredPath?: readonly string[],
+  signal?: AbortSignal,
+) {
+  for await (const program of programsOnPath(names, deps, accept, registeredPath, signal)) {
+    return program;
   }
   return undefined;
 }
@@ -188,25 +207,25 @@ export async function programVersion(
       offline: true,
       signal: deadline,
     });
+    const dispose: (() => void)[] = [];
     try {
       return await new Promise<string | null>((resolve) => {
-        const done = (value: string | null) => {
-          stopMessage();
-          stopClose();
-          deadline.removeEventListener("abort", aborted);
-          resolve(value);
-        };
-        const aborted = () => done(null);
-        const stopMessage = stream.onMessage((line) => {
-          // biome-ignore lint/suspicious/noControlCharactersInRegex: strip terminal escapes.
-          const text = line.replace(/[\u0000-\u001f\u007f]/g, "").trim();
-          if (text) done(text.slice(0, 100));
-        });
-        const stopClose = stream.onClose(() => done(null));
+        const aborted = () => resolve(null);
         deadline.addEventListener("abort", aborted, { once: true });
+        dispose.push(() => deadline.removeEventListener("abort", aborted));
+        // The connector can deliver buffered stdout or an exit inside the registration call.
+        dispose.push(
+          stream.onMessage((line) => {
+            // biome-ignore lint/suspicious/noControlCharactersInRegex: strip terminal escapes.
+            const text = line.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+            if (text) resolve(text.slice(0, 100));
+          }),
+        );
+        dispose.push(stream.onClose(() => resolve(null)));
         if (deadline.aborted) aborted();
       });
     } finally {
+      for (const detach of dispose) detach();
       await stream.close();
     }
   } catch {
@@ -231,7 +250,8 @@ export function versionFromPath(agentId: KnownAgentId, program: string) {
   if (agentId === "cursor" && at(3) === "versions" && /^\d{4}\.\d+\.\d+-[0-9a-f]+$/.test(at(2)))
     return at(2);
   if (agentId === "codex" && at(4) === "releases" && at(2) === "bin") {
-    const version = /^(\d+\.\d+\.\d+)-/.exec(at(3))?.[1];
+    const version =
+      /^(v?\d+\.\d+\.\d+(?:-[\w.-]+)?)-(?:aarch64|arm64|x86_64|x64)(?:-[\w.-]+)?$/.exec(at(3))?.[1];
     if (version) return `codex-cli ${version}`;
   }
   return undefined;
@@ -242,22 +262,23 @@ export function versionFromPath(agentId: KnownAgentId, program: string) {
  * never starts a process again, also after a restart (a small JSON file in Pi Bot's data).
  */
 export class VersionCache {
-  private entries?: Map<string, string | null>;
+  private entries?: Promise<Map<string, string | null>>;
+  private writes = Promise.resolve();
   constructor(private readonly file: string) {}
-  private async load() {
-    if (this.entries) return this.entries;
-    const parsed = await readFile(this.file, "utf8").then(
-      (text) => JSON.parse(text) as unknown,
-      () => ({}),
-    );
-    this.entries = new Map(
-      parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? Object.entries(parsed).filter(
-            (entry): entry is [string, string | null] =>
-              typeof entry[1] === "string" || entry[1] === null,
-          )
-        : [],
-    );
+  private load() {
+    this.entries ??= readFile(this.file, "utf8")
+      .then((text) => {
+        const parsed: unknown = JSON.parse(text);
+        return new Map(
+          parsed && typeof parsed === "object" && !Array.isArray(parsed)
+            ? Object.entries(parsed).filter(
+                (entry): entry is [string, string | null] =>
+                  typeof entry[1] === "string" || entry[1] === null,
+              )
+            : [],
+        );
+      })
+      .catch(() => new Map<string, string | null>());
     return this.entries;
   }
   static async key(program: string) {
@@ -269,14 +290,18 @@ export class VersionCache {
     return entries.has(key) ? { version: entries.get(key) ?? null } : undefined;
   }
   async set(key: string, version: string | null) {
-    const entries = await this.load();
-    entries.set(key, version);
-    // Bounded: old program versions fall out first.
-    while (entries.size > 32) entries.delete(entries.keys().next().value as string);
-    await mkdir(dirname(this.file), { recursive: true, mode: 0o700 });
-    const temporary = `${this.file}.${process.pid}.tmp`;
-    await writeFile(temporary, JSON.stringify(Object.fromEntries(entries)), { mode: 0o600 });
-    await rename(temporary, this.file);
+    const write = this.writes.then(async () => {
+      const entries = await this.load();
+      entries.set(key, version);
+      // Bounded: old program versions fall out first.
+      while (entries.size > 32) entries.delete(entries.keys().next().value as string);
+      await mkdir(dirname(this.file), { recursive: true, mode: 0o700 });
+      const temporary = `${this.file}.${process.pid}.tmp`;
+      await writeFile(temporary, JSON.stringify(Object.fromEntries(entries)), { mode: 0o600 });
+      await rename(temporary, this.file);
+    });
+    this.writes = write.catch(() => undefined);
+    return write;
   }
 }
 
@@ -293,7 +318,31 @@ const NPM_PACKAGES: Partial<Record<KnownAgentId, readonly string[]>> = {
  */
 async function npmShimVersion(agentId: KnownAgentId, program: string) {
   const names = NPM_PACKAGES[agentId];
-  if (!names?.length || !/\.cmd$/i.test(program)) return undefined;
+  if (!names?.length) return undefined;
+  if (agentId === "codex" && /\.exe$/i.test(program)) {
+    const pkg = win32.dirname(win32.dirname(win32.dirname(win32.dirname(program))));
+    const file = win32.join(pkg, "package.json");
+    const bundled =
+      /\\vendor\\(?:aarch64|x86_64)-pc-windows-msvc\\(?:bin|codex)\\codex\.exe$/i.test(program);
+    if (bundled) {
+      try {
+        const parsed = JSON.parse(await readFile(file, "utf8")) as {
+          name?: unknown;
+          version?: unknown;
+        };
+        if (
+          typeof parsed.name === "string" &&
+          /^@openai\/codex(?:-win32-(?:arm64|x64))?$/.test(parsed.name) &&
+          typeof parsed.version === "string" &&
+          /^[0-9][0-9A-Za-z.+-]{0,60}$/.test(parsed.version)
+        )
+          return parsed.version.replace(/-win32-(?:arm64|x64)$/, "");
+      } catch {
+        // The native binary can still declare a version resource or answer --version.
+      }
+    }
+  }
+  if (!/\.cmd$/i.test(program)) return undefined;
   for (const name of names) {
     const file = win32.join(
       win32.dirname(program),
@@ -326,11 +375,17 @@ export async function agentVersion(
   signal: AbortSignal,
   cache?: VersionCache,
   confirmedUnisolated = false,
+  fileVersion?: string,
 ) {
   const fromPath =
     versionFromPath(agentId, program) ??
     (await nodePackageVersion(agentId, program, deps.platform)) ??
-    (deps.platform === "win32" ? await npmShimVersion(agentId, program) : undefined);
+    (deps.platform === "win32"
+      ? agentId === "qwen"
+        ? (await windowsQwenStandalone(program, signal))?.version
+        : await npmShimVersion(agentId, program)
+      : undefined) ??
+    fileVersion;
   if (fromPath) return fromPath;
   const key = await VersionCache.key(program).catch(() => undefined);
   const cached = key && cache ? await cache.get(key) : undefined;
@@ -341,26 +396,124 @@ export async function agentVersion(
   return version;
 }
 
+export async function agentPrograms(
+  id: KnownAgentId,
+  deps: LaunchDeps,
+  registeredPath?: readonly string[],
+  signal: AbortSignal = AbortSignal.timeout(VERSION_TIMEOUT_MS),
+) {
+  const descriptor = agentDescriptor(id);
+  const pkg = descriptor.nodePackage;
+  const accept = pkg
+    ? async (path: string) =>
+        (await nodePackageEntry(path, pkg, deps.platform, deps.userHome)) ??
+        (deps.platform === "win32" && id === "qwen" && (await windowsQwenStandalone(path, signal))
+          ? path
+          : pkg.standalone
+            ? nativeProgram(path, deps.platform)
+            : undefined)
+    : deps.platform === "win32" && (id === "codex" || id === "claude")
+      ? async (path: string) => {
+          if (!/\.cmd$/i.test(path)) return path;
+          // The upstream adapters take a binary path, not a shell invocation with arguments.
+          return windowsAdapterBinary(id, path, deps.env, signal);
+        }
+      : undefined;
+  const candidates = new Set<string>();
+  for await (const program of programsOnPath(
+    descriptor.commands,
+    deps,
+    accept,
+    registeredPath,
+    signal,
+  ))
+    candidates.add(program);
+  for (const program of await findBundledAgentPrograms(id, deps, signal)) candidates.add(program);
+  signal.throwIfAborted();
+  return [...candidates];
+}
+
+export interface AgentInstallation {
+  program: string;
+  version: string | null;
+}
+
+/** Numeric versions, with the release after its prereleases. Unversioned hits keep search order. */
+function compareVersions(left: AgentInstallation, right: AgentInstallation) {
+  const parse = (version: string | null) =>
+    /\bv?(\d+)\.(\d+)\.(\d+)(?:-([\w.-]+))?/u.exec(version ?? "");
+  const a = parse(left.version);
+  const b = parse(right.version);
+  if (!a || !b) return Number(!!b) - Number(!!a);
+  for (const part of [1, 2, 3]) {
+    const delta = Number(b[part]) - Number(a[part]);
+    if (delta) return delta;
+  }
+  const prerelease = (a[4] ?? "").split(".");
+  const other = (b[4] ?? "").split(".");
+  if (!a[4] || !b[4]) return Number(!!a[4]) - Number(!!b[4]);
+  for (let i = 0; i < Math.max(prerelease.length, other.length); i++) {
+    const x = prerelease[i];
+    const y = other[i];
+    if (x === y) continue;
+    if (!x || !y) return x ? -1 : 1;
+    const numeric = /^\d+$/;
+    if (numeric.test(x) && numeric.test(y)) return Number(y) - Number(x);
+    if (numeric.test(x) !== numeric.test(y)) return numeric.test(x) ? 1 : -1;
+    return x < y ? 1 : -1;
+  }
+  return 0;
+}
+
+export async function rankAgentPrograms(
+  id: KnownAgentId,
+  deps: LaunchDeps,
+  programs: readonly string[],
+  signal: AbortSignal,
+  cache?: VersionCache,
+  confirmedUnisolated = false,
+) {
+  const installed: AgentInstallation[] = [];
+  const windowsVersions =
+    deps.platform === "win32"
+      ? await windowsAgentFileVersions(programs, deps.env, signal)
+      : new Map<string, string>();
+  // Bound concurrent probes. Static metadata and cached versions need no agent process.
+  for (let start = 0; start < programs.length; start += 4) {
+    signal.throwIfAborted();
+    const batch = await Promise.all(
+      programs.slice(start, start + 4).map(async (program) => ({
+        program,
+        version: await agentVersion(
+          deps,
+          id,
+          program,
+          signal,
+          cache,
+          confirmedUnisolated,
+          windowsVersions.get(program),
+        ).catch(() => {
+          // File metadata is optional; a candidate may disappear between enumeration and probing.
+          signal.throwIfAborted();
+          return null;
+        }),
+      })),
+    );
+    installed.push(...batch);
+  }
+  return installed.sort(compareVersions);
+}
+
 export async function findAgentProgram(
   id: KnownAgentId,
   deps: LaunchDeps,
   registeredPath?: readonly string[],
-  signal?: AbortSignal,
+  signal: AbortSignal = AbortSignal.timeout(VERSION_TIMEOUT_MS),
+  cache?: VersionCache,
+  confirmedUnisolated = false,
 ) {
-  const descriptor = AGENTS.find((agent) => agent.id === id);
-  if (!descriptor) return undefined;
-  const pkg = descriptor.nodePackage;
-  const program = await findOnPath(
-    descriptor.commands,
-    deps,
-    pkg
-      ? async (path) =>
-          (await nodePackageEntry(path, pkg, deps.platform, deps.userHome)) ??
-          (pkg.standalone ? nativeProgram(path, deps.platform) : undefined)
-      : undefined,
-    registeredPath,
-    signal,
-  );
-  if (program) return program;
-  return findBundledAgentProgram(id, deps, signal);
+  const candidates = await agentPrograms(id, deps, registeredPath, signal);
+  if (candidates.length < 2) return candidates[0];
+  return (await rankAgentPrograms(id, deps, candidates, signal, cache, confirmedUnisolated))[0]
+    ?.program;
 }

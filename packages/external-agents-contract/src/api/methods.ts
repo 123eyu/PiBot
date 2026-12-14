@@ -192,6 +192,10 @@ export const ExternalAgentMethods = {
     }),
     result: z.strictObject({ botId: IdSchema }),
   },
+  "externalAgents.chooseProgram": {
+    params: z.strictObject({ botId: IdSchema, program: path.nullable() }),
+    result: z.strictObject({ saved: z.boolean() }),
+  },
   "externalAgents.bot": {
     params: z.strictObject({ botId: IdSchema }),
     result: z.strictObject({
@@ -200,6 +204,10 @@ export const ExternalAgentMethods = {
       strictSandbox: z.boolean().optional(),
       unisolatedNeedsDangerConfirmation: z.boolean().optional(),
       detected: DetectedAgentSchema.nullable(),
+      installations: z
+        .array(z.strictObject({ program: path, version: version.nullable() }))
+        .optional(),
+      chosenProgram: path.nullable().optional(),
       allowances: z.strictObject({
         readWrite: z.array(path).max(16),
         readOnly: z.array(path).max(8),
