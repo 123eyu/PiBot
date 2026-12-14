@@ -277,21 +277,21 @@ export const RunReceipt = memo(function RunReceipt({
         {open && (
           <div className={styles.questions}>
             <header className={styles.receiptMeta}>
-              <p>
-                {line
-                  .filter((part) => ["outcome", "time"].includes(part.key))
-                  .map((part) => part.text)
+              <OneLineText as="p">
+                {[
+                  ...line
+                    .filter((part) => ["outcome", "time"].includes(part.key))
+                    .map((part) => part.text),
+                  data.finishedAt &&
+                    new Intl.DateTimeFormat(language, {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    }).format(new Date(data.finishedAt)),
+                  origin,
+                ]
+                  .filter(Boolean)
                   .join(" · ")}
-              </p>
-              {data.finishedAt && (
-                <time dateTime={data.finishedAt}>
-                  {new Intl.DateTimeFormat(language, {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  }).format(new Date(data.finishedAt))}
-                </time>
-              )}
-              {origin && <p>{origin}</p>}
+              </OneLineText>
               {data.cost && (
                 <p>
                   {t("receipt.cost.active")} · {formatReceiptDuration(data.cost.activeMs, t)}

@@ -701,6 +701,10 @@
 .reply > div:not(.bubble) {
   align-self: stretch;
 }
+.reply > section:is([data-work-receipt], :has([data-work-receipt])) {
+  align-self: stretch;
+}
+
 .withSender > .avatar,
 .withSender > .reply {
   grid-row: 2;
@@ -1337,11 +1341,13 @@
   box-shadow: var(--shadow-soft);
   animation: drop 350ms var(--ease-out);
 }
-.turnEnd:empty {
+.turnEnd:not(:has(> *)) {
   display: none;
 }
 /* A quiet receipt keeps its hover and keyboard trigger without drawing an empty card. */
-.turnEnd:has(> [data-work-receipt="quiet"]:only-child > button[aria-expanded="false"]) {
+.turnEnd:has(> [data-work-receipt="quiet"] > button[aria-expanded="false"]):not(
+  :has(> :not([data-work-receipt]))
+) {
   padding: 0;
   background: none;
   box-shadow: none;

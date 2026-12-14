@@ -7,6 +7,7 @@
   font-size: var(--font-size-secondary);
 }
 .footer {
+  inline-size: 100%;
   margin-block-start: 4px;
 }
 .summary,
@@ -123,6 +124,7 @@
 }
 .questions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 8px;
   border: 1px solid var(--b2);
@@ -131,6 +133,7 @@
   animation: unfold var(--dur-base) var(--ease-out) both;
 }
 .question h4 {
+  white-space: nowrap;
   margin: 0 0 4px;
   color: var(--text);
   font-size: var(--font-size-body);
