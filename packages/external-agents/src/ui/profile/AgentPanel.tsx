@@ -94,18 +94,23 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
       </p>
     );
   const { bot, detected } = info;
+  const wslDistro = bot.wslDistro ?? undefined;
   const descriptor = bot.agentId === "custom" ? undefined : agentDescriptor(bot.agentId);
   const name = descriptor?.name ?? bot.name;
   const adapter = descriptor?.launch.kind === "adapter" ? descriptor.launch.adapter : undefined;
   const subject = { agentId: bot.agentId, botId: bot.botId };
   const call = (method: "externalAgents.installAdapter" | "externalAgents.removeAdapter") =>
     peer ? peer.call(method, { agentId: bot.agentId }, { timeoutMs: 600_000 }) : Promise.resolve();
+  const formatLogin = (command: string) =>
+    wslDistro ? t("externalAgents.wsl.loginCommand", { distro: wslDistro, command }) : command;
   return (
     <div className={styles.stack}>
-      {windows && (
+      {windows && info.isolation !== "sandbox" && (
         <p className={styles.band} data-tone="warn">
           <Icon name="warning" size={16} />
-          {t("externalAgents.windows.band")}
+          {wslDistro
+            ? t("externalAgents.wsl.unisolatedHint", { distro: wslDistro })
+            : t("externalAgents.windows.band")}
         </p>
       )}
       {defaults.notices.includes("codex_command_approvals") && (
@@ -155,7 +160,11 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
         <SettingsRow
           icon="terminal"
           tone="blue"
-          label={detected?.version ?? bot.custom?.command ?? name}
+          label={
+            wslDistro
+              ? `${detected?.version ?? bot.custom?.command ?? name} · ${t("externalAgents.wsl.badge", { distro: wslDistro })}`
+              : (detected?.version ?? bot.custom?.command ?? name)
+          }
           note={
             detected?.program ??
             info.chosenProgram ??
@@ -236,7 +245,7 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
             label={t("externalAgents.profile.accountValue", { name })}
             note={`${t("externalAgents.profile.accountNote", { vendor: descriptor.vendor })} · ${t(
               "externalAgents.panel.signIn",
-              { command: descriptor.loginCommand },
+              { command: formatLogin(descriptor.loginCommand) },
             )}`}
           />
         )}
@@ -249,12 +258,14 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
               icon="terminal"
               tone="blue"
               label={t("externalAgents.status.remoteLogin")}
-              note={descriptor.deviceLoginCommand}
+              note={formatLogin(descriptor.deviceLoginCommand)}
             >
               <Button
                 variant="pill"
                 onClick={() =>
-                  void navigator.clipboard.writeText(descriptor.deviceLoginCommand ?? "")
+                  void navigator.clipboard.writeText(
+                    formatLogin(descriptor.deviceLoginCommand ?? ""),
+                  )
                 }
               >
                 {t("externalAgents.status.copy")}
@@ -265,8 +276,7 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
           (() => {
             const loginCommand = (
               defaults.accountStatus.command ??
-              descriptor?.loginCommand ??
-              ""
+              (descriptor ? formatLogin(descriptor.loginCommand) : "")
             ).trim();
             return (
               <SettingsRow

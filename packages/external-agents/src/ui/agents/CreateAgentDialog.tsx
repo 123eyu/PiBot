@@ -27,6 +27,7 @@ export function CreateAgentDialog({
   detected,
   custom,
   program,
+  wsl,
   onClose,
   onBack,
   onCreated,
@@ -35,6 +36,7 @@ export function CreateAgentDialog({
   detected?: DetectedAgent;
   custom?: CustomAgent;
   program?: string;
+  wsl?: { distro: string; sandboxed: boolean; nodeAvailable?: boolean };
   onClose(): void;
   onBack?(): void;
   onCreated(botId: string): void;
@@ -48,18 +50,21 @@ export function CreateAgentDialog({
   const programMissing = !!presetId && presetDetection.status !== "installed";
   const platform = hostPlatform() ?? "darwin";
   const windows = platform === "win32";
+  const effectivePlatform = wsl ? "linux" : platform;
+  const sandboxAvailable = wsl ? wsl.sandboxed : !windows;
   const accent = agentId === "custom" ? "var(--prim)" : `var(--avatar-${AGENT_COLORS[agentId]})`;
   const descriptor = agentId === "custom" ? undefined : agentDescriptor(agentId);
   const name = custom?.name ?? descriptor?.name ?? "";
   const vendor = descriptor?.vendor ?? t("externalAgents.vendor.custom");
-  const allowances = agentAllowances({ id: agentId, custom: custom ?? null }, platform);
+  const allowances = agentAllowances({ id: agentId, custom: custom ?? null }, effectivePlatform);
   const adapter = descriptor?.launch.kind === "adapter" ? descriptor.launch.adapter : undefined;
+  const wslNodeMissing = !!wsl && !!adapter && wsl.nodeAvailable === false;
   const download = adapter && !detected?.adapter?.installed;
   const strict = useStrictSandbox();
   const [unisolated, setUnisolated] = useState(false);
   const [confirming, setConfirming] = useState<"isolation" | "danger">();
   const runUnisolated =
-    !strict && (windows ? !!detected?.confirmedUnisolated || unisolated : unisolated);
+    !strict && (!sandboxAvailable ? !!detected?.confirmedUnisolated || unisolated : unisolated);
   const agentNote = agentNoteKey(agentId, "agentNote");
   const sandboxNote = agentNoteKey(agentId, "agentSandboxNote");
   const allowed = [
@@ -79,7 +84,7 @@ export function CreateAgentDialog({
   ];
 
   const create = async (dangerConfirmed?: true) => {
-    if (!peer || programMissing) return;
+    if (!peer || programMissing || wslNodeMissing) return;
     setBusy(true);
     setFailure(undefined);
     try {
@@ -91,6 +96,7 @@ export function CreateAgentDialog({
           agentId,
           ...(custom ? { custom } : {}),
           ...(program ? { program } : {}),
+          ...(wsl ? { wslDistro: wsl.distro } : {}),
           ...(unisolated && runUnisolated ? { confirmUnisolated: true } : {}),
           ...(dangerConfirmed ? { dangerConfirmed } : {}),
         },
@@ -139,7 +145,7 @@ export function CreateAgentDialog({
           </Button>
           <Button
             loading={busy}
-            disabled={programMissing || (windows && !runUnisolated)}
+            disabled={programMissing || wslNodeMissing || (!sandboxAvailable && !runUnisolated)}
             onClick={() => void create()}
           >
             {t(
@@ -160,15 +166,26 @@ export function CreateAgentDialog({
         {!programMissing && (
           <div className={styles.lead}>
             <span>
-              {t("externalAgents.create.subtitle", {
-                program:
-                  program ??
-                  detected?.version ??
-                  descriptor?.commands[0] ??
-                  (custom ? [custom.command, ...custom.args].join(" ") : ""),
-              })}
+              {wsl
+                ? t("externalAgents.wsl.createSubtitle", {
+                    distro: wsl.distro,
+                    program: program ?? detected?.version ?? descriptor?.commands[0] ?? "",
+                  })
+                : t("externalAgents.create.subtitle", {
+                    program:
+                      program ??
+                      detected?.version ??
+                      descriptor?.commands[0] ??
+                      (custom ? [custom.command, ...custom.args].join(" ") : ""),
+                  })}
             </span>
           </div>
+        )}
+        {wslNodeMissing && wsl && (
+          <p className={styles.band} data-tone="warn">
+            <Icon name="warning" size={16} />
+            {t("externalAgents.wsl.nodeMissing", { distro: wsl.distro, name })}
+          </p>
         )}
         {presetId && (
           <>
@@ -176,9 +193,13 @@ export function CreateAgentDialog({
             <PresetInstallCard presetId={presetId} name={name} detection={presetDetection} />
           </>
         )}
-        {windows && !runUnisolated && (
+        {!sandboxAvailable && !runUnisolated && (
           <>
-            <p className={styles.note}>{t("externalAgents.windows.body", { name })}</p>
+            <p className={styles.note}>
+              {wsl
+                ? t("externalAgents.wsl.unisolatedHint", { distro: wsl.distro })
+                : t("externalAgents.windows.body", { name })}
+            </p>
             <p className={styles.band} data-tone="warn">
               <Icon name="warning" size={16} />
               {t("externalAgents.windows.advice")}
@@ -197,9 +218,8 @@ export function CreateAgentDialog({
                 ? t("externalAgents.create.accountValue", { name, vendor })
                 : t("externalAgents.create.accountValueCustom")}
             </dd>
-            {/* Without a sandbox (Windows) there is no write boundary, network list or opened
-              paths to describe; only how it runs. */}
-            {!windows && !runUnisolated && (
+            {/* Without a sandbox there is no write boundary, network list or opened paths to describe. */}
+            {sandboxAvailable && !runUnisolated && (
               <>
                 <dt>
                   <Icon name="folder" size={18} />
@@ -235,6 +255,7 @@ export function CreateAgentDialog({
           <RunModeControl
             strict={strict}
             unisolated={runUnisolated}
+            sandboxAvailable={sandboxAvailable}
             disabled={busy}
             change={(next) => {
               if (next) setConfirming("isolation");
@@ -243,11 +264,13 @@ export function CreateAgentDialog({
           />
           <p className={styles.note}>
             {/* An agent that does not ask inside Pi Bot's sandbox says so in place of the usual line. */}
-            {t(
-              windows || runUnisolated
-                ? "externalAgents.unisolated.hint"
-                : (sandboxNote ?? "externalAgents.create.runSandbox"),
-            )}
+            {wsl && sandboxAvailable && !runUnisolated
+              ? t("externalAgents.wsl.sandboxHint", { distro: wsl.distro })
+              : t(
+                  !sandboxAvailable || runUnisolated
+                    ? "externalAgents.unisolated.hint"
+                    : (sandboxNote ?? "externalAgents.create.runSandbox"),
+                )}
           </p>
         </section>
         {agentNote && (
@@ -256,7 +279,7 @@ export function CreateAgentDialog({
             {t(agentNote)}
           </p>
         )}
-        {descriptor?.codexCommandApprovals && !windows && !runUnisolated && (
+        {descriptor?.codexCommandApprovals && sandboxAvailable && !runUnisolated && (
           <p className={styles.band} data-tone="warn">
             <Icon name="warning" size={16} />
             {t("externalAgents.codexCommandApprovals", { name })}
