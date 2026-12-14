@@ -337,12 +337,32 @@ export function ConnectorDetails({
       )
     : undefined;
   const uninstallFinished = useRef(false);
+  const uninstalling = useRef<{ id: string; name: string } | null>(null);
+  const trackedUninstallDone = Boolean(
+    uninstalling.current &&
+      operations.rows.some(
+        (row) =>
+          row.installationId === uninstalling.current?.id &&
+          row.connectorId === null &&
+          row.operation?.kind === "uninstall" &&
+          row.operation.state === "done",
+      ),
+  );
+  // Once uninstall completes, the parent removes the installation from its list, which clears
+  // `uninstallTarget` before `uninstallInfo?.removed` can be observed. Close the drawer in both cases.
+  const uninstallCompleted =
+    Boolean(uninstallInfo?.removed) ||
+    trackedUninstallDone ||
+    (uninstalling.current !== null && !uninstallTarget);
   useEffect(() => {
-    if (!uninstallTarget || !uninstallInfo?.removed || uninstallFinished.current) return;
+    if (!uninstallCompleted || uninstallFinished.current) return;
     uninstallFinished.current = true;
-    onRemoved?.(uninstallTarget.name);
+    const removedName = uninstallTarget?.name ?? uninstalling.current?.name ?? name;
+    uninstalling.current = null;
+    setConfirmKind(undefined);
+    onRemoved?.(removedName);
     close();
-  }, [close, onRemoved, uninstallInfo?.removed, uninstallTarget]);
+  }, [close, name, onRemoved, uninstallCompleted, uninstallTarget]);
 
   const updateFromSource = async (confirmed: boolean) => {
     if (!connector || disabled) return;
@@ -445,19 +465,22 @@ export function ConnectorDetails({
 
   const runUninstall = () => {
     if (!uninstallTarget) return;
+    const target = uninstallTarget;
+    uninstalling.current = { id: target.installation.id, name: target.name };
     void action
       .run((peer, signal) =>
         peer.call(
           "plugins.uninstall",
           {
-            installationId: uninstallTarget.installation.id,
-            expectedRevision: uninstallTarget.installation.revision,
+            installationId: target.installation.id,
+            expectedRevision: target.installation.revision,
           },
           { signal },
         ),
       )
       .then((result) => {
-        if (result) operations.track(result.operationId, uninstallTarget.installation.id, null);
+        if (result) operations.track(result.operationId, target.installation.id, null);
+        else uninstalling.current = null;
       });
   };
 

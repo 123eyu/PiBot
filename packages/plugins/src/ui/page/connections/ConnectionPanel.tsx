@@ -89,12 +89,30 @@ export function ConnectionPanel({
     ? uninstallPresentation(installation, operations.rows, connectors)
     : undefined;
   const uninstallFinished = useRef(false);
+  const uninstalling = useRef<{ id: string; name: string } | null>(null);
+  const trackedUninstallDone = Boolean(
+    uninstalling.current &&
+      operations.rows.some(
+        (row) =>
+          row.installationId === uninstalling.current?.id &&
+          row.connectorId === null &&
+          row.operation?.kind === "uninstall" &&
+          row.operation.state === "done",
+      ),
+  );
+  const uninstallCompleted =
+    Boolean(uninstallInfo?.removed) ||
+    trackedUninstallDone ||
+    (uninstalling.current !== null && !installation);
   useEffect(() => {
-    if (!installation || !uninstallInfo?.removed || uninstallFinished.current) return;
+    if (!uninstallCompleted || uninstallFinished.current) return;
     uninstallFinished.current = true;
-    onRemoved?.(name);
+    const removedName = uninstalling.current?.name ?? name;
+    uninstalling.current = null;
+    setConfirmDelete(false);
+    onRemoved?.(removedName);
     close();
-  }, [close, installation, name, onRemoved, uninstallInfo?.removed]);
+  }, [close, name, onRemoved, uninstallCompleted]);
 
   // Push into a single service's ConnectorDetails in-place (replaces the panel content with breadcrumb).
   if (activeServiceId) {
@@ -216,19 +234,22 @@ export function ConnectionPanel({
           disabled: action.disabled || Boolean(uninstallInfo?.pending),
           onCancel: () => setConfirmDelete(false),
           onConfirm: () => {
+            const target = installation;
+            uninstalling.current = { id: target.id, name };
             void action
               .run((peer, signal) =>
                 peer.call(
                   "plugins.uninstall",
                   {
-                    installationId: installation.id,
-                    expectedRevision: installation.revision,
+                    installationId: target.id,
+                    expectedRevision: target.revision,
                   },
                   { signal },
                 ),
               )
               .then((result) => {
-                if (result) operations.track(result.operationId, installation.id, null);
+                if (result) operations.track(result.operationId, target.id, null);
+                else uninstalling.current = null;
               });
           },
         }
