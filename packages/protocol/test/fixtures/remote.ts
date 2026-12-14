@@ -55,7 +55,7 @@ const endpointRow = {
 export const remoteMethodCases = {
   "remote.locations.discover": {
     params: {},
-    result: { ssh: [], wsl: [] },
+    result: { ssh: [] as never[], wsl: [] as never[] },
     badParams: { unexpected: true },
     badResult: {},
   },
