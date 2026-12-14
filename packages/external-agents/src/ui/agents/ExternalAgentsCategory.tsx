@@ -92,11 +92,21 @@ export function useAgentCreated() {
  * The 「外部 Agent」 category of New Bot's role browser (external-agents.html `pick`): agents found
  * on this computer with their versions, an install link for the missing ones, and a custom command.
  */
-export function ExternalAgentsCategory({ focusAgent }: { focusAgent?: KnownAgentId }) {
+export function ExternalAgentsCategory({
+  focusAgent,
+  onCreated,
+}: {
+  focusAgent?: KnownAgentId;
+  onCreated?(botId: string): void;
+}) {
   const t = useT();
   const agents = useAgents();
   const created = useAgentCreated();
   const [open, setOpen] = useState<ExternalAgentId>();
+  const complete = (botId: string) => {
+    setOpen(undefined);
+    (onCreated ?? created)(botId);
+  };
   return (
     <div className={styles.stack}>
       <p className={styles.note}>
@@ -182,14 +192,14 @@ export function ExternalAgentsCategory({ focusAgent }: { focusAgent?: KnownAgent
       </div>
       <p className={styles.note}>{t("externalAgents.privacyNote")}</p>
       {open === "custom" && (
-        <CustomAgentDialog onClose={() => setOpen(undefined)} onCreated={created} />
+        <CustomAgentDialog onClose={() => setOpen(undefined)} onCreated={complete} />
       )}
       {open && open !== "custom" && (
         <CreateAgentDialog
           agentId={open as KnownAgentId}
           detected={agents.agent(open)}
           onClose={() => setOpen(undefined)}
-          onCreated={created}
+          onCreated={complete}
         />
       )}
     </div>
