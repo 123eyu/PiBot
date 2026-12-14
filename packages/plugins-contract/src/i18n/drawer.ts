@@ -148,9 +148,9 @@ export const connectionDrawerZh = {
   "connections.drawer.thingOutsideTitle": "它在沙箱外、以你的身份运行",
   "connections.drawer.thingOutsideNote":
     "官方程序在沙箱里登录不了；会直接联网并访问你账号能访问的文件和网络，Pi Bot 记录每一次运行",
-  "connections.drawer.thingPrivacyTitle": "登录时会采集设备信息，凭据存在系统钥匙串",
+  "connections.drawer.thingPrivacyTitle": "登录时会采集设备信息，凭据存在系统凭据存储",
   "connections.drawer.thingPrivacyNote":
-    "登录信息存在系统钥匙串，Pi Bot 拿不到；随时可以退出登录或删除程序",
+    "登录信息存在系统凭据存储，Pi Bot 拿不到；随时可以退出登录或删除程序",
   "connections.drawer.seeFullDescription": "展开查看完整说明",
   "connections.drawer.seeFullDescriptionWithMeta": "展开查看完整说明：会连哪些网站、版本和校验值",
   "connections.drawer.hideFullDescription": "收起完整说明",
@@ -417,7 +417,7 @@ export const connectionDrawerEn: Record<keyof typeof connectionDrawerZh, string>
   "connections.drawer.thingOutsideNote":
     "The official program can't sign in inside the sandbox; it connects directly with your account's file and network access, and Pi Bot records every run",
   "connections.drawer.thingPrivacyTitle":
-    "Sign-in collects device info; credentials stay in Keychain",
+    "Sign-in collects device info; credentials stay in system credential storage",
   "connections.drawer.thingPrivacyNote":
     "Credentials stay in system storage where Pi Bot can't read them; sign out or delete the program anytime",
   "connections.drawer.seeFullDescription": "See full description",

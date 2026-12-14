@@ -196,6 +196,7 @@ export const workspaceZh = {
   "workspace.connectHint": "应用 · MCP · 技能 · 资料库",
   "workspace.describeJob": "说说它要做什么",
   "workspace.describeHint": "一句话就够，名字、头像、要的权限它会在第一次对话里问你。",
+  "workspace.credentialPrompt": "如果系统要求解锁凭据存储，请确认提示。",
   "workspace.keychainWait": "如果系统弹出钥匙串窗口，请选择「始终允许」",
   "workspace.modelNote": "在模型与密钥中管理可用模型",
 
@@ -646,6 +647,8 @@ export const workspaceEn = {
   "workspace.describeJob": "Tell it what to do",
   "workspace.describeHint":
     "One sentence is enough. It will ask about its name, avatar and permissions in your first conversation.",
+  "workspace.credentialPrompt":
+    "If the system asks to unlock credential storage, follow its prompt.",
   "workspace.keychainWait": "If a keychain dialog appears, choose “Always Allow”.",
   "workspace.modelNote": "Manage available models in Models & Keys",
 

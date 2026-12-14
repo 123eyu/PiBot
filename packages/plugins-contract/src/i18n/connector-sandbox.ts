@@ -136,7 +136,7 @@ export const connectorSandboxZh = {
   "connectors.outsideSandbox.suggest.ai_config_path":
     "它的命令在另一个 AI 工具的设置文件夹里（例如 ~/.codex、~/.claude），沙箱看不到那里，在沙箱里多半启动不了。如果你信任它，可以让它在沙箱外运行。",
   "connectors.outsideSandbox.suggest.sandbox_start_failed":
-    "它在沙箱里没能启动。如果它需要你的钥匙串、登录或本机工具，而你信任它，可以让它在沙箱外运行。",
+    "它在沙箱里没能启动。如果它需要系统凭据、登录或本机工具，而你信任它，可以让它在沙箱外运行。",
   "connectors.startFailure.launcher.node":
     "无法启动 Node.js（node）。这条连接用它运行 JavaScript。安装后再试一次。",
   "connectors.startFailure.launcher.npx":
@@ -190,7 +190,7 @@ export const connectorSandboxZh = {
   "connectors.startFailure.denials": "沙箱拒绝了：",
   "connectors.startFailure.denial.credential_read": "读取登录信息 {target}",
   "connectors.startFailure.denial.protected_read": "读取受保护的位置 {target}",
-  "connectors.startFailure.denial.keychain": "钥匙串",
+  "connectors.startFailure.denial.keychain": "系统凭据存储",
   "connectors.startFailure.denial.system_service": "系统服务 {target}",
   "connectors.startFailure.denial.network": "连接 {target}",
   "connectors.startFailure.denial.other": "{target}",
@@ -358,7 +358,7 @@ export const connectorSandboxEn: Record<keyof typeof connectorSandboxZh, string>
   "connectors.outsideSandbox.suggest.ai_config_path":
     "Its command is inside another AI tool's settings folder (such as ~/.codex or ~/.claude), which the sandbox cannot see, so it will most likely not start in the sandbox. If you trust it, you can run it outside the sandbox.",
   "connectors.outsideSandbox.suggest.sandbox_start_failed":
-    "It did not start in the sandbox. If it needs your Keychain, a login or local tools, and you trust it, you can run it outside the sandbox.",
+    "It did not start in the sandbox. If it needs system credentials, a login or local tools, and you trust it, you can run it outside the sandbox.",
   "connectors.startFailure.launcher.node":
     "Couldn’t start Node.js (node). This connection uses it to run JavaScript. Install it and try again.",
   "connectors.startFailure.launcher.npx":
@@ -413,7 +413,7 @@ export const connectorSandboxEn: Record<keyof typeof connectorSandboxZh, string>
   "connectors.startFailure.denials": "The sandbox refused:",
   "connectors.startFailure.denial.credential_read": "Reading login data {target}",
   "connectors.startFailure.denial.protected_read": "Reading a protected location {target}",
-  "connectors.startFailure.denial.keychain": "Keychain",
+  "connectors.startFailure.denial.keychain": "System credential storage",
   "connectors.startFailure.denial.system_service": "System service {target}",
   "connectors.startFailure.denial.network": "Connecting to {target}",
   "connectors.startFailure.denial.other": "{target}",

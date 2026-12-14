@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { createTranslator, type Language, toIntlLocale } from "@pibot/i18n";
+import { createTranslator, credentialStoreKey, type Language, toIntlLocale } from "@pibot/i18n";
 import type { LiveActivity, UiNavigation } from "@pibot/protocol";
 import type { TrayState } from "@pibot/routines/host";
 import { INDEFINITE_PAUSE_UNTIL, isIndefinitePause } from "@pibot/routines-contract";
@@ -172,7 +172,11 @@ export function createTray(options: {
         label: t("tray.stopComputerAll"),
         click: () => options.computerUse?.stopAll(),
       });
-    if (keyringNotice) rows.push({ label: t("tray.keyringRestart"), enabled: false });
+    if (keyringNotice)
+      rows.push({
+        label: t("tray.keyringRestart", { store: t(credentialStoreKey(process.platform)) }),
+        enabled: false,
+      });
     if (inboxCount > 0)
       rows.push({
         label: t("tray.waiting", { count: inboxCount }),
@@ -325,7 +329,7 @@ export function notifyKeyringRestart(language: Language): boolean {
   const t = createTranslator(language);
   new Notification({
     title: t("tray.keyringRestartTitle"),
-    body: t("tray.keyringRestartBody"),
+    body: t("tray.keyringRestartBody", { store: t(credentialStoreKey(process.platform)) }),
   }).show();
   return true;
 }

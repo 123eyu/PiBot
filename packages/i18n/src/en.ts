@@ -173,8 +173,12 @@ const common = {
   "welcome.stage.readyBubble": "Ready! Tell me one thing on your mind today 🙌",
   "welcome.privacy.intro":
     "Chats, files, and keys stay on this computer. Pi Bot collects no usage data.",
+  "credentialStore.darwin": "system Keychain",
+  "credentialStore.win32": "Windows credential store",
+  "credentialStore.linux": "system keyring",
+  "credentialStore.other": "system credential store",
   "welcome.privacy.model":
-    "Keys are stored encrypted in this computer’s keychain — never uploaded or written to logs. Change anytime in Settings · Models.",
+    "Keys are stored encrypted in {store} — never uploaded or written to logs. Change anytime in Settings · Models.",
   "welcome.privacy.helper":
     "Pi can chat about anything; helpers specialize in one area. Invite more anytime or put them in a group.",
   "welcome.privacy.permissions":
