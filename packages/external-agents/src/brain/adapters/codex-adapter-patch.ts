@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 export const CODEX_ADAPTER_SOURCE_SHA256 =
   "733b7521c2a437a34ed016d45a6f46bebff2bac123a172467574ee827db98b99";
 export const CODEX_ADAPTER_PATCHED_SHA256 =
-  "a2c61c918decd5f7874828e3da05175c22e5034f31f673a7337e7dd47ad941e7";
+  "d4f3543d925b8daed0f30399f758541dc5562062461e0d498ead80b9f4794e59";
 
 export const CODEX_MANAGED_APPROVALS = "PIBOT_CODEX_MANAGED_APPROVALS";
 
@@ -24,6 +24,16 @@ const replacements = [
       const model = /\bModel metadata for ['"\x60]([a-z\d][a-z\d._/-]{0,119})['"\x60] not found\b/i.exec(line)?.[1];
       if (model) process.stderr.write("Model metadata for '" + model + "' not found\n");
     }`,
+  ],
+  [
+    "      const completedPlan = eventHandler.takeCompletedPlan();",
+    `      // ACP v1 would otherwise return end_turn even for a failed CLI turn.
+      if (turnCompleted.turn.status === "failed") {
+        const failure = eventHandler.getTurnFailure(turnCompleted.turn);
+        if (failure) throw new RequestError(failure.code, failure.message, failure.data);
+        throw RequestError.internalError();
+      }
+      const completedPlan = eventHandler.takeCompletedPlan();`,
   ],
   ['        trust_level: "trusted"', `        trust_level: ${enabled} ? "untrusted" : "trusted"`],
   [
