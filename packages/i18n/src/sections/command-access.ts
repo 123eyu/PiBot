@@ -18,8 +18,8 @@ export const commandAccessZh = {
     "本次 Docker 客户端未隔离，仅通过专用通道直接执行 Docker，不执行宿主 Shell",
   "paths.importNote":
     "普通命令、后台命令、Docker 和自动检查共用命令搜索路径。仅导入路径，不导入密钥或其他环境变量，不授予目录写权限。包管理器要求的版本需事先准备好，检查时不会自动安装。",
-  "paths.automaticOne": "自动使用的 {count} 个目录",
-  "paths.automaticMany": "自动使用的 {count} 个目录",
+  "paths.automatic.one": "自动使用的 {count} 个目录",
+  "paths.automatic": "自动使用的 {count} 个目录",
   "paths.view": "查看",
   "paths.extra": "额外目录",
   "paths.extraHint": "只有工具装在这些目录以外时才需要填，每行一个。",
@@ -86,8 +86,8 @@ export const commandAccessEn: Record<keyof typeof commandAccessZh, string> = {
     "This Docker client is not isolated; the dedicated channel runs Docker directly, not a host shell",
   "paths.importNote":
     "Commands, background commands, Docker and auto-checks share command search paths. Only paths are imported, not secrets or other environment variables; no write access is granted. Prepare the required package-manager version in advance; checks do not install it automatically.",
-  "paths.automaticOne": "{count} directory used automatically",
-  "paths.automaticMany": "{count} directories used automatically",
+  "paths.automatic.one": "{count} directory used automatically",
+  "paths.automatic": "{count} directories used automatically",
   "paths.view": "View",
   "paths.extra": "Extra directories",
   "paths.extraHint": "Only add directories for tools installed elsewhere, one per line.",

@@ -149,7 +149,7 @@ export function LaunchPaths() {
   return (
     <details className={layoutStyles.inset}>
       <summary>
-        {t(paths.length === 1 ? "paths.automaticOne" : "paths.automaticMany", {
+        {t(paths.length === 1 ? "paths.automatic.one" : "paths.automatic", {
           count: paths.length,
         })}
         {paths.length > 0 && <> · {t("paths.view")}</>}
