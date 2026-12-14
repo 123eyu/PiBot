@@ -1,6 +1,6 @@
 import { RpcError, RpcErrorCodes } from "@pibot/protocol";
 import { Overlay, botPanelStyles as styles, useRpc, useRpcEvent, useT } from "@pibot/renderer-kit";
-import { Button, Chip, IconTile, Switch } from "@pibot/ui";
+import { Button, IconTile, OneLineText, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import folderStyles from "./used-folders.module.css";
 
@@ -8,6 +8,7 @@ type Owner = { botId: string; groupId?: never } | { groupId: string; botId?: nev
 type Folder = {
   id: string;
   name: string;
+  path?: string;
   topicCount?: number;
   routineCount?: number;
   sensitive?: boolean;
@@ -173,7 +174,7 @@ export function UsedFolders(owner: Owner) {
   const failureMessage = failed === "unsupported" ? "log.unsupported" : "log.actionError";
   return (
     <section className={styles.section}>
-      <h2>{t("folders.usedTitle")}</h2>
+      <h2>{t(groupId ? "folders.usedTitle" : "folders.botUsedTitle")}</h2>
       <p className={styles.note}>{t(groupId ? "folders.groupUsedNote" : "folders.usedNote")}</p>
       {error ? (
         <p role="alert" className={styles.error}>
@@ -200,10 +201,14 @@ export function UsedFolders(owner: Owner) {
                 onClick={() => reveal(folder.id)}
               >
                 <IconTile icon="folder" tone="amber" size="lg" />
-                <span className={styles.folderName}>{folder.name}</span>
-                {removable && folder.sensitive && (
-                  <Chip tone="warn">{t("folders.sensitiveActive")}</Chip>
-                )}
+                <span className={folderStyles.folderText}>
+                  <OneLineText>{folder.name}</OneLineText>
+                  {folder.path && (
+                    <OneLineText className={folderStyles.location} title={folder.path}>
+                      {folder.path}
+                    </OneLineText>
+                  )}
+                </span>
               </button>
             );
             return removable ? (

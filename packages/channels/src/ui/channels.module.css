@@ -261,3 +261,9 @@
 .menuKey {
   user-select: all;
 }
+
+.profileHead h2 {
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
+}
