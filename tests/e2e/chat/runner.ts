@@ -134,6 +134,9 @@ export async function runAcceptance(root: string) {
     assert.equal(f.counts().researcher, undefined);
   });
   await exerciseCase("审批归属 / 群权限独立于单聊 / 拒绝不执行", "approval", async (f) => {
+    // Verified-sandbox commands default to running without asking; pin ask mode so this scenario
+    // exercises group vs. DM approval card ownership and denial.
+    await f.client.call("permissions.set", { sandboxCommandMode: "ask" });
     await f.client.call("bots.update", {
       botId: f.researcher.id,
       permissionOverrides: { run_command: "never" },
