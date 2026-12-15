@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import type { Logger } from "@pibot/observability";
 import { tokens as uiTokens } from "@pibot/ui/tokens";
-import { BrowserWindow, ipcMain, nativeTheme, screen, session } from "electron";
+import * as electron from "electron";
 import {
   TRAY_POPOVER_ACTION,
   TRAY_POPOVER_READY,
@@ -123,6 +123,7 @@ html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font
 </style></head><body><div id="host"></div></body></html>`;
 
 function positionPopover(
+  screen: typeof electron.screen,
   anchor: Electron.Rectangle | undefined,
   size: { width: number; height: number },
 ) {
@@ -171,7 +172,10 @@ export function createTrayPopoverWindow(options: {
   onAction(action: Exclude<TrayPopoverAction, { kind: "size" | "close" }>): void;
   onWillShow?(): void;
 }) {
-  let window: BrowserWindow | undefined;
+  const { BrowserWindow, ipcMain, nativeTheme, screen, session } = electron;
+  // Lightweight headless test fixtures mock only Tray/Menu; fall back to the native menu there.
+  if (!BrowserWindow || !ipcMain || !screen || !session) return undefined;
+  let window: Electron.BrowserWindow | undefined;
   let ready = false;
   let sized = false;
   let visible = false;
@@ -225,7 +229,7 @@ export function createTrayPopoverWindow(options: {
     visible = true;
     openId++;
     sendState();
-    window.setBounds(positionPopover(anchor, size));
+    window.setBounds(positionPopover(screen, anchor, size));
     try {
       window.setAlwaysOnTop(true, "pop-up-menu");
     } catch {
@@ -242,7 +246,7 @@ export function createTrayPopoverWindow(options: {
       .fromPartition(PARTITION)
       .setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     const created = new BrowserWindow({
-      ...positionPopover(anchor, size),
+      ...positionPopover(screen, anchor, size),
       show: false,
       frame: false,
       transparent: true,
@@ -336,7 +340,7 @@ export function createTrayPopoverWindow(options: {
         return;
       }
       if (window && !window.isDestroyed()) {
-        window.setBounds(positionPopover(anchor, size));
+        window.setBounds(positionPopover(screen, anchor, size));
       }
       return;
     }
