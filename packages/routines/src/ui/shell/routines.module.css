@@ -746,9 +746,6 @@
   padding: 4px 12px;
   font-size: var(--font-size-secondary);
 }
-.pageTitle > .note {
-  padding-left: 42px;
-}
 .formCard .card,
 .formCard .runCard {
   box-shadow: none;
