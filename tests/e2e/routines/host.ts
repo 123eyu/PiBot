@@ -97,16 +97,25 @@ export async function exerciseTray(f: M3Fixture) {
         () => f.rpc.call("routines.summary", undefined),
         (s) => ok(s.pausedUntil),
       );
-    // Pause choices live in one submenu; while paused the block is a single resume row.
+    // Pause and resume choices live inside the "例行任务" submenu (Design 12 native menu).
+    const routineSubmenu = () => {
+      const submenu = capture.rows.find((r) => r.submenu)?.submenu;
+      assert(submenu, "expected routines submenu");
+      return submenu;
+    };
     const pauseChoices = () => {
-      const choices = capture.rows.find((r) => r.submenu)?.submenu;
-      assert.equal(choices?.length, 3);
+      const submenu = routineSubmenu();
+      const headerAt = submenu.findIndex((r) => r.label === "暂停例行任务" && r.enabled === false);
+      assert(headerAt >= 0, "expected pause header inside routines submenu");
+      const choices = submenu.slice(headerAt + 1);
+      assert.equal(choices.length, 3);
       return choices;
     };
     const resume = async () => {
-      const row = capture.rows.find((r) => r.click && r.label?.endsWith("· 恢复"));
+      const submenu = routineSubmenu();
+      const row = submenu.find((r) => r.click && r.label?.endsWith("· 恢复"));
       assert(row?.enabled);
-      assert(!capture.rows.some((r) => r.submenu));
+      assert(!submenu.some((r) => r.label === "暂停例行任务"));
       row.click?.();
       await summaryWhere("真实托盘恢复RPC", (at) => at === null);
       await push();
