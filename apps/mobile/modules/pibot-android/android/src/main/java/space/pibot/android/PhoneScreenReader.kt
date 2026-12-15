@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.Build
+import android.os.SystemClock
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -47,12 +48,13 @@ data class ScreenSnapshot(
  * redaction before anything leaves native code.
  */
 object PhoneScreenReader {
-  private const val MAX_DEPTH = 64
+  private const val MAX_DEPTH = 48
+  private const val MAX_NODES = 1_200
+  private const val MAX_CAPTURE_MS = 2_000L
   private const val MAX_ELEMENTS = 600
   private const val MAX_TEXTS = 200
   private const val MAX_TEXT_LEN = 500
   private const val MAX_DESCENDANT_TEXT_LEN = 120
-  private const val MAX_DESCENDANT_DEPTH = 8
   private const val DEDUPE_PX = 24
 
   private val GENERIC_VIEW_IDS = setOf(
@@ -163,37 +165,6 @@ object PhoneScreenReader {
     return raw
   }
 
-  /**
-   * Collects visible non-password child text for clickable containers (e.g. Taobao/Weex/RN search
-   * bars and cards whose ViewGroup has empty text while a child TextView holds the label).
-   */
-  private fun collectDescendantText(root: AccessibilityNodeInfo): String {
-    val parts = ArrayList<String>(4)
-    val seen = HashSet<String>()
-    var totalLen = 0
-
-    fun scan(node: AccessibilityNodeInfo, depth: Int) {
-      if (depth > MAX_DESCENDANT_DEPTH || totalLen >= MAX_DESCENDANT_TEXT_LEN) return
-      val count = node.childCount
-      for (i in 0 until count) {
-        if (totalLen >= MAX_DESCENDANT_TEXT_LEN) return
-        val child = node.getChild(i) ?: continue
-        if (PhoneControlGuard.isPasswordNode(child)) continue
-        if (child.isVisibleToUser) {
-          val label = nodeDisplayText(child, false)
-          if (label.isNotEmpty() && seen.add(label)) {
-            parts.add(label)
-            totalLen += label.length + 1
-          }
-        }
-        scan(child, depth + 1)
-      }
-    }
-
-    scan(root, 0)
-    return parts.joinToString(" ").take(MAX_DESCENDANT_TEXT_LEN)
-  }
-
   fun capture(service: AccessibilityService, locked: Boolean): ScreenSnapshot {
     val (width, height) = screenSize(service)
     if (locked) {
@@ -295,28 +266,54 @@ object PhoneScreenReader {
     val elements = ArrayList<SnapshotElement>()
     val texts = ArrayList<String>()
     val seenTexts = HashSet<String>()
+    val seenCoordsByText = HashMap<String, ArrayList<Long>>()
     val bounds = Rect()
     val screenArea = width.toLong() * height.toLong()
+    val deadlineMs = SystemClock.uptimeMillis() + MAX_CAPTURE_MS
+    var visitedNodes = 0
+    var budgetExhausted = false
 
-    fun hasDuplicateNear(text: String, cx: Int, cy: Int): Boolean =
-      elements.any { existing ->
-        existing.text == text &&
-          kotlin.math.abs(existing.centerX - cx) + kotlin.math.abs(existing.centerY - cy) <= DEDUPE_PX
+    fun packCoord(cx: Int, cy: Int): Long = (cx.toLong() shl 32) or (cy.toLong() and 0xffffffffL)
+
+    fun hasDuplicateNear(text: String, cx: Int, cy: Int): Boolean {
+      val list = seenCoordsByText[text] ?: return false
+      for (packed in list) {
+        val ex = (packed shr 32).toInt()
+        val ey = packed.toInt()
+        if (kotlin.math.abs(ex - cx) + kotlin.math.abs(ey - cy) <= DEDUPE_PX) return true
       }
+      return false
+    }
 
-    fun walk(node: AccessibilityNodeInfo, depth: Int) {
-      if (depth > MAX_DEPTH || (elements.size >= MAX_ELEMENTS && texts.size >= MAX_TEXTS)) return
+    fun recordCoord(text: String, cx: Int, cy: Int) {
+      if (text.isEmpty()) return
+      seenCoordsByText.getOrPut(text) { ArrayList(2) }.add(packCoord(cx, cy))
+    }
+
+    // Single-pass walk: returns visible non-password text summary from this subtree so empty
+    // clickable containers (e.g. Taobao/Weex search bars) inherit child labels with ZERO extra
+    // cross-process Binder IPC calls.
+    fun walk(node: AccessibilityNodeInfo, depth: Int): String {
+      if (budgetExhausted || depth > MAX_DEPTH || (elements.size >= MAX_ELEMENTS && texts.size >= MAX_TEXTS)) {
+        return ""
+      }
+      visitedNodes++
+      if (visitedNodes > MAX_NODES || (visitedNodes and 31 == 0 && SystemClock.uptimeMillis() >= deadlineMs)) {
+        budgetExhausted = true
+        return ""
+      }
+      if (!node.isVisibleToUser) return ""
       node.getBoundsInScreen(bounds)
       val visibleArea = bounds.width() > 0 && bounds.height() > 0 &&
         bounds.right > 0 && bounds.bottom > 0 && bounds.left < width && bounds.top < height
-      // Skip off-screen invisible branches (recycled RecyclerView items), while still descending
-      // through on-screen transparent wrappers whose children are visible (Weex / RN / ad dialogs).
-      if (!node.isVisibleToUser && !visibleArea) return
 
       val isPassword = PhoneControlGuard.isPasswordNode(node)
       val ownText = nodeDisplayText(node, isPassword)
       val nodeArea = bounds.width().toLong() * bounds.height().toLong()
       val reasonableContainer = screenArea > 0 && nodeArea * 100L < screenArea * 55L
+      val rectCopy = if (visibleArea) Rect(bounds) else null
+      val cx = rectCopy?.centerX()?.coerceIn(0, width - 1) ?: 0
+      val cy = rectCopy?.centerY()?.coerceIn(0, height - 1) ?: 0
 
       val interactive =
         node.isClickable ||
@@ -326,14 +323,11 @@ object PhoneScreenReader {
           node.isScrollable ||
           isPassword
 
-      if (node.isVisibleToUser && visibleArea && interactive && elements.size < MAX_ELEMENTS) {
-        var displayText = ownText
-        if (displayText.isEmpty() && !isPassword && !node.isScrollable && reasonableContainer) {
-          displayText = collectDescendantText(node)
-        }
-        if (displayText.isEmpty() && !isPassword) {
-          shortViewId(node.viewIdResourceName)?.let { displayText = "[id:$it]" }
-        }
+      var containerSlot = -1
+      var containerNeedsLabel = false
+      val viewIdName = node.viewIdResourceName
+
+      if (visibleArea && rectCopy != null && interactive && elements.size < MAX_ELEMENTS) {
         val states = buildList(8) {
           if (node.isClickable) add("clickable")
           if (node.isLongClickable) add("long_clickable")
@@ -346,29 +340,30 @@ object PhoneScreenReader {
           if (isPassword) add("password")
         }
         val role = mapRole(node, isPassword)
-        val rectCopy = Rect(bounds)
         val id = elements.size + 1
+        containerSlot = elements.size
+        containerNeedsLabel = ownText.isEmpty() && !isPassword && !node.isScrollable && reasonableContainer
         elements.add(
           SnapshotElement(
             id = id,
             role = role,
-            text = displayText,
-            centerX = rectCopy.centerX().coerceIn(0, width - 1),
-            centerY = rectCopy.centerY().coerceIn(0, height - 1),
+            text = ownText,
+            centerX = cx,
+            centerY = cy,
             bounds = rectCopy,
             packageName = node.packageName?.toString(),
-            viewId = node.viewIdResourceName,
+            viewId = viewIdName,
             isPassword = isPassword,
             isEditable = node.isEditable,
             states = states,
           ),
         )
-        if (displayText.isNotEmpty()) seenTexts.add(displayText)
-      } else if (node.isVisibleToUser && visibleArea && !isPassword) {
-        val rectCopy = Rect(bounds)
-        val cx = rectCopy.centerX().coerceIn(0, width - 1)
-        val cy = rectCopy.centerY().coerceIn(0, height - 1)
-        val tappableSize = bounds.width() >= 12 && bounds.height() >= 12 && reasonableContainer
+        if (ownText.isNotEmpty()) {
+          seenTexts.add(ownText)
+          recordCoord(ownText, cx, cy)
+        }
+      } else if (visibleArea && rectCopy != null && !isPassword) {
+        val tappableSize = rectCopy.width() >= 12 && rectCopy.height() >= 12 && reasonableContainer
         if (ownText.isNotEmpty()) {
           // Expose visible non-clickable text/image targets (OnTouchListener search bars, ad
           // "跳过"/"关闭" labels, Flutter/Weex text) as tappable elements with real coordinates.
@@ -383,24 +378,25 @@ object PhoneScreenReader {
                 centerY = cy,
                 bounds = rectCopy,
                 packageName = node.packageName?.toString(),
-                viewId = node.viewIdResourceName,
+                viewId = viewIdName,
                 isPassword = false,
                 isEditable = false,
                 states = states,
               ),
             )
             seenTexts.add(ownText)
+            recordCoord(ownText, cx, cy)
           } else if (texts.size < MAX_TEXTS && seenTexts.add(ownText)) {
             texts.add(ownText)
           }
         } else if (
           tappableSize &&
-          bounds.width() <= 320 &&
-          bounds.height() <= 320 &&
+          rectCopy.width() <= 320 &&
+          rectCopy.height() <= 320 &&
           elements.size < MAX_ELEMENTS
         ) {
           // Icon-only close/skip/search views (e.g. ad "×" ImageView with OnTouchListener).
-          val shortId = shortViewId(node.viewIdResourceName)
+          val shortId = shortViewId(viewIdName)
           if (shortId != null && ACTIONABLE_VIEW_ID_REGEX.containsMatchIn(shortId)) {
             val tag = "[id:$shortId]"
             if (!hasDuplicateNear(tag, cx, cy)) {
@@ -413,25 +409,55 @@ object PhoneScreenReader {
                   centerY = cy,
                   bounds = rectCopy,
                   packageName = node.packageName?.toString(),
-                  viewId = node.viewIdResourceName,
+                  viewId = viewIdName,
                   isPassword = false,
                   isEditable = false,
                   states = if (!node.isEnabled) listOf("disabled") else emptyList(),
                 ),
               )
+              recordCoord(tag, cx, cy)
             }
           }
         }
       }
 
       val childCount = node.childCount
-      for (i in 0 until childCount) {
-        val child = node.getChild(i) ?: continue
-        walk(child, depth + 1)
+      val summary = StringBuilder()
+      if (!isPassword && ownText.isNotEmpty()) {
+        summary.append(ownText.take(MAX_DESCENDANT_TEXT_LEN))
       }
+      for (i in 0 until childCount) {
+        if (budgetExhausted) break
+        val child = node.getChild(i) ?: continue
+        val childText = walk(child, depth + 1)
+        if (!isPassword && childText.isNotEmpty() && summary.length < MAX_DESCENDANT_TEXT_LEN) {
+          if (summary.isNotEmpty()) summary.append(' ')
+          summary.append(childText)
+        }
+      }
+
+      if (containerSlot >= 0) {
+        var resolved = if (containerNeedsLabel && summary.isNotEmpty()) {
+          summary.toString().take(MAX_DESCENDANT_TEXT_LEN)
+        } else {
+          ownText
+        }
+        if (resolved.isEmpty() && !isPassword) {
+          shortViewId(viewIdName)?.let { resolved = "[id:$it]" }
+        }
+        if (resolved != ownText && resolved.isNotEmpty()) {
+          val el = elements[containerSlot]
+          elements[containerSlot] = el.copy(text = resolved)
+          seenTexts.add(resolved)
+          recordCoord(resolved, el.centerX, el.centerY)
+        }
+      }
+
+      return if (isPassword) "" else summary.toString().take(MAX_DESCENDANT_TEXT_LEN)
     }
 
     for (root in rootsToWalk) {
+      if (budgetExhausted) break
       walk(root, 0)
     }
     return ScreenSnapshot(

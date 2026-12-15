@@ -11,12 +11,7 @@ export function CommandPauseBanner({ className }: { className?: string }) {
   const pause = useCommandPause();
   const t = useT();
   if (pause.cleanupUnconfirmed)
-    return (
-      <div role="status" className={className}>
-        <IconTile icon="warning" tone="red" size="sm" />
-        <span>{t("runtime.commandCleanupUnconfirmed")}</span>
-      </div>
-    );
+    return <CleanupUnconfirmedBanner className={className} update={pause.update} />;
   if (!pause.paused) return null;
   // Keyed by state: an earlier "still paused" answer belongs to that state only.
   return (
@@ -26,6 +21,49 @@ export function CommandPauseBanner({ className }: { className?: string }) {
       paused={pause.paused}
       update={pause.update}
     />
+  );
+}
+
+function CleanupUnconfirmedBanner({
+  className,
+  update,
+}: {
+  className?: string;
+  update?: (next: CommandPause) => void;
+}) {
+  const t = useT();
+  const { peer } = useRpc();
+  const task = useAction();
+  return (
+    <div role="status" className={className}>
+      <IconTile icon="warning" tone="red" size="sm" />
+      <span>
+        {t("runtime.commandCleanupUnconfirmed")}
+        {task.error && <> {t(task.error)}</>}
+      </span>
+      <Button
+        variant="secondary"
+        disabled={!peer}
+        loading={task.busy}
+        onClick={() => {
+          if (!peer) return;
+          void task
+            .run(
+              (signal) =>
+                peer.call("runtime.commands.recheck", undefined, { signal, timeoutMs: 120_000 }),
+              () => "runtime.commandsStillPaused",
+            )
+            .then((result) => {
+              if (!result) return;
+              if (result.cleanupUnconfirmed || result.paused)
+                task.setError("runtime.commandsStillPaused");
+              update?.(result);
+            });
+        }}
+      >
+        {t("runtime.commandsRecheck")}
+      </Button>
+    </div>
   );
 }
 

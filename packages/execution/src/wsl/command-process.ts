@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { connect as connectTcp } from "node:net";
 import type { Writable } from "node:stream";
 import { CommandOutput } from "../command/output.ts";
+import { ProcessCleanupError } from "../command/process.ts";
 import { ExecError, type ExecRedactor } from "../core/types.ts";
 import type { WslHost, WslRegistration } from "./host.ts";
 
@@ -83,7 +84,10 @@ namespace_identity() {
   # 0 is the exact namespace init, 1 is gone/replaced, and 2 cannot be certified.
   test -n "$namespace" && test -n "$identity" && test "$namespace" -gt 1 || return 2
   if ! test -e "/proc/$namespace"; then return 1; fi
-  current=$(readlink "/proc/$namespace/ns/pid" 2>/dev/null) || return 2
+  current=$(readlink "/proc/$namespace/ns/pid" 2>/dev/null) || {
+    if ! test -e "/proc/$namespace"; then return 1; fi
+    return 2
+  }
   test "$current" = "pid:[$identity]"
 }
 stop_namespace() {
@@ -182,6 +186,7 @@ export async function runWslCommand(input: {
         input.command,
       ];
 
+  const spawnedAt = Date.now();
   const child = spawn(
     host.program,
     [
@@ -362,7 +367,12 @@ export async function runWslCommand(input: {
     stdout.finish();
     stderr.finish();
     const truncatedOutput = await output.finish();
-    if (forced || !exited) throw new ExecError("command_failed", "cleanup_failed");
+    if (forced || !exited) {
+      // Carry the host wsl.exe pid + spawn time so background drain retry can verify exit and
+      // release the run's folder write lock instead of getting permanently stuck on Windows.
+      const record = child.pid ? { group: child.pid, processes: [], spawnedAt } : undefined;
+      throw new ProcessCleanupError(record, "unconfirmed");
+    }
     if (!entered && !signal.aborted) throw new ExecError("isolation_unavailable");
     return { exitCode, truncatedOutput, isolationBackend: entered ? ("wsl" as const) : undefined };
   } finally {

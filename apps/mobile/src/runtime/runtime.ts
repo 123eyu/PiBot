@@ -270,6 +270,8 @@ export class MobileRuntime {
   private flushAgain = false;
   private candidate?: PairResult;
   private foreground = true;
+  /** Selected computer has Android Accessibility actions enabled; keeps the link alive in background. */
+  private phoneControlUiEnabled = false;
   private disposed = false;
   private wakeUntil = 0;
   private wakeWork?: Promise<void>;
@@ -448,7 +450,11 @@ export class MobileRuntime {
       localRevoked: () => this.localSwitches(computer.id),
       onOperatingChange: (active) => {
         // A Bot operating again means the phone accepted a new run: the earlier Stop is over.
-        if (active) this.showStopped(false);
+        if (active) {
+          this.showStopped(false);
+          clearTimeout(this.backgroundTimer);
+          this.backgroundTimer = undefined;
+        }
         if (this.state.phoneControlActive !== active) this.patch({ phoneControlActive: active });
         if (active && this.linkService) {
           this.wakeUntil = Math.max(this.wakeUntil, Date.now() + 60_000);
@@ -688,6 +694,9 @@ export class MobileRuntime {
    */
   private offServiceTick?: () => void;
   private offServiceConnected?: () => void;
+  private get keepLinkInBackground() {
+    return this.state.keepConnected || this.phoneControlUiEnabled;
+  }
   private syncService() {
     const service = this.linkService;
     if (!service) return;
@@ -698,7 +707,7 @@ export class MobileRuntime {
       device && !this.disposed
         ? Date.now() < this.wakeUntil
           ? ("wake" as const)
-          : this.state.keepConnected && this.session.running()
+          : this.keepLinkInBackground && this.session.running()
             ? this.state.status === "online"
               ? ("online" as const)
               : ("reconnecting" as const)
@@ -726,11 +735,18 @@ export class MobileRuntime {
           if (this.disposed) return;
           this.serviceKey = this.serviceOn ? key : undefined;
           this.session.setNativeClock(
-            this.serviceOn && !this.foreground && this.state.keepConnected,
+            this.serviceOn &&
+              !this.foreground &&
+              (this.keepLinkInBackground || Date.now() < this.wakeUntil),
           );
           if (this.serviceOn)
             this.offServiceTick = service.onTick?.(() => {
-              if (!this.disposed && !this.foreground && this.serviceOn && this.state.keepConnected)
+              if (
+                !this.disposed &&
+                !this.foreground &&
+                this.serviceOn &&
+                (this.keepLinkInBackground || Date.now() < this.wakeUntil)
+              )
                 this.session.backgroundTick();
             });
           reportLinkEvent(this.serviceOn ? "service_started" : "service_refused");
@@ -760,6 +776,13 @@ export class MobileRuntime {
     try {
       const prefs = await readPhoneDataPrefs(this.storage.data, id);
       if (!latest()) return;
+      if (id === this.state.selectedId) {
+        const nextUi = this.phone.platform === "android" && prefs.ui === true;
+        if (this.phoneControlUiEnabled !== nextUi) {
+          this.phoneControlUiEnabled = nextUi;
+          this.syncService();
+        }
+      }
       // A probe failure must not withhold the whole manifest: it only reports that kind unsupported.
       const supported = (kind: "calls" | "notifications") =>
         this.phone.platform === "android" && this.phone.readPages
@@ -996,7 +1019,9 @@ export class MobileRuntime {
   setForeground(active: boolean) {
     if (this.foreground === active) return Promise.resolve();
     this.foreground = active;
-    this.session.setNativeClock(!active && this.serviceOn && this.state.keepConnected);
+    this.session.setNativeClock(
+      !active && this.serviceOn && (this.keepLinkInBackground || Date.now() < this.wakeUntil),
+    );
     this.reportForeground();
     if (!active && this.backgroundGraceMs <= 0) {
       this.cancelPair();
@@ -1220,7 +1245,7 @@ export class MobileRuntime {
         startedHere &&
         !this.disposed &&
         !this.foreground &&
-        !this.state.keepConnected &&
+        !this.keepLinkInBackground &&
         Date.now() >= this.wakeUntil
       ) {
         await this.session.stop(true).catch(() => undefined);
