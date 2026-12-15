@@ -51,11 +51,17 @@ export {
   type StatusDotProps,
   type Tone,
 } from "./components/lively.tsx";
+export { motionClasses } from "./components/motion.ts";
 export { OneLineText, type OneLineTextProps } from "./components/OneLineText.tsx";
 export { PaneTakeover, type PaneTakeoverProps } from "./components/PaneTakeover.tsx";
 export { StopConfirmation } from "./components/StopConfirmation.tsx";
 export { type TabOption, Tabs, type TabsProps } from "./components/Tabs.tsx";
 export { useComboboxPosition as useAnchoredPopupPosition } from "./components/use-combobox-position.ts";
+export {
+  type PresenceState,
+  type UsePresenceOptions,
+  usePresence,
+} from "./components/use-presence.ts";
 export { formatShortcut, type Shortcut, shortcutAriaKeys } from "./shortcuts/format.ts";
 export { ThemeProvider, type ThemeProviderProps, useTheme } from "./theme/ThemeProvider.tsx";
 export { resolveTheme, type Theme, type ThemeSetting } from "./theme/theme.ts";

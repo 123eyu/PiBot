@@ -23,11 +23,11 @@
   background: var(--card);
   box-shadow: var(--shadow);
   transform: translateX(calc(var(--seg-index) * (100% + 3px)));
-  transition: transform 280ms var(--ease-out);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 .tab {
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   min-height: 30px;
   padding: 0 14px;
   border: 0;
@@ -36,6 +36,10 @@
   color: var(--text2);
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
 }
 .tab:hover {
   color: var(--text);
@@ -49,13 +53,17 @@
   outline-offset: 2px;
 }
 .count {
-  font-size: 12.5px;
+  font-size: var(--font-size-small);
   margin-inline-start: 5px;
   color: var(--text2);
   font-weight: 400;
 }
 @media (prefers-reduced-motion: reduce) {
   .tabs::before {
-    transition: none;
+    display: none;
+  }
+  .tab[aria-selected="true"] {
+    background: var(--card);
+    box-shadow: var(--shadow);
   }
 }

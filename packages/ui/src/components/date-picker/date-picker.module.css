@@ -29,13 +29,13 @@
   background: var(--tert);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 14.5px;
+  font-size: var(--font-size-body);
   text-align: left;
   cursor: pointer;
   transition:
-    border-color 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out),
-    background-color 160ms var(--ease-out);
+    border-color var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
 }
 .root[data-open] .trigger,
 .trigger:focus-visible {
@@ -105,11 +105,15 @@
   border-color: transparent;
   background: color-mix(in srgb, var(--dp-c) 12%, var(--card));
   color: var(--dp-ink);
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
 }
 
 .popup {
+  --popup-shift: calc(var(--move-menu) * -1);
+  --popup-transform: translateY(var(--popup-shift));
+  --popup-enter-dur: var(--dur-small);
+  --popup-exit-dur: var(--dur-quick);
   position: fixed;
   z-index: 1000;
   box-sizing: border-box;
@@ -124,9 +128,23 @@
   color: var(--text);
   box-shadow: var(--shadow-soft);
   font-family: var(--font-sans);
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.4;
-  animation: popupIn 180ms var(--ease-out);
+  animation: popupIn var(--popup-enter-dur) var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .popup {
+    --popup-transform: none;
+    --popup-enter-dur: var(--dur-reduced-motion);
+    --popup-exit-dur: var(--dur-reduced-motion);
+  }
+}
+.popup[data-placement="above"] {
+  --popup-shift: var(--move-menu);
+}
+.popup[data-closing="true"] {
+  pointer-events: none;
+  animation: popupOut var(--popup-exit-dur) var(--ease-in) both;
 }
 .popup[popover] {
   margin: 0;
@@ -136,7 +154,13 @@
 @keyframes popupIn {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: var(--popup-transform);
+  }
+}
+@keyframes popupOut {
+  to {
+    opacity: 0;
+    transform: var(--popup-transform);
   }
 }
 .popup button {
@@ -169,7 +193,7 @@
   margin: 2px 4px 10px;
 }
 .monthHeader b {
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
 }
 .nav {
   display: flex;
@@ -202,7 +226,7 @@
 }
 .weekday {
   padding: 4px 0 6px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 400;
   color: var(--text2);
 }
@@ -216,7 +240,7 @@
   display: grid;
   place-items: center;
   border-radius: 11px;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-variant-numeric: tabular-nums;
 }
 .popup .day:hover {
@@ -274,7 +298,7 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--dp-c) 12%, transparent);
   color: var(--dp-ink);
-  font-size: 12.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 .popup .chip:hover:not(:disabled) {
@@ -307,7 +331,7 @@
 }
 .timeTitle {
   margin: 6px 2px 8px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .timeBig {
@@ -316,7 +340,7 @@
   justify-content: center;
   gap: 2px;
   margin: 2px 0 10px;
-  font-size: 30px;
+  font-size: var(--font-size-display);
   font-weight: 700;
 }
 .segment {
@@ -364,7 +388,7 @@
   height: 30px;
   border-radius: 9px;
   color: var(--text2);
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-variant-numeric: tabular-nums;
 }
 .popup .column button:hover {
@@ -386,7 +410,7 @@
   flex: 1;
   min-width: 0;
   padding: 4px 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -401,13 +425,5 @@
     padding-top: 12px;
     border-left: 0;
     border-top: 1px solid var(--b1);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .trigger {
-    transition: none;
-  }
-  .popup {
-    animation: none;
   }
 }

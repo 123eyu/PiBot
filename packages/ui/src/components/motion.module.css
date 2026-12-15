@@ -1,0 +1,161 @@
+/*
+ * Shared enter/exit motion primitives for Dialog, Drawer, Popover and completion cues.
+ * Supports both native Chromium top-layer transitions (@starting-style + allow-discrete)
+ * and React-controlled presence ([data-closing="true"] paired with usePresence).
+ */
+.dialog {
+  --motion-enter-dur: var(--dur-move);
+  --motion-exit-dur: var(--dur-move-out);
+  --motion-transform: translateY(var(--move-card)) scale(0.98);
+}
+.drawer {
+  --motion-enter-dur: var(--dur-move);
+  --motion-exit-dur: var(--dur-move-out);
+  --motion-transform: translateX(var(--move-panel));
+}
+.popover {
+  --motion-enter-dur: var(--dur-small);
+  --motion-exit-dur: var(--dur-quick);
+  --motion-shift: calc(var(--move-menu) * -1);
+  --motion-transform: translateY(var(--motion-shift));
+}
+.completePop {
+  animation: completePop var(--dur-small) var(--ease-spring) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .drawer,
+  .popover {
+    --motion-enter-dur: var(--dur-reduced-motion);
+    --motion-exit-dur: var(--dur-reduced-motion);
+    --motion-transform: none;
+  }
+  .completePop {
+    animation: completeFade var(--dur-reduced-motion) var(--ease-out) both;
+  }
+}
+
+.dialog:not(dialog),
+.drawer:not(dialog) {
+  animation: motionEnter var(--motion-enter-dur) var(--ease-out) both;
+}
+dialog.dialog,
+dialog.drawer {
+  opacity: 0;
+  transform: var(--motion-transform);
+  transition:
+    opacity var(--motion-exit-dur) var(--ease-in),
+    transform var(--motion-exit-dur) var(--ease-in),
+    overlay var(--motion-exit-dur) var(--ease-in) allow-discrete,
+    display var(--motion-exit-dur) var(--ease-in) allow-discrete;
+}
+dialog.dialog::backdrop,
+dialog.drawer::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--motion-exit-dur) var(--ease-in),
+    overlay var(--motion-exit-dur) var(--ease-in) allow-discrete,
+    display var(--motion-exit-dur) var(--ease-in) allow-discrete;
+}
+
+.popover[data-placement="above"] {
+  --motion-shift: var(--move-menu);
+}
+.popover:not([popover]) {
+  animation: motionEnter var(--motion-enter-dur) var(--ease-out) both;
+}
+.popover[popover] {
+  opacity: 0;
+  transform: var(--motion-transform);
+  transition:
+    opacity var(--motion-exit-dur) var(--ease-in),
+    transform var(--motion-exit-dur) var(--ease-in),
+    overlay var(--motion-exit-dur) var(--ease-in) allow-discrete,
+    display var(--motion-exit-dur) var(--ease-in) allow-discrete;
+}
+
+.dialog[data-closing="true"],
+.drawer[data-closing="true"],
+.popover[data-closing="true"] {
+  pointer-events: none;
+  animation: motionExit var(--motion-exit-dur) var(--ease-in) both;
+}
+
+dialog.dialog[open],
+dialog.drawer[open] {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--motion-enter-dur) var(--ease-out),
+    transform var(--motion-enter-dur) var(--ease-out),
+    overlay var(--motion-enter-dur) var(--ease-out) allow-discrete,
+    display var(--motion-enter-dur) var(--ease-out) allow-discrete;
+}
+dialog.dialog[open]::backdrop,
+dialog.drawer[open]::backdrop {
+  opacity: 1;
+  transition:
+    opacity var(--motion-enter-dur) var(--ease-out),
+    overlay var(--motion-enter-dur) var(--ease-out) allow-discrete,
+    display var(--motion-enter-dur) var(--ease-out) allow-discrete;
+}
+
+.popover[popover]:popover-open {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--motion-enter-dur) var(--ease-out),
+    transform var(--motion-enter-dur) var(--ease-out),
+    overlay var(--motion-enter-dur) var(--ease-out) allow-discrete,
+    display var(--motion-enter-dur) var(--ease-out) allow-discrete;
+}
+.popover[popover][data-closing="true"] {
+  pointer-events: none;
+  animation: motionExit var(--motion-exit-dur) var(--ease-in) both;
+}
+
+@starting-style {
+  dialog.dialog[open],
+  dialog.drawer[open],
+  .popover[popover]:popover-open {
+    opacity: 0;
+    transform: var(--motion-transform);
+  }
+  dialog.dialog[open]::backdrop,
+  dialog.drawer[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@keyframes motionEnter {
+  from {
+    opacity: 0;
+    transform: var(--motion-transform);
+  }
+}
+@keyframes motionExit {
+  to {
+    opacity: 0;
+    transform: var(--motion-transform);
+  }
+}
+@keyframes completePop {
+  0% {
+    transform: scale(1);
+  }
+  55% {
+    transform: scale(var(--scale-complete));
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes completeFade {
+  from {
+    opacity: 0.6;
+  }
+  to {
+    opacity: 1;
+  }
+}
