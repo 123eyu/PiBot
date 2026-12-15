@@ -231,6 +231,7 @@ export const GroupMessageRow = memo(function GroupMessageRow({
                 highlighted={highlighted}
                 sendChanges={sendPlanChanges}
                 fillComposer={fillComposer}
+                openTasks={openTasks}
               />
             )}
             {!thread && group && <GroupPlanSave message={message} group={group} />}

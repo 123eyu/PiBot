@@ -11,6 +11,7 @@ import { useRunReceipt } from "../../receipt/receipt-store.ts";
 import type { GroupSnapshot } from "../data.ts";
 import { GroupPlanChoice } from "./GroupPlanChoice.tsx";
 import { GroupPlanDecisionQueue } from "./GroupPlanDecisionQueue.tsx";
+import { GroupPlanDeliveryCard, isGroupPlanCompleted } from "./GroupPlanDeliveryCard.tsx";
 import { GroupPlanSaveAction } from "./GroupPlanSave.tsx";
 import { GroupStepEvidence } from "./GroupStepEvidence.tsx";
 import styles from "./group-plan.module.css";
@@ -45,6 +46,7 @@ export function GroupPlanProgressView({
   controls,
   coordinatorBotId,
   fillComposer,
+  openTasks,
   onProgress,
 }: {
   card: GroupPlanCard;
@@ -56,6 +58,8 @@ export function GroupPlanProgressView({
   coordinatorBotId?: string;
   /** 「新开计划」 puts the old plan's request in the group's input (editable, never sent here). */
   fillComposer?(text: string): void;
+  /** Opens the Tasks side pane to inspect full step evidence. */
+  openTasks?(): void;
   /** The card's header badge follows the plan's live state (finished, stopped, waiting). */
   onProgress?(progress: Progress): void;
 }) {
@@ -677,8 +681,19 @@ export function GroupPlanProgressView({
           );
         })}
       </ul>
+      {peer && isGroupPlanCompleted(progress) && (
+        <GroupPlanDeliveryCard
+          peer={peer}
+          card={card}
+          progress={progress}
+          bots={bots}
+          openTasks={openTasks}
+          taskPanel={taskPanel}
+        />
+      )}
       {taskPanel &&
         peer &&
+        !isGroupPlanCompleted(progress) &&
         progress.steps.some(
           (step) =>
             step.status === "passed" &&

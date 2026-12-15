@@ -128,7 +128,9 @@ export function registerChatRpc(ctx: StartupContext) {
   ctx.handle("chat.append", async (params) => ctx.chat.append(params));
   ctx.handle("chat.appendStatus", async (params) => ctx.chat.appendStatus(params));
   ctx.handle("chat.appendMode", (params) => ctx.chat.appendMode(params));
+  ctx.handle("chat.appendCancel", (params) => ctx.chat.appendCancel(params));
   ctx.handle("groups.appendMode", (params) => ctx.chat.appendGroupMode(params));
+  ctx.handle("groups.appendCancel", (params) => ctx.chat.appendGroupCancel(params));
   ctx.handle("groups.append", async (params) => ctx.chat.appendGroup(params));
   ctx.handle("groups.appendStatus", async (params) => ctx.chat.appendGroupStatus(params));
 }

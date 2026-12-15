@@ -140,6 +140,7 @@ export function GroupPlanCard({
   highlighted = false,
   sendChanges,
   fillComposer,
+  openTasks,
   embedded = false,
   taskPanel = false,
   controls,
@@ -158,6 +159,8 @@ export function GroupPlanCard({
   sendChanges?(text: string): Promise<boolean>;
   /** Puts text in the group's input for the user to edit (「新开计划」 fills the old goal). */
   fillComposer?(text: string): void;
+  /** Opens the Tasks side pane to review full step evidence. */
+  openTasks?(): void;
 }) {
   const t = useT();
   const { peer } = useRpc();
@@ -345,6 +348,7 @@ export function GroupPlanCard({
           bots={byId}
           highlighted={highlighted}
           fillComposer={fillComposer}
+          openTasks={openTasks}
           onProgress={(value) =>
             setRun((old) =>
               old?.status === value.status &&

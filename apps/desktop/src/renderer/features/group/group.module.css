@@ -2268,3 +2268,90 @@ button.briefRowButton:focus-visible {
 .mentions .mention > small {
   flex-shrink: 0;
 }
+
+/* One-click multi-Bot collaboration starter cards in an empty group chat. */
+.collabStartersWrap {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  max-width: 720px;
+  margin-top: 8px;
+}
+.collabStartersHeading {
+  margin: 0;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  text-align: center;
+}
+.collabStarters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.collabStarterCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--b1);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    transform var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
+}
+.collabStarterCard:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.collabStarterCard:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.collabStarterCard:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.collabStarterTile {
+  flex: none;
+  margin-top: 2px;
+}
+.collabStarterText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.collabStarterTitle {
+  color: var(--text);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.collabStarterDetail {
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+}
+@media (max-width: 720px) {
+  .collabStarters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .collabStarterCard {
+    transition: none;
+  }
+  .collabStarterCard:hover:not(:disabled) {
+    transform: none;
+  }
+}

@@ -206,6 +206,7 @@ class AgentFollowUps {
     | "hasPendingInput"
     | "append"
     | "switchAddition"
+    | "cancelAddition"
     | "abort"
     | "dispose"
   > = {
@@ -218,6 +219,7 @@ class AgentFollowUps {
       return true;
     },
     switchAddition: async (id, mode) => mode === "followUp" && this.queue.has(id),
+    cancelAddition: async (id) => this.active && this.queue.delete(id),
     abort: async () => {
       this.active = false;
     },

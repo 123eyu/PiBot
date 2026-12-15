@@ -54,6 +54,7 @@ import { GroupComposer } from "./Composer.tsx";
 import { groupFocusController } from "./focus.ts";
 import { GroupApprovalRow } from "./GroupApprovalRow.tsx";
 import { GroupMessageRow } from "./GroupMessageRow.tsx";
+import { GroupCollaborationStarters } from "./GroupQuickStarts.tsx";
 import { GroupRuns } from "./RunList.tsx";
 import { useGroupActivities } from "./use-activities.ts";
 import { useGroupApprovals } from "./use-group-approvals.ts";
@@ -464,6 +465,9 @@ export function GroupConversationView({
                 )}
                 {data.group && <h1>{t("group.hello", { name: data.group.name })}</h1>}
                 <p>{t("group.empty")}</p>
+                {!readonly && (
+                  <GroupCollaborationStarters disabled={composerDisabled} onPick={fillComposer} />
+                )}
                 {!readonly && groupStarters.length > 0 && (
                   <StarterCards
                     items={groupStarters}

@@ -589,6 +589,32 @@ export const groupZh = {
   "group.brief.then": "做完后交给",
   "group.brief.last": "这是最后一步，做完整个计划就完成了",
   "group.brief.raw": "给 Bot 的完整说明（原文）",
+  "group.placeholderRunning": "成员正在运行中，可继续输入补充或排队…",
+  "group.threadPlaceholderRunning": "正在运行中，可继续输入补充或排队…",
+  "group.starters.heading": "一键开启多 Bot 协作",
+  "group.starters.research.title": "调研与成稿协作",
+  "group.starters.research.detail": "资料检索 → 撰写初稿 → 核对审校",
+  "group.starters.research.prompt":
+    "请分工协作完成一份主题调研与报告成稿：先由成员搜集核心资料与最新数据，再汇总撰写结构化初稿，最后进行交叉核对与润色，并输出最终文档。主题是：",
+  "group.starters.build.title": "代码实现与评审",
+  "group.starters.build.detail": "拆解方案 → 编码实现 → 审查与验证",
+  "group.starters.build.prompt":
+    "请分工完成这项研发任务：先梳理技术方案与改动清单，再按模块编码实现，最后由另一位成员做代码评审与边界验证，并给出改动摘要。需求是：",
+  "group.starters.plan.title": "方案拆解与整理",
+  "group.starters.plan.detail": "目标拆解 → 并行产出 → 汇总交付",
+  "group.starters.plan.prompt":
+    "请先把下面的复杂目标拆解成可并行推进的子任务，明确各自负责部分和交付物，完成后汇总成一份清晰的行动方案与执行清单。目标是：",
+  "group.delivery.title": "协作交付汇总",
+  "group.delivery.completedBadge": "全部完成",
+  "group.delivery.steps": "已完成 {count} 个步骤",
+  "group.delivery.steps.one": "已完成 {count} 个步骤",
+  "group.delivery.contributors": "{count} 位 Bot 协作完成",
+  "group.delivery.contributors.one": "{count} 位 Bot 协作完成",
+  "group.delivery.filesHeading": "产出文件（{count}）",
+  "group.delivery.filesHeading.one": "产出文件（{count}）",
+  "group.delivery.noFiles": "所有步骤已完成，本次未产出新的交付文件。",
+  "group.delivery.reviewChanges": "查看并采纳改动",
+  "group.delivery.viewEvidence": "查看完整任务记录",
 } as const;
 
 export const groupEn: Record<keyof typeof groupZh, string> = {
@@ -1242,4 +1268,30 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.brief.then": "Then goes to",
   "group.brief.last": "This is the last step; the plan is done after it",
   "group.brief.raw": "Full brief for the Bot (original text)",
+  "group.placeholderRunning": "Team is running — type to follow up or queue…",
+  "group.threadPlaceholderRunning": "Running — type to follow up or queue…",
+  "group.starters.heading": "Start a team collaboration",
+  "group.starters.research.title": "Research & Draft",
+  "group.starters.research.detail": "Gather sources → Draft → Fact-check & review",
+  "group.starters.research.prompt":
+    "Collaborate to research a topic and produce a finished report: gather key sources and data first, synthesize a structured draft, then cross-check and polish into a final document. The topic is: ",
+  "group.starters.build.title": "Build & Review",
+  "group.starters.build.detail": "Design plan → Implement → Code review & verify",
+  "group.starters.build.prompt":
+    "Split this engineering task across the team: outline the approach and file plan, implement the changes, then have another member review the diff and verify edge cases with a delivery summary. The task is: ",
+  "group.starters.plan.title": "Plan & Organize",
+  "group.starters.plan.detail": "Break down goals → Parallel work → Unified delivery",
+  "group.starters.plan.prompt":
+    "Break the goal below into parallel workstreams with clear owners and deliverables, then consolidate everything into a single actionable plan and checklist. The goal is: ",
+  "group.delivery.title": "Delivery summary",
+  "group.delivery.completedBadge": "Completed",
+  "group.delivery.steps": "{count} steps completed",
+  "group.delivery.steps.one": "{count} step completed",
+  "group.delivery.contributors": "{count} Bots contributed",
+  "group.delivery.contributors.one": "{count} Bot contributed",
+  "group.delivery.filesHeading": "Output files ({count})",
+  "group.delivery.filesHeading.one": "Output file ({count})",
+  "group.delivery.noFiles": "All steps finished with no new deliverable files.",
+  "group.delivery.reviewChanges": "Review & adopt changes",
+  "group.delivery.viewEvidence": "Review full task evidence",
 };

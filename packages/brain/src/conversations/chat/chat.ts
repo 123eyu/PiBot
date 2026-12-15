@@ -554,12 +554,22 @@ export class ChatService {
   appendMode(params: KernelMethodParams["chat.appendMode"]) {
     return this.additions.switchMode(params);
   }
+  appendCancel(params: KernelMethodParams["chat.appendCancel"]) {
+    return this.additions.cancel(params);
+  }
   appendGroupMode(params: KernelMethodParams["groups.appendMode"]) {
     const { conversationId, ...input } = params;
     const runId = new ChatAdditionsRepo(this.db).get(params.requestId)?.runId;
     const botId = runId ? new RunsRepo(this.db).get(runId)?.botId : undefined;
     if (!botId) throw new RpcError(-32011, "append_unavailable");
     return this.additions.switchMode({ ...input, botId, topicId: conversationId });
+  }
+  appendGroupCancel(params: KernelMethodParams["groups.appendCancel"]) {
+    const { conversationId, ...input } = params;
+    const runId = new ChatAdditionsRepo(this.db).get(params.requestId)?.runId;
+    const botId = runId ? new RunsRepo(this.db).get(runId)?.botId : undefined;
+    if (!botId) throw new RpcError(-32011, "append_unavailable");
+    return this.additions.cancel({ ...input, botId, topicId: conversationId });
   }
 
   appendGroup(params: KernelMethodParams["groups.append"]) {

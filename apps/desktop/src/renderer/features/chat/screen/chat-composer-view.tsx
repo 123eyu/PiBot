@@ -9,6 +9,7 @@ import {
   MemoryPendingElsewhere,
 } from "../../workspace/memory/MemoryNotices.tsx";
 import styles from "../chat.module.css";
+import { AdditionQueueStrip } from "../composer/AdditionQueueStrip.tsx";
 import {
   AttachmentButton,
   AttachmentDrafts,
@@ -357,6 +358,24 @@ export function renderChatComposer(
           </p>
         )}
       {screen.visible && state.bot && <LayoutHint kind="composer" />}
+      {state.bot && (
+        <AdditionQueueStrip
+          messages={state.messages}
+          target={{
+            kind: "dm",
+            botId: state.bot.id,
+            agent: state.bot.kind === "agent" || state.bot.category === "image",
+          }}
+          disabled={disconnected || state.loading || state.pending}
+          onEdit={(message) => {
+            setText((current) =>
+              current.trim() ? `${message.content}\n${current}` : message.content,
+            );
+            if (message.attachments?.length) retryDraft.add(message.attachments);
+            textarea.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
       <form
         className={styles.composer}
         onSubmit={(event) => {
@@ -375,9 +394,15 @@ export function renderChatComposer(
             ref={textarea}
             className={styles.input}
             rows={1}
-            aria-label={t("chat.placeholder", { name })}
+            aria-label={runId ? t("chat.placeholderRunning") : t("chat.placeholder", { name })}
             aria-describedby={["chat-input-hint", nextReply.id].filter(Boolean).join(" ")}
-            placeholder={nextReply.text ? "" : t("chat.placeholder", { name })}
+            placeholder={
+              nextReply.text
+                ? ""
+                : runId
+                  ? t("chat.placeholderRunning")
+                  : t("chat.placeholder", { name })
+            }
             value={text}
             disabled={disconnected || state.loading}
             // Never toggle native readOnly during a send receipt: on Windows Chromium TSF that

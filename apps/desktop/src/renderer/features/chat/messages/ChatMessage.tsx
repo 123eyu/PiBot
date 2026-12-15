@@ -19,6 +19,7 @@ import {
   answeredOnPhone,
   type Bot,
   backgroundRestartUsage,
+  chatAddition,
   imageGenerationResults,
   isBackgroundRestart,
   type Message,
@@ -273,6 +274,7 @@ export const ChatMessage = memo(function ChatMessage({
     ],
   );
   if (silentWake(message)) return null;
+  if (chatAddition(message)?.state === "cancelled") return null;
   // The restart notice is one model-facing message whose content also lists command ids;
   // the interface shows the event in the current language instead of repeating that raw text.
   if (isBackgroundRestart(message.usage)) {

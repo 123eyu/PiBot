@@ -17,6 +17,7 @@ import { Button, Icon, IconButton } from "@pibot/ui";
 import { type MutableRefObject, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { LayoutHint } from "../../../app/layout-hints.tsx";
 import chatStyles from "../../chat/chat.module.css";
+import { AdditionQueueStrip } from "../../chat/composer/AdditionQueueStrip.tsx";
 import {
   AttachmentButton,
   AttachmentDrafts,
@@ -425,6 +426,23 @@ export function GroupComposer({
   } catch {
     /* The send handler shows an ambiguous-name error. */
   }
+  const anyRunning =
+    busy ||
+    runs.some(
+      (run) =>
+        run.groupId === controller.target.groupId &&
+        run.conversationId === controller.target.conversationId &&
+        (run.status === "running" || run.status === "queued"),
+    );
+  const composerPlaceholder = t(
+    anyRunning
+      ? thread
+        ? "group.threadPlaceholderRunning"
+        : "group.placeholderRunning"
+      : thread
+        ? "group.threadPlaceholder"
+        : "group.placeholder",
+  );
   return (
     <section
       ref={drop.root}
@@ -539,6 +557,28 @@ export function GroupComposer({
           </p>
         )}
         <LayoutHint kind="composer" />
+        <AdditionQueueStrip
+          messages={messages}
+          target={{
+            kind: "group",
+            groupId: controller.target.groupId,
+            conversationId: controller.target.conversationId,
+          }}
+          canSwitchMode={(message) => {
+            const runBotId = runs.find((run) => run.id === message.runId)?.botId;
+            const targetBot = runBotId
+              ? members.find((member) => member.id === runBotId)
+              : undefined;
+            return targetBot ? targetBot.kind !== "agent" && targetBot.category !== "image" : true;
+          }}
+          disabled={disabled || attachments.reading}
+          onEdit={(message) => {
+            setText((current) =>
+              current.trim() ? `${message.content}\n${current}` : message.content,
+            );
+            textarea.current?.focus({ preventScroll: true });
+          }}
+        />
         <form
           className={chatStyles.composer}
           onSubmit={(e) => {
@@ -555,11 +595,9 @@ export function GroupComposer({
               // A send locks editing until its receipt arrives but must keep keyboard focus.
               readOnly={disabled || attachments.reading}
               value={text}
-              placeholder={
-                nextReply.text ? "" : t(thread ? "group.threadPlaceholder" : "group.placeholder")
-              }
+              placeholder={nextReply.text ? "" : composerPlaceholder}
               aria-describedby={nextReply.id}
-              aria-label={t(thread ? "group.threadPlaceholder" : "group.placeholder")}
+              aria-label={composerPlaceholder}
               aria-autocomplete="list"
               aria-controls={
                 skillCommands.open ? skillCommands.id : options.length ? id : undefined

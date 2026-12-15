@@ -1520,3 +1520,214 @@
     max-inline-size: none;
   }
 }
+
+/* Queued follow-up strip above the composer while a run is active. */
+@keyframes queueStripIn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--move-menu));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes queueStripFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.queueStrip {
+  display: grid;
+  gap: 6px;
+  margin-block-end: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  animation: queueStripIn var(--dur-small) var(--ease-out) both;
+}
+.queueHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.queueHeading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+.queueClearAll {
+  padding: 2px 8px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+  transition:
+    background var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+.queueClearAll:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--danger);
+}
+.queueClearAll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.queueClearAll:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.queueList {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.queueItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: var(--radius-row);
+  background: var(--tert);
+  animation: queueStripIn var(--dur-small) var(--ease-out) both;
+}
+.queueModeBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.queueModeBadge[data-mode="steer"] {
+  background: var(--warnBg);
+  color: var(--warn);
+}
+.queueModeBadge[data-mode="followUp"] {
+  background: var(--accentBg);
+  color: var(--accent);
+}
+.queueModeBadge[data-interactive="true"] {
+  cursor: pointer;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    filter var(--dur-quick) var(--ease-out);
+}
+.queueModeBadge[data-interactive="true"]:hover:not(:disabled) {
+  border-color: currentColor;
+}
+.queueModeBadge[data-interactive="true"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.queueModeBadge:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.queuePreview {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: var(--font-size-body);
+}
+.queueAttachmentTag {
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.queueLate {
+  flex: none;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+.queueActions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.queueAction,
+.queueRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+  transition:
+    background var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+.queueAction {
+  padding: 3px 7px;
+}
+.queueRemove {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+.queueAction:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.queueRemove:hover:not(:disabled) {
+  background: var(--dangerBg);
+  color: var(--danger);
+}
+.queueAction:focus-visible,
+.queueRemove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.queueAction:disabled,
+.queueRemove:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .queueStrip,
+  .queueItem {
+    animation-name: queueStripFade;
+    animation-duration: var(--dur-reduced-motion);
+  }
+  .queueClearAll,
+  .queueModeBadge[data-interactive="true"],
+  .queueAction,
+  .queueRemove {
+    transition: none;
+  }
+}
