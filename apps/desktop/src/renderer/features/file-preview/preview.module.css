@@ -277,6 +277,12 @@
   margin: 0;
   font-weight: 600;
 }
+.statusActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 .footer {
   align-self: center;
   margin: 8px auto 10px;

@@ -888,6 +888,11 @@ export function startBrainHost(options: BrainHostOptions) {
         throw new Error("brain_unavailable");
       await mainPeer.call("routines.resumeAll", undefined);
     },
+    async abortRun(runId: string) {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      await mainPeer.call("chat.abort", { runId });
+    },
     stageProviderImport(intent: import("@pibot/protocol").ProviderImportIntent) {
       return requirePeer().call("providerImport.stage", intent, { timeoutMs: 8_000 });
     },

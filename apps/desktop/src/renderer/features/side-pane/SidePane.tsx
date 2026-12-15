@@ -62,7 +62,7 @@ export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePa
   const previous = useRef<SidePaneSlot | undefined>(undefined);
   const [outgoing, setOutgoing] = useState<SidePaneTab>();
   const leaving = previous.current?.id !== current.id ? previous.current?.id : outgoing;
-  // Track the previous tab, while keeping the Changes pane mounted behind preview.
+  // Track the previous tab, while keeping Changes and an active Browser pane mounted behind other tabs.
   useLayoutEffect(() => {
     if (previous.current?.id !== current.id && previous.current?.content != null)
       setOutgoing(previous.current.id);
@@ -140,7 +140,8 @@ export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePa
         {slots
           .filter(
             ({ id, content }) =>
-              content != null && (id === current.id || id === "changes" || id === leaving),
+              content != null &&
+              (id === current.id || id === "changes" || id === "browser" || id === leaving),
           )
           .map((slot) => (
             <div

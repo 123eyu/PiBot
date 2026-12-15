@@ -34,6 +34,13 @@ export function createTray(options: {
   quitAll(): void;
   /** Emergency stop when any Bot is actively operating the computer. */
   computerUse?: { active(): boolean; stopAll(): void };
+  /** Stop an actively running Bot task directly from the tray menu. */
+  runs?: {
+    stop(runId: string): Promise<void>;
+    failed?(): void;
+  };
+  /** Guided recovery action when the OS credential store / keychain is unavailable. */
+  keyringRecovery?(): void;
   inbox?: {
     read(
       signal: AbortSignal,
@@ -175,7 +182,10 @@ export function createTray(options: {
     if (keyringNotice)
       rows.push({
         label: t("tray.keyringRestart", { store: t(credentialStoreKey(process.platform)) }),
-        enabled: false,
+        click: () => {
+          if (options.keyringRecovery) options.keyringRecovery();
+          else options.show({ view: "settings" });
+        },
       });
     if (inboxCount > 0)
       rows.push({
@@ -184,27 +194,36 @@ export function createTray(options: {
       });
     for (const { cursor, label } of inboxItems)
       rows.push({ label: shortLabel(label), click: () => options.show({ view: "inbox", cursor }) });
-    if (activities.length) rows.push({ type: "separator" });
-    for (const item of activities) {
-      const label = item.localizedTitle?.[options.language === "zh" ? "zh" : "en"] ?? item.title;
-      rows.push({
-        label: shortLabel(label ? `${item.botName} · ${label}` : item.botName),
-        click: () => options.show(item.target),
-      });
-    }
-    if (state?.next) {
-      const next = state.next;
-      rows.push({
-        label: shortLabel(
-          t("globalNotice.nextRoutine", {
-            name: next.name,
-            time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric" }).format(
-              new Date(next.at),
-            ),
-          }),
-        ),
-        click: () => options.show({ view: "routines", routineId: next.routineId }),
-      });
+    const runningActivities = activities.filter((item) => item.kind !== "waiting");
+    if (runningActivities.length) {
+      rows.push(
+        { type: "separator" },
+        { label: t("tray.runningHeader", { count: runningActivities.length }), enabled: false },
+      );
+      for (const item of runningActivities) {
+        const label = item.localizedTitle?.[options.language === "zh" ? "zh" : "en"] ?? item.title;
+        const itemLabel = shortLabel(label ? `${item.botName} · ${label}` : item.botName);
+        if (item.runId && options.runs) {
+          const runId = item.runId;
+          rows.push({
+            label: itemLabel,
+            submenu: [
+              { label: t("tray.openChat"), click: () => options.show(item.target) },
+              {
+                label: t("tray.stopRun"),
+                click: () => {
+                  void options.runs?.stop(runId).catch(() => options.runs?.failed?.());
+                },
+              },
+            ],
+          });
+        } else {
+          rows.push({
+            label: itemLabel,
+            click: () => options.show(item.target),
+          });
+        }
+      }
     }
     rows.push(
       { type: "separator" },
@@ -212,35 +231,69 @@ export function createTray(options: {
       { label: t("tray.newChat"), click: () => options.show({ view: "new-chat" }) },
     );
     const ready = !background || backgroundPreferencesEditable(background);
-    if (state && options.routines) {
+    if (state && (options.routines || state.next)) {
       const until = state.pausedUntil;
       const paused = until !== null && (isIndefinitePause(until) || Date.parse(until) > Date.now());
-      rows.push({ type: "separator" });
-      if (paused)
-        rows.push({
-          label: pausedLabel(until),
-          enabled: !busy && ready,
-          click: () => action(() => options.routines?.resume() ?? Promise.reject(), null),
+      const nextLabel = state.next
+        ? shortLabel(
+            t("globalNotice.nextRoutine", {
+              name: state.next.name,
+              time: new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "numeric" }).format(
+                new Date(state.next.at),
+              ),
+            }),
+          )
+        : undefined;
+      const routineSubmenu: Electron.MenuItemConstructorOptions[] = [];
+      if (state.next && nextLabel) {
+        const routineId = state.next.routineId;
+        routineSubmenu.push({
+          label: nextLabel,
+          click: () => options.show({ view: "routines", routineId }),
         });
-      else
-        rows.push({
-          label: t("tray.routinesPause"),
-          enabled: !busy && ready,
-          submenu: [
+      }
+      routineSubmenu.push({
+        label: t("tray.openRoutines"),
+        click: () => options.show({ view: "routines" }),
+      });
+      if (options.routines) {
+        routineSubmenu.push({ type: "separator" });
+        if (paused) {
+          routineSubmenu.push({
+            label: pausedLabel(until),
+            enabled: !busy && ready,
+            click: () => action(() => options.routines?.resume() ?? Promise.reject(), null),
+          });
+        } else {
+          routineSubmenu.push(
+            { label: t("tray.routinesPause"), enabled: false },
             {
               label: t("tray.routinesPauseHour"),
+              enabled: !busy && ready,
               click: () => pause(new Date(Date.now() + 3_600_000).toISOString()),
             },
             {
               label: t("tray.routinesPauseMorning"),
+              enabled: !busy && ready,
               click: () => pause(nextMorning(new Date()).toISOString()),
             },
             {
               label: t("tray.routinesPauseIndefinite"),
+              enabled: !busy && ready,
               click: () => pause(INDEFINITE_PAUSE_UNTIL),
             },
-          ],
-        });
+          );
+        }
+      }
+      const sublabel = paused ? t("tray.routinesPausedSublabel") : nextLabel;
+      rows.push(
+        { type: "separator" },
+        {
+          label: t("tray.routines"),
+          ...(sublabel ? { sublabel } : {}),
+          submenu: routineSubmenu,
+        },
+      );
     }
     rows.push({ type: "separator" });
     if (options.closeWindow?.available())

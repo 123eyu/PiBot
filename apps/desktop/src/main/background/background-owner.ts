@@ -911,6 +911,14 @@ export async function startBackgroundOwner(options: {
           active: () => guardControl?.isActive() ?? false,
           stopAll: () => guardControl?.stopAll(),
         },
+        runs: {
+          stop: async (runId) => {
+            if (!brain || !childReady) throw new Error("background_not_ready");
+            await brain.abortRun(runId);
+          },
+          failed: () => options.logger.warn("Tray stop run unavailable"),
+        },
+        keyringRecovery: () => navigate({ view: "settings" }),
         routines: {
           pause: async (until) => {
             await ensureWorking("host");

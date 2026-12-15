@@ -9,12 +9,13 @@ import {
 import { botBrowserZh } from "@pibot/browser-contract/i18n";
 import {
   avatarColors,
+  hostPlatform,
   NavigationContext,
   type Peer,
   useT,
   WorkspaceContext,
 } from "@pibot/renderer-kit";
-import { Button, CloseButton, IconTile } from "@pibot/ui";
+import { Button, CloseButton, formatShortcut, IconTile, OneLineText } from "@pibot/ui";
 import {
   type CSSProperties,
   type ReactNode,
@@ -332,8 +333,8 @@ export function BrowserPane({
   };
 
   // Leaving the view while driving hands the browser back so the Bot carries on instead of
-  // waiting out the takeover limit. Closing the pane, another tab and another chat unmount this
-  // pane or change its Bot; another page hides it. A minimized or locked window does neither.
+  // waiting out the takeover limit. Closing the pane or switching chats unmounts this pane or
+  // changes its Bot; switching side-pane tabs keeps it mounted (hidden) so takeover stays active.
   const driving = useRef<{ botId: string; groupId?: string; peer: Peer } | null>(null);
   useEffect(() => {
     driving.current = takeover && peer ? { botId, groupId, peer } : null;
@@ -429,14 +430,30 @@ export function BrowserPane({
       aria-label={t("botBrowser.title", { name: botName })}
     >
       <header className={styles.head}>
-        <BrowserIcon name="globe" size={16} />
-        <strong className={styles.title}>{t("botBrowser.title", { name: botName })}</strong>
-        {tag && (
-          <span className={`${styles.tag} ${tag.className}`}>
-            <i className={styles.dot} aria-hidden="true" />
-            {tag.label}
-          </span>
-        )}
+        <IconTile icon="globe" tone="blue" size="sm" />
+        <div className={styles.heading}>
+          <div className={styles.titleRow}>
+            <h2 className={styles.title} title={t("botBrowser.title", { name: botName })}>
+              <OneLineText>{t("botBrowser.title", { name: botName })}</OneLineText>
+            </h2>
+            {tag && (
+              <span className={`${styles.tag} ${tag.className}`}>
+                <i className={styles.dot} aria-hidden="true" />
+                {tag.label}
+              </span>
+            )}
+          </div>
+          {(open || sleeping) && (
+            <OneLineText className={styles.headStatus}>
+              {takeover
+                ? t("botBrowser.takeoverStatus", {
+                    time: elapsed(now - (since ?? now)),
+                    name: botName,
+                  })
+                : status}
+            </OneLineText>
+          )}
+        </div>
         <span className={styles.spacer} />
         <PopupMenu label={t("botBrowser.displayInfo")} icon="info">
           <p className={styles.displayInfo}>{t("botBrowser.footnote")}</p>
@@ -458,10 +475,16 @@ export function BrowserPane({
               </Button>
             )}
             {onToggleWide && (
-              <Button variant="ghost" className={styles.mini} onClick={onToggleWide}>
+              <button
+                type="button"
+                className={styles.headAction}
+                aria-pressed={wide}
+                aria-label={t(wide ? "botBrowser.narrow" : "botBrowser.wide")}
+                title={`${t(wide ? "botBrowser.narrow" : "botBrowser.wide")} (${formatShortcut({ key: "E", mod: true, shift: true }, hostPlatform())})`}
+                onClick={onToggleWide}
+              >
                 <BrowserIcon name={wide ? "shrink" : "expand"} />
-                {t(wide ? "botBrowser.narrow" : "botBrowser.wide")}
-              </Button>
+              </button>
             )}
             {onClose && <CloseButton label={t("botBrowser.close")} onClick={onClose} />}
           </>
@@ -795,27 +818,22 @@ export function BrowserPane({
           {agent.card}
         </div>
       )}
-      <footer className={styles.foot}>
-        {error && (
-          <p className={styles.error} role="alert">
-            {t(error, { name: botName })}
-          </p>
-        )}
-        {(open || sleeping) && (
-          <div className={styles.footRow}>
-            <span className={styles.status}>
-              {takeover
-                ? t("botBrowser.takeoverStatus", {
-                    time: elapsed(now - (since ?? now)),
-                    name: botName,
-                  })
-                : status}
-            </span>
-            {/* The overlay's pill carries Take over / Let it continue: never the same button twice. */}
-            {!teaching && !(agent && overlayState) && takeoverButton}
-          </div>
-        )}
-      </footer>
+      {(error || ((open || sleeping) && !teaching && !(agent && overlayState))) && (
+        <footer className={styles.foot}>
+          {error && (
+            <p className={styles.error} role="alert">
+              {t(error, { name: botName })}
+            </p>
+          )}
+          {/* The overlay's pill carries Take over / Let it continue: never the same button twice. */}
+          {(open || sleeping) && !teaching && !(agent && overlayState) && (
+            <div className={styles.footRow}>
+              <span className={styles.spacer} />
+              {takeoverButton}
+            </div>
+          )}
+        </footer>
+      )}
     </section>
   );
 }

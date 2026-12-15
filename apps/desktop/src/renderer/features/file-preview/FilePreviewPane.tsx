@@ -85,6 +85,11 @@ export function FilePreviewPane({
   };
   const source =
     "officeRender" in file.source || "groupFile" in file.source ? undefined : file.source;
+  const openSystem = () => {
+    if (!source || !peer) return;
+    setOpenFailed(false);
+    void peer.call("preview.open", source, { timeoutMs: 30_000 }).catch(() => setOpenFailed(true));
+  };
   const props = result ? { file, result, update, metadata, fail, ready } : undefined;
   const kind = result?.kind;
   const Viewer = office
@@ -112,6 +117,7 @@ export function FilePreviewPane({
         "preview_missing",
         "office_render_expired",
       ].includes(error));
+  const openableSource = error !== "preview_missing" ? source : undefined;
   const placeholder = (
     <div data-preview-loading className={styles.loadingSkeleton} role="status">
       <i />
@@ -137,12 +143,7 @@ export function FilePreviewPane({
               variant="ghost"
               title={t("preview.openSystem")}
               disabled={!peer}
-              onClick={() => {
-                setOpenFailed(false);
-                void peer
-                  ?.call("preview.open", source, { timeoutMs: 30_000 })
-                  .catch(() => setOpenFailed(true));
-              }}
+              onClick={openSystem}
             >
               <Icon name="arrow" size={15} />
               {t("preview.openSystem")}
@@ -223,15 +224,28 @@ export function FilePreviewPane({
                             : "preview.failed",
               )}
             </p>
-            {canRetry && (
-              <Button variant="secondary" onClick={refresh}>
-                {t("common.retry")}
-              </Button>
-            )}
-            {office && (
-              <Button variant="ghost" onClick={() => setFallback(true)}>
-                {t("office.contentPreview")}
-              </Button>
+            {(openableSource || canRetry || office) && (
+              <div className={styles.statusActions}>
+                {openableSource && (
+                  <>
+                    <Button variant="primary" disabled={!peer} onClick={openSystem}>
+                      <Icon name="external" size={15} />
+                      {t("preview.openSystem")}
+                    </Button>
+                    <RevealFileButton source={openableSource} />
+                  </>
+                )}
+                {canRetry && (
+                  <Button variant="secondary" onClick={refresh}>
+                    {t("common.retry")}
+                  </Button>
+                )}
+                {office && (
+                  <Button variant="ghost" onClick={() => setFallback(true)}>
+                    {t("office.contentPreview")}
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         ) : !props ? (

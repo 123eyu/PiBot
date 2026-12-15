@@ -379,6 +379,7 @@ export class LiveActivityRepo {
       const runnerName = short(row.runnerName);
       const parsed = LiveActivityItemSchema.safeParse({
         key: `run:${place}`,
+        runId: String(row.runId),
         botId,
         botName: short(row.botName) ?? botId,
         ...(runnerName ? { runnerName } : {}),
