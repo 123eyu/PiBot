@@ -562,6 +562,12 @@ function SidebarUpdateNotice() {
   );
 }
 
+function splitHighlight(line: string): { title?: string; body: string } {
+  const match = /^([^:：]{2,32})[：:]\s*(.+)$/u.exec(line.trim());
+  if (!match?.[1] || !match[2]) return { body: line };
+  return { title: match[1].trim(), body: match[2].trim() };
+}
+
 /** One-time 3-card welcome dialog shown after upgrading to a version with bundled release notes. */
 export function WhatsNewDialog({ suppressed = false }: { suppressed?: boolean }) {
   const { t, language } = useSettings();
@@ -617,10 +623,14 @@ export function WhatsNewDialog({ suppressed = false }: { suppressed?: boolean })
                 "star",
                 "violet",
               ];
+              const { title, body } = splitHighlight(line);
               return (
                 <article key={line} className={notesStyles.whatsNewCard}>
                   <IconTile icon={icon} tone={tone} size="md" />
-                  <p>{line}</p>
+                  <div className={notesStyles.whatsNewCardBody}>
+                    {title && <strong>{title}</strong>}
+                    <p>{body}</p>
+                  </div>
                 </article>
               );
             })}
