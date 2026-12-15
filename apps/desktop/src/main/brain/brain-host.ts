@@ -994,7 +994,7 @@ export function startBrainHost(options: BrainHostOptions) {
                   ? options.redactor.redact(
                       t("computerHandoff.titleBot", {
                         name: item.origin?.botName ?? bot?.name ?? t("app.name"),
-                        app: item.notice.appName,
+                        app: item.notice.app.name,
                       }),
                     )
                   : item.kind === "user_question"
@@ -1002,18 +1002,25 @@ export function startBrainHost(options: BrainHostOptions) {
                     : item.kind === "connector_auth"
                       ? options.redactor.redact(item.name)
                       : item.kind === "routine_proposal"
-                        ? options.redactor.redact(item.proposal.name)
+                        ? options.redactor.redact(
+                            item.proposal.payload.draft.name ??
+                              t("globalNotice.pendingItem", { index: index + 1 }),
+                          )
                         : item.kind === "routine_trigger_error" ||
                             item.kind === "routine_check_error"
                           ? options.redactor.redact(item.routine.name)
                           : item.kind === "routine_missed"
-                            ? options.redactor.redact(item.run.routineName)
+                            ? options.redactor.redact(
+                                item.origin?.botName
+                                  ? `${item.origin.botName} · ${t("routines.missed")}`
+                                  : t("routines.missed"),
+                              )
                             : t("globalNotice.pendingItem", { index: index + 1 });
           const originLabel = item.origin?.groupName
             ? options.redactor.redact(item.origin.groupName)
-            : item.origin?.conversationKind === "direct" ||
+            : item.origin?.conversationKind === "dm" ||
                 ((item.kind === "approval" || item.kind === "routine_approval") &&
-                  item.conversationKind === "direct")
+                  item.conversationKind === "dm")
               ? t("tray.originDirect")
               : item.origin?.botName
                 ? options.redactor.redact(item.origin.botName)
