@@ -105,6 +105,8 @@ export const externalAgentsZh = {
   "externalAgents.custom.shellScript":
     "请选择程序本身。这里不能用 PowerShell 或批处理脚本启动 Agent。",
   "externalAgents.custom.needsAcpFlag": "请添加 --acp 启动 ACP 模式。单独写 acp 会被当作一条消息。",
+  "externalAgents.custom.requiresBuiltinAdapter":
+    "这个程序本身不支持直接以 ACP 模式启动，需要通过 Pi Bot 内置适配器连接。请点击下面的按钮使用内置配置。",
   "externalAgents.errors.start.program":
     "启动不了这个程序。请检查路径，或选择程序本身，别选启动脚本。",
   "externalAgents.errors.start.arguments": "这个程序不认识启动参数。请检查它的 ACP 启动方式。",
@@ -461,6 +463,8 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
     "Choose the program itself. A PowerShell or batch script cannot start the agent here.",
   "externalAgents.custom.needsAcpFlag":
     "Add --acp to start ACP mode. The program treats acp on its own as a message.",
+  "externalAgents.custom.requiresBuiltinAdapter":
+    "This CLI does not speak ACP directly and needs Pi Bot’s built-in adapter. Click the button below to use the built-in setup instead.",
   "externalAgents.errors.start.program":
     "The program could not start. Check its path, or choose the program itself instead of a launcher script.",
   "externalAgents.errors.start.arguments":

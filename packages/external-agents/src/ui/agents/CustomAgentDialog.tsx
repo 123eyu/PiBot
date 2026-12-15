@@ -181,7 +181,7 @@ export function CustomAgentDialog({
                 {t("externalAgents.custom.useBuiltinHint", { name: match.builtin.name })}
               </p>
               <Button
-                variant="secondary"
+                variant={issue === "requiresBuiltinAdapter" ? "primary" : "secondary"}
                 onClick={() => {
                   if (match.builtin) setBuiltIn({ id: match.builtin.id, program: command.trim() });
                 }}

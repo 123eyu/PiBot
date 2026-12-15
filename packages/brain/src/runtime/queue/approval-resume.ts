@@ -6,6 +6,7 @@ import {
   MessagesRepo,
   RunRecoveryRepo,
 } from "@pibot/storage";
+import { inspectChatRecovery } from "../../conversations/chat/chat-recovery.ts";
 import type { GroupOrchestrationPort } from "../../core/orchestration.ts";
 import { RESUME_NOTE_CALLS, resumeNote } from "../continuation/resume-note.ts";
 import { restoreWorkflow } from "../workflows/workflow-recovery.ts";
@@ -82,12 +83,21 @@ export async function resumeApproval(
   } catch (error) {
     // The conversation can move on while the model is resolved; that answer is out of date.
     if (pauses.get(id)?.superseded) return SUPERSEDED;
-    if (
-      local.approvals.repo.get(id)?.status === "pending" &&
-      !pauses.get(id)?.resumedRunId &&
-      pauseMovedOn(service, approval)
-    )
-      return settleOutOfDate(service, id, decision);
+    if (local.approvals.repo.get(id)?.status === "pending" && !pauses.get(id)?.resumedRunId) {
+      if (pauseMovedOn(service, approval)) return settleOutOfDate(service, id, decision);
+      // If the run's recovery source/session is permanently unrecoverable (not merely busy),
+      // settle the stale paused card instead of leaving it permanently stuck on every click.
+      const topicBusy = service.deps.chat.topicBusy(
+        approval.botId,
+        String(approval.conversationId),
+      );
+      if (!topicBusy) {
+        const unrecoverable = await isUnrecoverablePause(service, run);
+        if (unrecoverable || decision === "deny") {
+          return settleOutOfDate(service, id, decision);
+        }
+      }
+    }
     throw error;
   }
   if (local.approvals.repo.get(id)?.status !== (decision === "allow" ? "allowed" : "denied"))
@@ -99,6 +109,23 @@ export async function resumeApproval(
   });
   service.deps.peer.emit("inbox.changed", {});
   return { ok: true as const };
+}
+
+/**
+ * Checks whether the paused run can no longer be resumed (e.g. unreadable/missing session file,
+ * newer run, closed task). Returns false when the topic is only temporarily busy.
+ */
+async function isUnrecoverablePause(service: GroupOrchestrationPort, run: Run): Promise<boolean> {
+  try {
+    const recovery = await inspectChatRecovery(service, {
+      botId: run.botId,
+      conversationId: run.conversationId,
+      runId: run.id,
+    });
+    return recovery.continuation === "unavailable" || recovery.continuation === "newer_run";
+  } catch (error) {
+    return error instanceof RpcError && error.code === -32602;
+  }
 }
 
 /** Starts the resume run; the approval's answer commits in the same transaction as its insert. */

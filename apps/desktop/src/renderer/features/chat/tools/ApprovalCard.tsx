@@ -166,6 +166,7 @@ function StandardApprovalCard({
   const { openSettings } = useNavigation();
   const [resolving, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [drainingError, setDrainingError] = useState(false);
   const [modelOptionId, setModelOptionId] = useState("");
   const [quoteChanged, setQuoteChanged] = useState(false);
   const [secretChanged, setSecretChanged] = useState(false);
@@ -288,6 +289,7 @@ function StandardApprovalCard({
     locked.current = true;
     setBusy(true);
     setError(false);
+    setDrainingError(false);
     try {
       if (directRunRemember && decision === "allow" && always) {
         await peer.call("approvals.resolve", {
@@ -348,6 +350,8 @@ function StandardApprovalCard({
     } catch (cause) {
       if (active.current) {
         setError(true);
+        if (typeof cause === "object" && cause !== null && "code" in cause && cause.code === -32011)
+          setDrainingError(true);
         if (
           modelOption &&
           cause instanceof Error &&
@@ -1243,7 +1247,9 @@ function StandardApprovalCard({
                 ? "errors.video_approval_changed"
                 : secretChanged
                   ? "approval.secretChanged"
-                  : "approval.error",
+                  : drainingError
+                    ? "approval.errorDraining"
+                    : "approval.error",
             )}
           </p>
         )}

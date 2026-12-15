@@ -362,6 +362,7 @@ export const permissionsZh = {
   "approval.connectorTitle": "{bot}想用 {name} 读取：{tool}",
   "approval.secretChanged": "密钥已在别处更新，需要重新确认。请刷新待审批请求。",
   "approval.error": "未能确认处理结果，请刷新后重试。",
+  "approval.errorDraining": "上一轮仍在结束中，请稍等几秒再点。",
   "approval.loadError": "无法加载待审批操作。",
   "approval.pending": "等待你处理",
   "approval.allowed": "你允许了",
@@ -1181,6 +1182,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.secretChanged":
     "Secrets changed elsewhere and need confirmation again. Refresh pending approvals.",
   "approval.error": "Couldn’t confirm the decision. Refresh and try again.",
+  "approval.errorDraining": "The previous turn is still finishing. Try again in a few seconds.",
   "approval.loadError": "Couldn’t load pending approvals.",
   "approval.pending": "Waiting for your decision",
   "approval.allowed": "You allowed this",
