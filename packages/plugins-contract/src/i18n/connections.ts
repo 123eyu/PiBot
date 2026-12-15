@@ -41,7 +41,7 @@ export const connectionsZh = {
   "connections.apps.connected": "已连接",
   "connections.apps.available": "可以连接",
   "connections.apps.reauthOne": "{name} 的登录或授权已失效，需要重新登录才能继续使用。",
-  "connections.apps.reauthMany.one": "{names} 的登录或授权已失效，需要重新登录。",
+  "connections.apps.reauthMany.one": "{count} 个应用（{names}）的登录或授权已失效，需要重新登录。",
   "connections.apps.reauthMany": "{names} 等 {count} 个应用的登录或授权已失效，需要重新登录。",
   "connections.bringBar": "{tools} 里还有 {count} 个{kind}没带过来",
   "connections.bringAction": "带过来",

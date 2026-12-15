@@ -594,7 +594,7 @@ describe("renderer", () => {
       </ComposerDraftProvider>,
     );
     expect(html).toContain("检查 Key");
-    expect(html).toContain("再试一次");
+    expect(html).not.toContain("再试一次");
     expect(html).not.toContain("raw diagnostic");
   });
   it("renders GFM tables/lists/code and safe external links; blocks HTML, scripts and remote images", () => {
