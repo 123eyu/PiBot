@@ -273,7 +273,7 @@ export const jev = Object.freeze({
     const isIntrinsicAllow =
       result.decision === "allow" &&
       (LEVEL_1_REASONS.has(result.reason) ||
-        result.explanation.some((step) => step.stage === "intrinsic"));
+        result.explanation.some((step) => step.axis === "intrinsic"));
     if (isIntrinsicAllow) return result;
     const isMandatoryConfirm =
       result.risk === "danger" ||
