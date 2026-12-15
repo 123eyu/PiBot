@@ -267,10 +267,11 @@ object PhoneScreenCapture {
             virtualDisplay = created
             display = created
           } else {
-            created.release()
+            created?.release()
             return null
           }
         }
+        if (display == null) return null
       } else {
         display?.resize(width, height, density)
         display?.surface = reader.surface
