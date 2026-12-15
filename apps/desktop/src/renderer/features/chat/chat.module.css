@@ -1194,6 +1194,44 @@
   text-decoration: underline;
   cursor: pointer;
 }
+.sandboxRecovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--b1);
+  border-radius: 10px;
+  background: var(--tert);
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.sandboxRecoveryActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sandboxRecoveryBtn {
+  border: 1px solid var(--b2);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+.sandboxRecoveryBtn:hover {
+  background: var(--hover);
+}
+.sandboxRecoveryBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 
 .extensionActionBar {
   display: flex;
@@ -1279,7 +1317,8 @@
   }
   .composer,
   .composer button[type="submit"],
-  .newTopic {
+  .newTopic,
+  .sandboxRecoveryBtn {
     transition: none;
   }
 }

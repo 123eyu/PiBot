@@ -215,6 +215,9 @@ export const IslandActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("dismissTip"),
     tip: z.literal("computer"),
   }),
+  z.strictObject({
+    kind: z.literal("focus"),
+  }),
 ]);
 export type IslandAction = z.infer<typeof IslandActionSchema>;
 export type IslandSupport = "supported" | "wayland" | "no_display";

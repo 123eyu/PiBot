@@ -51,7 +51,7 @@ export function useSandboxNotices() {
 
 export function SandboxBlockLine({ notices }: { notices: readonly BlockWarning[] }) {
   const t = useT();
-  const { openSettings } = useNavigation();
+  const { openSettings, openBotPermissions } = useNavigation();
   const approvals = useContext(SandboxApprovalsContext);
   return notices.map((notice) => {
     const block = notice.sandbox;
@@ -135,7 +135,41 @@ export function SandboxBlockLine({ notices }: { notices: readonly BlockWarning[]
             </button>
           </>
         )}
-        {!block.website && !approval && block.rerun !== "done" && (
+        {!block.website && !approval && !block.rerun && (
+          <div className={styles.sandboxRecovery}>
+            <span>{t("tool.sandboxRecoveryPrompt")}</span>
+            <span className={styles.sandboxRecoveryActions}>
+              <button
+                type="button"
+                className={styles.sandboxRecoveryBtn}
+                onClick={() =>
+                  openSettings(
+                    "permissions",
+                    block.kind === "network" || block.rule === "domain_not_allowed"
+                      ? "permissions-network"
+                      : "direct-runs",
+                  )
+                }
+              >
+                {t(
+                  block.kind === "network" || block.rule === "domain_not_allowed"
+                    ? "tool.sandboxAllowNetwork"
+                    : "tool.sandboxAllowOutside",
+                )}
+              </button>
+              {notice.botId && (
+                <button
+                  type="button"
+                  className={styles.sandboxLink}
+                  onClick={() => openBotPermissions(notice.botId)}
+                >
+                  {t("tool.sandboxBotPermissions")}
+                </button>
+              )}
+            </span>
+          </div>
+        )}
+        {!block.website && !approval && block.rerun && block.rerun !== "done" && (
           <>
             {" · "}
             <button

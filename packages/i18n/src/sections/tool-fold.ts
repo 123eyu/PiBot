@@ -10,6 +10,10 @@ export const toolFoldZh = {
   "tool.fold.summaryShort": "{count} 步 · {types}",
   "tool.fold.summaryShortOne": "{count} 步 · {types}",
   "tool.fold.typeShort": "{tool} {count}",
+  "tool.fold.liveCompleted": "已完成 {count} 步 · 查看详情",
+  "tool.fold.liveCompleted.one": "已完成 {count} 步 · 查看详情",
+  "tool.fold.liveHide": "已完成 {count} 步 · 收起详情",
+  "tool.fold.liveHide.one": "已完成 {count} 步 · 收起详情",
 } as const;
 
 export const toolFoldEn: { [K in keyof typeof toolFoldZh]: string } = {
@@ -24,4 +28,8 @@ export const toolFoldEn: { [K in keyof typeof toolFoldZh]: string } = {
   "tool.fold.summaryShort": "{count} steps · {types}",
   "tool.fold.summaryShortOne": "{count} step · {types}",
   "tool.fold.typeShort": "{tool} ×{count}",
+  "tool.fold.liveCompleted": "Completed {count} steps · View details",
+  "tool.fold.liveCompleted.one": "Completed {count} step · View details",
+  "tool.fold.liveHide": "Completed {count} steps · Hide details",
+  "tool.fold.liveHide.one": "Completed {count} step · Hide details",
 };

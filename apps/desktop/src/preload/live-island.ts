@@ -312,6 +312,8 @@ function syncChildren(host: HTMLElement, desired: HTMLElement[], animateExit: Se
 
 type ManagedButton = {
   el: HTMLButtonElement;
+  labelNode: Text;
+  kbdEl?: HTMLElement;
   onClick: () => void;
 };
 
@@ -319,7 +321,9 @@ function makeManagedButton(baseClass: string): ManagedButton {
   const el = document.createElement("button");
   el.type = "button";
   el.className = baseClass;
-  const managed: ManagedButton = { el, onClick: () => {} };
+  const labelNode = document.createTextNode("");
+  el.append(labelNode);
+  const managed: ManagedButton = { el, labelNode, onClick: () => {} };
   el.addEventListener("click", (event) => {
     event.stopPropagation();
     managed.onClick();
@@ -334,10 +338,23 @@ function syncManagedButton(
   primary: boolean,
   onClick: () => void,
   title?: string,
+  shortcut?: string,
 ) {
   const nextClass = primary ? `${baseClass} primary` : baseClass;
   if (managed.el.className !== nextClass) managed.el.className = nextClass;
-  if (managed.el.textContent !== label) managed.el.textContent = label;
+  if (managed.labelNode.data !== label) managed.labelNode.data = label;
+  if (shortcut) {
+    if (!managed.kbdEl) {
+      managed.kbdEl = document.createElement("kbd");
+      managed.kbdEl.className = "card-kbd";
+      managed.kbdEl.setAttribute("aria-hidden", "true");
+      managed.el.append(managed.kbdEl);
+    }
+    if (managed.kbdEl.textContent !== shortcut) managed.kbdEl.textContent = shortcut;
+  } else if (managed.kbdEl) {
+    managed.kbdEl.remove();
+    managed.kbdEl = undefined;
+  }
   if (title !== undefined) {
     if (managed.el.title !== title) managed.el.title = title;
   } else if (managed.el.title) {
@@ -857,31 +874,53 @@ function ensureItemCard(item: IslandState["items"][number]) {
       for (const btn of slot.actions.querySelectorAll("button")) btn.disabled = true;
     };
     const denyBtn = getBtn("deny");
-    syncManagedButton(denyBtn, "card-btn", cardData.denyLabel, false, () => {
-      disableAll();
-      send({
-        kind: "approval",
-        approvalId: cardData.approvalId,
-        approvalKind: cardData.kind,
-        decision: "deny",
-      });
-    });
+    syncManagedButton(
+      denyBtn,
+      "card-btn",
+      cardData.denyLabel,
+      false,
+      () => {
+        disableAll();
+        send({
+          kind: "approval",
+          approvalId: cardData.approvalId,
+          approvalKind: cardData.kind,
+          decision: "deny",
+        });
+      },
+      undefined,
+      "Esc",
+    );
     const allowBtn = getBtn("allow");
-    syncManagedButton(allowBtn, "card-btn", cardData.allowLabel, true, () => {
-      disableAll();
-      send({
-        kind: "approval",
-        approvalId: cardData.approvalId,
-        approvalKind: cardData.kind,
-        decision: "allow",
-        ...(cardData.reviewedDigest ? { reviewedDigest: cardData.reviewedDigest } : {}),
-      });
-    });
+    syncManagedButton(
+      allowBtn,
+      "card-btn",
+      cardData.allowLabel,
+      true,
+      () => {
+        disableAll();
+        send({
+          kind: "approval",
+          approvalId: cardData.approvalId,
+          approvalKind: cardData.kind,
+          decision: "allow",
+          ...(cardData.reviewedDigest ? { reviewedDigest: cardData.reviewedDigest } : {}),
+        });
+      },
+      undefined,
+      "↵",
+    );
     actionEls.push(denyBtn.el, allowBtn.el);
   } else {
     const declineBtn = getBtn("decline");
-    syncManagedButton(declineBtn, "card-btn", cardData.declineLabel, false, () =>
-      send({ kind: "handoff", id: cardData.id, action: "decline" }),
+    syncManagedButton(
+      declineBtn,
+      "card-btn",
+      cardData.declineLabel,
+      false,
+      () => send({ kind: "handoff", id: cardData.id, action: "decline" }),
+      undefined,
+      "Esc",
     );
     actionEls.push(declineBtn.el);
     if (cardData.settingsPane && cardData.settingsLabel) {
@@ -893,8 +932,14 @@ function ensureItemCard(item: IslandState["items"][number]) {
       actionEls.push(settingsBtn.el);
     }
     const primaryBtn = getBtn("continue");
-    syncManagedButton(primaryBtn, "card-btn", cardData.primaryLabel, true, () =>
-      send({ kind: "handoff", id: cardData.id, action: "continue" }),
+    syncManagedButton(
+      primaryBtn,
+      "card-btn",
+      cardData.primaryLabel,
+      true,
+      () => send({ kind: "handoff", id: cardData.id, action: "continue" }),
+      undefined,
+      "↵",
     );
     actionEls.push(primaryBtn.el);
   }
@@ -995,13 +1040,21 @@ function ensureGuardConfirm(
     slot.checkText = undefined;
   }
 
-  syncManagedButton(slot.skipBtn, "card-btn", guard.labels.skip, false, () => {
-    skipAskChoice.delete(confirm.requestId);
-    send({
-      kind: "guard",
-      action: { kind: "foreground", requestId: confirm.requestId, allow: false },
-    });
-  });
+  syncManagedButton(
+    slot.skipBtn,
+    "card-btn",
+    guard.labels.skip,
+    false,
+    () => {
+      skipAskChoice.delete(confirm.requestId);
+      send({
+        kind: "guard",
+        action: { kind: "foreground", requestId: confirm.requestId, allow: false },
+      });
+    },
+    undefined,
+    "Esc",
+  );
   syncManagedButton(
     slot.allowBtn,
     "card-btn",
@@ -1020,6 +1073,8 @@ function ensureGuardConfirm(
         },
       });
     },
+    undefined,
+    "↵",
   );
   return { key, el: slot.el };
 }
@@ -1410,6 +1465,30 @@ ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
   render();
 });
 
+function activeCardButtons(): { primary: ManagedButton; dismiss: ManagedButton } | undefined {
+  if (!state) return undefined;
+  if (state.guard) {
+    for (const row of state.guard.rows) {
+      if (!row.confirm) continue;
+      const slot = guardConfirmPool.get(`confirm:${row.botId}:${row.confirm.requestId}`);
+      if (slot?.el.isConnected) return { primary: slot.allowBtn, dismiss: slot.skipBtn };
+    }
+    return undefined;
+  }
+  const item = state.items[currentIndex(state.items)];
+  if (!item?.card) return undefined;
+  const slot = itemCardPool.get(itemCardKey(item.card));
+  if (!slot?.el.isConnected) return undefined;
+  if (item.card.cardType === "approval") {
+    const primary = slot.buttons.get("allow");
+    const dismiss = slot.buttons.get("deny");
+    return primary && dismiss ? { primary, dismiss } : undefined;
+  }
+  const primary = slot.buttons.get("continue");
+  const dismiss = slot.buttons.get("decline");
+  return primary && dismiss ? { primary, dismiss } : undefined;
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   const host = document.getElementById("host");
   const releasePointer = () => {
@@ -1443,6 +1522,13 @@ window.addEventListener("DOMContentLoaded", () => {
   host?.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     pointerDown = true;
+    if (
+      event.target instanceof Element &&
+      event.target.closest(".island-card") &&
+      !event.target.closest("button")
+    ) {
+      send({ kind: "focus" });
+    }
     if (
       event.target instanceof Element &&
       event.target.closest(".pill") &&
@@ -1490,6 +1576,40 @@ window.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("pointercancel", releasePointer);
   window.addEventListener("blur", releasePointer);
   window.addEventListener("keydown", (event) => {
+    if (event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target;
+    if (
+      target instanceof HTMLTextAreaElement ||
+      (target instanceof HTMLInputElement &&
+        !["checkbox", "radio", "button", "submit", "reset"].includes(target.type)) ||
+      (target instanceof HTMLElement && target.isContentEditable)
+    ) {
+      return;
+    }
+    const activeCard = activeCardButtons();
+    if (activeCard) {
+      const key = event.key;
+      if (key === "Enter" || key === "y" || key === "Y") {
+        if (
+          key === "Enter" &&
+          (target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement)
+        ) {
+          return;
+        }
+        if (!activeCard.primary.el.disabled) {
+          event.preventDefault();
+          activeCard.primary.onClick();
+        }
+        return;
+      }
+      if (key === "Escape" || key === "n" || key === "N") {
+        if (!activeCard.dismiss.el.disabled) {
+          event.preventDefault();
+          activeCard.dismiss.onClick();
+        }
+        return;
+      }
+    }
     if (event.key === "Escape" && state?.computerTip) {
       send({ kind: "dismissTip", tip: "computer" });
     }

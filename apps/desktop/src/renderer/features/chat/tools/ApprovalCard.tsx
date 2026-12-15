@@ -634,6 +634,65 @@ function StandardApprovalCard({
   const plainSummary = approval.plainSummary;
   const recommendDeny = !hasPreflight && plainSummary?.recommended === "deny";
   const collapseTechnical = !!plainSummary && !tokenCard && !modelOptions && !hasPreflight;
+  const folderGrant =
+    !paused &&
+    !approval.connectorConsent &&
+    !approval.searchDisclosure &&
+    canRemember &&
+    !canPreauthorize &&
+    (approval.grantScope?.kind === "folder" ||
+      approval.grantScope?.kind === "workplace" ||
+      approval.grantScope?.kind === "programs");
+  const canQuickAllow =
+    !hasPreflight &&
+    !recommendDeny &&
+    !error &&
+    !expired &&
+    !paused &&
+    !retain &&
+    approval.risk !== "danger" &&
+    !approval.connectorConsent &&
+    !approval.searchDisclosure;
+  const quickAllowFolder =
+    canQuickAllow &&
+    !approval.taskWebRead &&
+    !approval.conversationWebDomain &&
+    outsideWrite &&
+    approval.canAddWritableFolder === true;
+  const quickAllow = !canQuickAllow
+    ? undefined
+    : approval.taskWebRead
+      ? {
+          label: t("approval.allowTaskWeb"),
+          disabled: disabled || secretChanged || quoteChanged,
+          onClick: () => void resolve("allow", false, true),
+        }
+      : approval.conversationWebDomain
+        ? {
+            label: t("approval.allowConversation"),
+            disabled: disabled || secretChanged || quoteChanged,
+            onClick: () => void resolve("allow", false, true),
+          }
+        : quickAllowFolder
+          ? {
+              label: t("approval.addWritableFolder"),
+              loading: folder.picking,
+              disabled: !peer || busy || expired,
+              onClick: () => void folder.add(),
+            }
+          : canAllowRound
+            ? {
+                label: t("approval.allowRound"),
+                disabled: disabled || secretChanged || quoteChanged,
+                onClick: () => void resolve("allow", false, false, false, true),
+              }
+            : folderGrant
+              ? {
+                  label: t("approval.allowFolder"),
+                  disabled: disabled || secretChanged || quoteChanged,
+                  onClick: () => void resolve("allow", true),
+                }
+              : undefined;
   const allowLabel = t(
     (retain && scope) || connectorChoice !== "once"
       ? "approval.allowRemember"
@@ -847,7 +906,7 @@ function StandardApprovalCard({
                 }
               : error || expired
                 ? { label: t("common.retry"), onClick: () => void refresh() }
-                : undefined
+                : quickAllow
         }
         primary={
           hasPreflight
@@ -1077,7 +1136,7 @@ function StandardApprovalCard({
         {outsideWrite && (
           <div className={styles.context}>
             <p>{t("approval.outsideWriteFolderHint")}</p>
-            {!paused && approval.canAddWritableFolder && (
+            {!paused && approval.canAddWritableFolder && !quickAllowFolder && (
               <Button
                 variant="secondary"
                 disabled={!peer || busy || expired}

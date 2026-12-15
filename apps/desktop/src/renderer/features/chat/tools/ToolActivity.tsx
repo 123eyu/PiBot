@@ -146,7 +146,6 @@ export function ToolActivity({
     !!focusToolCallId &&
     (grouped.some((step) => step.tool.toolCallId === focusToolCallId) ||
       settledUnmatched.some((approval) => approval.toolCallId === focusToolCallId));
-  const showGroup = !ended || expanded || focusesStep;
   useEffect(() => {
     if (focusesStep) setExpanded(true);
   }, [focusesStep]);
@@ -157,11 +156,20 @@ export function ToolActivity({
       );
   const isPinned = (step: (typeof steps)[number]) =>
     opened.has(step.tool.toolCallId) ||
+    (!ended && (step.tool.status === "error" || step.tool.status === "blocked")) ||
     step.tool.denialReason === "external_agent_explicit_always_required" ||
     !!step.tool.settingsAction ||
     !!sandboxNotices(runId, step.tool.toolCallId)?.length;
   const pinned = grouped.filter(isPinned);
   const folded = grouped.filter((step) => !isPinned(step));
+  // During a live turn with 2+ steps, collapse ordinary completed steps into one sleek progress
+  // row while keeping the active running step, pending approvals, and error/blocked steps prominent.
+  const liveFoldActive =
+    !ended && steps.length >= 2 && (folded.length > 0 || settledUnmatched.length > 0);
+  const showGroup = (!ended && !liveFoldActive) || expanded || focusesStep;
+  const liveFoldCount = showGroup
+    ? grouped.length + settledUnmatched.length
+    : folded.length + settledUnmatched.length;
   const renderStep = (step: (typeof steps)[number], forceOpen = false, executing = false) => (
     <ToolCallRow
       key={step.tool.toolCallId}
@@ -276,28 +284,37 @@ export function ToolActivity({
       {/* Steps read in order: finished ones first, then the one waiting for you or running. */}
       {showHistory && (grouped.length > 0 || settledUnmatched.length > 0) && (
         <>
-          {ended && (
+          {(ended || liveFoldActive) && (
             <button
               type="button"
-              className={`${styles.groupToggle} ${lively.fold} ${slim ? lively.slim : ""}`}
+              className={`${styles.groupToggle} ${lively.fold} ${
+                liveFoldActive ? lively.liveFold : slim ? lively.slim : ""
+              }`}
               aria-expanded={showGroup}
               aria-controls={contentId}
               onClick={() => setExpanded((value) => !value)}
             >
               <Icon
                 name="chevron"
-                size={slim ? 13 : undefined}
+                size={liveFoldActive || slim ? 13 : undefined}
                 style={{ transform: showGroup ? undefined : "rotate(-90deg)" }}
               />
-              <span>
-                {!ended && !slim && `${t("tool.fold.completed")} · `}
-                {toolGroupSummary(
-                  grouped.map((step) => ({ ...step.tool, approval: step.approval })),
-                  t,
-                  settledUnmatched,
-                  slim,
-                )}
-              </span>
+              {liveFoldActive ? (
+                <span className={lively.liveFoldLabel}>
+                  {t(showGroup ? "tool.fold.liveHide" : "tool.fold.liveCompleted", {
+                    count: liveFoldCount,
+                  })}
+                </span>
+              ) : (
+                <span>
+                  {toolGroupSummary(
+                    grouped.map((step) => ({ ...step.tool, approval: step.approval })),
+                    t,
+                    settledUnmatched,
+                    slim,
+                  )}
+                </span>
+              )}
             </button>
           )}
           {/* An opened step's detail belongs under the group's title, not above it. */}

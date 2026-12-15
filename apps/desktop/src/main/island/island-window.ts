@@ -127,13 +127,18 @@ body[data-dragging="true"] .pill{cursor:grabbing}
   color:var(--text2);cursor:pointer;white-space:nowrap}
 .card-check input{margin:0;width:14px;height:14px;accent-color:var(--prim)}
 .card-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
-.card-btn{height:32px;padding:0 14px;border:1px solid var(--b2);border-radius:var(--radius-pill);
+.card-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border:1px solid var(--b2);border-radius:var(--radius-pill);
   background:var(--tert);color:var(--text);font:inherit;font-size:var(--font-size-secondary);font-weight:500;
   cursor:pointer;white-space:nowrap;transition:background-color var(--dur-quick) var(--ease-out),opacity var(--dur-quick) var(--ease-out)}
 .card-btn:hover{background:var(--hover)}
 .card-btn:disabled{opacity:.5;cursor:default}
 .card-btn.primary{border-color:transparent;background:var(--prim);color:var(--onPrim);font-weight:600}
 .card-btn.primary:hover{opacity:.92}
+.card-kbd{font-family:var(--font-mono);font-size:var(--font-size-small);line-height:1.1;padding:1px 5px;
+  border-radius:5px;border:1px solid var(--b2);background:color-mix(in srgb,var(--text) 6%,transparent);
+  color:var(--text2);font-weight:500}
+.card-btn.primary .card-kbd{border-color:color-mix(in srgb,var(--onPrim) 28%,transparent);
+  background:color-mix(in srgb,var(--onPrim) 14%,transparent);color:inherit;opacity:.86}
 .tip-bar{display:flex;align-items:center;gap:10px;max-width:calc(var(--island-room,100vw) - 24px);
   box-sizing:border-box;margin-top:8px;padding:8px 10px 8px 14px;border-radius:var(--radius-pill);
   background:var(--prim);color:var(--bg);box-shadow:var(--shadow-soft);font-size:var(--font-size-secondary);
@@ -194,7 +199,7 @@ export function createIslandWindow(options: {
   open(key: string): void | Promise<void>;
   onGuardAction?(action: unknown): void;
   onIslandAction?(
-    action: Exclude<IslandAction, { kind: "size" | "drag" | "guard" | "open" }>,
+    action: Exclude<IslandAction, { kind: "size" | "drag" | "guard" | "open" | "focus" }>,
   ): void;
 }) {
   const persisted = options.dataDir ? islandState(options.dataDir, options.logger) : undefined;
@@ -202,6 +207,7 @@ export function createIslandWindow(options: {
   let ready = false;
   let canShow = false;
   let contentProtectionActive = false;
+  let focusableForCard = false;
   let latest: IslandPresentation["view"] | undefined;
   let priority: IslandPriority = "normal";
   let suppressedCount = 0;
@@ -210,6 +216,15 @@ export function createIslandWindow(options: {
   let anchorWidth: number | undefined;
   let drag: { cursor: Electron.Point; origin: Electron.Rectangle } | undefined;
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
+  const hasInteractiveCard = (view: IslandPresentation["view"] | undefined) =>
+    Boolean(
+      view?.guard?.rows.some((row) => !!row.confirm) || view?.items.some((item) => !!item.card),
+    );
+  const resetFocusable = (target: BrowserWindow) => {
+    if (!focusableForCard || process.platform === "win32" || target.isDestroyed()) return;
+    focusableForCard = false;
+    target.setFocusable(false);
+  };
   const clearHideTimer = () => {
     if (!hideTimer) return;
     clearTimeout(hideTimer);
@@ -366,6 +381,16 @@ export function createIslandWindow(options: {
       options.onGuardAction?.(parsed.data.action);
       return;
     }
+    if (parsed.data.kind === "focus") {
+      if (window && !window.isDestroyed() && hasInteractiveCard(latest)) {
+        if (process.platform !== "win32" && !focusableForCard) {
+          window.setFocusable(true);
+          focusableForCard = true;
+        }
+        if (!window.isFocused()) window.focus();
+      }
+      return;
+    }
     if (parsed.data.kind === "open") {
       const { key } = parsed.data;
       if (window && latest.items.some((item) => item.key === key))
@@ -462,12 +487,14 @@ export function createIslandWindow(options: {
       created.webContents.on("will-navigate", (event) => event.preventDefault());
       created.webContents.on("preload-error", () => fail("preload_failed"));
       created.webContents.on("render-process-gone", () => fail("renderer_gone"));
+      created.on("blur", () => resetFocusable(created));
       created.once("closed", () => {
         if (window === created) {
           window = undefined;
           ready = false;
           canShow = false;
           contentProtectionActive = false;
+          focusableForCard = false;
           drag = undefined;
         }
       });
@@ -508,6 +535,7 @@ export function createIslandWindow(options: {
       } else {
         if (window.getTitle() !== title) window.setTitle(title);
         if (levelChanged) applyLevel(window);
+        if (!hasInteractiveCard(view)) resetFocusable(window);
         applyVisibleVisual(window);
       }
       send();
@@ -520,6 +548,7 @@ export function createIslandWindow(options: {
       // Opacity and click-through do not necessarily dispatch pointerleave to the document.
       send();
       if (!window || window.isDestroyed()) return;
+      resetFocusable(window);
       if (FADE) window.setIgnoreMouseEvents(true);
       clearHideTimer();
       const target = window;

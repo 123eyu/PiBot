@@ -16,11 +16,38 @@
   font-size: var(--font-size-secondary);
   transition: background-color var(--dur-quick) ease;
 }
+.fold.fold > svg {
+  transition: transform var(--dur-small) var(--ease-out);
+}
 .fold.fold:hover {
   background: color-mix(in srgb, var(--chat-c, var(--text2)) 10%, var(--tert));
 }
 .fold.fold[aria-expanded="true"] {
   color: var(--text);
+}
+.fold.fold.liveFold {
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--chat-c, var(--text2)) 7%, var(--tert));
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  animation: liveFoldIn var(--dur-small) var(--ease-out);
+  transition:
+    background-color var(--dur-small) var(--ease-out),
+    color var(--dur-small) var(--ease-out);
+}
+.fold.fold.liveFold:hover {
+  background: color-mix(in srgb, var(--chat-c, var(--text2)) 13%, var(--tert));
+  color: var(--text);
+}
+.liveFoldLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 /* Maintainers 2026-11-13 (layout A): a direct chat's steps fold to a slim, quiet line — no bar. */
 .fold.fold.slim {
@@ -42,12 +69,23 @@
   margin-top: 4px;
   padding-left: 10px;
   border-left: 2px solid color-mix(in srgb, var(--chat-c, var(--b2)) 30%, transparent);
-  animation: unfold var(--dur-base) var(--ease-out);
+  animation: unfold var(--dur-small) var(--ease-out);
 }
 @keyframes unfold {
   from {
     opacity: 0;
     transform: translateY(-4px);
+  }
+}
+@keyframes liveFoldIn {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+@keyframes liveFadeIn {
+  from {
+    opacity: 0;
   }
 }
 
@@ -176,10 +214,14 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .foldBody,
+  .fold.fold.liveFold {
+    animation: liveFadeIn var(--dur-reduced-motion) ease both;
+  }
   .card.card {
     animation: none;
   }
-  .fold.fold {
+  .fold.fold,
+  .fold.fold > svg {
     transition: none;
   }
 }

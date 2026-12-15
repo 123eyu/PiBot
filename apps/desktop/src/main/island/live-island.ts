@@ -183,7 +183,7 @@ export function createLiveIsland(options: {
   };
 
   const handleIslandAction = (
-    action: Exclude<IslandAction, { kind: "size" | "drag" | "guard" | "open" }>,
+    action: Exclude<IslandAction, { kind: "size" | "drag" | "guard" | "open" | "focus" }>,
   ) => {
     const t = createTranslator(language);
     if (action.kind === "dismissTip") {
