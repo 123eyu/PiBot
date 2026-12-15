@@ -12,7 +12,7 @@ import { AboutYouDialog } from "../features/app-menu/AboutYouDialog.tsx";
 import { AppDialog } from "../features/app-menu/AppDialog.tsx";
 import { AboutPanel } from "../features/app-menu/AppPanels.tsx";
 import { ProviderImportDialog } from "../features/app-menu/ProviderImportDialog.tsx";
-import { UpdatesPanel } from "../features/app-menu/UpdatesPanel.tsx";
+import { UpdatesPanel, WhatsNewDialog } from "../features/app-menu/UpdatesPanel.tsx";
 import { UpdatesProvider } from "../features/app-menu/updates.tsx";
 import { ComposerDraftProvider } from "../features/chat/composer/composer-drafts.tsx";
 import { ChatScreen } from "../features/chat/index.tsx";
@@ -314,6 +314,9 @@ function Routes() {
         {settings.onboardingCompleted && <AboutYouDialog />}
         {settings.onboardingCompleted && <ProjectMemoryDialog />}
         {settings.onboardingCompleted && <NewChatDialogs />}
+        {settings.onboardingCompleted && (
+          <WhatsNewDialog suppressed={Boolean(settingsOverlay || dialog || appPanel)} />
+        )}
         <ProviderImportDialog />
       </div>
     </>

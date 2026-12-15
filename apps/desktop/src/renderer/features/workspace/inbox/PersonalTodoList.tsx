@@ -8,6 +8,7 @@ import type { HandedOffInfo } from "./PersonalTodoHandOff.tsx";
 import { PersonalTodoRow, type TodoWithOrigin } from "./PersonalTodoRow.tsx";
 import { dayKey } from "./personal-todo-calendar-date.ts";
 import { parseQuickTodo } from "./personal-todo-quick-parse.ts";
+import { clearTodoRepeat } from "./personal-todo-repeat.ts";
 
 type Rows = MethodResults["personalTodos.list"];
 const PAGE = 50;
@@ -36,6 +37,7 @@ export function PersonalTodoList({
   const [quickText, setQuickText] = useState("");
   const [quickBusy, setQuickBusy] = useState(false);
   const quickInputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const [openRows, setOpenRows] = useState<Rows>([]);
   const [doneRows, setDoneRows] = useState<Rows>([]);
@@ -73,6 +75,7 @@ export function PersonalTodoList({
           { id: pending.todo.id, confirmed: true },
           { timeoutMs: 15_000 },
         );
+        clearTodoRepeat(pending.todo.id);
       } catch {
         // Reload restores the item if deletion failed over the transport.
         refresh((n) => n + 1);
@@ -278,8 +281,18 @@ export function PersonalTodoList({
     });
   };
 
+  const handleMoveFocus = useCallback((todoId: string, delta: -1 | 1) => {
+    const rows = [
+      ...(containerRef.current?.querySelectorAll<HTMLButtonElement>("[data-todo-row]") ?? []),
+    ];
+    const index = rows.findIndex((el) => el.dataset.todoRow === todoId);
+    if (index === -1) return;
+    const target = rows[index + delta];
+    target?.focus();
+  }, []);
+
   return (
-    <div className={styles.todoContainer}>
+    <div ref={containerRef} className={styles.todoContainer}>
       <div className={styles.todoTopBar}>
         <form
           className={styles.quickAddForm}
@@ -404,6 +417,7 @@ export function PersonalTodoList({
                     setHandedOffById((old) => ({ ...old, [todoId]: info }))
                   }
                   onReclaim={handleReclaim}
+                  onMoveFocus={handleMoveFocus}
                   close={close}
                 />
               ))}
@@ -451,6 +465,7 @@ export function PersonalTodoList({
                         setHandedOffById((old) => ({ ...old, [todoId]: info }))
                       }
                       onReclaim={handleReclaim}
+                      onMoveFocus={handleMoveFocus}
                       close={close}
                     />
                   ))}

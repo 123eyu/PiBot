@@ -28,6 +28,7 @@ import {
   type ActivityType,
   activityTypes,
   isActivityType,
+  isBlockedActivity,
   readActivityType,
   saveActivityType,
 } from "./type-filter.ts";
@@ -37,6 +38,7 @@ import { useActivityRecords } from "./use-records.ts";
 
 const QUICK_TYPES: readonly ActivityType[] = [
   "all",
+  "blocked",
   "approval",
   "run",
   "send",
@@ -113,8 +115,7 @@ export function AuditLog({
   const [type, setType] = useState(readActivityType);
   const [search, setSearch] = useState("");
   const sourceTab = type === "computer" || type === "background" ? type : undefined;
-  const filter: AuditFilter = sourceTab ? "all" : (type as AuditFilter);
-  const [refreshKey, setRefreshKey] = useState(0);
+  const filter: AuditFilter = sourceTab || type === "blocked" ? "all" : (type as AuditFilter);
   const [exportState, setExportState] = useState<"idle" | "busy" | "saved" | "failed">("idle");
 
   const choose = (value: string) => {
@@ -144,18 +145,12 @@ export function AuditLog({
     range,
     showInternal,
     50,
-    !groupId,
+    !groupId && type !== "blocked",
     groupId,
     !sourceTab,
   );
   const counts = useActivityCounts(botId, groupId, range, showInternal, list.day);
   const from = auditCutoff(range, new Date(list.day));
-
-  const refresh = () => {
-    counts.refresh();
-    setRefreshKey((value) => value + 1);
-    void list.refresh();
-  };
 
   const bots = useMemo(
     () => new Map([...directory.bots, ...workspace.bots].map((bot) => [bot.id, bot])),
@@ -221,13 +216,13 @@ export function AuditLog({
       : []),
   ];
 
-  const visibleEntries = useMemo(
-    () =>
-      search.trim()
-        ? list.entries.filter((entry) => matchesSearch(entry, search, t, list.sources, botNameOf))
-        : list.entries,
-    [list.entries, list.sources, search, t, botNameOf],
-  );
+  const visibleEntries = useMemo(() => {
+    const byType =
+      type === "blocked" ? list.entries.filter((entry) => isBlockedActivity(entry)) : list.entries;
+    return search.trim()
+      ? byType.filter((entry) => matchesSearch(entry, search, t, list.sources, botNameOf))
+      : byType;
+  }, [type, list.entries, list.sources, search, t, botNameOf]);
 
   const extraTypes = useMemo(() => activityTypes.filter((item) => !QUICK_TYPES.includes(item)), []);
   const activeInExtra = extraTypes.includes(type);
@@ -248,13 +243,15 @@ export function AuditLog({
 
   const selectedBotName = botId ? (bots.get(botId)?.name ?? observedNames.get(botId) ?? botId) : "";
   const emptyDescKey =
-    type === "send"
-      ? "activity.emptyFilteredDesc.send"
-      : type === "run"
-        ? "activity.emptyFilteredDesc.run"
-        : type === "approval"
-          ? "activity.emptyFilteredDesc.approval"
-          : "activity.emptyFilteredDesc.default";
+    type === "blocked"
+      ? "activity.emptyFilteredDesc.blocked"
+      : type === "send"
+        ? "activity.emptyFilteredDesc.send"
+        : type === "run"
+          ? "activity.emptyFilteredDesc.run"
+          : type === "approval"
+            ? "activity.emptyFilteredDesc.approval"
+            : "activity.emptyFilteredDesc.default";
 
   return (
     <main className={styles.main} style={pageTone("teal")}>
@@ -330,14 +327,6 @@ export function AuditLog({
               setDrawer(undefined);
             }}
           />
-          <Button
-            variant="pill"
-            aria-label={t("activity.refresh")}
-            disabled={!sourceTab && list.loading}
-            onClick={refresh}
-          >
-            <Icon name="refresh" size={13} />
-          </Button>
         </div>
 
         <div className={styles.typeBar} role="tablist" aria-label={t("audit.kind")}>
@@ -396,7 +385,7 @@ export function AuditLog({
             )}
             {sourceTab === "computer" ? (
               <ComputerStepsLog
-                key={`${groupId ?? "all"}:${botId}:${from}:${refreshKey}`}
+                key={`${groupId ?? "all"}:${botId}:${from}`}
                 groupId={groupId}
                 from={from}
                 onVisibleCount={() => {}}
@@ -405,7 +394,7 @@ export function AuditLog({
               />
             ) : sourceTab === "background" ? (
               <BackgroundServicesLog
-                key={`${groupId ?? "all"}:${botId}:${from}:${refreshKey}`}
+                key={`${groupId ?? "all"}:${botId}:${from}`}
                 botId={botId}
                 groupId={groupId}
                 from={from}

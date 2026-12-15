@@ -374,5 +374,147 @@ button.taskStepTitle:hover {
 
 .planOutputs {
   display: grid;
+  gap: 8px;
+}
+
+.stepAvatar {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  margin-top: 1px;
+}
+
+.avatarBadge {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: 99px;
+  border: 2px solid var(--card);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--on-tone);
+  background: var(--text2);
+}
+
+.avatarBadge[data-state="done"] {
+  background: var(--ok);
+}
+
+.avatarBadge[data-state="running"] {
+  background: var(--accent);
+  animation: stepBadgePulse 1.6s ease-in-out infinite;
+}
+
+.avatarBadge[data-state="failed"] {
+  background: var(--danger);
+}
+
+.avatarBadge[data-state="waiting"] {
+  background: var(--warn);
+}
+
+.avatarBadge[data-state="queued"] {
+  width: 9px;
+  height: 9px;
+  background: var(--b2);
+}
+
+.avatarBadge[data-state="stopped"] {
+  background: var(--text2);
+}
+
+@keyframes stepBadgePulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 0.72;
+  }
+}
+
+.stepResolve {
+  display: grid;
   gap: 6px;
+  margin-top: 8px;
+}
+
+.stepResolveActions,
+.stepReassign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.outputCards {
+  display: grid;
+  gap: 6px;
+}
+
+.outputCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--b1);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+}
+
+button.outputCard {
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--ease-out),
+    background-color 140ms var(--ease-out);
+}
+
+button.outputCard:hover {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+
+.outputCardMeta {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 1px;
+}
+
+.outputCardMeta strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.outputCardMeta small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--text2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .avatarBadge[data-state="running"] {
+    animation: none;
+  }
+  button.outputCard {
+    transition: none;
+  }
 }

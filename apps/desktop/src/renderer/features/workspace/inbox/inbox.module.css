@@ -721,6 +721,12 @@
   align-items: baseline;
   gap: 8px;
 }
+.todoRepeatBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text2);
+}
 .todoUpcoming time,
 .todoUpcoming .todoDot {
   flex: none;

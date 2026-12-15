@@ -24,7 +24,7 @@ import { useConnectorOperations } from "../shell/operations.ts";
 import { connectorError, useConnectorPage, useConnectorRead } from "../shell/remote.ts";
 import { ConnectorDetails } from "./ConnectorDetails.tsx";
 import { ConnectorFeedback } from "./ConnectorFeedback.tsx";
-import { ConnectorPanel } from "./ConnectorPanel.tsx";
+import { ConnectorPanel, ConnectorPanelHost } from "./ConnectorPanel.tsx";
 import { runsOutsideSandbox } from "./connection-state.ts";
 import { type AddChoice, AddMenu } from "./connections/AddMenu.tsx";
 import {
@@ -899,12 +899,84 @@ export function ConnectorsPage({
             </p>
           )}
           <ConnectorFeedback loading={tabLoading} error={tabError} retry={reloadTab} />
-          {tab === "apps" && (
-            <div className={styles.cards}>
-              {appItems.map(appRow)}
-              {pluginAppItems.map(pluginAppRow)}
-            </div>
-          )}
+          {tab === "apps" &&
+            (() => {
+              const isConnectedApp = (app: BuiltinApp) => {
+                const connector = connectors.find((row) => row.appId === app.id);
+                return !!connector && (connector.enabled || connector.status === "stopping");
+              };
+              const isConnectedPluginApp = (summary: PluginSummary) =>
+                connectorsOf(summary.installationId).some(
+                  (connector) => connector.enabled || connector.status === "stopping",
+                );
+              const connectedApps = appItems.filter(isConnectedApp);
+              const availableApps = appItems.filter((app) => !isConnectedApp(app));
+              const connectedPluginApps = pluginAppItems.filter(isConnectedPluginApp);
+              const availablePluginApps = pluginAppItems.filter(
+                (summary) => !isConnectedPluginApp(summary),
+              );
+              const expiredConnectors = connectors.filter(
+                (row) =>
+                  row.enabled &&
+                  (row.signInStatus === "reauth_required" || row.status === "needs_auth"),
+              );
+              const expiredNames = expiredConnectors.map((row) => {
+                const app = row.appId ? appItems.find((item) => item.id === row.appId) : undefined;
+                if (app) return builtinAppName(app, language, t);
+                return localText(pickLocalized(row.name, language), language);
+              });
+              const firstExpired = expiredConnectors[0];
+              const hasConnected = connectedApps.length > 0 || connectedPluginApps.length > 0;
+              const hasAvailable = availableApps.length > 0 || availablePluginApps.length > 0;
+              return (
+                <div className={styles.appSections}>
+                  {firstExpired && (
+                    <div className={styles.reauthBanner} role="alert">
+                      <Icon name="warning" size={16} />
+                      <span>
+                        {expiredNames.length === 1
+                          ? t("connections.apps.reauthOne", { name: expiredNames[0] ?? "" })
+                          : t("connections.apps.reauthMany", {
+                              names: expiredNames.slice(0, 2).join(language === "zh" ? "、" : ", "),
+                              count: expiredNames.length,
+                            })}
+                      </span>
+                      <Button variant="secondary" onClick={() => setManage(firstExpired.id)}>
+                        {t(
+                          firstExpired.signInStatus === "reauth_required"
+                            ? "connectors.signIn.status.reauth_required"
+                            : "connectors.action.reauthorize",
+                        )}
+                      </Button>
+                    </div>
+                  )}
+                  {hasConnected && (
+                    <section
+                      className={styles.appSection}
+                      aria-label={t("connections.apps.connected")}
+                    >
+                      <h2 className={styles.appSectionTitle}>{t("connections.apps.connected")}</h2>
+                      <div className={styles.cards}>
+                        {connectedApps.map(appRow)}
+                        {connectedPluginApps.map(pluginAppRow)}
+                      </div>
+                    </section>
+                  )}
+                  {hasAvailable && (
+                    <section
+                      className={styles.appSection}
+                      aria-label={t("connections.apps.available")}
+                    >
+                      <h2 className={styles.appSectionTitle}>{t("connections.apps.available")}</h2>
+                      <div className={styles.cards}>
+                        {availableApps.map(appRow)}
+                        {availablePluginApps.map(pluginAppRow)}
+                      </div>
+                    </section>
+                  )}
+                </div>
+              );
+            })()}
           {tab === "mcp" && listTab("mcp")}
           {tab === "skills" && (
             <SkillsTab
@@ -982,21 +1054,60 @@ export function ConnectorsPage({
           {skillExtras(skillLink)}
         </ConnectorPanel>
       )}
-      {adding && (
-        <AppSetup
-          app={adding}
-          close={() => setAdding(undefined)}
-          changed={changed}
-          connected={(connector: Connector) => {
-            const hasPluginSignIn = adding.modes.some((mode) => mode.auth === "plugin");
-            setAdding(undefined);
-            setAutoSignInId(hasPluginSignIn ? connector.id : undefined);
-            setJustConnectedId(hasPluginSignIn ? undefined : connector.id);
-            setManage(connector.id);
-            changed();
-          }}
-        />
-      )}
+      <ConnectorPanelHost open={Boolean(adding || (manage && !tokens))}>
+        {adding && (
+          <AppSetup
+            app={adding}
+            close={() => setAdding(undefined)}
+            changed={changed}
+            connected={(connector: Connector) => {
+              const hasPluginSignIn = adding.modes.some((mode) => mode.auth === "plugin");
+              setAdding(undefined);
+              setAutoSignInId(hasPluginSignIn ? connector.id : undefined);
+              setJustConnectedId(hasPluginSignIn ? undefined : connector.id);
+              setManage(connector.id);
+              changed();
+            }}
+          />
+        )}
+        {!adding && manage && !tokens && (
+          <ConnectorDetails
+            key={manage}
+            id={manage}
+            initialSection={link?.section}
+            requestedTarget={link?.target}
+            autoSignIn={autoSignInId === manage}
+            justConnected={justConnectedId === manage}
+            apps={appItems}
+            snapshot={snapshot}
+            operations={operations}
+            uninstallTarget={
+              manageSummary && manageInstallation
+                ? {
+                    installation: manageInstallation,
+                    name: localText(pickLocalized(manageSummary.name, language), language),
+                    skillCount: manageSummary.skillCount,
+                  }
+                : undefined
+            }
+            secrets={secrets}
+            openTokens={openTokens}
+            onRemoved={(name) => {
+              setRemovedName(name);
+              setManage(undefined);
+              setJustConnectedId(undefined);
+              changed();
+            }}
+            changed={changed}
+            close={() => {
+              setManage(undefined);
+              setAutoSignInId(undefined);
+              setJustConnectedId(undefined);
+              if (link) navigation.navigate({ name: "connectors" });
+            }}
+          />
+        )}
+      </ConnectorPanelHost>
       {importing && (
         <ImportPlugin
           openDeepSeekAgent={openDeepSeekAgent}
@@ -1093,43 +1204,6 @@ export function ConnectorsPage({
             changed();
           }}
           close={() => setPanel(undefined)}
-        />
-      )}
-      {manage && !tokens && (
-        <ConnectorDetails
-          key={manage}
-          id={manage}
-          initialSection={link?.section}
-          requestedTarget={link?.target}
-          autoSignIn={autoSignInId === manage}
-          justConnected={justConnectedId === manage}
-          apps={appItems}
-          snapshot={snapshot}
-          operations={operations}
-          uninstallTarget={
-            manageSummary && manageInstallation
-              ? {
-                  installation: manageInstallation,
-                  name: localText(pickLocalized(manageSummary.name, language), language),
-                  skillCount: manageSummary.skillCount,
-                }
-              : undefined
-          }
-          secrets={secrets}
-          openTokens={openTokens}
-          onRemoved={(name) => {
-            setRemovedName(name);
-            setManage(undefined);
-            setJustConnectedId(undefined);
-            changed();
-          }}
-          changed={changed}
-          close={() => {
-            setManage(undefined);
-            setAutoSignInId(undefined);
-            setJustConnectedId(undefined);
-            if (link) navigation.navigate({ name: "connectors" });
-          }}
         />
       )}
       {uninstalling && uninstallTarget && (

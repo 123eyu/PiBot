@@ -8,6 +8,7 @@ import {
   type SettingsTarget,
   useNavigation,
   useRpc,
+  useRpcEvent,
   useSettingsDialog,
   useT,
 } from "@pibot/renderer-kit";
@@ -114,6 +115,43 @@ export function SettingsScreen({
   const [searchResult, setSearchResult] = useState<{ result: SettingsSearchResult }>();
   const [modelsVisited, setModelsVisited] = useState(section === "models");
   const [issues, setIssues] = useState<Partial<Record<SettingsSectionId, number>>>({});
+  const [savedToast, setSavedToast] = useState(false);
+  const savedReady = useRef(false);
+  const savedTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const arm = window.setTimeout(() => {
+      savedReady.current = true;
+    }, 300);
+    return () => {
+      window.clearTimeout(arm);
+      window.clearTimeout(savedTimer.current);
+    };
+  }, []);
+  const notifySaved = useCallback(() => {
+    if (!savedReady.current) return;
+    setSavedToast(true);
+    window.clearTimeout(savedTimer.current);
+    savedTimer.current = window.setTimeout(() => setSavedToast(false), 2000);
+  }, []);
+  useRpcEvent("settings.changed", notifySaved);
+  useRpcEvent("permissions.changed", notifySaved);
+  useRpcEvent("permissions.wslIsolation.changed", notifySaved);
+  useRpcEvent("network.changed", notifySaved);
+  useRpcEvent("providers.changed", notifySaved);
+  useRpcEvent("routines.changed", notifySaved);
+  useRpcEvent("browserExtension.changed", notifySaved);
+  useRpcEvent("channels.changed", notifySaved);
+  useRpcEvent("devices.changed", notifySaved);
+  useRpcEvent("remote.offline.changed", notifySaved);
+  useRpcEvent("languagePacks.changed", notifySaved);
+  useRpcEvent("autoCheck.changed", notifySaved);
+  useRpcEvent("credentials.changed", notifySaved);
+  useRpcEvent("secrets.changed", notifySaved);
+  useEffect(() => {
+    const onLocalSaved = () => notifySaved();
+    window.addEventListener("pibot:settings-saved", onLocalSaved);
+    return () => window.removeEventListener("pibot:settings-saved", onLocalSaved);
+  }, [notifySaved]);
   const setModelIssues = useCallback(
     (count: number) => setIssues((old) => ({ ...old, models: count })),
     [],
@@ -352,6 +390,12 @@ export function SettingsScreen({
           ref={pageScroll}
           data-settings-scroll
         >
+          {savedToast && (
+            <div className={dialogStyles.savedToast} role="status" aria-live="polite">
+              <Icon name="check" size={13} />
+              <span>{t("settings.saved")}</span>
+            </div>
+          )}
           <div className={dialogStyles.content}>
             <header className={dialogStyles.header}>
               <h1 id={titleId} tabIndex={-1} data-settings-heading>

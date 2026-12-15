@@ -64,8 +64,8 @@ export type View = {
   topicTitle?: string;
   draftId?: string;
   groupId?: string;
-  /** Opens the group's skills and shared-memory tab from a scoped memory notice. */
-  groupPanel?: "capabilities";
+  /** Opens a specific tab of the group profile panel (e.g. skills or shared memory). */
+  groupPanel?: "capabilities" | "memory";
   threadId?: string;
   focus?: MessageFocus;
   approvalFocus?: { id: string };

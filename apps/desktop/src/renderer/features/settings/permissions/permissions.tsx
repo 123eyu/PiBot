@@ -1,13 +1,7 @@
 // Arrange the global permissions and command environment settings.
 import { isolationReasonText } from "@pibot/client-core";
 import { PasswordSettings, useCredentialList } from "@pibot/credentials/ui";
-import {
-  type Category,
-  DEFAULT_PERMISSION_LEVELS,
-  type Level,
-  type MethodResults,
-  type SandboxCommandMode,
-} from "@pibot/protocol";
+import type { Category, MethodResults, SandboxCommandMode } from "@pibot/protocol";
 import {
   hostPlatform,
   layoutStyles,
@@ -21,15 +15,18 @@ import {
   useSettings,
   useT,
 } from "@pibot/renderer-kit";
-import { ActionCard, Button, Chip, Icon, OneLineText, SegmentedControl, Switch } from "@pibot/ui";
+import { ActionCard, Button, Chip, Icon, SegmentedControl } from "@pibot/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type PermissionSectionKey,
+  PermissionsContent,
+} from "../../workspace/profile/PermissionsContent.tsx";
 import { useWslIsolation } from "../../wsl-isolation/use-wsl-isolation.tsx";
 import { WslSettingsCard } from "../../wsl-isolation/WslCards.tsx";
 import { CommandProtectionCard } from "./CommandProtectionCard.tsx";
 import { DockerPermissions } from "./docker-permissions.tsx";
 import { AllowedDomains, CommandNetworkRows } from "./network-permissions.tsx";
 import { PathPermissions } from "./path-permissions.tsx";
-import { LevelRow } from "./permission-operations.tsx";
 import permissionStyles from "./permissions.module.css";
 import { SandboxOutsideCommandsRow, StrictSandboxRow } from "./sandbox-escape.tsx";
 import { SandboxRemembered } from "./sandbox-remembered.tsx";
@@ -37,39 +34,38 @@ import { SshHosts } from "./ssh-hosts.tsx";
 import { UnisolatedYoloRow } from "./unisolated-yolo.tsx";
 import { usePermissions } from "./use-permissions.ts";
 
-const groups = [
-  [
-    "permissions-local",
-    "settings.permissions.local",
-    "folder",
-    "blue",
-    ["run_command", "read_file", "list_dir", "write_file"],
-  ],
-  ["permissions-network", "permissions.network", "globe", "green", ["web"]],
-  [
-    "permissions-computer",
-    "permissions.category.computer",
-    "hand",
-    "pink",
-    ["computer", "phone_control"],
-  ],
-  [
-    "permissions-connections",
-    "permissions.connectionsAndSending",
-    "plug",
-    "violet",
-    ["connector", "send_out", "read_ai_config", "read_messages"],
-  ],
-  [
-    "permissions-bots",
-    "settings.permissions.bots",
-    "bot",
-    "teal",
-    ["agent_delegation", "bot_contact"],
-  ],
-] as const;
-const levels = ["always", "ask", "never"] as const;
-const tones = { always: "ok", ask: "warn", never: "danger" } as const;
+const CATEGORY_TO_SECTION: Partial<Record<Category, PermissionSectionKey>> = {
+  run_command: "operations",
+  read_file: "operations",
+  list_dir: "operations",
+  write_file: "operations",
+  web: "network",
+  computer: "computer",
+  phone_control: "computer",
+  connector: "connections",
+  send_out: "connections",
+  read_ai_config: "connections",
+  read_messages: "connections",
+  agent_delegation: "connections",
+  bot_contact: "connections",
+};
+
+function targetToSection(target?: SettingsTarget): PermissionSectionKey | undefined {
+  if (target === "permissions-local") return "operations";
+  if (target === "permissions-network") return "network";
+  if (target === "permissions-computer") return "computer";
+  if (target === "permissions-connections" || target === "permissions-bots") return "connections";
+  return undefined;
+}
+
+const SUBPAGES = new Set<SettingsTarget>([
+  "permissions-remembered",
+  "direct-runs",
+  "passwords",
+  "permissions-ssh",
+  "permissions-sites",
+  "permissions-advanced",
+]);
 
 /** Global defaults remain separate from each Bot's overrides and routine preauthorizations. */
 export function PermissionsSettings({
@@ -88,8 +84,13 @@ export function PermissionsSettings({
       <span>{t("languagePacks.lockNotice")}</span>
     </p>
   ) : null;
-  const [sub, setSub] = useState(target);
-  const [onlyChanged, setOnlyChanged] = useState(false);
+  const [sub, setSub] = useState<SettingsTarget | undefined>(() =>
+    target && SUBPAGES.has(target) ? target : undefined,
+  );
+  const [openSection, setOpenSection] = useState<PermissionSectionKey | undefined>(() =>
+    targetToSection(target),
+  );
+  const [openSectionKey, setOpenSectionKey] = useState(0);
   const platform = hostPlatform();
   const wsl = useWslIsolation();
   const wslActive = wsl?.status?.active === true;
@@ -108,8 +109,6 @@ export function PermissionsSettings({
     onIssuesChange?.(Number(settings.error) + Number(unavailable && !windowsSandboxed));
   }, [onIssuesChange, settings.error, unavailable, windowsSandboxed]);
   const disabled = !settings.connected || settings.busy || settings.refreshing || settings.error;
-  const change = (category: Category, value: Level) =>
-    void settings.save({ levels: { [category]: value } });
   const status = (
     <>
       {settings.error && (
@@ -181,60 +180,6 @@ export function PermissionsSettings({
       </>,
       t(windowsNative ? "permissions.domainsNoteWindows" : "permissions.domainsNote"),
     );
-  const current = groups.find(([id]) => id === sub);
-  if (current) {
-    const [id, label, , , categories] = current;
-    return subPage(
-      t(label),
-      <>
-        {status}
-        {data && (
-          <SettingsSection>
-            {categories.map((category) => (
-              <LevelRow
-                key={category}
-                category={category}
-                levels={data.levels}
-                disabled={disabled}
-                info
-                unisolated={category === "run_command" && windowsNative}
-                showIsolationBadge={!wslActive}
-                note={
-                  category === "run_command"
-                    ? windowsNative
-                      ? t(
-                          wslActive
-                            ? "permissions.wsl.native"
-                            : "permissions.note.run_command.windows",
-                        )
-                      : data.isolation.available
-                        ? t("permissions.isolationOn")
-                        : isolationReasonText(data.isolation.reason, t)
-                    : undefined
-                }
-                change={change}
-              />
-            ))}
-            {id === "permissions-local" && (!windowsNative || wslActive) && (
-              <SandboxCommandModeBlock
-                value={data.sandboxCommandMode ?? "allow"}
-                disabled={disabled}
-                onChange={(value) => void settings.save({ sandboxCommandMode: value })}
-              />
-            )}
-            {id === "permissions-network" && (
-              <CommandNetworkRows
-                data={{ ...data, network: data.overrides?.network ?? data.network }}
-                disabled={disabled}
-                save={settings.save}
-                openDomains={() => setSub("permissions-sites")}
-              />
-            )}
-          </SettingsSection>
-        )}
-      </>,
-    );
-  }
   if (sub === "permissions-advanced") {
     const enabledHosts = Object.values(data?.sshHosts ?? {}).filter((host) => host.enabled).length;
     return subPage(
@@ -270,7 +215,13 @@ export function PermissionsSettings({
       t(windowsNative ? "permissions.advancedSummary" : "permissions.advancedSandbox"),
     );
   }
-  const summaries = groups.flatMap(([, , , , categories]): readonly Category[] => categories);
+  const commandNote = data
+    ? windowsNative
+      ? t(wslActive ? "permissions.wsl.native" : "permissions.note.run_command.windows")
+      : data.isolation.available
+        ? t("permissions.isolationOn")
+        : isolationReasonText(data.isolation.reason, t)
+    : undefined;
   return (
     <div ref={root}>
       <SettingsPage>
@@ -318,60 +269,27 @@ export function PermissionsSettings({
                 />
               </SettingsSection>
             )}
-            <WeeklyApprovalStats onSelectGroup={(groupId) => setSub(groupId)} />
-            <SettingsSection>
-              <div className={permissionStyles.globalSummaries}>
-                <div className={permissionStyles.summaryLevels}>
-                  {levels.map((level) => {
-                    const current = summaries.filter(
-                      (category) =>
-                        data.levels[category] === level &&
-                        (!onlyChanged ||
-                          data.levels[category] !== DEFAULT_PERMISSION_LEVELS[category]),
-                    );
-                    const names = current
-                      .map((category) =>
-                        t(
-                          wslActive && category === "run_command"
-                            ? "permissions.wsl.nativeCommandSummary"
-                            : `permissions.category.${category}`,
-                        ),
-                      )
-                      .join(" · ");
-                    return (
-                      <div key={level}>
-                        <Chip tone={tones[level]}>
-                          {t(`settings.permissions.summary.${level}`)}
-                        </Chip>
-                        <OneLineText>{names || t("settings.permissions.empty")}</OneLineText>
-                      </div>
-                    );
-                  })}
-                </div>
-                <div className={permissionStyles.onlyChangedToggle}>
-                  <span>{t("settings.permissions.onlyChanged")}</span>
-                  <Switch
-                    checked={onlyChanged}
-                    onCheckedChange={setOnlyChanged}
-                    label={t("settings.permissions.onlyChanged")}
-                  />
-                </div>
-              </div>
-            </SettingsSection>
-            <SettingsSection title={t("settings.permissions.categories")}>
-              {groups.map(([id, label, icon, tone, categories]) => (
-                <SettingsLinkRow
-                  key={id}
-                  icon={icon}
-                  tone={tone}
-                  label={t(label)}
-                  note={categories
-                    .map((category) => t(`permissions.category.${category}`))
-                    .join(" · ")}
-                  onClick={() => setSub(id)}
+            <WeeklyApprovalStats
+              onSelectSection={(section) => {
+                setOpenSection(section);
+                setOpenSectionKey((n) => n + 1);
+              }}
+            />
+            <PermissionsContent
+              key={openSectionKey}
+              state={settings}
+              scope="global"
+              defaultOpenCategory={openSection}
+              categoryNotes={commandNote ? { run_command: commandNote } : undefined}
+              network={
+                <CommandNetworkRows
+                  data={{ ...data, network: data.overrides?.network ?? data.network }}
+                  disabled={disabled}
+                  save={settings.save}
+                  openDomains={() => setSub("permissions-sites")}
                 />
-              ))}
-            </SettingsSection>
+              }
+            />
             <SettingsSection>
               <SavedAccountsRow open={() => setSub("passwords")} />
               {!windowsNative && (
@@ -459,14 +377,11 @@ function SandboxCommandModeBlock({
 
 type PermissionStats = MethodResults["permissions.stats"];
 
-function groupForCategory(category: Category | null): SettingsTarget | undefined {
-  if (!category) return undefined;
-  return groups.find(([, , , , categories]) =>
-    (categories as readonly Category[]).includes(category),
-  )?.[0];
-}
-
-function WeeklyApprovalStats({ onSelectGroup }: { onSelectGroup(target: SettingsTarget): void }) {
+function WeeklyApprovalStats({
+  onSelectSection,
+}: {
+  onSelectSection(section: PermissionSectionKey): void;
+}) {
   const { peer } = useRpc();
   const t = useT();
   const [stats, setStats] = useState<PermissionStats>();
@@ -484,7 +399,7 @@ function WeeklyApprovalStats({ onSelectGroup }: { onSelectGroup(target: Settings
     return () => controller.abort();
   }, [peer]);
   if (!stats || stats.totalAsked <= 0) return null;
-  const targetGroup = groupForCategory(stats.topCategory);
+  const targetSection = stats.topCategory ? CATEGORY_TO_SECTION[stats.topCategory] : undefined;
   return (
     <SettingsSection>
       <div className={permissionStyles.weeklyStats}>
@@ -504,8 +419,8 @@ function WeeklyApprovalStats({ onSelectGroup }: { onSelectGroup(target: Settings
                 { count: stats.totalAsked },
               )}
         </span>
-        {targetGroup && (
-          <Button variant="ghost" onClick={() => onSelectGroup(targetGroup)}>
+        {targetSection && (
+          <Button variant="ghost" onClick={() => onSelectSection(targetSection)}>
             {t("permissions.weeklyStatsGo")}
           </Button>
         )}

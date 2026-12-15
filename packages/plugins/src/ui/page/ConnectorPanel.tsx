@@ -1,13 +1,16 @@
 import { useSettings, useT } from "@pibot/renderer-kit";
 import { Button, CloseButton, Icon, type IconName, OneLineText } from "@pibot/ui";
 import {
+  createContext,
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   useCallback,
+  useContext,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -36,6 +39,133 @@ export interface PanelBreadcrumb {
   parent: string;
   current: string;
   onBack(): void;
+}
+
+interface HostHandlers {
+  headingId: string;
+  closing: boolean;
+  onEscape(): void;
+  onBackdropClick(): void;
+}
+
+interface PanelHostContextValue {
+  register(handlers: HostHandlers): void;
+  unregister(): void;
+}
+
+const PanelHostContext = createContext<PanelHostContextValue | undefined>(undefined);
+
+function focusFirstControl(element: HTMLDialogElement | null) {
+  const initial =
+    element?.querySelector<HTMLElement>("[data-dialog-initial-focus]") ??
+    element?.querySelector<HTMLElement>(
+      '[role="tablist"] button[aria-selected="true"], input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), [data-panel-body] button:not(:disabled)',
+    ) ??
+    element?.querySelector<HTMLElement>("button:not(:disabled)");
+  initial?.focus({ preventScroll: true });
+}
+
+function trapDialogFocus(event: KeyboardEvent<HTMLDialogElement>) {
+  if (event.target instanceof Element && event.target.closest("dialog") !== event.currentTarget)
+    return;
+  if (event.key !== "Tab") return;
+  const elements = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"], summary',
+    ),
+  ].filter(
+    (element) =>
+      element.tabIndex >= 0 &&
+      element.getClientRects().length &&
+      !element.closest("[hidden], fieldset:disabled, [inert]"),
+  );
+  const first = elements[0];
+  const last = elements.at(-1);
+  if (!first || !last) {
+    event.preventDefault();
+    event.currentTarget.focus();
+  } else if (
+    event.shiftKey &&
+    (document.activeElement === first || document.activeElement === event.currentTarget)
+  ) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
+/**
+ * Keeps one right-hand `<dialog>` shell mounted across sequential panels (e.g. AppSetup ->
+ * ConnectorDetails) so the content cross-fades in place without closing and reopening the drawer.
+ */
+export function ConnectorPanelHost({ open, children }: { open: boolean; children: ReactNode }) {
+  if (!open) return null;
+  return <MountedPanelHost>{children}</MountedPanelHost>;
+}
+
+function MountedPanelHost({ children }: { children: ReactNode }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const handlersRef = useRef<HostHandlers | undefined>(undefined);
+  const [meta, setMeta] = useState<{ headingId?: string; closing: boolean }>({ closing: false });
+
+  useLayoutEffect(() => {
+    const element = dialogRef.current;
+    const opener = document.activeElement;
+    element?.showModal();
+    focusFirstControl(element);
+    return () => {
+      element?.close();
+      if (opener instanceof HTMLElement && opener.isConnected)
+        opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const value = useMemo<PanelHostContextValue>(
+    () => ({
+      register(handlers) {
+        handlersRef.current = handlers;
+        setMeta((current) =>
+          current.headingId === handlers.headingId && current.closing === handlers.closing
+            ? current
+            : { headingId: handlers.headingId, closing: handlers.closing },
+        );
+      },
+      unregister() {
+        handlersRef.current = undefined;
+      },
+    }),
+    [],
+  );
+
+  const handleBackdropClick = (event: MouseEvent<HTMLDialogElement>) => {
+    if (event.target !== event.currentTarget) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const inside =
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom;
+    if (!inside) handlersRef.current?.onBackdropClick();
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className={styles.panel}
+      data-closing={meta.closing || undefined}
+      aria-labelledby={meta.headingId}
+      onClick={handleBackdropClick}
+      onKeyDown={trapDialogFocus}
+      onCancel={(event) => {
+        event.preventDefault();
+        handlersRef.current?.onEscape();
+      }}
+    >
+      <PanelHostContext.Provider value={value}>{children}</PanelHostContext.Provider>
+    </dialog>
+  );
 }
 
 /**
@@ -80,31 +210,32 @@ export function ConnectorPanel({
 }) {
   const t = useT();
   const { language } = useSettings();
+  const host = useContext(PanelHostContext);
   const headingId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const closeRef = useRef(close);
   closeRef.current = close;
 
   useLayoutEffect(() => {
+    if (host) {
+      const dialog = surfaceRef.current?.closest("dialog") ?? null;
+      if (dialog instanceof HTMLDialogElement) focusFirstControl(dialog);
+      return;
+    }
     const element = dialogRef.current;
     const opener = document.activeElement;
     element?.showModal();
     // Place initial focus on the first meaningful control inside the panel instead of always ×.
-    const initial =
-      element?.querySelector<HTMLElement>("[data-dialog-initial-focus]") ??
-      element?.querySelector<HTMLElement>(
-        '[role="tablist"] button[aria-selected="true"], input:not([type="hidden"]):not(:disabled), textarea:not(:disabled), [data-panel-body] button:not(:disabled)',
-      ) ??
-      element?.querySelector<HTMLElement>("button:not(:disabled)");
-    initial?.focus({ preventScroll: true });
+    focusFirstControl(element);
     return () => {
       element?.close();
       if (opener instanceof HTMLElement && opener.isConnected)
         opener.focus({ preventScroll: true });
     };
-  }, []);
+  }, [host]);
 
   useEffect(() => {
     if (!closing) return;
@@ -148,7 +279,7 @@ export function ConnectorPanel({
         }
       : undefined);
 
-  const handleEscape = () => {
+  const handleEscape = useCallback(() => {
     if (busy || closing) return;
     if (confirmSheet) {
       if (!confirmSheet.busy) confirmSheet.onCancel();
@@ -163,38 +294,26 @@ export function ConnectorPanel({
       return;
     }
     requestClose();
-  };
+  }, [busy, closing, confirmSheet, discarding, breadcrumb, requestClose]);
 
-  const trapFocus = (event: KeyboardEvent<HTMLDialogElement>) => {
-    if (event.target instanceof Element && event.target.closest("dialog") !== event.currentTarget)
-      return;
-    if (event.key !== "Tab") return;
-    const elements = [
-      ...event.currentTarget.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"], summary',
-      ),
-    ].filter(
-      (element) =>
-        element.tabIndex >= 0 &&
-        element.getClientRects().length &&
-        !element.closest("[hidden], fieldset:disabled, [inert]"),
-    );
-    const first = elements[0];
-    const last = elements.at(-1);
-    if (!first || !last) {
-      event.preventDefault();
-      event.currentTarget.focus();
-    } else if (
-      event.shiftKey &&
-      (document.activeElement === first || document.activeElement === event.currentTarget)
-    ) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
+  const dismissOutside = useCallback(() => {
+    if (activeSheet) {
+      if (!activeSheet.busy) activeSheet.onCancel();
+    } else {
+      requestClose();
     }
-  };
+  }, [activeSheet, requestClose]);
+
+  useEffect(() => {
+    if (!host) return;
+    host.register({
+      headingId,
+      closing,
+      onEscape: handleEscape,
+      onBackdropClick: dismissOutside,
+    });
+    return () => host.unregister();
+  }, [host, headingId, closing, handleEscape, dismissOutside]);
 
   const handleBackdropClick = (event: MouseEvent<HTMLDialogElement>) => {
     if (event.target !== event.currentTarget) return;
@@ -204,32 +323,17 @@ export function ConnectorPanel({
       event.clientX <= rect.right &&
       event.clientY >= rect.top &&
       event.clientY <= rect.bottom;
-    if (!inside) {
-      if (activeSheet) {
-        if (!activeSheet.busy) activeSheet.onCancel();
-      } else {
-        requestClose();
-      }
-    }
+    if (!inside) dismissOutside();
   };
 
   const sep = language === "zh" ? "›" : "›";
 
-  return (
-    <dialog
-      ref={dialogRef}
-      className={styles.panel}
-      data-closing={closing || undefined}
-      aria-labelledby={headingId}
-      onClick={handleBackdropClick}
-      onKeyDown={trapFocus}
-      onCancel={(event) => {
-        event.preventDefault();
-        handleEscape();
-      }}
-    >
+  const content = (
+    <>
       <div
+        ref={surfaceRef}
         className={styles.panelSurface}
+        data-hosted={host ? "true" : undefined}
         data-dimmed={activeSheet ? "true" : undefined}
         inert={activeSheet ? true : undefined}
       >
@@ -344,6 +448,25 @@ export function ConnectorPanel({
           </div>
         </>
       )}
+    </>
+  );
+
+  if (host) return content;
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className={styles.panel}
+      data-closing={closing || undefined}
+      aria-labelledby={headingId}
+      onClick={handleBackdropClick}
+      onKeyDown={trapDialogFocus}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleEscape();
+      }}
+    >
+      {content}
     </dialog>
   );
 }

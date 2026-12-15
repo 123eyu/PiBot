@@ -161,6 +161,37 @@
   border-bottom: 0;
 }
 /* Apps tab: cards in a grid; status sits inline beside the name, never on top of it. */
+.appSections {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.appSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.appSectionTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text2);
+}
+.reauthBanner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-row);
+  background: var(--warnBg);
+  color: var(--warn);
+  font-size: 13px;
+}
+.reauthBanner > span {
+  flex: 1 1 200px;
+  min-width: 0;
+}
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));

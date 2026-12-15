@@ -99,6 +99,13 @@ export const personalTodosZh = {
   "personalTodos.dragHint": "拖到某一天就定好日期；点某一天可以直接加一条",
   "personalTodos.dropHere": "松手定在这天",
   "personalTodos.doneCollapse": "已完成 · {count}",
+  "personalTodos.repeat": "重复",
+  "personalTodos.repeat.none": "不重复",
+  "personalTodos.repeat.daily": "每天",
+  "personalTodos.repeat.weekdays": "工作日",
+  "personalTodos.repeat.weekly": "每周",
+  "personalTodos.repeat.monthly": "每月",
+  "personalTodos.repeat.yearly": "每年",
 } as const;
 export const personalTodosEn: Record<keyof typeof personalTodosZh, string> = {
   "personalTodos.allDay": "All day",
@@ -204,4 +211,11 @@ export const personalTodosEn: Record<keyof typeof personalTodosZh, string> = {
   "personalTodos.dragHint": "Drag onto a day to schedule, or click a day to add one directly",
   "personalTodos.dropHere": "Drop to schedule",
   "personalTodos.doneCollapse": "Completed · {count}",
+  "personalTodos.repeat": "Repeat",
+  "personalTodos.repeat.none": "No repeat",
+  "personalTodos.repeat.daily": "Daily",
+  "personalTodos.repeat.weekdays": "Weekdays",
+  "personalTodos.repeat.weekly": "Weekly",
+  "personalTodos.repeat.monthly": "Monthly",
+  "personalTodos.repeat.yearly": "Yearly",
 };

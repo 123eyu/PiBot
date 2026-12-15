@@ -4,16 +4,13 @@ import {
   AppSelect,
   botPanelStyles as panelStyles,
   useAction,
-  useNavigation,
   useT,
-  useWorkspace,
   waitRpc,
 } from "@pibot/renderer-kit";
 import { BuiltinUpdate } from "@pibot/teams/ui";
-import { Icon, IconTile, Switch } from "@pibot/ui";
-import { type ReactNode, useState } from "react";
+import { IconTile, Switch } from "@pibot/ui";
+import type { ReactNode } from "react";
 import { InlineBotField } from "../workspace/new-chat/InlineBotField.tsx";
-import { DeleteConversationDialog } from "../workspace/topics/DeleteConversationDialog.tsx";
 import type { GroupSnapshot } from "./data.ts";
 import { GROUP_LIMITS_SECTION_ID, GroupLimits } from "./GroupLimits.tsx";
 import styles from "./group.module.css";
@@ -38,9 +35,6 @@ export function GroupSettings({
   children?: ReactNode;
 }) {
   const t = useT();
-  const { navigate } = useNavigation();
-  const workspace = useWorkspace();
-  const [removing, setRemoving] = useState(false);
   const group = data.group;
   const action = useAction();
   const members = new Map(data.bots.map((bot) => [bot.id, bot]));
@@ -157,32 +151,6 @@ export function GroupSettings({
         {children}
         <GroupLimits peer={peer} group={group} />
       </section>
-      <div className={panelStyles.card}>
-        {/* Gentle here; the confirmation dialog carries the red. */}
-        <button
-          type="button"
-          className={`${panelStyles.cardRow} ${panelStyles.rowButton}`}
-          disabled={locked || action.busy}
-          onClick={() => setRemoving(true)}
-        >
-          <IconTile icon="archive" tone="orange" size="lg" />
-          <span className={panelStyles.rowText}>
-            <strong>{t("group.archive")}</strong>
-            <small>{t("group.archiveRowNote")}</small>
-          </span>
-          <Icon name="chevronRight" size={16} />
-        </button>
-      </div>
-      {removing && (
-        <DeleteConversationDialog
-          target={{ groupId: group.id }}
-          close={() => setRemoving(false)}
-          deleted={() => {
-            navigate({ name: "chat" });
-            void workspace.refresh();
-          }}
-        />
-      )}
       {action.error && (
         <p role="alert" className={styles.error}>
           {t(action.error)}

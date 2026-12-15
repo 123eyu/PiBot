@@ -19,12 +19,11 @@ export function GroupPlanDecisionQueue({
   refresh(): void;
 }) {
   const t = useT();
+  if (!decisions.length) return null;
   return (
     <section className={styles.decisionQueue}>
       <h3 data-tone="blue">{t("group.collaboration.needsYou", { count: decisions.length })}</h3>
-      <p className={styles.note}>
-        {t(decisions.length ? "group.collaboration.explainer" : "group.collaboration.noDecisions")}
-      </p>
+      <p className={styles.note}>{t("group.collaboration.explainer")}</p>
       {decisions.map(({ id, category, stepId, blockedSteps, action }) => (
         <article className={styles.decision} key={id}>
           <header>

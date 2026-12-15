@@ -202,41 +202,45 @@ export function TasksPane({
                 </div>
               );
             })()}
-            {!!topic.tasks.length && <h3 data-tone="blue">{t("execution.children")}</h3>}
-            <div className={styles.taskList}>
-              {topic.tasks.map((task) => (
-                <div className={styles.collectionRow} key={task.id}>
-                  <button
-                    className={styles.taskRow}
-                    data-state={task.status}
-                    data-task-id={task.id}
-                    type="button"
-                    onClick={() => workspace.open(topic.botId, task.id)}
-                  >
-                    <StatusDot state={taskDot(task.status)} />
-                    <span>
-                      <b>
-                        <OneLineText>{task.title}</OneLineText>
-                      </b>
-                      <small>{t(`execution.task.${task.status}`)}</small>
-                    </span>
-                    <Icon name="chevronRight" size={14} />
-                  </button>
-                  <CollectionActions
-                    disabled={
-                      topic.error || ["queued", "running", "stopping"].includes(task.status)
-                    }
-                    target={{
-                      botId: task.botId,
-                      conversationId: task.conversationId,
-                      kind: "task",
-                      id: task.id,
-                      expectedVersion: task.version,
-                    }}
-                  />
+            {!!topic.tasks.length && (
+              <>
+                <h3 data-tone="blue">{t("execution.children")}</h3>
+                <div className={styles.taskList}>
+                  {topic.tasks.map((task) => (
+                    <div className={styles.collectionRow} key={task.id}>
+                      <button
+                        className={styles.taskRow}
+                        data-state={task.status}
+                        data-task-id={task.id}
+                        type="button"
+                        onClick={() => workspace.open(topic.botId, task.id)}
+                      >
+                        <StatusDot state={taskDot(task.status)} />
+                        <span>
+                          <b>
+                            <OneLineText>{task.title}</OneLineText>
+                          </b>
+                          <small>{t(`execution.task.${task.status}`)}</small>
+                        </span>
+                        <Icon name="chevronRight" size={14} />
+                      </button>
+                      <CollectionActions
+                        disabled={
+                          topic.error || ["queued", "running", "stopping"].includes(task.status)
+                        }
+                        target={{
+                          botId: task.botId,
+                          conversationId: task.conversationId,
+                          kind: "task",
+                          id: task.id,
+                          expectedVersion: task.version,
+                        }}
+                      />
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </>
+            )}
             {topic.next && topic.tasks.length < 100 && (
               <Button
                 variant="ghost"

@@ -831,4 +831,6 @@ export const routinesEn = {
   "tray.routinesPausedUntil": "Routines paused until {time} · Resume",
   "tray.routinesPaused": "Routines paused · until you resume · Resume",
   "tray.routinesResume": "Resume all routines",
+  "routines.timezoneAdvanced": "Timezone ({timezone})",
+  "routines.detail.noChangeMerged": "Checked, no changes × {count}",
 } as const;

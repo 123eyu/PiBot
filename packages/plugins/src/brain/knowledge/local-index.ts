@@ -255,7 +255,7 @@ export async function inspectLocalFolder(
         truncated = true;
         break;
       }
-      if (!stat || !stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1n) {
+      if (!stat?.isFile() || stat.isSymbolicLink() || stat.nlink !== 1n) {
         skippedUnreadable++;
         continue;
       }
@@ -384,7 +384,7 @@ export async function extractLocalDocument(
   const maxBytes = kind === "markdown" || kind === "text" ? MAX_TEXT_BYTES : MAX_BINARY_BYTES;
   const info = await abortable(lstat(absolutePath, { bigint: true }), signal).catch(() => null);
   signal.throwIfAborted();
-  if (!info || !info.isFile() || info.isSymbolicLink() || info.nlink !== 1n) return "unreadable";
+  if (!info?.isFile() || info.isSymbolicLink() || info.nlink !== 1n) return "unreadable";
   if (info.size > BigInt(maxBytes)) return "too_large";
   const id = fileIdentity(info);
   const mtimeNs = info.mtimeNs.toString();
@@ -719,7 +719,7 @@ async function syncLocalIndex(
       truncated = "time_limit";
       break;
     }
-    if (!stat || !stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1n) {
+    if (!stat?.isFile() || stat.isSymbolicLink() || stat.nlink !== 1n) {
       if (cached) deleteIds.add(cached.id);
       skippedUnreadable++;
       continue;
@@ -1118,7 +1118,7 @@ async function verifyLiveCandidate(
 ): Promise<boolean> {
   const stat = await abortable(lstat(fullPath, { bigint: true }), signal).catch(() => null);
   signal.throwIfAborted();
-  if (!stat || !stat.isFile() || stat.isSymbolicLink() || stat.nlink !== 1n) return false;
+  if (!stat?.isFile() || stat.isSymbolicLink() || stat.nlink !== 1n) return false;
   if (!matchesStat(row, stat)) return false;
   const real = await abortable(realpath(fullPath), signal).catch(() => null);
   signal.throwIfAborted();

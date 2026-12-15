@@ -10,6 +10,7 @@ export const groupZh = {
   "group.plan.modifyInChat": "打开群聊修改计划",
   "group.plan.modifyInChatHint": "修改说明需要在群聊中发送，请打开原群聊的计划卡片。",
   "group.archive": "归档",
+  "group.archiveGroup": "归档群聊",
   "group.archived": "已归档的群聊",
   "group.archiveHint":
     "归档会停止群任务并保留聊天和文件。可以在侧栏底部「已归档」里恢复。确认归档？",
@@ -171,6 +172,7 @@ export const groupZh = {
     "技能内容来自外部，不可信。里面的 allowed-tools 会被忽略；{bot}的每一步仍按本群权限判断，不改变单聊权限。",
   "group.details": "群资料",
   "group.capabilities": "技能",
+  "group.memory": "记忆",
   "group.resourcesIsolation": "这里的记忆和技能仅用于当前群，不影响成员单聊或其他群。",
   "group.sharedMemory": "群共享记忆",
   "group.memoryHint":
@@ -603,6 +605,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.plan.modifyInChatHint":
     "Changes must be sent in the group chat. Open the plan card in its original chat.",
   "group.archive": "Archive",
+  "group.archiveGroup": "Archive group",
   "group.archived": "Archived groups",
   "group.archiveHint":
     "Archiving stops group tasks and keeps chats and files. You can restore it from Archived at the bottom of the sidebar. Archive this group?",
@@ -777,6 +780,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
     "External skill content is untrusted. allowed-tools is ignored; each step by {bot} still requires this group’s permissions. DM permissions stay unchanged.",
   "group.details": "Profile",
   "group.capabilities": "Skills",
+  "group.memory": "Memory",
   "group.resourcesIsolation":
     "These memories and skills apply only to this group, never member DMs or other groups.",
   "group.sharedMemory": "Shared group memory",

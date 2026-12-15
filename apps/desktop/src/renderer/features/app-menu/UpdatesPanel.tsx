@@ -7,9 +7,11 @@ import {
   Button,
   type DotState,
   Icon,
+  type IconName,
   IconTile,
   Logo,
   StatusDot,
+  type Tone,
 } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { AppDialog } from "./AppDialog.tsx";
@@ -18,6 +20,20 @@ import styles from "./app-menu.module.css";
 import { ReleaseNotesPanel, useReleaseNotesCatalog } from "./ReleaseNotesPanel.tsx";
 import notesStyles from "./update-notes.module.css";
 import { useOptionalUpdates, useUpdates } from "./updates.tsx";
+
+const WHATS_NEW_SEEN_KEY = "pibot.whatsNew.seenVersion";
+const WHATS_NEW_MARKS: readonly [IconName, Tone][] = [
+  ["star", "violet"],
+  ["clock", "blue"],
+  ["shield", "green"],
+];
+
+function formatUpdateSize(bytes: number): string {
+  if (bytes >= 1024 * 1024)
+    return `${(bytes / (1024 * 1024)).toFixed(bytes >= 100 * 1024 * 1024 ? 0 : 1)} MB`;
+  if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${bytes} B`;
+}
 
 /** The update message leads with a state dot (checking breathes, ready is green, failed red). */
 const phaseDot: Record<DesktopUpdateState["phase"], DotState> = {
@@ -45,9 +61,24 @@ function UpdateStatus({
 }) {
   const { t, language } = useSettings();
   const { openSettings } = useNavigation();
-  const { run, check, openDownload, askInstall, waitingToInstall, cancelWait } = useUpdates();
+  const {
+    run,
+    check,
+    openDownload,
+    askInstall,
+    waitingToInstall,
+    cancelWait,
+    skippedVersion,
+    skipVersion,
+    clearSkippedVersion,
+  } = useUpdates();
   const [linkFailed, setLinkFailed] = useState(false);
   const version = state.version ?? "";
+  const isSkipped = !!version && skippedVersion === version;
+  const sizeLabel =
+    state.sizeBytes && ["available", "downloading", "downloaded"].includes(state.phase)
+      ? t("appMenu.update.size", { size: formatUpdateSize(state.sizeBytes) })
+      : undefined;
   const notice = place === "notice";
   const later: ActionCardAction = {
     label: t("appMenu.update.later"),
@@ -266,6 +297,7 @@ function UpdateStatus({
           </strong>
           <p className={styles.updateHeroSub}>
             {t("appMenu.currentVersion", { version: state.currentVersion.split(":")[0] ?? "" })}
+            {sizeLabel ? ` · ${sizeLabel}` : ""}
           </p>
         </div>
       </div>
@@ -278,9 +310,13 @@ function UpdateStatus({
         />
       )}
       {detail && <p className={styles.note}>{detail}</p>}
+      {isSkipped && state.phase === "available" && (
+        <p className={styles.note}>{t("appMenu.update.skippedNote", { version })}</p>
+      )}
       {(primary ||
         alternate ||
-        (openNotes && ["available", "downloaded"].includes(state.phase))) && (
+        (openNotes && ["available", "downloaded"].includes(state.phase)) ||
+        (state.phase === "available" && !!version)) && (
         <div className={styles.updatePrimaryActions}>
           {primary && (
             <Button variant="primary" className={styles.compactButton} onClick={primary.onClick}>
@@ -294,6 +330,15 @@ function UpdateStatus({
               onClick={() => openNotes(state.version)}
             >
               {t("appMenu.releaseNotesSeeChanges")}
+            </Button>
+          )}
+          {state.phase === "available" && !!version && (
+            <Button
+              variant="ghost"
+              className={styles.compactButton}
+              onClick={() => (isSkipped ? clearSkippedVersion() : skipVersion(version))}
+            >
+              {t(isSkipped ? "appMenu.update.unskipVersion" : "appMenu.update.skipVersion")}
             </Button>
           )}
           {alternate && (
@@ -489,9 +534,14 @@ export function UpdateNotice() {
 
 function SidebarUpdateNotice() {
   const t = useT(),
-    { state, noticeHeld } = useUpdates();
+    { state, noticeHeld, skippedVersion } = useUpdates();
   const [details, setDetails] = useState(false);
-  const showUpdate = !!(state?.notice && !noticeHeld && state.version);
+  const showUpdate = !!(
+    state?.notice &&
+    !noticeHeld &&
+    state.version &&
+    state.version !== skippedVersion
+  );
   if (!showUpdate && !details) return null;
   return (
     <div className={styles.noticeStack}>
@@ -509,5 +559,82 @@ function SidebarUpdateNotice() {
         </AppDialog>
       )}
     </div>
+  );
+}
+
+/** One-time 3-card welcome dialog shown after upgrading to a version with bundled release notes. */
+export function WhatsNewDialog({ suppressed = false }: { suppressed?: boolean }) {
+  const { t, language } = useSettings();
+  const updates = useOptionalUpdates();
+  const currentVersion = updates?.state?.currentVersion?.split(":")[0];
+  const catalog = useReleaseNotesCatalog(currentVersion);
+  const [dismissedVersion, setDismissedVersion] = useState<string | undefined>(() => {
+    try {
+      return localStorage.getItem(WHATS_NEW_SEEN_KEY) || undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const [showAllNotes, setShowAllNotes] = useState(false);
+
+  const entry = currentVersion
+    ? catalog.entries.find((item) => item.version === currentVersion)
+    : undefined;
+  if (suppressed || !currentVersion || !entry || dismissedVersion === currentVersion) return null;
+
+  const lines = language.startsWith("zh") ? entry.notes.zh : entry.notes.en;
+  const highlights = lines.slice(0, 3);
+  if (!highlights.length) return null;
+
+  const dismiss = () => {
+    setDismissedVersion(currentVersion);
+    setShowAllNotes(false);
+    try {
+      localStorage.setItem(WHATS_NEW_SEEN_KEY, currentVersion);
+    } catch {
+      // Optional local persistence; in-memory state still prevents reopening this session.
+    }
+  };
+
+  return (
+    <AppDialog
+      title={t("appMenu.whatsNew.title", { version: currentVersion })}
+      mark={{ icon: "star", tone: "violet" }}
+      close={dismiss}
+    >
+      {showAllNotes ? (
+        <ReleaseNotesPanel
+          catalog={catalog}
+          onBack={() => setShowAllNotes(false)}
+          onClose={dismiss}
+        />
+      ) : (
+        <div className={notesStyles.whatsNewRoot}>
+          <p className={notesStyles.whatsNewSubtitle}>{t("appMenu.whatsNew.subtitle")}</p>
+          <div className={notesStyles.whatsNewGrid}>
+            {highlights.map((line, index) => {
+              const [icon, tone] = WHATS_NEW_MARKS[index % WHATS_NEW_MARKS.length] ?? [
+                "star",
+                "violet",
+              ];
+              return (
+                <article key={line} className={notesStyles.whatsNewCard}>
+                  <IconTile icon={icon} tone={tone} size="md" />
+                  <p>{line}</p>
+                </article>
+              );
+            })}
+          </div>
+          <div className={notesStyles.whatsNewFooter}>
+            <Button variant="ghost" onClick={() => setShowAllNotes(true)}>
+              {t("appMenu.update.allNotes")}
+            </Button>
+            <Button variant="primary" onClick={dismiss}>
+              {t("appMenu.whatsNew.done")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </AppDialog>
   );
 }
