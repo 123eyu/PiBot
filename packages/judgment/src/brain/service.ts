@@ -18,9 +18,12 @@ import type { JudgmentProvider, ProviderResult } from "./provider.ts";
 type Answers = Record<string, JudgmentAnswer>;
 const unknowns = (questions: Questions): Answers =>
   Object.fromEntries(Object.keys(questions).map((key) => [key, "unknown"]));
-const cacheTtl = 15_000;
-const maxCache = 128;
+const cacheTtl = 120_000;
+const maxCache = 256;
 const maxActive = 4;
+const CIRCUIT_FAILURE_THRESHOLD = 3;
+const CIRCUIT_COOLDOWN_MS = 60_000;
+const TRANSIENT_FAILURES = new Set<Outcome>(["timeout", "network", "provider_error", "rate_limit"]);
 export type JudgmentAudit = {
   scenario: ScenarioId | "connection_test";
   questionCount: number;
@@ -37,6 +40,8 @@ export class JudgmentService implements JudgmentPort {
   private active = 0;
   private stopped = false;
   private lastActivityAt = 0;
+  private consecutiveFailures = 0;
+  private circuitOpenUntil = 0;
   private generation = new AbortController();
   constructor(
     private readonly store: JudgmentStore,
@@ -50,6 +55,8 @@ export class JudgmentService implements JudgmentPort {
   invalidate() {
     this.cache.clear();
     this.inFlight.clear();
+    this.consecutiveFailures = 0;
+    this.circuitOpenUntil = 0;
     this.generation.abort();
     this.generation = new AbortController();
   }
@@ -99,6 +106,8 @@ export class JudgmentService implements JudgmentPort {
     const cached = this.cache.get(key);
     if (cached && cached.expires > Date.now()) return structuredClone(cached.answers);
     if (cached) this.cache.delete(key);
+    // Avoid stalling every tool step when the remote endpoint is repeatedly timing out or offline.
+    if (Date.now() < this.circuitOpenUntil) return fallback;
     const generation = this.generation.signal;
     let pending = this.inFlight.get(key);
     if (!pending) {
@@ -201,6 +210,8 @@ export class JudgmentService implements JudgmentPort {
   }
 
   async test(signal: AbortSignal): Promise<Outcome> {
+    this.consecutiveFailures = 0;
+    this.circuitOpenUntil = 0;
     try {
       if (!this.store.settings().enabled) return "disabled";
     } catch {
@@ -309,6 +320,15 @@ export class JudgmentService implements JudgmentPort {
       );
     } finally {
       removeAbort();
+      if (result.outcome === "ok" || result.outcome === "unknown") {
+        this.consecutiveFailures = 0;
+        this.circuitOpenUntil = 0;
+      } else if (TRANSIENT_FAILURES.has(result.outcome)) {
+        this.consecutiveFailures++;
+        if (this.consecutiveFailures >= CIRCUIT_FAILURE_THRESHOLD) {
+          this.circuitOpenUntil = Date.now() + CIRCUIT_COOLDOWN_MS;
+        }
+      }
       if (outbound)
         try {
           this.audit({

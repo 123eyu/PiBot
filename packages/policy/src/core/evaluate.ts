@@ -53,7 +53,11 @@ export function createEvaluator(
         raw.request,
         applyYolo(await decide(raw), raw.yolo === true),
         raw.signal,
-        { afterUntrusted: !!raw.afterUntrustedContent },
+        {
+          afterUntrusted: !!raw.afterUntrustedContent,
+          verifiedSandbox: isVerifiedSandbox(raw.isolation),
+          platform: raw.boundary?.location?.platform ?? options.platform,
+        },
       );
       return tagUntrusted(raw, reviewed);
     }
@@ -83,7 +87,11 @@ export function createEvaluator(
       raw.request,
       externalRequestDecision(result, raw.request),
       raw.signal,
-      { afterUntrusted: !!raw.afterUntrustedContent },
+      {
+        afterUntrusted: !!raw.afterUntrustedContent,
+        verifiedSandbox: isVerifiedSandbox(raw.isolation),
+        platform: raw.boundary?.location?.platform ?? options.platform,
+      },
     );
     return tagUntrusted(raw, reviewed);
   };

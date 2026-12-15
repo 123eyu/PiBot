@@ -53,6 +53,7 @@ const autoAllowCategoryKey = {
   list_dir: "permissions.category.list_dir",
   write_file: "permissions.category.write_file",
   web: "permissions.category.web",
+  run_command: "permissions.category.run_command",
 } as const;
 export function JudgmentSettingsPage() {
   const { peer } = useRpc();
@@ -261,24 +262,22 @@ export function JudgmentSettingsPage() {
         )}
       </SettingsSection>
       {Object.entries(modules).map(([module, title]) => {
-        const rows = scenarios.filter((row) => row.module === module && listedScenario(row));
+        const rows = scenarios.filter(
+          (row) => row.module === module && listedScenario(row) && row.evalStatus === "passed",
+        );
         return rows.length ? (
           <SettingsSection key={module} title={title[lang]}>
             {rows.map((row) => (
               <SettingsRow
                 key={row.id}
                 label={row.label[lang]}
-                note={`${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]}${row.id === "phone.fallback" ? ` · ${t("judgment.phoneFallbackNote")}` : ""}${row.evalStatus === "pending" ? ` · ${t("judgment.pending")}` : ""}`}
+                note={`${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]}${row.id === "phone.fallback" ? ` · ${t("judgment.phoneFallbackNote")}` : ""}`}
               >
                 <Switch
                   label={row.label[lang]}
                   checked={settings.scenarios[row.id] ?? false}
                   disabled={
-                    busy ||
-                    !peer ||
-                    !settings.enabled ||
-                    row.evalStatus !== "passed" ||
-                    (row.screenshot && !settings.screenshots)
+                    busy || !peer || !settings.enabled || (row.screenshot && !settings.screenshots)
                   }
                   onCheckedChange={(enabled) =>
                     update({ ...settings, scenarios: { ...settings.scenarios, [row.id]: enabled } })
@@ -289,6 +288,46 @@ export function JudgmentSettingsPage() {
           </SettingsSection>
         ) : null;
       })}
+      {(() => {
+        const pendingRows = scenarios.filter(
+          (row) => listedScenario(row) && row.evalStatus === "pending",
+        );
+        if (!pendingRows.length) return null;
+        return (
+          <details className={styles.pendingFold}>
+            <summary className={styles.pendingSummary}>
+              <span>{t("judgment.pendingSection")}</span>
+              <span className={styles.pendingCount}>
+                {t(
+                  pendingRows.length === 1
+                    ? "judgment.pendingSummary.one"
+                    : "judgment.pendingSummary",
+                  { count: pendingRows.length },
+                )}
+              </span>
+            </summary>
+            <div className={styles.pendingList}>
+              {pendingRows.map((row) => {
+                const mod = modules[row.module as keyof typeof modules];
+                return (
+                  <SettingsRow
+                    key={row.id}
+                    label={row.label[lang]}
+                    note={`${mod ? `${mod[lang]} · ` : ""}${t(`judgment.level.${row.outbound}`)} · ${row.wrongAnswer[lang]} · ${t("judgment.pending")}`}
+                  >
+                    <Switch
+                      label={row.label[lang]}
+                      checked={false}
+                      disabled
+                      onCheckedChange={() => {}}
+                    />
+                  </SettingsRow>
+                );
+              })}
+            </div>
+          </details>
+        );
+      })()}
       <SettingsSection title={t("judgment.usage")}>
         {view.usage.map((day) => (
           <SettingsRow

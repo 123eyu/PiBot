@@ -5,7 +5,7 @@ export const judgmentEn = {
   "judgment.aboutSafety":
     "Safety check: flags risky steps, privacy leaks, and altered drafts before they run or send.",
   "judgment.aboutQuiet":
-    "Less interruption: lets eligible low-risk reads and topic-folder writes skip popups (always logged).",
+    "Less interruption: lets eligible low-risk reads, topic-folder writes, web reads, and sandboxed read-only or test commands skip popups (always logged).",
   "judgment.aboutOptional":
     "Completely optional: off by default, requires a TypeSafe API key, and falls back gracefully anytime.",
   "judgment.master": "Enable judgment model",
@@ -13,7 +13,7 @@ export const judgmentEn = {
     "When enabled, selected checks can send small excerpts of messages, draft text, tool descriptions or page summaries to TypeSafe in the United States. TypeSafe says customer requests are not used to train models. Screenshots require separate consent. Turn this switch off at any time to stop requests.",
   "judgment.autoAllow": "Automatically allow low-risk operations",
   "judgment.autoDisclosure":
-    "When enabled, low-risk reads, writes inside the Bot's own topic folder, and reads of already-allowed sites may skip confirmation when Jev is highly confident and finds no side-effect risk. Every auto-allowed step is logged in Records and shown on the work receipt with a one-click option to ask again. Deletion, publishing, payments, installation, system settings, and protected operations are never auto-allowed. Turn this switch off here at any time.",
+    "When enabled, low-risk reads, writes inside the Bot's own topic folder, reads of allowed websites, and read-only or build/test commands confined inside the sandbox may skip confirmation when Jev is highly confident and finds no side-effect risk. Every auto-allowed step is logged in Records and shown on the work receipt with a one-click option to ask again. Outside-workplace writes, arbitrary shell commands, deletion, publishing, payments, installation, system settings, and protected operations are never auto-allowed. Turn this switch off here at any time.",
   "judgment.screenshots": "Send screenshots for judgment",
   "judgment.screenshotDisclosure":
     "Screen checks may send images of your computer or phone screen to TypeSafe. Screens can include private information. Turn this switch off here at any time.",
@@ -44,6 +44,9 @@ export const judgmentEn = {
   "judgment.usage": "Last 7 days (UTC)",
   "judgment.usageRow": "{calls} requests · {characters} characters",
   "judgment.pending": "Awaiting bilingual evaluation",
+  "judgment.pendingSection": "Coming soon (evaluating)",
+  "judgment.pendingSummary": "{count} scenarios awaiting bilingual evaluation",
+  "judgment.pendingSummary.one": "{count} scenario awaiting bilingual evaluation",
   "judgment.level.low": "Low outbound data",
   "judgment.level.medium": "Medium outbound data",
   "judgment.level.high": "High outbound data",
@@ -76,6 +79,10 @@ export const judgmentEn = {
     "TypeSafe did not answer in time. Try testing again; Pi Bot automatically falls back when Jev is slow.",
   "policy.reason.jev_review_recommended": "Jev recommends an additional human review",
   "policy.reason.jev_auto_allowed": "Jev judged this low-risk and allowed it automatically",
+  "policy.reason.jev_skipped_danger":
+    "High-risk or protected action: skipped Jev auto-allow; your confirmation is required",
+  "policy.reason.jev_reviewed_keep_ask":
+    "Reviewed by Jev; confirmation kept under current safety rules",
   "facts.value.jev_review_recommended": "Jev recommends an additional human review",
   "facts.value.jev_risk_review": "Jev risk check: confirm before running",
   "facts.value.jev_risk_refuse": "Jev risk check: high concern — inspect carefully before allowing",
@@ -109,7 +116,7 @@ export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
   "judgment.aboutSafety":
     "安全把关：在执行命令或发送草稿前做风险与隐私复核，发现异常及时提醒或拦截。",
   "judgment.aboutQuiet":
-    "减少打扰：低风险读取与话题文件夹内写入可自动放行，每笔仍留记录、可一键恢复询问。",
+    "减少打扰：低风险读取、话题文件夹内写入、网页只读以及沙箱内只读/测试命令可自动放行，每笔仍留记录、可一键恢复询问。",
   "judgment.aboutOptional":
     "完全可选：默认关闭，需要填写 TypeSafe API Key 才会生效，随时关闭或断网都不影响主流程。",
   "judgment.master": "启用判断模型",
@@ -117,7 +124,7 @@ export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
     "启用后，选定场景可能会把少量消息、草稿、工具说明或网页摘要发送至美国 TypeSafe。TypeSafe 表示不使用客户请求训练模型。截图需要单独确认。随时关闭此开关即可停止请求。",
   "judgment.autoAllow": "低风险操作自动放行",
   "judgment.autoDisclosure":
-    "开启后，低风险读取、Bot 自己话题文件夹内写入及已允许网站的读取在 Jev 高置信且无副作用风险时可跳过确认；每次自动放行都会写入记录并在工作收据里显示，可一键恢复每次询问。删除、发布、付款、安装软件、改系统设置和受保护操作绝不会自动放行。可随时在此关闭。",
+    "开启后，低风险读取、Bot 自己话题文件夹内写入、已允许网站读取，以及完全限制在沙箱内的无外网只读/测试命令，在 Jev 高置信且无副作用风险时可跳过确认；每次自动放行都会写入记录并在工作收据里显示，可一键恢复每次询问。工作区外写入、任意命令、删除、发布、付款、安装软件、改系统设置和受保护操作绝不会自动放行。可随时在此关闭。",
   "judgment.screenshots": "发送截图用于判断",
   "judgment.screenshotDisclosure":
     "画面判断可能把电脑或手机的截图发送给 TypeSafe，截图可能含有隐私。可在此随时关闭。",
@@ -146,6 +153,9 @@ export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
   "judgment.usage": "最近 7 天（UTC）",
   "judgment.usageRow": "{calls} 次请求 · {characters} 字符",
   "judgment.pending": "等待中英文评测",
+  "judgment.pendingSection": "即将支持（评测中）",
+  "judgment.pendingSummary": "还有 {count} 项场景正在等待中英文评测解锁",
+  "judgment.pendingSummary.one": "还有 {count} 项场景正在等待中英文评测解锁",
   "judgment.level.low": "低外发等级",
   "judgment.level.medium": "中外发等级",
   "judgment.level.high": "高外发等级",
@@ -178,6 +188,8 @@ export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
     "TypeSafe 响应超时。请稍后再试；运行时超时会自动退回默认行为。",
   "policy.reason.jev_review_recommended": "Jev 建议进一步人工确认",
   "policy.reason.jev_auto_allowed": "Jev 判断为低风险，已自动放行",
+  "policy.reason.jev_skipped_danger": "高风险或受保护操作：已跳过判断模型自动放行，必须由你确认",
+  "policy.reason.jev_reviewed_keep_ask": "已由判断模型复核，按当前规则保留人工确认",
   "facts.value.jev_review_recommended": "Jev 建议进一步人工确认",
   "facts.value.jev_risk_review": "Jev 风险提示：建议确认后再执行",
   "facts.value.jev_risk_refuse": "Jev 风险提示：存在较高风险，请仔细核对后再决定",

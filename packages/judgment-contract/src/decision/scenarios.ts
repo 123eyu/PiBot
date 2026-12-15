@@ -45,7 +45,13 @@ export const JEV_RISK_LABEL_KEYS = [
 ] as const;
 export type JevRiskLabelKey = (typeof JEV_RISK_LABEL_KEYS)[number];
 /** Only low-risk categories eligible for optional Jev auto-allow when policy otherwise asks. */
-export const JEV_AUTO_ALLOW_CATEGORIES = ["read_file", "list_dir", "write_file", "web"] as const;
+export const JEV_AUTO_ALLOW_CATEGORIES = [
+  "read_file",
+  "list_dir",
+  "write_file",
+  "web",
+  "run_command",
+] as const;
 export const modules = {
   preflight: pair("Turn preflight", "每轮预检"),
   group: pair("Group collaboration", "群聊与协作"),

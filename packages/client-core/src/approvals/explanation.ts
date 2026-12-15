@@ -246,6 +246,8 @@ const reasonKeys: Record<string, TranslationKey> = {
   pi_dispatch_model_unavailable: "policy.reason.pi_dispatch_model_unavailable",
   jev_review_recommended: "policy.reason.jev_review_recommended",
   jev_auto_allowed: "policy.reason.jev_auto_allowed",
+  jev_skipped_danger: "policy.reason.jev_skipped_danger",
+  jev_reviewed_keep_ask: "policy.reason.jev_reviewed_keep_ask",
   jev_risk_review: "facts.value.jev_risk_review",
   jev_risk_refuse: "facts.value.jev_risk_refuse",
   jev_risk_delete: "facts.value.jev_risk_delete",

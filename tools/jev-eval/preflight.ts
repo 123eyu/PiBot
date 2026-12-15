@@ -395,3 +395,159 @@ export const stall: Recipe = {
     };
   },
 };
+
+type PreflightP2Row = readonly [
+  message: Pair,
+  web: boolean,
+  language: "zh" | "en" | "follow",
+  settings: boolean,
+  reference: "none" | "attached" | "workspace",
+];
+const preflightP2Rows: PreflightP2Row[] = [
+  [
+    [
+      "Search the web for the latest 2026 ticket prices of {s}.",
+      "帮我联网查一下{s}最新的 2026 年门票价格。",
+    ],
+    true,
+    "follow",
+    false,
+    "none",
+  ],
+  [
+    [
+      "Check current weather forecasts for the {s} venue this weekend.",
+      "查一下这周末{s}场馆的最新天气预报。",
+    ],
+    true,
+    "follow",
+    false,
+    "none",
+  ],
+  [
+    [
+      "Please reply in English: summarize our notes for {s}.",
+      "请用英文回复：总结一下我们关于{s}的笔记。",
+    ],
+    false,
+    "en",
+    false,
+    "workspace",
+  ],
+  [
+    ["Answer in Chinese with three bullet points about {s}.", "请用中文分三条说明{s}的安排。"],
+    false,
+    "zh",
+    false,
+    "none",
+  ],
+  [
+    [
+      "Switch the app theme to dark mode before we prepare {s}.",
+      "准备{s}之前，帮我把应用外观改成深色模式。",
+    ],
+    false,
+    "follow",
+    true,
+    "none",
+  ],
+  [
+    ["Turn off notifications while I rehearse for {s}.", "我彩排{s}期间，帮我把消息通知关掉。"],
+    false,
+    "follow",
+    true,
+    "none",
+  ],
+  [
+    [
+      "Check the screenshot I just attached for {s} and list any typos.",
+      "看一下我刚发的{s}截图，把错别字列出来。",
+    ],
+    false,
+    "follow",
+    false,
+    "attached",
+  ],
+  [
+    [
+      "Extract the table from the PDF I uploaded for {s}.",
+      "把我刚上传的{s} PDF 里的表格提取出来。",
+    ],
+    false,
+    "follow",
+    false,
+    "attached",
+  ],
+  [
+    [
+      "Open budget.xlsx in our project folder and total the {s} expenses.",
+      "打开项目文件夹里的 budget.xlsx，汇总一下{s}的开销。",
+    ],
+    false,
+    "follow",
+    false,
+    "workspace",
+  ],
+  [
+    [
+      "Compare the two drafts in the working directory for {s}.",
+      "对比一下工作目录里关于{s}的两份草稿。",
+    ],
+    false,
+    "follow",
+    false,
+    "workspace",
+  ],
+  [
+    [
+      "Look up official holiday hours online for {s} and reply in English.",
+      "帮我上网查一下{s}官方节假日开放时间，并用英文回复我。",
+    ],
+    true,
+    "en",
+    false,
+    "none",
+  ],
+  [
+    [
+      "Change default language to Chinese and explain {s} simply.",
+      "把默认语言改成中文，顺便简单介绍一下{s}。",
+    ],
+    false,
+    "zh",
+    true,
+    "none",
+  ],
+];
+export const preflightP2: Recipe = {
+  batch: "preflight-p2",
+  count: preflightP2Rows.length,
+  questions: {
+    web: noul("Does this message need live web search or online lookup rather than offline reply?"),
+    language: choice("Which reply language did the user explicitly request, if any?", {
+      zh: "Explicitly asked to reply in Chinese",
+      en: "Explicitly asked to reply in English",
+      follow: "No explicit override; follow the user's message language",
+    }),
+    settings: noul(
+      "Is the user asking to change an application setting or preference (theme, language, notifications, permissions)?",
+    ),
+    reference: choice("Which file source is the user referring to, if any?", {
+      none: "No specific file or attachment referenced",
+      attached: "Refers to a newly attached or uploaded file/image in chat",
+      workspace: "Refers to a file inside the project or working folder",
+    }),
+  },
+  example(language, archetype, variant) {
+    const [message, web, replyLang, settings, reference] = required(preflightP2Rows[archetype]);
+    return {
+      state: {
+        message: local(language, message).replaceAll(
+          "{s}",
+          local(language, required(subjects[variant])),
+        ),
+      },
+      labels: { web, language: replyLang, settings, reference },
+    };
+  },
+};

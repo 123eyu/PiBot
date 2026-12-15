@@ -12,25 +12,45 @@ import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
 import { JEV_AUTO_ALLOW_REASON, JEV_REVIEW_REASON } from "./confirmation-reasons.ts";
 import { explainPolicyResult } from "./explain.ts";
 import {
+  isReadonlyOrBuildCommand,
+  PROJECT_TRUST_REASON,
   SANDBOX_CONTAINED_REASON,
+  TASK_PREFLIGHT_REASON,
   USER_REFERENCED_REASON,
   WORKPLACE_ARTIFACT_OPEN_REASON,
 } from "./sandbox-level1.ts";
-import type { PolicyRequest, PolicyResult } from "./types.ts";
+import type { Platform, PolicyRequest, PolicyResult } from "./types.ts";
 
 const RISK_LABEL_WARN_THRESHOLD = 0.8;
 
-/** Level-1 automatic allows stay deterministic and never route through Jev. */
+/** Level-1 automatic allows and intrinsic zero-side-effect tools never route through Jev. */
 const LEVEL_1_REASONS = new Set([
   SANDBOX_CONTAINED_REASON,
+  PROJECT_TRUST_REASON,
+  TASK_PREFLIGHT_REASON,
   "sandboxed_command",
   "readonly_command",
+  "windows_read_only",
   "permission_always",
   "bot_skill",
   "bot_attachment",
   "group_output_write",
   USER_REFERENCED_REASON,
   WORKPLACE_ARTIFACT_OPEN_REASON,
+  // Intrinsic zero-side-effect decisions (todo_update, ask_user, memory_read, review, etc.).
+  "planning_metadata",
+  "review_note_readonly",
+  "own_memory_read",
+  "network_state_read",
+  "plugin_install",
+  "scoped_tool_metadata",
+  "bot_routines_readonly",
+  "user_confirmation_required",
+  "execution_targets_readonly",
+  "validated_group_collaboration",
+  "phone_owner_switch",
+  "own_browser_tabs",
+  "own_background_commands",
 ]);
 
 const RISK_QUESTIONS: Questions = {
@@ -183,17 +203,25 @@ function buildSummary(
   return summary;
 }
 
-/** Strict level-2 low-risk whitelist; never covers level 0/1/3, commands, sends, trash, or danger. */
+/**
+ * Strict level-2 low-risk whitelist; never covers level 0/1/3, outside writes, arbitrary shell
+ * commands, sends, trash, or danger. Sandboxed read-only/build-test commands are eligible only
+ * when OS isolation is verified and there is no network, secret, or outside-workplace access.
+ */
 function isAutoAllowEligible(
   request: PolicyRequest,
   result: PolicyResult,
   category: string,
+  options?: { verifiedSandbox?: boolean; platform?: Platform },
 ): boolean {
+  const commandConfirm =
+    category === "run_command" && result.reason === "sandbox_command_confirmation";
   if (
     result.decision !== "ask" ||
     result.risk !== "normal" ||
-    result.reason !== "permission_ask" ||
+    (result.reason !== "permission_ask" && !commandConfirm) ||
     result.outsideWrites?.length ||
+    result.secretUses?.length ||
     result.facts.some((fact) => fact.risk === "danger") ||
     result.explanation?.some((step) => step.code === "external_request_approval")
   )
@@ -216,29 +244,50 @@ function isAutoAllowEligible(
       !request.login &&
       !request.search
     );
+  if (category === "run_command")
+    return (
+      request.category === "run_command" &&
+      options?.verifiedSandbox === true &&
+      !request.outsideSandbox &&
+      !request.background &&
+      !request.stdin &&
+      !result.analysis?.network &&
+      !result.analysis?.incomplete &&
+      !result.explanation?.some((step) => step.code === "outside_workplace") &&
+      isReadonlyOrBuildCommand(result.analysis, options.platform ?? "darwin")
+    );
   return false;
 }
 
 // Jev only reviews level-2 decisions; hard denies (level 0), sandbox-contained level 1,
-// and mandatory level-3 confirmations are unchanged.
+// intrinsic zero-side-effect allows, and mandatory level-3 confirmations are unchanged.
 export const jev = Object.freeze({
   async review(
     port: JudgmentPort | undefined,
     request: PolicyRequest,
     result: PolicyResult,
     signal: AbortSignal,
-    options?: { afterUntrusted?: boolean },
+    options?: { afterUntrusted?: boolean; verifiedSandbox?: boolean; platform?: Platform },
   ): Promise<PolicyResult> {
-    if (
-      !port ||
-      result.decision === "deny" ||
+    if (!port || signal.aborted || result.decision === "deny") return result;
+    const isIntrinsicAllow =
+      result.decision === "allow" &&
+      (LEVEL_1_REASONS.has(result.reason) ||
+        result.explanation.some((step) => step.stage === "intrinsic"));
+    if (isIntrinsicAllow) return result;
+    const isMandatoryConfirm =
       result.risk === "danger" ||
       result.reason === PUBLISH_COMMAND_REASON ||
-      result.reason === ACCOUNT_CLI_WRITE_REASON ||
-      LEVEL_1_REASONS.has(result.reason) ||
-      signal.aborted
-    )
+      result.reason === ACCOUNT_CLI_WRITE_REASON;
+    if (isMandatoryConfirm) {
+      if (
+        result.decision === "ask" &&
+        (port.isScenarioEnabled ? port.isScenarioEnabled("approval.risk") : false)
+      )
+        return explainPolicyResult(result, "boundary", "jev_skipped_danger", "info");
       return result;
+    }
+    if (LEVEL_1_REASONS.has(result.reason)) return result;
     // Pause optional auto-allow after reading untrusted content so injected instructions
     // cannot skip confirmation; warning labels and escalations remain active.
     const afterUntrusted = options?.afterUntrusted === true;
@@ -325,7 +374,7 @@ export const jev = Object.freeze({
         result.decision === "ask" &&
         result.risk === "normal" &&
         port.autoAllowCategory?.(category) === true &&
-        isAutoAllowEligible(request, result, category) &&
+        isAutoAllowEligible(request, result, category, options) &&
         risk &&
         risk !== "unknown" &&
         risk.type === "choice" &&
@@ -352,8 +401,12 @@ export const jev = Object.freeze({
         delete allowed.scriptScope;
         return explainPolicyResult(allowed, "grant", JEV_AUTO_ALLOW_REASON, "allow");
       }
-      if (labelFacts.length > 0) return { ...result, facts: [...result.facts, ...labelFacts] };
-      return result;
+      const base =
+        labelFacts.length > 0 ? { ...result, facts: [...result.facts, ...labelFacts] } : result;
+      if (base.decision === "ask" && (askRisk || askLabels) && risk && risk !== "unknown") {
+        return explainPolicyResult(base, "boundary", "jev_reviewed_keep_ask", "info");
+      }
+      return base;
     } catch {
       // Optional judgment service failures never affect the rule-based verdict.
       return result;
