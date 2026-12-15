@@ -73,7 +73,9 @@
 .back {
   align-self: flex-start;
   flex: none;
-  max-inline-size: 100%;
+  margin-block: 6px 4px;
+  margin-inline: 10px;
+  max-inline-size: calc(100% - 20px);
 }
 .backIcon {
   flex: none;
