@@ -137,12 +137,28 @@ export function createQuickAskController(options: {
     const bounds = computeBounds(currentHeight);
     target.setBounds(bounds);
     try {
-      target.setAlwaysOnTop(true, "floating");
+      // On macOS, "screen-saver" / "pop-up-menu" level on a panel keeps Quick-Ask above fullscreen
+      // apps without activating the main application or switching away from the fullscreen Space.
+      target.setAlwaysOnTop(true, process.platform === "darwin" ? "screen-saver" : "floating");
     } catch {
       // Wayland compositors may reject always-on-top pinning; show still works.
     }
-    target.show();
-    target.focus();
+    if (process.platform === "darwin") {
+      try {
+        target.setVisibleOnAllWorkspaces(true, {
+          visibleOnFullScreen: true,
+          skipTransformProcessType: true,
+        });
+      } catch {
+        // Keep the window usable if workspace pinning is unavailable.
+      }
+      // Show the non-activating NSPanel and focus its webContents without activating the main Space.
+      target.show();
+      target.webContents.focus();
+    } else {
+      target.show();
+      target.focus();
+    }
     pushStateToQuick();
     requestStateFromMain();
     target.webContents.send(QUICK_ASK_FOCUS_CHANNEL);
@@ -165,6 +181,9 @@ export function createQuickAskController(options: {
       alwaysOnTop: true,
       hasShadow: false,
       focusable: true,
+      // A non-activating panel on macOS appears directly over other fullscreen apps without
+      // switching Spaces back to Pi Bot's main window until the user explicitly opens it.
+      ...(process.platform === "darwin" ? { type: "panel" } : {}),
       webPreferences: {
         preload: join(options.outputDir, "..", "preload", "index.cjs"),
         contextIsolation: true,
