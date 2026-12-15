@@ -18,11 +18,18 @@ export interface StageHelperState {
   avatar: BuiltinRoleView["avatar"];
 }
 
+export interface StageExternalAgentState {
+  name: string;
+  avatarImage?: string | null;
+  avatarColor?: string | null;
+}
+
 export interface WelcomeStageProps {
   step: number;
   model: StageModelState;
   helper?: StageHelperState;
   helperSkipped?: boolean;
+  externalAgent?: StageExternalAgentState;
   permissions?: ComputerPermissions["items"];
 }
 
@@ -48,10 +55,12 @@ export function WelcomeStage({
   model,
   helper,
   helperSkipped,
+  externalAgent,
   permissions,
 }: WelcomeStageProps) {
   const t = useT();
   const privacy = PRIVACY_BY_STEP[step] ?? DEFAULT_PRIVACY;
+  const hasCompanion = (!!helper && !helperSkipped) || !!externalAgent;
   const stageMode =
     step === 0
       ? "intro"
@@ -63,14 +72,14 @@ export function WelcomeStage({
             : "helper-solo"
           : step === 3
             ? "permissions"
-            : helper && !helperSkipped
+            : hasCompanion
               ? "chat-pair"
               : "chat-solo";
 
   const bubble =
     step === 0
       ? t("welcome.stage.hello")
-      : step === 1 && model.status === "connected"
+      : step === 1 && (model.status === "connected" || externalAgent)
         ? t("welcome.stage.connectedBubble")
         : step === 2 && helper && !helperSkipped
           ? t("welcome.stage.helperWelcome", { name: helper.name })
@@ -159,33 +168,45 @@ export function WelcomeStage({
             <>
               <div
                 className={styles.stageLine}
-                data-connected={model.status === "connected" || undefined}
+                data-connected={model.status === "connected" || !!externalAgent || undefined}
                 data-waiting={
-                  model.status === "waiting-browser" || model.status === "waiting-ollama"
+                  !externalAgent &&
+                  (model.status === "waiting-browser" || model.status === "waiting-ollama")
                     ? true
                     : undefined
                 }
               />
               <div
                 className={styles.stageModelCard}
-                data-connected={model.status === "connected" || undefined}
+                data-connected={model.status === "connected" || !!externalAgent || undefined}
               >
-                <span
-                  className={styles.stageModelBadge}
-                  data-connected={model.status === "connected" || undefined}
-                >
-                  <Icon name={model.status === "connected" ? "check" : "network"} size={14} />
-                </span>
+                {externalAgent && model.status !== "connected" ? (
+                  <Avatar
+                    size={28}
+                    label={externalAgent.name}
+                    image={externalAgent.avatarImage ?? undefined}
+                    color={avatarColors.find((v) => v === externalAgent.avatarColor) ?? "violet"}
+                  />
+                ) : (
+                  <span
+                    className={styles.stageModelBadge}
+                    data-connected={model.status === "connected" || undefined}
+                  >
+                    <Icon name={model.status === "connected" ? "check" : "network"} size={14} />
+                  </span>
+                )}
                 <span className={styles.stageModelMeta}>
                   <strong>
                     <OneLineText>
                       {model.status === "connected" && model.modelName
                         ? model.modelName
-                        : model.status === "waiting-browser"
-                          ? (model.providerName ?? t("welcome.model.openrouter"))
-                          : model.status === "waiting-ollama"
-                            ? "Ollama"
-                            : t("welcome.stage.pickModelTitle")}
+                        : externalAgent
+                          ? externalAgent.name
+                          : model.status === "waiting-browser"
+                            ? (model.providerName ?? t("welcome.model.openrouter"))
+                            : model.status === "waiting-ollama"
+                              ? "Ollama"
+                              : t("welcome.stage.pickModelTitle")}
                     </OneLineText>
                   </strong>
                   <span>
@@ -197,11 +218,13 @@ export function WelcomeStage({
                               : "welcome.stage.connectedDirect",
                             { provider: model.providerName },
                           )
-                        : model.status === "waiting-browser"
-                          ? t("welcome.stage.waitingBrowser")
-                          : model.status === "waiting-ollama"
-                            ? t("welcome.stage.waitingOllama")
-                            : t("welcome.stage.pickModelSub")}
+                        : externalAgent
+                          ? t("welcome.external.ready")
+                          : model.status === "waiting-browser"
+                            ? t("welcome.stage.waitingBrowser")
+                            : model.status === "waiting-ollama"
+                              ? t("welcome.stage.waitingOllama")
+                              : t("welcome.stage.pickModelSub")}
                     </OneLineText>
                   </span>
                 </span>
@@ -226,6 +249,23 @@ export function WelcomeStage({
                   <OneLineText>{`${helper.name} · ${helper.roleName}`}</OneLineText>
                 </span>
               )}
+            </div>
+          )}
+
+          {(step === 3 || step === 4) && externalAgent && (!helper || helperSkipped) && (
+            <div className={styles.stageHelperWrap}>
+              <div className={styles.stageHelperFloat}>
+                <Avatar
+                  size={step === 4 ? 76 : 68}
+                  label={externalAgent.name}
+                  image={externalAgent.avatarImage ?? undefined}
+                  color={avatarColors.find((v) => v === externalAgent.avatarColor) ?? "violet"}
+                />
+              </div>
+              <span className={styles.stageShadowSmall} />
+              <span className={styles.stageHelperCaption}>
+                <OneLineText>{externalAgent.name}</OneLineText>
+              </span>
             </div>
           )}
         </div>

@@ -91,6 +91,7 @@ export async function commonDirs(
       ...(env.PROGRAMFILES ? [win32.join(env.PROGRAMFILES, "WinGet", "Links")] : []),
       // Official Windows CLI installers for built-in and preset external agents.
       ...(local ? [win32.join(local, "Programs", "OpenAI", "Codex", "bin")] : []),
+      ...(local ? [win32.join(local, "Programs", "OpenAI", "ChatGPT", "bin")] : []),
       ...(local ? [win32.join(local, "cursor-agent")] : []),
       win32.join(profile, ".claude", "local"),
       ...(local ? [win32.join(local, "agy", "bin")] : []),
@@ -255,27 +256,29 @@ export async function findBundledAgentPrograms(
   if (deps.platform === "win32") {
     if (id === "codex") {
       const programs: string[] = [];
-      // ChatGPT / Codex desktop app stages hashed CLI folders under %LOCALAPPDATA%\OpenAI\Codex\bin.
+      // ChatGPT / Codex desktop app stages hashed CLI folders under %LOCALAPPDATA%\OpenAI\{Codex,ChatGPT}\bin.
       if (env.LOCALAPPDATA) {
-        const codexBin = win32.join(env.LOCALAPPDATA, "OpenAI", "Codex", "bin");
-        programs.push(
-          ...(await bundledExecutables(
-            [win32.join(codexBin, "codex.exe")],
-            "win32",
-            dataDir,
-            deps.dataDir,
-          )),
-          ...(await findInVersionedSubdirs(
-            codexBin,
-            ["codex.exe"],
-            "win32",
-            dataDir,
-            deps.dataDir,
-            "mtime",
-          )),
-        );
+        for (const product of ["Codex", "ChatGPT"] as const) {
+          const codexBin = win32.join(env.LOCALAPPDATA, "OpenAI", product, "bin");
+          programs.push(
+            ...(await bundledExecutables(
+              [win32.join(codexBin, "codex.exe")],
+              "win32",
+              dataDir,
+              deps.dataDir,
+            )),
+            ...(await findInVersionedSubdirs(
+              codexBin,
+              ["codex.exe"],
+              "win32",
+              dataDir,
+              deps.dataDir,
+              "mtime",
+            )),
+          );
+        }
       }
-      // Microsoft Store Codex package (OpenAI.Codex), queried without starting the app.
+      // Microsoft Store ChatGPT / Codex package (OpenAI.Codex / OpenAI.ChatGPT*), queried without starting the app.
       const store = await findWindowsStoreCodex(deps.env, signal);
       if (
         store &&
@@ -285,14 +288,82 @@ export async function findBundledAgentPrograms(
         programs.push(store);
       return programs;
     }
-    if (id === "claude" && env.APPDATA) {
-      return findInVersionedSubdirs(
-        win32.join(env.APPDATA, "Claude", "claude-code"),
-        ["claude.exe"],
+    if (id === "claude") {
+      const programs: string[] = [];
+      if (env.APPDATA) {
+        programs.push(
+          ...(await findInVersionedSubdirs(
+            win32.join(env.APPDATA, "Claude", "claude-code"),
+            ["claude.exe"],
+            "win32",
+            dataDir,
+            deps.dataDir,
+            "semver",
+          )),
+        );
+      }
+      // MSIX / Store Claude Desktop virtualizes Roaming AppData under LocalCache\Roaming.
+      if (env.LOCALAPPDATA) {
+        programs.push(
+          ...(await findInVersionedSubdirs(
+            win32.join(
+              env.LOCALAPPDATA,
+              "Packages",
+              "Claude_pzs8sxrjxfjjc",
+              "LocalCache",
+              "Roaming",
+              "Claude",
+              "claude-code",
+            ),
+            ["claude.exe"],
+            "win32",
+            dataDir,
+            deps.dataDir,
+            "semver",
+          )),
+        );
+      }
+      return programs;
+    }
+    if (id === "opencode" && env.LOCALAPPDATA) {
+      const roots = [
+        win32.join(env.LOCALAPPDATA, "Programs", "ai.opencode.desktop", "resources"),
+        win32.join(env.LOCALAPPDATA, "Programs", "OpenCode", "resources"),
+        win32.join(env.LOCALAPPDATA, "Programs", "ai.opencode.desktop.staging", "resources"),
+      ];
+      return bundledExecutables(
+        roots.flatMap((dir) => [
+          win32.join(dir, "opencode-cli.exe"),
+          win32.join(dir, "opencode.exe"),
+        ]),
         "win32",
         dataDir,
         deps.dataDir,
-        "semver",
+      );
+    }
+    if (id === "antigravity") {
+      const bases = [
+        ...(env.LOCALAPPDATA
+          ? [win32.join(env.LOCALAPPDATA, "Programs", "Antigravity", "resources", "app", "bin")]
+          : []),
+        ...(env.PROGRAMFILES
+          ? [win32.join(env.PROGRAMFILES, "Antigravity", "resources", "app", "bin")]
+          : []),
+      ];
+      return bundledExecutables(
+        bases.flatMap((dir) => [win32.join(dir, "agy.cmd"), win32.join(dir, "agy.exe")]),
+        "win32",
+        dataDir,
+        deps.dataDir,
+      );
+    }
+    if (id === "cursor" && env.LOCALAPPDATA) {
+      const bin = win32.join(env.LOCALAPPDATA, "Programs", "cursor", "resources", "app", "bin");
+      return bundledExecutables(
+        [win32.join(bin, "cursor-agent.cmd"), win32.join(bin, "cursor-agent.exe")],
+        "win32",
+        dataDir,
+        deps.dataDir,
       );
     }
     return [];
@@ -301,8 +372,30 @@ export async function findBundledAgentPrograms(
     if (id === "codex") {
       return bundledExecutables(
         [
+          "/Applications/ChatGPT.app/Contents/Resources/codex",
+          join(deps.userHome, "Applications", "ChatGPT.app", "Contents", "Resources", "codex"),
           "/Applications/Codex.app/Contents/Resources/codex",
           join(deps.userHome, "Applications", "Codex.app", "Contents", "Resources", "codex"),
+        ],
+        "darwin",
+        dataDir,
+        deps.dataDir,
+      );
+    }
+    if (id === "opencode") {
+      return bundledExecutables(
+        [
+          "/Applications/OpenCode.app/Contents/MacOS/opencode-cli",
+          "/Applications/OpenCode.app/Contents/Resources/opencode-cli",
+          join(deps.userHome, "Applications", "OpenCode.app", "Contents", "MacOS", "opencode-cli"),
+          join(
+            deps.userHome,
+            "Applications",
+            "OpenCode.app",
+            "Contents",
+            "Resources",
+            "opencode-cli",
+          ),
         ],
         "darwin",
         dataDir,

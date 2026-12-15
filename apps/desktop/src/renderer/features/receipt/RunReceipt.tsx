@@ -108,7 +108,15 @@ export const RunReceipt = memo(function RunReceipt({
     away && (data.origin || data.runnerDevice || data.source !== "chat")
       ? runOriginLine(data, t)
       : undefined;
-  const quiet = !!messageId && quietReceipt(data) && !agent && !stepCount && !background.pending;
+  const quietAgent =
+    !agent ||
+    (!agent.steps &&
+      !agent.commands &&
+      !agent.edits &&
+      !agent.approvals?.asked &&
+      agent.isolation !== "unisolated");
+  const quiet =
+    !!messageId && quietReceipt(data) && quietAgent && !stepCount && !background.pending;
   const line = receiptLine(data, t, {
     origin,
     agent,

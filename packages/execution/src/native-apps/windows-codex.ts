@@ -9,8 +9,8 @@ import { windowsSystemRoot } from "../core/windows-environment.ts";
 const query = [
   "$ErrorActionPreference = 'Stop'",
   "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
-  "$packages = @(Get-AppxPackage -Name 'OpenAI.Codex' |",
-  "  Where-Object { $_.PackageFamilyName -eq 'OpenAI.Codex_2p2nqsd0c76g0' -and $_.Status -eq 'Ok' } |",
+  "$packages = @(Get-AppxPackage -Name 'OpenAI.*' |",
+  "  Where-Object { $_.PackageFamilyName -match '^OpenAI\\.(Codex|ChatGPT(-Desktop)?)_2p2nqsd0c76g0$' -and $_.Status -eq 'Ok' } |",
   "  Sort-Object Version -Descending | Select-Object -ExpandProperty InstallLocation)",
   "ConvertTo-Json -InputObject $packages -Compress",
 ].join("\n");
@@ -52,16 +52,30 @@ export async function findWindowsStoreCodex(
     // Invalid package metadata does not identify a launchable CLI.
     return undefined;
   }
+  const relativeCandidates = [
+    ["app", "resources", "codex.exe"],
+    ["resources", "codex.exe"],
+    ["app", "resources", "bin", "codex.exe"],
+    ["codex.exe"],
+  ] as const;
   for (const location of packages) {
     if (signal?.aborted) return undefined;
+    let folder: string;
     try {
-      const folder = await realpath(location);
-      const candidate = win32.join(folder, "app", "resources", "codex.exe");
-      const program = await realpath(candidate);
-      if (win32.relative(candidate, program) === "" && (await stat(program)).isFile())
-        return program;
+      folder = await realpath(location);
     } catch {
       // A stale package registration may point to a removed version. Try the next one.
+      continue;
+    }
+    for (const parts of relativeCandidates) {
+      try {
+        const candidate = win32.join(folder, ...parts);
+        const program = await realpath(candidate);
+        if (win32.relative(candidate, program) === "" && (await stat(program)).isFile())
+          return program;
+      } catch {
+        // Layout varies across Store package revisions; try the next relative location.
+      }
     }
   }
   return undefined;

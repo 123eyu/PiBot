@@ -189,6 +189,9 @@ export const AGENTS: readonly AgentDescriptor[] = [
     installUrl: "https://developers.openai.com/codex/cli",
     codexCommandApprovals: true,
     loginCommand: "codex login",
+    // Codex probes sibling AI tool folders (~/.gemini, ~/.claude) at startup for skills/config
+    // and works cleanly without them; keep the sandbox refusal enforced without spamming chat.
+    quietDenials: [".gemini", ".claude"],
     allowances: {
       ...posix({
         readWrite: [".codex"],
@@ -288,7 +291,7 @@ export const AGENTS: readonly AgentDescriptor[] = [
     id: "opencode",
     name: "OpenCode",
     vendor: "Anomaly",
-    commands: ["opencode"],
+    commands: ["opencode", "opencode-cli"],
     launch: { kind: "native", args: ["acp"] },
     installUrl: "https://opencode.ai/docs",
     loginCommand: "opencode auth login",

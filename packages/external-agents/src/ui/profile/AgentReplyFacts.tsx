@@ -1,5 +1,4 @@
 import { useT } from "@pibot/renderer-kit";
-import { Chip } from "@pibot/ui";
 import { z } from "zod";
 import styles from "../agents/agents.module.css";
 
@@ -28,32 +27,22 @@ export function AgentReplyFacts({ usage }: { usage: unknown }) {
   const t = useT();
   const parsed = FactsSchema.safeParse(usage);
   if (!parsed.success) return null;
-  const { agentId, name, plan } = parsed.data.externalAgent;
+  const { name, plan } = parsed.data.externalAgent;
+  if (!plan?.length) return null;
   return (
     <div className={styles.replyFacts}>
-      {plan?.length ? (
-        <div className={styles.plan}>
-          <small>{t("externalAgents.receipt.plan", { name })}</small>
-          <ul>
-            {plan.map((entry, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a plan snapshot never reorders.
-              <li key={index} data-status={entry.status}>
-                <i aria-hidden="true">{MARK[entry.status]}</i>
-                {entry.content}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {/* A custom local agent is the person's own program with no account behind it. */}
-      <Chip>
-        {t(
-          agentId === "custom"
-            ? "externalAgents.receipt.billingCustom"
-            : "externalAgents.receipt.billing",
-          { name },
-        )}
-      </Chip>
+      <div className={styles.plan}>
+        <small>{t("externalAgents.receipt.plan", { name })}</small>
+        <ul>
+          {plan.map((entry, index) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a plan snapshot never reorders.
+            <li key={index} data-status={entry.status}>
+              <i aria-hidden="true">{MARK[entry.status]}</i>
+              {entry.content}
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }

@@ -15,7 +15,11 @@ import { requirePeer } from "../settings/operations.ts";
 import { ModelStep, type ModelStepHandle, type ModelStepStatus } from "./ModelStep.tsx";
 import { readPermissionStep, welcomeSteps } from "./permission-step.ts";
 import { SystemPermissionsStep } from "./SystemPermissionsStep.tsx";
-import { type StageModelState, WelcomeStage } from "./WelcomeStage.tsx";
+import {
+  type StageExternalAgentState,
+  type StageModelState,
+  WelcomeStage,
+} from "./WelcomeStage.tsx";
 import styles from "./welcome.module.css";
 
 // Stable step IDs keep the Bot sub-pages intact when a platform omits system permissions.
@@ -143,6 +147,32 @@ export function WelcomeFlow({
   const [permissionItems, setPermissionItems] = useState<ComputerPermissions["items"]>([]);
   const [stageModel, setStageModel] = useState<StageModelState>({ status: "idle" });
   const [createdHelper, setCreatedHelper] = useState<FirstBotHelperSummary>();
+  const [externalAgent, setExternalAgent] = useState<StageExternalAgentState>();
+
+  useEffect(() => {
+    if (!agentBotId || !peer) {
+      setExternalAgent(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    void peer
+      .call("bots.list", undefined, { signal: controller.signal, timeoutMs: 10_000 })
+      .then((bots) => {
+        if (controller.signal.aborted) return;
+        const matched = bots.find((bot) => bot.id === agentBotId);
+        if (matched) {
+          setExternalAgent({
+            name: matched.name,
+            avatarImage: matched.avatarImage,
+            avatarColor: matched.avatarColor,
+          });
+        }
+      })
+      .catch(() => {
+        // Stage avatar is decorative; fallback cleanly if bot metadata is unavailable.
+      });
+    return () => controller.abort();
+  }, [agentBotId, peer]);
 
   const afterBot = useCallback(
     (_result?: unknown, helper?: FirstBotHelperSummary) => {
@@ -354,6 +384,7 @@ export function WelcomeFlow({
         model={stageModel}
         helper={activeHelper}
         helperSkipped={activeHelperSkipped}
+        externalAgent={externalAgent}
         permissions={permissionItems}
       />
 
