@@ -23,9 +23,13 @@ if (platform === "win32" || platform === "linux") {
 }
 const root = createRoot(element);
 const takeover = window.location.hash === "#browser-takeover";
+const quickAsk = window.location.hash === "#quick-ask";
 if (takeover) {
   const { TakeoverToolbar } = await import("@pibot/browser/ui");
   root.render(<TakeoverToolbar />);
+} else if (quickAsk) {
+  const { QuickAskSurface } = await import("./features/quick-ask/QuickAskSurface.tsx");
+  root.render(<QuickAskSurface />);
 } else {
   const strip = hasTitleStrip();
   if (strip) document.documentElement.dataset.titleStrip = "";

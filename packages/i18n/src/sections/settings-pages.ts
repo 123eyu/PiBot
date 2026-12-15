@@ -162,6 +162,13 @@ export const settingsPagesZh = {
   "permissions.advancedSandbox": "严格安全隔离、直接运行清单、搜索路径、Docker、SSH",
   "ssh.summary": "已打开 {count} 台 · 不改你的 ~/.ssh/config",
   "network.short": "未保存地址时填入系统代理，只有开启后才生效。",
+  "settings.quickAsk.label": "全局快速提问",
+  "settings.quickAsk.note.mac":
+    "在任意应用中按 Option + Space 呼出快捷提问条，切换 Bot 或附带当前屏幕直接提问。",
+  "settings.quickAsk.note.other":
+    "在任意应用中按 Alt + Space 呼出快捷提问条，切换 Bot 或附带当前屏幕直接提问。",
+  "settings.quickAsk.conflict.mac": "Option + Space 已被其他应用占用，暂时无法注册。",
+  "settings.quickAsk.conflict.other": "Alt + Space 已被其他应用占用，暂时无法注册。",
 } as const;
 
 export const settingsPagesEn = {
@@ -338,4 +345,13 @@ export const settingsPagesEn = {
   "ssh.summary": "{count} turned on · your ~/.ssh/config is never changed",
   "network.short":
     "Suggests the system proxy until you save an address. It applies only when enabled.",
+  "settings.quickAsk.label": "Global quick ask",
+  "settings.quickAsk.note.mac":
+    "Press Option + Space from any app to open the quick-ask bar, switch Bots, or attach your screen.",
+  "settings.quickAsk.note.other":
+    "Press Alt + Space from any app to open the quick-ask bar, switch Bots, or attach your screen.",
+  "settings.quickAsk.conflict.mac":
+    "Option + Space is already used by another app and couldn’t be registered.",
+  "settings.quickAsk.conflict.other":
+    "Alt + Space is already used by another app and couldn’t be registered.",
 };

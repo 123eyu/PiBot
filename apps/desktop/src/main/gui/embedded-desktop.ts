@@ -16,6 +16,7 @@ import { createAgentOverlayWindow } from "../computer/agent-overlay-window.ts";
 import { createComputerGuard } from "../computer/computer-guard-adapter.ts";
 import { createComputerHost } from "../computer/computer-host.ts";
 import { createLiveIsland } from "../island/live-island.ts";
+import { createQuickAskController } from "../quick-ask/quick-ask-controller.ts";
 import { startAppUpdates } from "../updates/update-bridge.ts";
 import { installAppMenu } from "../window/app-menu.ts";
 import { readSystemLocale } from "../window/system-locale.ts";
@@ -48,6 +49,7 @@ export async function startEmbeddedDesktop(options: {
   let computer: ReturnType<typeof createComputerHost> | undefined;
   let computerGuard: ReturnType<typeof createComputerGuard> | undefined;
   let island: ReturnType<typeof createLiveIsland> | undefined;
+  let quickAsk: ReturnType<typeof createQuickAskController> | undefined;
   app.on("second-instance", () => openWindow?.());
   app.on("activate", () => openWindow?.());
   app.on("window-all-closed", () => {
@@ -79,6 +81,7 @@ export async function startEmbeddedDesktop(options: {
       await computer?.dispose();
       computerGuard?.dispose();
       island?.dispose();
+      quickAsk?.dispose();
     } catch {
       quitting = false;
       return false;
@@ -414,6 +417,15 @@ export async function startEmbeddedDesktop(options: {
       /* Login item synchronization logs failures and restores actual state. */
     });
   const devUrl = originalEnv.ELECTRON_RENDERER_URL;
+  quickAsk = createQuickAskController({
+    dataDir,
+    outputDir,
+    dev,
+    rendererUrl: devUrl,
+    mainWindow: window,
+    openMainWindow: () => openWindow?.(),
+    logger,
+  });
   if (dev && devUrl) return window.loadURL(devUrl);
   return window.loadFile(join(outputDir, "..", "renderer", "index.html"));
 }

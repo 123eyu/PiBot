@@ -19,6 +19,7 @@ import { ChatScreen } from "../features/chat/index.tsx";
 import { TaskInputProvider } from "../features/execution/task-inputs.tsx";
 import { GlobalStatus } from "../features/global-state/GlobalStatus.tsx";
 import { OfflineSendsProvider } from "../features/global-state/offline-sends.tsx";
+import { QuickAskBridge } from "../features/quick-ask/QuickAskBridge.tsx";
 import { WelcomeFlow } from "../features/welcome/index.tsx";
 import { WorkspaceProvider } from "../features/workspace/data.tsx";
 import { ProjectMemoryDialog } from "../features/workspace/memory/project/ProjectMemory.tsx";
@@ -338,6 +339,7 @@ function Themed() {
                       <DisplaySizeProvider>
                         <OfflineSendsProvider>
                           <AgentIsolationProvider strict={settings?.strictSandbox === true}>
+                            <QuickAskBridge />
                             <Routes />
                           </AgentIsolationProvider>
                         </OfflineSendsProvider>

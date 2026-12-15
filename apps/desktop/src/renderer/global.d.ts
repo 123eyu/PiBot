@@ -60,6 +60,36 @@ declare global {
       /** The HTTP(S) proxy this computer uses, as a draft for the proxy form; null if none. */
       systemProxy?(): Promise<string | null>;
       exportLogs(): Promise<"saved" | "canceled" | "failed">;
+      /** Emitted after the computer wakes from sleep. */
+      onSystemResume?(
+        callback: (payload: import("../shared/system-resume.ts").SystemResumeEvent) => void,
+      ): () => void;
+      /** Explicit on-demand screen capture for the Quick-Ask floating bar. */
+      captureQuickAskScreen?(): Promise<import("../shared/quick-ask.ts").QuickAskCaptureResult>;
+      /** Quick-Ask global floating bar IPC bridge. */
+      readonly quickAsk?: {
+        captureScreen(): Promise<import("../shared/quick-ask.ts").QuickAskCaptureResult>;
+        hide(): void;
+        resize(height: number): void;
+        requestState(): void;
+        pushState(state: import("../shared/quick-ask.ts").QuickAskState): void;
+        submit(
+          payload: import("../shared/quick-ask.ts").QuickAskSubmit,
+        ): Promise<import("../shared/quick-ask.ts").QuickAskSubmitResult>;
+        replySubmit(result: import("../shared/quick-ask.ts").QuickAskSubmitResult): void;
+        getShortcutStatus(): Promise<import("../shared/quick-ask.ts").QuickAskShortcutStatus>;
+        setShortcutEnabled(
+          enabled: boolean,
+        ): Promise<import("../shared/quick-ask.ts").QuickAskShortcutStatus>;
+        onState(
+          callback: (state: import("../shared/quick-ask.ts").QuickAskState) => void,
+        ): () => void;
+        onFocus(callback: () => void): () => void;
+        onRequestState(callback: () => void): () => void;
+        onSubmit(
+          callback: (payload: import("../shared/quick-ask.ts").QuickAskSubmit) => void,
+        ): () => void;
+      };
     };
   }
 }

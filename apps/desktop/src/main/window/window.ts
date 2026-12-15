@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Logger } from "@pibot/observability";
 import { SKILL_DROP_CHANNEL, SkillDropPathsSchema } from "@pibot/protocol-base/desktop-bridge";
-import { app, BrowserWindow, ipcMain, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, shell } from "electron";
 import {
   RENDERER_RECOVERY_CHANNEL,
   RendererRecoveryActionSchema,
@@ -15,6 +15,7 @@ import {
 import { pickStartupLabels } from "../../shared/startup-labels.ts";
 import { STARTUP_SNAPSHOT_CHANNEL } from "../../shared/startup-snapshot.ts";
 import { parseSystemProxy, SYSTEM_PROXY_CHANNEL } from "../../shared/system-proxy.ts";
+import { SYSTEM_RESUME_CHANNEL } from "../../shared/system-resume.ts";
 import { TITLE_OVERLAY_ARG } from "../../shared/title-overlay.ts";
 import type { Bounds } from "../gui/desktop-state.ts";
 import { createStartupSnapshotStore } from "../gui/startup-snapshot.ts";
@@ -333,6 +334,11 @@ export function createWindow(options: {
     }
   };
   nativeTheme.on("updated", updateTheme);
+  const onSystemResume = () => {
+    if (window.isDestroyed() || options.isQuitting()) return;
+    window.webContents.send(SYSTEM_RESUME_CHANNEL, { resumedAt: Date.now() });
+  };
+  if (typeof powerMonitor?.on === "function") powerMonitor.on("resume", onSystemResume);
   // Local UI is the only navigation target. window.open / target=_blank with http(s) goes to the
   // system browser after the same validation as host.openExternal; everything else is dropped.
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -437,6 +443,7 @@ export function createWindow(options: {
     ipcMain.off("pibot:startup-timing", requestTiming);
     ipcMain.off("pibot:first-screen-ready", firstScreenReady);
     nativeTheme.off("updated", updateTheme);
+    if (typeof powerMonitor?.off === "function") powerMonitor.off("resume", onSystemResume);
     clearTimeout(timer);
     clearTimeout(reloadTimer);
     clearTimeout(showFallbackTimer);

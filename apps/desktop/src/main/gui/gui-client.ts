@@ -33,6 +33,7 @@ import { createWindowFramePorts } from "../browser-frames/browser-frames-window.
 import { decodeFrameWire } from "../browser-frames/browser-frames-wire.ts";
 import { readIslandOpenArgument } from "../island/island-open-argument.ts";
 import type { captureIslandOpens } from "../island/island-open-inbox.ts";
+import { createQuickAskController } from "../quick-ask/quick-ask-controller.ts";
 import { startAppUpdates } from "../updates/update-bridge.ts";
 import { installAppMenu } from "../window/app-menu.ts";
 import { registerAppRestart } from "../window/app-restart.ts";
@@ -907,7 +908,9 @@ async function runGuiClient(
         : {}),
     });
   }
+  let quickAsk: ReturnType<typeof createQuickAskController> | undefined;
   function finishExit() {
+    quickAsk?.dispose();
     repairController?.abort();
     // Closing also rejects any older repair/control call and releases its timers.
     connection.close();
@@ -972,6 +975,15 @@ async function runGuiClient(
     }
     return confirmed;
   }
+  quickAsk = createQuickAskController({
+    dataDir: options.dataDir,
+    outputDir: options.outputDir,
+    dev: options.dev,
+    rendererUrl: options.originalEnv.ELECTRON_RENDERER_URL,
+    mainWindow: window,
+    openMainWindow: open,
+    logger: options.logger,
+  });
   registerAppRestart({
     window,
     logger: options.logger,

@@ -20,6 +20,24 @@ import { DesktopBackgroundMethods } from "@pibot/routines-contract/desktop-bridg
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 import { liveIslandSupport } from "../shared/live-island.ts";
 import {
+  QUICK_ASK_CAPTURE_SCREEN_CHANNEL,
+  QUICK_ASK_FOCUS_CHANNEL,
+  QUICK_ASK_HIDE_CHANNEL,
+  QUICK_ASK_REQUEST_STATE_CHANNEL,
+  QUICK_ASK_RESIZE_CHANNEL,
+  QUICK_ASK_SHORTCUT_SET_CHANNEL,
+  QUICK_ASK_SHORTCUT_STATUS_CHANNEL,
+  QUICK_ASK_STATE_CHANNEL,
+  QUICK_ASK_SUBMIT_CHANNEL,
+  QUICK_ASK_SUBMIT_RESULT_CHANNEL,
+  QuickAskCaptureResultSchema,
+  QuickAskResizeSchema,
+  QuickAskShortcutStatusSchema,
+  QuickAskStateSchema,
+  QuickAskSubmitResultSchema,
+  QuickAskSubmitSchema,
+} from "../shared/quick-ask.ts";
+import {
   RENDERER_RECOVERY_CHANNEL,
   type RendererRecoveryFault,
 } from "../shared/renderer-recovery.ts";
@@ -37,6 +55,7 @@ import {
 import { assertStartupCacheCleared } from "../shared/startup-receipt.ts";
 import { STARTUP_SNAPSHOT_CHANNEL, StartupSnapshotSchema } from "../shared/startup-snapshot.ts";
 import { SYSTEM_PROXY_CHANNEL, SYSTEM_PROXY_URL } from "../shared/system-proxy.ts";
+import { SYSTEM_RESUME_CHANNEL, SystemResumeEventSchema } from "../shared/system-resume.ts";
 import { TITLE_OVERLAY_ARG } from "../shared/title-overlay.ts";
 
 contextBridge.exposeInMainWorld("pibotDisplay", (factor: unknown) => {
@@ -270,6 +289,160 @@ contextBridge.executeInMainWorld({
             window.postMessage({ type: "pibot:export-logs", id }, "*");
           });
         },
+        onSystemResume(callback: (payload: { resumedAt: number }) => void) {
+          const receive = (event: MessageEvent) => {
+            if (
+              event.source === window &&
+              event.data?.type === "pibot:system-resume-push" &&
+              typeof event.data.resumedAt === "number"
+            ) {
+              callback({ resumedAt: event.data.resumedAt });
+            }
+          };
+          window.addEventListener("message", receive);
+          return () => window.removeEventListener("message", receive);
+        },
+        captureQuickAskScreen(): Promise<unknown> {
+          const id = crypto.randomUUID();
+          return new Promise((resolve) => {
+            const receive = (event: MessageEvent) => {
+              if (
+                event.source === window &&
+                event.data?.type === "pibot:quick-ask-capture-screen-result" &&
+                event.data.id === id
+              ) {
+                window.removeEventListener("message", receive);
+                resolve(event.data.result);
+              }
+            };
+            window.addEventListener("message", receive);
+            window.postMessage({ type: "pibot:quick-ask-capture-screen", id }, "*");
+          });
+        },
+        quickAsk: Object.freeze({
+          captureScreen(): Promise<unknown> {
+            const id = crypto.randomUUID();
+            return new Promise((resolve) => {
+              const receive = (event: MessageEvent) => {
+                if (
+                  event.source === window &&
+                  event.data?.type === "pibot:quick-ask-capture-screen-result" &&
+                  event.data.id === id
+                ) {
+                  window.removeEventListener("message", receive);
+                  resolve(event.data.result);
+                }
+              };
+              window.addEventListener("message", receive);
+              window.postMessage({ type: "pibot:quick-ask-capture-screen", id }, "*");
+            });
+          },
+          hide() {
+            window.postMessage({ type: "pibot:quick-ask-hide" }, "*");
+          },
+          resize(height: number) {
+            window.postMessage({ type: "pibot:quick-ask-resize", height }, "*");
+          },
+          requestState() {
+            window.postMessage({ type: "pibot:quick-ask-request-state" }, "*");
+          },
+          pushState(state: unknown) {
+            window.postMessage({ type: "pibot:quick-ask-state", state }, "*");
+          },
+          submit(payload: unknown): Promise<unknown> {
+            const id = crypto.randomUUID();
+            return new Promise((resolve) => {
+              const receive = (event: MessageEvent) => {
+                if (
+                  event.source === window &&
+                  event.data?.type === "pibot:quick-ask-submit-invoke-result" &&
+                  event.data.id === id
+                ) {
+                  window.removeEventListener("message", receive);
+                  resolve(event.data.result);
+                }
+              };
+              window.addEventListener("message", receive);
+              window.postMessage({ type: "pibot:quick-ask-submit", id, payload }, "*");
+            });
+          },
+          replySubmit(result: unknown) {
+            window.postMessage({ type: "pibot:quick-ask-submit-result", result }, "*");
+          },
+          getShortcutStatus(): Promise<unknown> {
+            const id = crypto.randomUUID();
+            return new Promise((resolve) => {
+              const receive = (event: MessageEvent) => {
+                if (
+                  event.source === window &&
+                  event.data?.type === "pibot:quick-ask-shortcut-status-result" &&
+                  event.data.id === id
+                ) {
+                  window.removeEventListener("message", receive);
+                  resolve(event.data.result);
+                }
+              };
+              window.addEventListener("message", receive);
+              window.postMessage({ type: "pibot:quick-ask-shortcut-status", id }, "*");
+            });
+          },
+          setShortcutEnabled(enabled: boolean): Promise<unknown> {
+            const id = crypto.randomUUID();
+            return new Promise((resolve) => {
+              const receive = (event: MessageEvent) => {
+                if (
+                  event.source === window &&
+                  event.data?.type === "pibot:quick-ask-shortcut-set-result" &&
+                  event.data.id === id
+                ) {
+                  window.removeEventListener("message", receive);
+                  resolve(event.data.result);
+                }
+              };
+              window.addEventListener("message", receive);
+              window.postMessage({ type: "pibot:quick-ask-shortcut-set", id, enabled }, "*");
+            });
+          },
+          onState(callback: (state: unknown) => void) {
+            const receive = (event: MessageEvent) => {
+              if (event.source === window && event.data?.type === "pibot:quick-ask-state-push") {
+                callback(event.data.state);
+              }
+            };
+            window.addEventListener("message", receive);
+            return () => window.removeEventListener("message", receive);
+          },
+          onFocus(callback: () => void) {
+            const receive = (event: MessageEvent) => {
+              if (event.source === window && event.data?.type === "pibot:quick-ask-focus-push") {
+                callback();
+              }
+            };
+            window.addEventListener("message", receive);
+            return () => window.removeEventListener("message", receive);
+          },
+          onRequestState(callback: () => void) {
+            const receive = (event: MessageEvent) => {
+              if (
+                event.source === window &&
+                event.data?.type === "pibot:quick-ask-request-state-push"
+              ) {
+                callback();
+              }
+            };
+            window.addEventListener("message", receive);
+            return () => window.removeEventListener("message", receive);
+          },
+          onSubmit(callback: (payload: unknown) => void) {
+            const receive = (event: MessageEvent) => {
+              if (event.source === window && event.data?.type === "pibot:quick-ask-submit-push") {
+                callback(event.data.payload);
+              }
+            };
+            window.addEventListener("message", receive);
+            return () => window.removeEventListener("message", receive);
+          },
+        }),
       }),
       writable: false,
       configurable: false,
@@ -367,6 +540,111 @@ window.addEventListener("message", (event) => {
       .catch(() => "failed")
       .then((result) => window.postMessage({ type: "pibot:export-logs-result", id, result }, "*"));
   }
+  if (event.data?.type === "pibot:quick-ask-hide") {
+    ipcRenderer.send(QUICK_ASK_HIDE_CHANNEL);
+  }
+  if (event.data?.type === "pibot:quick-ask-resize") {
+    const parsed = QuickAskResizeSchema.safeParse({ height: event.data.height });
+    if (parsed.success) ipcRenderer.send(QUICK_ASK_RESIZE_CHANNEL, parsed.data);
+  }
+  if (event.data?.type === "pibot:quick-ask-request-state") {
+    ipcRenderer.send(QUICK_ASK_REQUEST_STATE_CHANNEL);
+  }
+  if (event.data?.type === "pibot:quick-ask-state") {
+    const parsed = QuickAskStateSchema.safeParse(event.data.state);
+    if (parsed.success) ipcRenderer.send(QUICK_ASK_STATE_CHANNEL, parsed.data);
+  }
+  if (event.data?.type === "pibot:quick-ask-submit-result") {
+    const parsed = QuickAskSubmitResultSchema.safeParse(event.data.result);
+    if (parsed.success) ipcRenderer.send(QUICK_ASK_SUBMIT_RESULT_CHANNEL, parsed.data);
+  }
+  if (
+    event.data?.type === "pibot:quick-ask-capture-screen" &&
+    typeof event.data.id === "string" &&
+    event.data.id.length <= 64
+  ) {
+    const id = event.data.id;
+    void ipcRenderer
+      .invoke(QUICK_ASK_CAPTURE_SCREEN_CHANNEL)
+      .then((value: unknown) => {
+        const parsed = QuickAskCaptureResultSchema.safeParse(value);
+        return parsed.success ? parsed.data : { ok: false as const, reason: "unavailable" as const };
+      })
+      .catch(() => ({ ok: false as const, reason: "unavailable" as const }))
+      .then((result) =>
+        window.postMessage({ type: "pibot:quick-ask-capture-screen-result", id, result }, "*"),
+      );
+  }
+  if (
+    event.data?.type === "pibot:quick-ask-submit" &&
+    typeof event.data.id === "string" &&
+    event.data.id.length <= 64
+  ) {
+    const id = event.data.id;
+    const parsed = QuickAskSubmitSchema.safeParse(event.data.payload);
+    if (!parsed.success) {
+      window.postMessage(
+        {
+          type: "pibot:quick-ask-submit-invoke-result",
+          id,
+          result: { requestId: "", ok: false, error: "send_failed" },
+        },
+        "*",
+      );
+      return;
+    }
+    void ipcRenderer
+      .invoke(QUICK_ASK_SUBMIT_CHANNEL, parsed.data)
+      .then((value: unknown) => {
+        const reply = QuickAskSubmitResultSchema.safeParse(value);
+        return reply.success
+          ? reply.data
+          : { requestId: parsed.data.requestId, ok: false, error: "send_failed" as const };
+      })
+      .catch(() => ({
+        requestId: parsed.data.requestId,
+        ok: false,
+        error: "unavailable" as const,
+      }))
+      .then((result) =>
+        window.postMessage({ type: "pibot:quick-ask-submit-invoke-result", id, result }, "*"),
+      );
+  }
+  if (
+    event.data?.type === "pibot:quick-ask-shortcut-status" &&
+    typeof event.data.id === "string" &&
+    event.data.id.length <= 64
+  ) {
+    const id = event.data.id;
+    void ipcRenderer
+      .invoke(QUICK_ASK_SHORTCUT_STATUS_CHANNEL)
+      .then((value: unknown) => {
+        const parsed = QuickAskShortcutStatusSchema.safeParse(value);
+        return parsed.success ? parsed.data : { enabled: false, registered: false };
+      })
+      .catch(() => ({ enabled: false, registered: false }))
+      .then((result) =>
+        window.postMessage({ type: "pibot:quick-ask-shortcut-status-result", id, result }, "*"),
+      );
+  }
+  if (
+    event.data?.type === "pibot:quick-ask-shortcut-set" &&
+    typeof event.data.id === "string" &&
+    event.data.id.length <= 64 &&
+    typeof event.data.enabled === "boolean"
+  ) {
+    const id = event.data.id;
+    void ipcRenderer
+      .invoke(QUICK_ASK_SHORTCUT_SET_CHANNEL, event.data.enabled)
+      .then((value: unknown) => {
+        const parsed = QuickAskShortcutStatusSchema.safeParse(value);
+        return parsed.success ? parsed.data : { enabled: false, registered: false };
+      })
+      .catch(() => ({ enabled: false, registered: false }))
+      .then((result) =>
+        window.postMessage({ type: "pibot:quick-ask-shortcut-set-result", id, result }, "*"),
+      );
+  }
 });
 ipcRenderer.on("pibot:port", (event, options: unknown) => {
   const scheduled =
@@ -399,4 +677,28 @@ ipcRenderer.on("pibot:status", (_event, envelope: unknown) => {
 ipcRenderer.on(DESKTOP_UPDATES_STATE_CHANNEL, (_event, value: unknown) => {
   const state = DesktopUpdateStateSchema.safeParse(value);
   if (state.success) window.postMessage({ type: "pibot:updates-state", state: state.data }, "*");
+});
+ipcRenderer.on(SYSTEM_RESUME_CHANNEL, (_event, value: unknown) => {
+  const parsed = SystemResumeEventSchema.safeParse(value);
+  if (parsed.success)
+    window.postMessage(
+      { type: "pibot:system-resume-push", resumedAt: parsed.data.resumedAt },
+      "*",
+    );
+});
+ipcRenderer.on(QUICK_ASK_STATE_CHANNEL, (_event, value: unknown) => {
+  const parsed = QuickAskStateSchema.safeParse(value);
+  if (parsed.success)
+    window.postMessage({ type: "pibot:quick-ask-state-push", state: parsed.data }, "*");
+});
+ipcRenderer.on(QUICK_ASK_FOCUS_CHANNEL, () => {
+  window.postMessage({ type: "pibot:quick-ask-focus-push" }, "*");
+});
+ipcRenderer.on(QUICK_ASK_REQUEST_STATE_CHANNEL, () => {
+  window.postMessage({ type: "pibot:quick-ask-request-state-push" }, "*");
+});
+ipcRenderer.on(QUICK_ASK_SUBMIT_CHANNEL, (_event, value: unknown) => {
+  const parsed = QuickAskSubmitSchema.safeParse(value);
+  if (parsed.success)
+    window.postMessage({ type: "pibot:quick-ask-submit-push", payload: parsed.data }, "*");
 });

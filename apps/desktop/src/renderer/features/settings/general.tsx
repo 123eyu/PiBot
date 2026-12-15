@@ -15,6 +15,7 @@ import {
 } from "@pibot/renderer-kit";
 import { ActionCard, formatShortcut, IconTile, SegmentedControl, Switch } from "@pibot/ui";
 import { useEffect, useState } from "react";
+import type { QuickAskShortcutStatus } from "../../../shared/quick-ask.ts";
 import { displaySizes, useDisplaySize } from "../../app/display-size.tsx";
 import { LoginStartRow } from "../background/LoginStartRow.tsx";
 import { BackgroundLimit } from "./BackgroundLimit.tsx";
@@ -85,6 +86,24 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
     }
   };
   const [badgeSupported, setBadgeSupported] = useState(platform !== "linux");
+  const [quickAskStatus, setQuickAskStatus] = useState<QuickAskShortcutStatus | null>(null);
+  const [quickAskBusy, setQuickAskBusy] = useState(false);
+  useEffect(() => {
+    const api = window.pibot?.quickAsk;
+    if (!api) return;
+    let active = true;
+    void api.getShortcutStatus().then(
+      (status) => {
+        if (active) setQuickAskStatus(status);
+      },
+      () => {
+        if (active) setQuickAskStatus(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
   useEffect(() => {
     if (platform !== "linux") return;
     let current = true;
@@ -211,6 +230,43 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
             onCheckedChange={(showTrayIcon) => change("tray", { showTrayIcon })}
           />
         </SettingsRow>
+        {quickAskStatus && (
+          <SettingsRow
+            id="settings-quick-ask"
+            icon="bolt"
+            tone="violet"
+            label={t("settings.quickAsk.label")}
+            note={t(
+              quickAskStatus.enabled && !quickAskStatus.registered
+                ? mac
+                  ? "settings.quickAsk.conflict.mac"
+                  : "settings.quickAsk.conflict.other"
+                : mac
+                  ? "settings.quickAsk.note.mac"
+                  : "settings.quickAsk.note.other",
+            )}
+          >
+            {feedback("quick-ask")}
+            <Switch
+              label={t("settings.quickAsk.label")}
+              checked={quickAskStatus.enabled}
+              disabled={quickAskBusy}
+              onCheckedChange={(enabled) => {
+                const api = window.pibot?.quickAsk;
+                if (!api || quickAskBusy) return;
+                setQuickAskBusy(true);
+                void api
+                  .setShortcutEnabled(enabled)
+                  .then((next) => {
+                    setQuickAskStatus(next);
+                    setSaved({ row: "quick-ask" });
+                    window.dispatchEvent(new Event("pibot:settings-saved"));
+                  })
+                  .finally(() => setQuickAskBusy(false));
+              }}
+            />
+          </SettingsRow>
+        )}
       </SettingsSection>
       <LiveIslandOverview
         disabled={disabled}

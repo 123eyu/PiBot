@@ -7,6 +7,7 @@ import { ContinuationPrompt } from "../runtime/ContinuationPrompt.tsx";
 import { WslChatNotice } from "../wsl-isolation/WslCards.tsx";
 import styles from "./global-state.module.css";
 import { useOfflineSends } from "./offline-sends.tsx";
+import { WakeRecoveryBanner } from "./WakeRecoveryBanner.tsx";
 
 export function GlobalStatus({
   conversationId,
@@ -265,6 +266,7 @@ export function GlobalStatus({
           </ActionCard>
         </div>
       )}
+      {!outside && brain === "ready" && <WakeRecoveryBanner />}
       {!outside && brain === "ready" && <WslChatNotice />}
       {offline?.problem && (
         <p className={styles.notice} role="status">
