@@ -103,9 +103,12 @@ export function RoutineItem({
       ? null
       : state.nextAt
         ? routineTime(state.nextAt, language)
-        : routine.triggers.some((trigger) => watchesEvents(trigger.config))
-          ? t("routines.onChange")
-          : null;
+        : routine.triggers.length > 0 &&
+            routine.triggers.every((trigger) => trigger.config.kind === "webhook")
+          ? t("routines.webhook.onCall")
+          : routine.triggers.some((trigger) => watchesEvents(trigger.config))
+            ? t("routines.onChange")
+            : null;
   const timezone = systemTimezone();
   const singleTrigger =
     !routine.check && routine.triggers.length === 1 ? routine.triggers[0]?.config : undefined;

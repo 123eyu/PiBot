@@ -772,6 +772,7 @@ export const routinesZh = {
   "routines.timezoneAdvanced": "时区（{timezone}）",
   "routines.detail.noChangeMerged": "已检查，无变化 × {count}",
   "routines.webhook": "Webhook 触发",
+  "routines.webhook.onCall": "收到 Webhook 时",
   "routines.reason.webhook": "Webhook",
   "routines.webhook.url": "本机接收地址（POST）",
   "routines.webhook.copyUrl": "复制地址",

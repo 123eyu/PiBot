@@ -834,6 +834,7 @@ export const routinesEn = {
   "routines.timezoneAdvanced": "Timezone ({timezone})",
   "routines.detail.noChangeMerged": "Checked, no changes × {count}",
   "routines.webhook": "Webhook trigger",
+  "routines.webhook.onCall": "When called by webhook",
   "routines.reason.webhook": "Webhook",
   "routines.webhook.url": "Local endpoint URL (POST)",
   "routines.webhook.copyUrl": "Copy URL",
