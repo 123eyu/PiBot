@@ -585,6 +585,65 @@ function privateNetworkUrl(url: unknown) {
 
 type Concern = ApprovalPlainSummary["concerns"][number];
 
+const DIRECTORY_BUILTINS = new Set([
+  "cd",
+  "chdir",
+  "sl",
+  "set-location",
+  "pushd",
+  "push-location",
+  "popd",
+  "pop-location",
+]);
+const AUXILIARY_COMMANDS = new Set(["echo", "printf", "pwd", "ls", "dir", "get-childitem", "true"]);
+
+function commandLeaf(program: string) {
+  return (program.replaceAll("\\", "/").split("/").at(-1) ?? program)
+    .replace(/\.(?:exe|cmd|bat)$/i, "")
+    .toLowerCase();
+}
+
+/**
+ * Picks the most meaningful program label(s) from a compound command:
+ * - Never hides an unrecognized program behind a leading `cd` or `mkdir`.
+ * - Skips leading directory changes (`cd ... && mv ...`) and trailing display helpers (`echo`, `ls`)
+ *   when substantive commands are present.
+ */
+function describeCommandSequence(
+  commands: readonly { program: string }[],
+): ApprovalPlainSummary["targetLabel"] {
+  const nonEmpty = commands.filter((entry) => entry.program.trim().length > 0);
+  if (!nonEmpty.length) return undefined;
+  const nonDir = nonEmpty.filter((entry) => !DIRECTORY_BUILTINS.has(commandLeaf(entry.program)));
+  const pool = nonDir.length ? nonDir : nonEmpty;
+  const described = pool.map((entry) => ({
+    leaf: commandLeaf(entry.program),
+    label: describeProgram(entry.program),
+  }));
+  const unknown = described.find((entry) => !entry.label.known);
+  if (unknown) {
+    return {
+      zh: unknown.label.zh.slice(0, 300),
+      en: unknown.label.en.slice(0, 300),
+    };
+  }
+  const substantive = described.filter((entry) => !AUXILIARY_COMMANDS.has(entry.leaf));
+  const chosen = substantive.length ? substantive : described;
+  const uniqueZh: string[] = [];
+  const uniqueEn: string[] = [];
+  for (const entry of chosen) {
+    if (!uniqueZh.includes(entry.label.zh)) {
+      uniqueZh.push(entry.label.zh);
+      uniqueEn.push(entry.label.en);
+    }
+    if (uniqueZh.length >= 2) break;
+  }
+  return {
+    zh: uniqueZh.join(" · ").slice(0, 300),
+    en: uniqueEn.join(" · ").slice(0, 300),
+  };
+}
+
 /** Builds a plain-language 4-concern summary shown above collapsible technical details. */
 export function buildApprovalPlainSummary(
   call: LocalToolCall,
@@ -693,12 +752,8 @@ export function buildApprovalPlainSummary(
       zh: `${domain} — ${site.zh}`.slice(0, 300),
       en: `${domain} — ${site.en}`.slice(0, 300),
     };
-  } else if (result.analysis?.commands[0]?.program) {
-    const program = describeProgram(result.analysis.commands[0].program);
-    targetLabel = {
-      zh: program.zh.slice(0, 300),
-      en: program.en.slice(0, 300),
-    };
+  } else if (result.analysis?.commands.length) {
+    targetLabel = describeCommandSequence(result.analysis.commands);
   } else if (result.path?.path) {
     const leaf = auditLeaf(result.path.path, redactor).slice(0, 300);
     if (leaf) targetLabel = { zh: leaf, en: leaf };
