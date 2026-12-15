@@ -82,7 +82,7 @@ async function addTrigger(t: Trigger, context: Context, paused: boolean) {
   context.active = true;
   if (paused || context.routines.host.suspended) return;
   if (config.kind === "folder") return addFolder(t, context);
-  if (config.kind === "github") return;
+  if (config.kind === "github" || config.kind === "webhook") return;
   if (config.kind === "connection" || config.kind === "calendar") {
     const at = appTriggerDueAt(config, t.createdAt, t.appCheck);
     plan.nextAt = earlier(plan.nextAt, new Date(Math.max(now, at)).toISOString());

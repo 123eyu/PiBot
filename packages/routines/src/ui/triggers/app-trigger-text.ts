@@ -14,13 +14,18 @@ export function appTriggerText(config: Trigger, t: T): string | undefined {
         ? t("routines.calendar.beforeSummary", { minutes: config.minutesBefore })
         : t("routines.calendar.event.new_event")
     }`;
+  if (config.kind === "webhook")
+    return config.label ? `${t("routines.webhook")} · ${config.label}` : t("routines.webhook");
   if (config.kind === "github") return `${t("routines.github")} · ${config.repository}`;
   return undefined;
 }
 
 /** Triggers that fire on something happening, so "no next time" is not "nothing planned". */
 export const watchesEvents = (config: { kind: string }) =>
-  config.kind === "folder" || config.kind === "connection" || config.kind === "calendar";
+  config.kind === "folder" ||
+  config.kind === "connection" ||
+  config.kind === "calendar" ||
+  config.kind === "webhook";
 
 export const hasRetiredTrigger = (triggers: readonly { kind: string }[]) =>
   triggers.some((trigger) => trigger.kind === "github");

@@ -1165,6 +1165,26 @@ const methodCases = {
     badParams: {},
     badResult: {},
   },
+  "routines.webhook.info": {
+    params: {},
+    result: { listening: true, port: 17890, baseUrl: "http://127.0.0.1:17890" },
+    badParams: { extra: true },
+    badResult: { listening: "yes" },
+  },
+  "routines.webhookDelivery.test": {
+    params: {
+      delivery: {
+        url: "https://example.com/hook",
+        format: "generic",
+        on: "always",
+        allowLocal: false,
+      },
+      routineName: "日报",
+    },
+    result: { ok: true, httpStatus: 200, errorCode: null, durationMs: 42 },
+    badParams: { delivery: { url: "ftp://example.com" } },
+    badResult: { ok: "yes" },
+  },
   "routines.list": {
     params: {},
     result: [{ ...routine, triggers: [...routine.triggers], preauth: [] }],

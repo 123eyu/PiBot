@@ -18,7 +18,7 @@ import { RoutineCheckStateRepo } from "./checks.ts";
 import { RoutinePreauthRepo } from "./preauth.ts";
 import { RoutineTriggersRepo } from "./triggers.ts";
 
-const columns = `id,bot_id AS botId,name,instructions,check_json AS checkJson,workplace,notify,max_duration_min AS maxDurationMin,carry_last_result AS carryLastResult,output,workflow,missed_policy AS missedPolicy,im_delivery AS imDelivery,enabled,auto_approve AS autoApprove,auto_approve_at AS autoApproveAt,auto_approve_windows_ack AS autoApproveWindowsAck,trial_completed_at AS trialCompletedAt,paused_reason AS pausedReason,last_scheduled_at AS lastScheduledAt,topic_conversation_id AS topicConversationId,version,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt`;
+const columns = `id,bot_id AS botId,name,instructions,check_json AS checkJson,workplace,notify,max_duration_min AS maxDurationMin,carry_last_result AS carryLastResult,output,workflow,missed_policy AS missedPolicy,im_delivery AS imDelivery,webhook_delivery AS webhookDelivery,enabled,auto_approve AS autoApprove,auto_approve_at AS autoApproveAt,auto_approve_windows_ack AS autoApproveWindowsAck,trial_completed_at AS trialCompletedAt,paused_reason AS pausedReason,last_scheduled_at AS lastScheduledAt,topic_conversation_id AS topicConversationId,version,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt`;
 export class RoutinesRepo {
   constructor(private readonly db: DatabaseSync) {}
   /**
@@ -46,6 +46,8 @@ export class RoutinesRepo {
         output: row.output == null ? undefined : JSON.parse(String(row.output)),
         workflow: row.workflow == null ? null : JSON.parse(String(row.workflow)),
         imDelivery: row.imDelivery == null ? undefined : JSON.parse(String(row.imDelivery)),
+        webhookDelivery:
+          row.webhookDelivery == null ? undefined : JSON.parse(String(row.webhookDelivery)),
         triggers: triggers.get(String(row.id)) ?? [],
         // Never expose a partially parsed set as usable consent. The task remains editable.
         preauth: invalid.has(String(row.id)) ? [] : (preauth.get(String(row.id)) ?? []),
@@ -144,7 +146,7 @@ export class RoutinesRepo {
           .run(id, draft.name, topic.id);
       this.db
         .prepare(
-          "INSERT INTO routines(id,bot_id,name,instructions,check_json,workplace,notify,max_duration_min,carry_last_result,output,workflow,missed_policy,im_delivery,enabled,topic_conversation_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO routines(id,bot_id,name,instructions,check_json,workplace,notify,max_duration_min,carry_last_result,output,workflow,missed_policy,im_delivery,webhook_delivery,enabled,topic_conversation_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         )
         .run(
           id,
@@ -160,6 +162,7 @@ export class RoutinesRepo {
           draft.workflow ? JSON.stringify(draft.workflow) : null,
           draft.missedPolicy,
           draft.imDelivery ? JSON.stringify(draft.imDelivery) : null,
+          draft.webhookDelivery ? JSON.stringify(draft.webhookDelivery) : null,
           Number(draft.enabled),
           topic.id,
           now,
@@ -221,7 +224,7 @@ export class RoutinesRepo {
       }
       this.db
         .prepare(
-          "UPDATE routines SET bot_id=?,name=?,instructions=?,check_json=?,workplace=?,notify=?,max_duration_min=?,carry_last_result=?,output=?,workflow=?,missed_policy=?,im_delivery=?,enabled=?,updated_at=?,version=version+1 WHERE id=? AND version=?",
+          "UPDATE routines SET bot_id=?,name=?,instructions=?,check_json=?,workplace=?,notify=?,max_duration_min=?,carry_last_result=?,output=?,workflow=?,missed_policy=?,im_delivery=?,webhook_delivery=?,enabled=?,updated_at=?,version=version+1 WHERE id=? AND version=?",
         )
         .run(
           next.botId,
@@ -236,6 +239,7 @@ export class RoutinesRepo {
           next.workflow ? JSON.stringify(next.workflow) : null,
           next.missedPolicy,
           next.imDelivery ? JSON.stringify(next.imDelivery) : null,
+          next.webhookDelivery ? JSON.stringify(next.webhookDelivery) : null,
           Number(next.enabled),
           new Date().toISOString(),
           id,

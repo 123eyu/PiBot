@@ -37,6 +37,7 @@ import {
   RoutineSchema,
   RoutineSettingsPatchSchema,
   RoutineSettingsSchema,
+  RoutineWebhookDeliverySchema,
   TimezoneSchema,
 } from "../definitions/entities.ts";
 import { OnceTimeInputSchema, OnceTimeResultSchema } from "../definitions/once.ts";
@@ -448,6 +449,28 @@ export const RoutineMethods = {
       }),
       z.strictObject({ source: z.literal("runs"), runs: z.array(RoutineRunViewSchema).max(200) }),
     ]),
+  },
+  /** Local inbound webhook listener status (loopback-only URL base). */
+  "routines.webhook.info": {
+    params: noParams,
+    result: z.strictObject({
+      listening: z.boolean(),
+      port: z.number().int().min(1).max(65535).nullable(),
+      baseUrl: z.string().max(120).nullable(),
+    }),
+  },
+  /** Send a redacted test payload to an outbound routine webhook destination. */
+  "routines.webhookDelivery.test": {
+    params: z.strictObject({
+      delivery: RoutineWebhookDeliverySchema,
+      routineName: z.string().trim().max(40).optional(),
+    }),
+    result: z.strictObject({
+      ok: z.boolean(),
+      httpStatus: z.number().int().min(100).max(599).nullable(),
+      errorCode: z.string().max(100).nullable(),
+      durationMs: z.number().int().nonnegative().safe(),
+    }),
   },
 } as const;
 export const RoutineEvents = {

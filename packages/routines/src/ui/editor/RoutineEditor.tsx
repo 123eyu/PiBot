@@ -10,6 +10,7 @@ import {
   RoutineOutputSchema,
   type RoutinePatch,
   RoutineTriggerInputSchema,
+  RoutineWebhookDeliverySchema,
   WorkflowBindingSchema,
 } from "@pibot/protocol";
 import { FolderPicker, type Peer, useRpc, useSettings } from "@pibot/renderer-kit";
@@ -49,6 +50,7 @@ export function routineDraft(routine: Routine): RoutineDraft {
     output: routine.output,
     workflow: routine.workflow,
     missedPolicy: routine.missedPolicy,
+    webhookDelivery: routine.webhookDelivery ?? null,
     enabled: routine.enabled,
   };
 }
@@ -109,6 +111,9 @@ export function RoutineEditor({
     ...initial,
     output: initial?.output ? RoutineOutputSchema.parse(initial.output) : RoutineOutputDefaults,
     workflow: initial?.workflow ? WorkflowBindingSchema.parse(initial.workflow) : null,
+    webhookDelivery: initial?.webhookDelivery
+      ? RoutineWebhookDeliverySchema.parse(initial.webhookDelivery)
+      : null,
     // A prefilled check may still lack its URL; it opens with the field to fill, saving validates it.
     check: initial?.check
       ? (RoutineCheckSchema.safeParse(initial.check).data ?? (initial.check as RoutineCheck))
@@ -265,6 +270,7 @@ export function RoutineEditor({
       t("routines.summary.duration", { minutes: draft.maxDurationMin }),
       t(`routines.summary.missed.${draft.missedPolicy ?? "global"}`),
     ];
+    if (draft.webhookDelivery) parts.push(t("routines.webhookDelivery"));
     if (!draft.enabled) parts.push(t("routines.disabled"));
     return parts.join(" · ");
   }, [folders.model, draft, t]);

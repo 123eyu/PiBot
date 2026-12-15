@@ -23,6 +23,9 @@ const summaries = {
   "routine.check.woke": "audit.routine.checkWoke",
   "routine.check.command": "audit.routine.checkCommand",
   "routine.check.blocked": "audit.routine.checkBlocked",
+  "routine.webhook.triggered": "audit.routine.webhookTriggered",
+  "routine.webhook.rejected": "audit.routine.webhookRejected",
+  "routine.webhook.sent": "audit.routine.webhookSent",
   "routine.run.cancelled": "audit.routine.runStopped",
 } satisfies Record<RoutineAuditKind, TranslationKey>;
 
@@ -156,6 +159,11 @@ export function routineAuditResult(
     case "routine.check.command":
       return result("audit.result.recorded");
     case "routine.check.blocked":
+      return result("audit.result.paused", "warn");
+    case "routine.webhook.triggered":
+    case "routine.webhook.sent":
+      return result("audit.result.recorded");
+    case "routine.webhook.rejected":
       return result("audit.result.paused", "warn");
     case "routine.run.cancelled":
       return result("audit.result.stopped");

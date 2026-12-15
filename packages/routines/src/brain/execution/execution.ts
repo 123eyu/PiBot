@@ -202,7 +202,7 @@ export class RoutineExecution {
     record: RoutineRun,
     routine?: Routine,
     verification?: RoutineResumeVerification,
-    changes?: { paths: string[]; total: number },
+    changes?: Parameters<RoutineTriggerMessages["ensure"]>[2],
   ) {
     if (
       record.status !== "scheduled" ||

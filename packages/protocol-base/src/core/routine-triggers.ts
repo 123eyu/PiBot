@@ -73,7 +73,15 @@ export const CheckTriggerMessageSchema = z.strictObject({
   target: z.string().min(1).max(500),
   summary: z.string().min(1).max(4096),
 });
+/** Redacted, bounded payload handed to a routine run triggered by an inbound webhook (<=4 KB). */
+export const WebhookTriggerMessageSchema = z.strictObject({
+  label: z.string().max(80).optional(),
+  contentType: z.string().max(120),
+  payload: z.string().max(4096),
+  truncated: z.boolean(),
+});
 export type ConnectionTriggerMessage = z.infer<typeof ConnectionTriggerMessageSchema>;
 export type CalendarTriggerMessage = z.infer<typeof CalendarTriggerMessageSchema>;
 export type CalendarTriggerEvent = z.infer<typeof CalendarTriggerEventSchema>;
 export type CheckTriggerMessage = z.infer<typeof CheckTriggerMessageSchema>;
+export type WebhookTriggerMessage = z.infer<typeof WebhookTriggerMessageSchema>;

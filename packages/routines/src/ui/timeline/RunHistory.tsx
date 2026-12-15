@@ -114,6 +114,7 @@ export function RunRow({
             </time>
             <span className={styles.runRowStatus}>
               · {t(`routines.status.${run.status}`)}
+              {run.reason === "webhook" ? ` · ${t("routines.reason.webhook")}` : ""}
               {run.reason === "catchup" ? ` · ${t("routines.reason.catchup")}` : ""}
               {run.resumeOf ? ` · ${t("routines.resumeRun.tag")}` : ""}
               {showPeriod ? ` · ${run.periodKey}` : ""}

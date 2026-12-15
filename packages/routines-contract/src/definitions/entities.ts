@@ -45,6 +45,14 @@ export const OnceTriggerSchema = z.strictObject({
   at: CanonicalTimeSchema,
   timezone: TimezoneSchema,
 });
+/** Inbound HTTP POST webhook trigger served on loopback (`127.0.0.1`). */
+export const WebhookTriggerSchema = z.strictObject({
+  kind: z.literal("webhook"),
+  token: z.string().regex(/^wh_[a-f0-9]{24,64}$/),
+  label: z.string().trim().max(80).optional(),
+  cooldownSec: z.number().int().min(0).max(3600).default(10),
+});
+export type WebhookTrigger = z.infer<typeof WebhookTriggerSchema>;
 export const RoutineTriggerInputSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("cron"), expr: CronExpressionSchema, timezone: TimezoneSchema }),
   z.strictObject({
@@ -58,6 +66,7 @@ export const RoutineTriggerInputSchema = z.discriminatedUnion("kind", [
   OnceTriggerSchema,
   ConnectionTriggerSchema,
   CalendarTriggerSchema,
+  WebhookTriggerSchema,
   /** Retired. Readable so the person is told to re-pick; the brain refuses to save it. */
   GithubTriggerSchema,
 ]);
@@ -112,6 +121,29 @@ export const RoutineImDeliverySchema = z.strictObject({
   topic: z.string().trim().max(200).optional(),
 });
 export type RoutineImDelivery = z.infer<typeof RoutineImDeliverySchema>;
+export const RoutineWebhookFormatSchema = z.enum(["generic", "feishu", "dingtalk", "slack"]);
+export type RoutineWebhookFormat = z.infer<typeof RoutineWebhookFormatSchema>;
+/** Optional outbound HTTP webhook destination for delivering completed routine results. */
+export const RoutineWebhookDeliverySchema = z.strictObject({
+  url: z
+    .string()
+    .trim()
+    .min(1)
+    .max(2048)
+    .refine((value) => {
+      try {
+        const parsed = new URL(value);
+        return parsed.protocol === "https:" || parsed.protocol === "http:";
+      } catch {
+        return false;
+      }
+    }, "Expected http:// or https:// URL"),
+  format: RoutineWebhookFormatSchema.default("generic"),
+  on: z.enum(["always", "on_attention", "on_error"]).default("always"),
+  /** Opt-in flag allowing loopback or LAN targets (cloud metadata and Pi Bot endpoints remain blocked). */
+  allowLocal: z.boolean().default(false),
+});
+export type RoutineWebhookDelivery = z.infer<typeof RoutineWebhookDeliverySchema>;
 export const RoutineSettingsSchema = z.strictObject({
   missedPolicy: z.enum(["catchup", "skip", "ask"]).default("catchup"),
   keepAwake: z.enum(["on_ac", "always", "never"]).default("on_ac"),
@@ -155,6 +187,8 @@ const RoutineDraftObjectSchema = z.strictObject({
   missedPolicy: z.enum(["catchup", "skip", "ask"]).nullable().default(null),
   /** Optional messaging-app destination for delivering routine completion results. */
   imDelivery: RoutineImDeliverySchema.nullable().optional(),
+  /** Optional outbound HTTP webhook destination for delivering routine completion results. */
+  webhookDelivery: RoutineWebhookDeliverySchema.nullable().optional(),
   enabled: z.boolean().default(true),
 });
 export const RoutineDraftSchema = RoutineDraftObjectSchema.refine(
@@ -185,6 +219,7 @@ export const RoutinePartialDraftSchema = z
     workflow: WorkflowBindingSchema.nullable(),
     missedPolicy: z.enum(["catchup", "skip", "ask"]).nullable(),
     imDelivery: RoutineImDeliverySchema.nullable(),
+    webhookDelivery: RoutineWebhookDeliverySchema.nullable(),
     enabled: z.boolean(),
   })
   .partial();
@@ -294,6 +329,7 @@ export const RoutineRunRecordSchema = z.strictObject({
     "github",
     "connection",
     "calendar",
+    "webhook",
     "manual",
     "trial",
     "catchup",

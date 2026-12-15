@@ -37,6 +37,7 @@ import {
 } from "./checks/access.ts";
 import { RoutineCheckScheduler } from "./checks/scheduler.ts";
 import { RoutineExecution } from "./execution/execution.ts";
+import { deliverRoutineWebhook, testRoutineWebhookDelivery } from "./execution/webhook-delivery.ts";
 import type { RoutineHostAdapter } from "./host-adapter.ts";
 import { RoutineHostService } from "./host-bridge.ts";
 import { RoutineAuthorization } from "./preauth/authorization.ts";
@@ -44,6 +45,7 @@ import { scheduleOnce, validateNewOnce } from "./schedule/once.ts";
 import { RoutineSchedule } from "./schedule/schedule.ts";
 import { RoutineAppTriggers } from "./triggers/app-triggers.ts";
 import { commitAssociations, prepareAssociations } from "./triggers/associations.ts";
+import { RoutineWebhookServer } from "./triggers/webhook-server.ts";
 import { routineMutationVersion } from "./validation/mutation-version.ts";
 import { appTriggerIssue, retainedPreauth, validateRoutine } from "./validation/validation.ts";
 import { routineRunPages } from "./views/run-pages.ts";
@@ -66,6 +68,8 @@ export class RoutineService {
   readonly appTriggers: RoutineAppTriggers;
   /** Check-first watchers (web, feed, status, sandboxed command). */
   readonly checks: RoutineCheckScheduler;
+  /** Loopback HTTP listener for inbound webhook triggers. */
+  readonly webhooks: RoutineWebhookServer;
   timing: RoutineTiming = { ...RoutineTimingDefaults };
   readonly lifetime = new AbortController();
   readonly queue = new TriggerQueue();
@@ -190,6 +194,7 @@ export class RoutineService {
     this.authorization = new RoutineAuthorization(deps.local);
     this.appTriggers = new RoutineAppTriggers(this);
     this.checks = new RoutineCheckScheduler(this);
+    this.webhooks = new RoutineWebhookServer(this);
     this.schedule = new RoutineSchedule(this);
     if (deps.dev) this.timing.cronMinIntervalMs = 60000;
   }
@@ -253,11 +258,40 @@ export class RoutineService {
       Intl.DateTimeFormat().resolvedOptions().locale,
     );
   }
+  private webhookExtraEndpoints(): { host: string; port: number }[] {
+    const info = this.webhooks.info();
+    return info.listening && info.port ? [{ host: "127.0.0.1", port: info.port }] : [];
+  }
+  async testWebhookDelivery(
+    delivery: NonNullable<Routine["webhookDelivery"]>,
+    routineName?: string,
+    signal?: AbortSignal,
+  ) {
+    return testRoutineWebhookDelivery({
+      local: this.deps.local,
+      redactor: this.deps.redactor,
+      delivery,
+      ...(routineName ? { routineName } : {}),
+      extraEndpoints: this.webhookExtraEndpoints(),
+      signal: signal ? AbortSignal.any([signal, this.lifetime.signal]) : this.signal(),
+    });
+  }
   async notify(run: RoutineRun) {
     const routine = run.routineId ? this.repo.get(run.routineId) : null,
       draft = routine ?? run.trialDraft;
+    if (!draft) return;
+    // Outbound webhook delivery has its own `on` condition and runs even if desktop popups are muted.
+    if (routine?.webhookDelivery) {
+      await deliverRoutineWebhook({
+        local: this.deps.local,
+        redactor: this.deps.redactor,
+        routine,
+        run,
+        extraEndpoints: this.webhookExtraEndpoints(),
+        signal: this.signal(),
+      }).catch(() => this.deps.logger.warn(`Routine webhook delivery failed run=${run.id}`));
+    }
     if (
-      !draft ||
       draft.notify === "never" ||
       // "Only when it needs me": a successful run notifies only if it marked itself
       // (routine_flag_attention) or had blocked approval steps needing user action.
@@ -593,7 +627,11 @@ export class RoutineService {
     }
     return false;
   }
-  async publish(r: RoutineRun, routine?: Routine, changes?: { paths: string[]; total: number }) {
+  async publish(
+    r: RoutineRun,
+    routine?: Routine,
+    changes?: Parameters<RoutineExecution["publish"]>[3],
+  ) {
     if (this.activity?.() === false) throw new RpcError(-32001, "brain_sleep_committed");
     if (r.status !== "scheduled") {
       this.changedRun(r);
@@ -652,6 +690,7 @@ export class RoutineService {
     await this.queue.drain();
     await this.appTriggers.cancel();
     await this.checks.cancel();
+    await this.webhooks.stop();
     await this.schedule.stop();
   }
   async resumeAutomation() {
@@ -663,6 +702,7 @@ export class RoutineService {
   }
   async syncWatchers() {
     await this.schedule.syncWatchers();
+    await this.webhooks.sync();
   }
   async setEnabled(id: string, enabled: boolean) {
     return this.withMutation(id, () => this.setEnabledInside(id, enabled));
@@ -878,6 +918,7 @@ export class RoutineService {
     this.lifetime.abort();
     await this.appTriggers.cancel();
     await this.checks.cancel();
+    await this.webhooks.stop();
     // Retain ownership on timeout; never close SQLite while a watcher/consumer still uses it.
     await abortable(this.schedule.stop(), AbortSignal.timeout(10000));
     await abortable(this.queue.stop(), AbortSignal.timeout(10000));

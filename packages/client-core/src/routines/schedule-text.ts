@@ -89,5 +89,7 @@ export function routineScheduleText(
         ? t("routines.calendar.beforeSummary", { minutes: trigger.minutesBefore })
         : t("routines.calendar.event.new_event")
     }`;
+  if (trigger.kind === "webhook")
+    return trigger.label ? `${t("routines.webhook")} · ${trigger.label}` : t("routines.webhook");
   return `${t("routines.github")} · ${trigger.repository}`;
 }

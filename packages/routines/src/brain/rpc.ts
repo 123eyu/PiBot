@@ -286,4 +286,11 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
         }
       : { source, runs: s.runs.timeline(from, to, page).map(toRoutineRunView) };
   });
+  handle("routines.webhook.info", async () => {
+    await s.webhooks.sync();
+    return s.webhooks.info();
+  });
+  handle("routines.webhookDelivery.test", ({ delivery, routineName }, { signal }) =>
+    s.testWebhookDelivery(delivery, routineName, signal),
+  );
 }

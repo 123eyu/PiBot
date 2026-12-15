@@ -1,6 +1,10 @@
-import { type RoutineDraft, RoutineOutputFolderSchema } from "@pibot/protocol";
-import { useSettings } from "@pibot/renderer-kit";
-import { type IconName, IconTile, SegmentedControl, Switch, type Tone } from "@pibot/ui";
+import {
+  type RoutineDraft,
+  RoutineOutputFolderSchema,
+  RoutineWebhookDeliverySchema,
+} from "@pibot/protocol";
+import { useRpc, useSettings } from "@pibot/renderer-kit";
+import { Button, type IconName, IconTile, SegmentedControl, Switch, type Tone } from "@pibot/ui";
 import { type ReactNode, useState } from "react";
 import styles from "../shell/routines.module.css";
 
@@ -104,6 +108,173 @@ function OutputOptions({
     </OptionRow>
   );
 }
+function WebhookDeliveryOptions({
+  draft,
+  change,
+}: {
+  draft: RoutineDraft;
+  change(patch: Partial<RoutineDraft>): void;
+}) {
+  const { t } = useSettings();
+  const { peer } = useRpc();
+  const delivery = draft.webhookDelivery ?? null;
+  const [urlInput, setUrlInput] = useState(delivery?.url ?? "");
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    ok: boolean;
+    httpStatus: number | null;
+    errorCode: string | null;
+    durationMs: number;
+  } | null>(null);
+
+  const enabled = delivery !== null;
+  const parsed = delivery
+    ? RoutineWebhookDeliverySchema.safeParse({ ...delivery, url: urlInput })
+    : null;
+  const urlInvalid = enabled && urlInput.trim() !== "" && !parsed?.success;
+
+  const runTest = async () => {
+    if (!peer || !parsed?.success) return;
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await peer.call("routines.webhookDelivery.test", {
+        delivery: parsed.data,
+        ...(draft.name.trim() ? { routineName: draft.name.trim() } : {}),
+      });
+      setTestResult(res);
+    } catch {
+      setTestResult({ ok: false, httpStatus: null, errorCode: "network_failed", durationMs: 0 });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <OptionRow
+      icon="link"
+      tone="blue"
+      label={t("routines.webhookDelivery")}
+      note={t("routines.webhookDelivery.note")}
+      control={
+        <Switch
+          label={t("routines.webhookDelivery")}
+          checked={enabled}
+          onCheckedChange={(checked) => {
+            setTestResult(null);
+            if (checked) {
+              const initialUrl = urlInput.trim() || "https://";
+              setUrlInput(initialUrl);
+              change({
+                webhookDelivery: {
+                  url: initialUrl,
+                  format: "generic",
+                  on: "always",
+                  allowLocal: false,
+                },
+              });
+            } else {
+              change({ webhookDelivery: null });
+            }
+          }}
+        />
+      }
+    >
+      {delivery && (
+        <>
+          <label className={styles.field}>
+            {t("routines.webhookDelivery.url")}
+            <input
+              type="url"
+              className={styles.monoInput}
+              placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
+              value={urlInput}
+              aria-invalid={urlInvalid}
+              onChange={(e) => {
+                const nextUrl = e.currentTarget.value;
+                setUrlInput(nextUrl);
+                setTestResult(null);
+                change({ webhookDelivery: { ...delivery, url: nextUrl.trim() } });
+              }}
+            />
+          </label>
+          {urlInvalid && (
+            <p className={styles.error} role="alert">
+              {t("routines.webhookDelivery.urlInvalid")}
+            </p>
+          )}
+          <div className={styles.field}>
+            <span className={styles.label}>{t("routines.webhookDelivery.format")}</span>
+            <div className={styles.chips}>
+              {(["generic", "feishu", "dingtalk", "slack"] as const).map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  className={styles.chip}
+                  aria-pressed={delivery.format === format}
+                  onClick={() => {
+                    setTestResult(null);
+                    change({ webhookDelivery: { ...delivery, format } });
+                  }}
+                >
+                  {t(`routines.webhookDelivery.format.${format}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={styles.field}>
+            <span className={styles.label}>{t("routines.webhookDelivery.on")}</span>
+            <div className={styles.chips}>
+              {(["always", "on_attention", "on_error"] as const).map((on) => (
+                <button
+                  key={on}
+                  type="button"
+                  className={styles.chip}
+                  aria-pressed={delivery.on === on}
+                  onClick={() => change({ webhookDelivery: { ...delivery, on } })}
+                >
+                  {t(`routines.webhookDelivery.on.${on}`)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={styles.switchRow}>
+            <span>{t("routines.webhookDelivery.allowLocal")}</span>
+            <Switch
+              label={t("routines.webhookDelivery.allowLocal")}
+              checked={delivery.allowLocal}
+              onCheckedChange={(allowLocal) => {
+                setTestResult(null);
+                change({ webhookDelivery: { ...delivery, allowLocal } });
+              }}
+            />
+          </div>
+          <div className={styles.row}>
+            <Button
+              variant="secondary"
+              disabled={testing || !parsed?.success || !peer}
+              onClick={() => void runTest()}
+            >
+              {t(testing ? "routines.webhookDelivery.testing" : "routines.webhookDelivery.test")}
+            </Button>
+            {testResult && (
+              <span className={testResult.ok ? styles.statusOk : styles.error} role="status">
+                {testResult.ok
+                  ? t("routines.webhookDelivery.testOk", {
+                      status: testResult.httpStatus ?? 200,
+                      ms: testResult.durationMs,
+                    })
+                  : t("routines.webhookDelivery.testFailed", {
+                      reason: testResult.errorCode ?? "failed",
+                    })}
+              </span>
+            )}
+          </div>
+        </>
+      )}
+    </OptionRow>
+  );
+}
 export function RoutineOptions({
   draft,
   change,
@@ -144,6 +315,7 @@ export function RoutineOptions({
           />
         }
       />
+      <WebhookDeliveryOptions draft={draft} change={change} />
       <OptionRow
         icon="clock"
         tone="orange"

@@ -48,6 +48,10 @@ export const RoutineQueryResultSchema = z.strictObject({
                 event: z.enum(["before_start", "new_event"]),
                 minutesBefore: z.number().int().positive(),
               }),
+              z.strictObject({
+                kind: z.literal("webhook"),
+                label: z.string().max(80).optional(),
+              }),
               /** Retired; the routine is paused until the person picks a new trigger. */
               z.strictObject({ kind: z.literal("github"), retired: z.literal(true) }),
             ]),
