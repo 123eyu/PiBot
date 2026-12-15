@@ -2081,3 +2081,33 @@
   background: var(--danger);
   color: var(--on-tone);
 }
+.timezoneFold {
+  border-top: 1px solid var(--b1);
+  padding-top: 8px;
+}
+.timezoneFold > summary {
+  cursor: pointer;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  user-select: none;
+}
+.timezoneFold > summary:hover {
+  color: var(--text);
+}
+.timezoneFoldBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.noChangeGroupList {
+  padding-inline-start: 16px;
+  border-top: 1px solid var(--b1);
+  background: var(--tert);
+}
+.ledgerLink {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 4px;
+}

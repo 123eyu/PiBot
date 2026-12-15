@@ -1,4 +1,9 @@
-import { type Category, type Level, PI_MANAGER_CATEGORIES } from "@pibot/protocol";
+import {
+  type Category,
+  DEFAULT_PERMISSION_LEVELS,
+  type Level,
+  PI_MANAGER_CATEGORIES,
+} from "@pibot/protocol";
 import {
   PermissionRow,
   botPanelStyles as styles,
@@ -41,57 +46,80 @@ export function PermissionCategoryRow({
   soon = false,
   options = levels,
   note,
+  isGlobal = false,
 }: {
   state: PermissionState;
   category: Category;
   soon?: boolean;
   options?: readonly Level[];
   note?: string;
+  isGlobal?: boolean;
 }) {
   const t = useT();
-  const override = state.data?.overrides?.[category];
+  const value = effectiveLevel(state, category);
+  const defaultLevel = DEFAULT_PERMISSION_LEVELS[category];
+  const overridden = isGlobal
+    ? value !== defaultLevel
+    : state.data?.overrides?.[category] !== undefined;
   return (
     <PermissionRow<Level>
       icon={{ name: CATEGORY_LOOK[category][0], tone: CATEGORY_LOOK[category][1] }}
       label={t(`permissions.category.${category}`)}
-      value={effectiveLevel(state, category)}
-      overridden={override !== undefined}
+      value={value}
+      overridden={overridden}
       disabled={state.busy || state.refreshing || !state.connected || state.error || soon}
       note={soon ? t("common.comingSoon") : note}
-      options={options.map((value) => ({ value, label: t(`permissions.level.${value}`) }))}
-      change={(value) => void state.save({ levels: { [category]: value } })}
-      restore={() => void state.save({ levels: { [category]: null } })}
+      options={options.map((option) => ({
+        value: option,
+        label: t(`permissions.level.${option}`),
+      }))}
+      change={(next) => void state.save({ levels: { [category]: next } })}
+      restore={() => void state.save({ levels: { [category]: isGlobal ? defaultLevel : null } })}
     />
   );
 }
 
-/** Shared presentation; the caller owns the Bot or group scope and every persistence action. */
+export type PermissionSectionKey = "operations" | "network" | "computer" | "connections";
+
+/** Shared presentation; the caller owns the global, Bot, or group scope and every persistence action. */
 export function PermissionsContent({
   state,
   description,
+  scope = "scoped",
   imageOnly = false,
   computer,
+  network,
   grants,
   local,
   browser,
   activity,
   piManager = false,
+  defaultOpenCategory,
+  categoryNotes,
 }: {
   state: PermissionState;
-  description: ReactNode;
+  description?: ReactNode;
+  scope?: "scoped" | "global";
   imageOnly?: boolean;
   /** The default Pi's own page: its management and dispatch levels lead the list. */
   piManager?: boolean;
   computer?: ReactNode;
+  network?: ReactNode;
   grants?: ReactNode;
   local?: ReactNode;
   browser?: ReactNode;
   activity?: ReactNode;
+  defaultOpenCategory?: PermissionSectionKey;
+  categoryNotes?: Partial<Record<Category, string>>;
 }) {
   const { t, language } = useSettings();
   const [overridesOnly, setOverridesOnly] = useState(false);
+  const isGlobal = scope === "global";
   const overrides = state.data?.overrides;
-  const changed = (category: Category) => overrides?.[category] !== undefined;
+  const changed = (category: Category) =>
+    isGlobal
+      ? effectiveLevel(state, category) !== DEFAULT_PERMISSION_LEVELS[category]
+      : overrides?.[category] !== undefined;
   const categories = imageOnly
     ? (["read_messages"] as const)
     : [
@@ -103,8 +131,7 @@ export function PermissionsContent({
       ];
   const overrideCount =
     categories.filter(changed).length +
-    Number(!!overrides?.network) +
-    Number(!!overrides?.sandboxCommandMode);
+    (isGlobal ? 0 : Number(!!overrides?.network) + Number(!!overrides?.sandboxCommandMode));
   const groupSummary = (items: readonly Category[]) =>
     levels
       .flatMap((level) => {
@@ -120,9 +147,11 @@ export function PermissionsContent({
           key={category}
           state={state}
           category={category}
+          isGlobal={isGlobal}
           note={
-            PI_MANAGER_CATEGORIES.find((entry) => entry === category) &&
-            t(`permissions.note.${category as (typeof PI_MANAGER_CATEGORIES)[number]}`)
+            categoryNotes?.[category] ??
+            (PI_MANAGER_CATEGORIES.find((entry) => entry === category) &&
+              t(`permissions.note.${category as (typeof PI_MANAGER_CATEGORIES)[number]}`))
           }
           options={
             category === "send_out" ||
@@ -140,11 +169,16 @@ export function PermissionsContent({
     children?: ReactNode,
     extraOverride = false,
     look?: Pick<IconTileProps, "icon" | "tone">,
+    defaultOpen = false,
   ) => {
     const modified = items.some(changed) || extraOverride;
     if (overridesOnly && !modified) return null;
     return (
-      <details className={styles.permissionCategory} data-permission-category>
+      <details
+        className={styles.permissionCategory}
+        data-permission-category
+        open={defaultOpen || undefined}
+      >
         <summary>
           {look && <IconTile {...look} size="lg" />}
           <span className={styles.rowText}>
@@ -168,13 +202,13 @@ export function PermissionsContent({
   const externalLanguagePackActive = language !== "zh" && language !== "en";
   return (
     <div className={styles.stack}>
-      {externalLanguagePackActive && (
+      {externalLanguagePackActive && !isGlobal && (
         <p role="note" className={permissionStyles.languageLockNotice}>
           <Icon name="shield" size={14} />
           <span>{t("languagePacks.lockNotice")}</span>
         </p>
       )}
-      <p className={styles.note}>{description}</p>
+      {description && <p className={styles.note}>{description}</p>}
       {state.error && (
         <p role="alert" className={styles.error}>
           {t("workspace.failed")}{" "}
@@ -241,35 +275,43 @@ export function PermissionsContent({
                   {rows(operations)}
                   {local}
                 </>,
-                !!overrides?.sandboxCommandMode,
+                !isGlobal && !!overrides?.sandboxCommandMode,
                 { icon: "terminal", tone: "amber" },
+                defaultOpenCategory === "operations",
               )}
               {category(
                 t("permissions.network"),
                 ["web"],
                 <>
                   {rows(["web"])}
-                  {(!overridesOnly || overrides?.network) && (
-                    <ProfileNetwork
-                      network={state.data.effective?.network ?? state.data.network}
-                      inherited={!overrides?.network}
-                      disabled={disabled}
-                      save={state.save}
-                    />
-                  )}
+                  {network ??
+                    ((!overridesOnly || overrides?.network) && (
+                      <ProfileNetwork
+                        network={state.data.effective?.network ?? state.data.network}
+                        inherited={!overrides?.network}
+                        disabled={disabled}
+                        save={state.save}
+                      />
+                    ))}
                 </>,
-                !!overrides?.network,
+                !isGlobal && !!overrides?.network,
                 { icon: "network", tone: "green" },
+                defaultOpenCategory === "network",
               )}
               {category(
                 t("permissions.category.computer"),
                 device,
-                <>
-                  {(!overridesOnly || changed("computer")) && computer}
-                  {rows(["phone_control"])}
-                </>,
+                computer ? (
+                  <>
+                    {(!overridesOnly || changed("computer")) && computer}
+                    {rows(["phone_control"])}
+                  </>
+                ) : (
+                  rows(device)
+                ),
                 false,
                 { icon: "hand", tone: "pink" },
+                defaultOpenCategory === "computer",
               )}
               {category(
                 t("permissions.connectionsAndSending"),
@@ -281,8 +323,9 @@ export function PermissionsContent({
                   )}
                   {grants}
                 </>,
-                !!overrides?.confirmEverySend,
+                !isGlobal && !!overrides?.confirmEverySend,
                 { icon: "send", tone: "violet" },
+                defaultOpenCategory === "connections",
               )}
               {browser &&
                 category(t("panel.browser"), [], browser, false, { icon: "globe", tone: "blue" })}

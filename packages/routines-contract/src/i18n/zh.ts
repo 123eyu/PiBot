@@ -769,4 +769,6 @@ export const routinesZh = {
   "tray.routinesPausedUntil": "例行任务已暂停到 {time} · 恢复",
   "tray.routinesPaused": "例行任务已暂停 · 直到你恢复 · 恢复",
   "tray.routinesResume": "恢复全部例行任务",
+  "routines.timezoneAdvanced": "时区（{timezone}）",
+  "routines.detail.noChangeMerged": "已检查，无变化 × {count}",
 } as const;

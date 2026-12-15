@@ -161,6 +161,7 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
             onValueChange={(value) => {
               display.change(value);
               setSaved({ row: "display" });
+              window.dispatchEvent(new Event("pibot:settings-saved"));
             }}
           />
         </SettingsRow>

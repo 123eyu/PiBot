@@ -3,13 +3,12 @@ import { AppSelect, BotAvatar, botPanelStyles as panelStyles, useT } from "@pibo
 import { SkillsSection } from "@pibot/skills/ui";
 import { IconTile } from "@pibot/ui";
 import { useState } from "react";
-import { MemorySummary } from "../../workspace/memory/MemorySummary.tsx";
 import type { GroupSnapshot } from "../data.ts";
 
 // The pending list refreshes itself on `plugins.changed`; nothing here needs telling.
 const settled = () => undefined;
 
-/** Group 「技能」 tab: the member picker, that member's skills here, the group's connections and memory. */
+/** Group 「技能」 tab: the member picker, that member's skills here, and the group's connections. */
 export function GroupResources({ data }: { data: GroupSnapshot }) {
   const t = useT();
   const [chosen, setChosen] = useState("");
@@ -63,16 +62,6 @@ export function GroupResources({ data }: { data: GroupSnapshot }) {
         />
       )}
       <TargetConnections key={`connections:${group.id}`} target={{ kind: "group", id: group.id }} />
-      <GroupMemory key={group.id} groupId={group.id} />
     </div>
-  );
-}
-function GroupMemory({ groupId }: { groupId: string }) {
-  const t = useT();
-  return (
-    <section className={panelStyles.section} aria-label={t("group.sharedMemory")}>
-      <h2>{t("group.sharedMemory")}</h2>
-      <MemorySummary owner={{ scope: "group", ownerId: groupId }} />
-    </section>
   );
 }

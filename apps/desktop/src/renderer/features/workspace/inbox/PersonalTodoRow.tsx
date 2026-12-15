@@ -20,6 +20,15 @@ import styles from "./inbox.module.css";
 import { type HandedOffInfo, PersonalTodoHandOff } from "./PersonalTodoHandOff.tsx";
 import { dayKey, dueIsPast, dueText, shiftDay } from "./personal-todo-calendar-date.ts";
 import { quickDateChoices } from "./personal-todo-quick-parse.ts";
+import {
+  clearTodoRepeat,
+  nextRepeatDueAt,
+  type PersonalTodoRepeat,
+  PersonalTodoRepeats,
+  readTodoRepeat,
+  subscribeTodoRepeat,
+  writeTodoRepeat,
+} from "./personal-todo-repeat.ts";
 
 export type TodoWithOrigin = MethodResults["personalTodos.list"][number];
 
@@ -33,6 +42,7 @@ export function PersonalTodoRow({
   onDelete,
   onHandedOff,
   onReclaim,
+  onMoveFocus,
   close,
 }: {
   todo: TodoWithOrigin;
@@ -44,6 +54,7 @@ export function PersonalTodoRow({
   onDelete(todo: TodoWithOrigin): void;
   onHandedOff(todoId: string, info: HandedOffInfo): void;
   onReclaim(todoId: string, info: HandedOffInfo): void;
+  onMoveFocus?(todoId: string, delta: -1 | 1): void;
   close(): void;
 }) {
   const t = useT();
@@ -58,12 +69,20 @@ export function PersonalTodoRow({
   const [endAt, setEndAt] = useState(todo.endAt ?? "");
   const [color, setColor] = useState(todo.color ?? "apricot");
   const [sticker, setSticker] = useState<PersonalTodo["sticker"]>(todo.sticker ?? null);
+  const [repeat, setRepeat] = useState<PersonalTodoRepeat>(() => readTodoRepeat(todo.id));
+  const [savedRepeat, setSavedRepeat] = useState<PersonalTodoRepeat>(() => readTodoRepeat(todo.id));
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [handOffOpen, setHandOffOpen] = useState(false);
 
   const titleInputRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const sync = () => setSavedRepeat(readTodoRepeat(todo.id));
+    sync();
+    return subscribeTodoRepeat(sync);
+  }, [todo.id]);
 
   const beginDraft = useEffectEvent(() => {
     setTitle(todo.title);
@@ -72,6 +91,7 @@ export function PersonalTodoRow({
     setEndAt(todo.endAt ?? "");
     setColor(todo.color ?? "apricot");
     setSticker(todo.sticker ?? null);
+    setRepeat(readTodoRepeat(todo.id));
     setShowDatePicker(false);
   });
   const stopDraft = useEffectEvent(() => onStopEdit());
@@ -116,12 +136,30 @@ export function PersonalTodoRow({
 
   const toggleStatus = () => {
     if (!peer || action.busy) return;
+    const nextStatus = todo.status === "open" ? "done" : "open";
+    const activeRepeat = readTodoRepeat(todo.id);
     void action.run(async (signal) => {
       await peer.call(
         "personalTodos.setStatus",
-        { id: todo.id, status: todo.status === "open" ? "done" : "open" },
+        { id: todo.id, status: nextStatus },
         { signal, timeoutMs: 15_000 },
       );
+      if (nextStatus === "done" && activeRepeat !== "none") {
+        const nextTodo = await peer.call(
+          "personalTodos.create",
+          {
+            requestId: crypto.randomUUID(),
+            title: todo.title,
+            dueAt: nextRepeatDueAt(todo.dueAt, activeRepeat),
+            color: todo.color ?? "apricot",
+            sticker: todo.sticker ?? null,
+            endAt: null,
+          },
+          { signal, timeoutMs: 15_000 },
+        );
+        clearTodoRepeat(todo.id);
+        writeTodoRepeat(nextTodo.id, activeRepeat);
+      }
       await onChanged();
     });
   };
@@ -147,6 +185,7 @@ export function PersonalTodoRow({
         },
         { signal, timeoutMs: 15_000 },
       );
+      writeTodoRepeat(todo.id, repeat);
       onStopEdit();
       await onChanged();
     });
@@ -328,6 +367,19 @@ export function PersonalTodoRow({
               />
             ))}
           </div>
+          <span className={styles.todoEditLabel}>{t("personalTodos.repeat")}</span>
+          <select
+            className={styles.todoStickerSelect}
+            aria-label={t("personalTodos.repeat")}
+            value={repeat}
+            onChange={(e) => setRepeat(e.currentTarget.value as PersonalTodoRepeat)}
+          >
+            {PersonalTodoRepeats.map((option) => (
+              <option key={option} value={option}>
+                {t(`personalTodos.repeat.${option}`)}
+              </option>
+            ))}
+          </select>
           <span className={styles.todoEditLabel}>{t("personalTodos.sticker")}</span>
           <select
             className={styles.todoStickerSelect}
@@ -427,9 +479,19 @@ export function PersonalTodoRow({
       <button
         type="button"
         className={styles.todoRowBody}
+        data-todo-row={todo.id}
         onClick={onStartEdit}
         onKeyDown={(event) => {
-          if (event.key === "Backspace" || event.key === "Delete") {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            onMoveFocus?.(todo.id, 1);
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            onMoveFocus?.(todo.id, -1);
+          } else if (event.key === " ") {
+            event.preventDefault();
+            if (!handedOff) toggleStatus();
+          } else if (event.key === "Backspace" || event.key === "Delete") {
             event.preventDefault();
             onDelete(todo);
           }
@@ -444,11 +506,17 @@ export function PersonalTodoRow({
             <span className={styles.todoRowSticker}>{PersonalTodoStickers[todo.sticker]}</span>
           )}
         </span>
-        {(todo.dueAt || sourceName || handedOff) && (
+        {(todo.dueAt || savedRepeat !== "none" || sourceName || handedOff) && (
           <span className={styles.todoRowMeta}>
             {todo.dueAt && (
               <span className={overdue ? styles.todoDueOverdue : styles.todoDue}>
                 {todo.endAt ? `${dueText(todo.dueAt)} – ${todo.endAt}` : dueText(todo.dueAt)}
+              </span>
+            )}
+            {savedRepeat !== "none" && (
+              <span className={styles.todoRepeatBadge}>
+                <Icon name="refresh" size={11} />
+                <span>{t(`personalTodos.repeat.${savedRepeat}`)}</span>
               </span>
             )}
             {handedOff ? (

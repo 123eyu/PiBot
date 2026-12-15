@@ -186,16 +186,36 @@ export function CronFields({
           )}
         </div>
       )}
-      <AppSelect
-        label={t("routines.timezone")}
-        value={value.timezone}
-        options={options}
-        disabled={disabled}
-        change={(timezone) => {
-          if (!disabled) change({ ...value, timezone });
-        }}
-      />
-      <p className={styles.note}>{t("routines.timezoneNote")}</p>
+      {choice.preset === "advanced" ? (
+        <>
+          <AppSelect
+            label={t("routines.timezone")}
+            value={value.timezone}
+            options={options}
+            disabled={disabled}
+            change={(timezone) => {
+              if (!disabled) change({ ...value, timezone });
+            }}
+          />
+          <p className={styles.note}>{t("routines.timezoneNote")}</p>
+        </>
+      ) : (
+        <details className={styles.timezoneFold} open={value.timezone !== timezone || undefined}>
+          <summary>{t("routines.timezoneAdvanced", { timezone: value.timezone })}</summary>
+          <div className={styles.timezoneFoldBody}>
+            <AppSelect
+              label={t("routines.timezone")}
+              value={value.timezone}
+              options={options}
+              disabled={disabled}
+              change={(timezone) => {
+                if (!disabled) change({ ...value, timezone });
+              }}
+            />
+            <p className={styles.note}>{t("routines.timezoneNote")}</p>
+          </div>
+        </details>
+      )}
       {issue ? (
         <p role="alert" className={styles.error}>
           {t(
@@ -213,7 +233,7 @@ export function CronFields({
       ) : (
         <p className={styles.note}>{cronText(value.expr, value.timezone, language)}</p>
       )}
-      <p className={styles.note}>{t("routines.cronNote")}</p>
+      {choice.preset === "advanced" && <p className={styles.note}>{t("routines.cronNote")}</p>}
     </>
   );
 }

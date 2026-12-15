@@ -480,6 +480,8 @@ export const connectorsZh = {
   "connectors.recovery.runAsMe": "按我的身份运行（需确认）",
   "connectors.recovery.reconfirm": "重新确认",
   "connectors.recovery.login": "查看登录方法",
+  "connectors.recovery.openInTerminal": "在终端里打开",
+  "connectors.recovery.terminalOpened": "已在终端里打开登录命令，完成登录后点「再试一次」。",
   "connectors.recovery.copyLogin": "复制终端登录命令",
   "connectors.recovery.loginCopied": "已复制登录命令。请在终端中粘贴并运行，登录后点「再试一次」。",
   "connectors.recovery.loginRun": "复制下面的登录命令并在终端中运行，登录后点「再试一次」。",
@@ -1047,6 +1049,9 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
   "connectors.recovery.runAsMe": "Run as me (confirmation required)",
   "connectors.recovery.reconfirm": "Confirm again",
   "connectors.recovery.login": "Show sign-in instructions",
+  "connectors.recovery.openInTerminal": "Open in Terminal",
+  "connectors.recovery.terminalOpened":
+    "Opened the sign-in command in Terminal. After signing in, select Try again.",
   "connectors.recovery.copyLogin": "Copy Terminal sign-in command",
   "connectors.recovery.loginCopied":
     "Login command copied. Paste and run it in Terminal, then select Try again.",

@@ -16,6 +16,16 @@ import { openWebsite } from "./AppPanels.tsx";
 
 import styles from "./app-menu.module.css";
 
+const SKIPPED_VERSION_KEY = "pibot.updates.skippedVersion";
+
+function readSkippedVersion(): string | undefined {
+  try {
+    return localStorage.getItem(SKIPPED_VERSION_KEY) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 type Running = MethodResults["inbox.now"]["running"];
 type RestartPrompt = { version: string; running?: Running };
 type Fallback = { busy: boolean; failed: boolean; result?: MethodResults["app.checkUpdates"] };
@@ -38,6 +48,10 @@ interface UpdatesValue {
   /** The updates panel shows the same content, so the corner notice waits while it is open. */
   holdNotice(): () => void;
   noticeHeld: boolean;
+  /** Version the user explicitly chose to skip; suppresses update notices for that version. */
+  skippedVersion?: string;
+  skipVersion(version: string): void;
+  clearSkippedVersion(): void;
 }
 const UpdatesContext = createContext<UpdatesValue | null>(null);
 
@@ -57,6 +71,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DesktopUpdateState>();
   const [bridgeFailed, setBridgeFailed] = useState(false);
   const [held, setHeld] = useState(0);
+  const [skippedVersion, setSkippedVersion] = useState<string | undefined>(readSkippedVersion);
   const [checkedManually, setCheckedManually] = useState(false);
   const [fallback, setFallback] = useState<Fallback>({ busy: false, failed: false });
   const fallbackRequest = useRef(0);
@@ -94,12 +109,37 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       off();
     };
   }, []);
-  const run = useCallback((action: DesktopUpdateAction) => {
-    void window.pibot.updates.run(action).then(
-      () => setBridgeFailed(false),
-      () => setBridgeFailed(true),
-    );
+  const clearSkippedVersion = useCallback(() => {
+    setSkippedVersion(undefined);
+    try {
+      localStorage.removeItem(SKIPPED_VERSION_KEY);
+    } catch {
+      // Ignoring local storage errors keeps in-memory state consistent.
+    }
   }, []);
+  const run = useCallback(
+    (action: DesktopUpdateAction) => {
+      if (action === "download" || action === "install") clearSkippedVersion();
+      void window.pibot.updates.run(action).then(
+        () => setBridgeFailed(false),
+        () => setBridgeFailed(true),
+      );
+    },
+    [clearSkippedVersion],
+  );
+  const skipVersion = useCallback(
+    (version: string) => {
+      if (!version) return;
+      setSkippedVersion(version);
+      try {
+        localStorage.setItem(SKIPPED_VERSION_KEY, version);
+      } catch {
+        // Optional local preference; in-memory suppression still applies this session.
+      }
+      run("dismiss");
+    },
+    [run],
+  );
   const askInstall = useCallback(() => {
     const version = state?.phase === "downloaded" ? state.version : undefined;
     if (!version) return;
@@ -198,6 +238,9 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       checkedManually,
       holdNotice,
       noticeHeld: held > 0,
+      skippedVersion,
+      skipVersion,
+      clearSkippedVersion,
     }),
     [
       state,
@@ -212,6 +255,9 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
       checkedManually,
       holdNotice,
       held,
+      skippedVersion,
+      skipVersion,
+      clearSkippedVersion,
     ],
   );
   const close = () => setPrompt(undefined);

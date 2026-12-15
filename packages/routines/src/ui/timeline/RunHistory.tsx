@@ -202,12 +202,93 @@ export function RunRow({
               </Button>
             )}
           </div>
-          {run.reason !== "trial" && <RunLedger id={run.id} />}
+          {run.reason !== "trial" && <RunLedger id={run.id} botId={run.botId} />}
           {action.error && (
             <p className={styles.error} role="alert">
               {t(action.error)}
             </p>
           )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function isNoChangeRun(run: RunView): boolean {
+  if (run.errorCode || run.attentionReason || run.blockedSteps?.length || run.isFirstRun) {
+    return false;
+  }
+  return run.status === "done" && !run.runId && !run.conversationId;
+}
+
+type HistoryEntry =
+  | { kind: "single"; run: RunView }
+  | { kind: "noChangeGroup"; key: string; runs: RunView[] };
+
+function groupHistoryRows(rows: RunView[]): HistoryEntry[] {
+  const entries: HistoryEntry[] = [];
+  let quietRunBatch: RunView[] = [];
+  const flush = () => {
+    if (quietRunBatch.length === 0) return;
+    if (quietRunBatch.length === 1 && quietRunBatch[0]) {
+      entries.push({ kind: "single", run: quietRunBatch[0] });
+    } else if (quietRunBatch[0]) {
+      entries.push({
+        kind: "noChangeGroup",
+        key: `no-change:${quietRunBatch[0].id}:${quietRunBatch.length}`,
+        runs: quietRunBatch,
+      });
+    }
+    quietRunBatch = [];
+  };
+  for (const run of rows) {
+    if (isNoChangeRun(run)) {
+      quietRunBatch.push(run);
+    } else {
+      flush();
+      entries.push({ kind: "single", run });
+    }
+  }
+  flush();
+  return entries;
+}
+
+function NoChangeGroupRow({ runs, onChanged }: { runs: RunView[]; onChanged?(): void }) {
+  const { t, language } = useSettings();
+  const [expanded, setExpanded] = useState(false);
+  const newest = runs[0];
+  const oldest = runs.at(-1);
+  const rangeLabel =
+    newest && oldest
+      ? `${routineTime(oldest.scheduledFor, language)} – ${routineTime(newest.scheduledFor, language)}`
+      : "";
+  return (
+    <div className={styles.runRowItem}>
+      <button
+        type="button"
+        className={styles.runRowHeader}
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <StatusDot state="done" />
+        <div className={styles.runRowMain}>
+          <div className={styles.runRowTitleLine}>
+            <strong>{t("routines.detail.noChangeMerged", { count: runs.length })}</strong>
+          </div>
+          {rangeLabel && <p className={styles.runRowSnippet}>{rangeLabel}</p>}
+        </div>
+        <Icon
+          name="chevron"
+          size={13}
+          className={styles.runRowChevron}
+          style={{ transform: expanded ? "rotate(180deg)" : undefined }}
+        />
+      </button>
+      {expanded && (
+        <div className={styles.noChangeGroupList}>
+          {runs.map((run) => (
+            <RunRow key={run.id} run={run} onChanged={onChanged} />
+          ))}
         </div>
       )}
     </div>
@@ -238,8 +319,9 @@ export function RunHistory({
   const page = usePages(load);
   useRoutineRefresh(page.refresh, botId, { routineId });
 
-  const visibleRows = showAll ? page.rows : page.rows.slice(0, 4);
-  const hiddenCount = Math.max(0, page.rows.length - visibleRows.length);
+  const groupedEntries = groupHistoryRows(page.rows);
+  const visibleEntries = showAll ? groupedEntries : groupedEntries.slice(0, 4);
+  const hiddenCount = Math.max(0, groupedEntries.length - visibleEntries.length);
   const savingsLine = checkSummary ? routineCheckWeeklySavingsLine(checkSummary, t) : null;
 
   return (
@@ -248,11 +330,15 @@ export function RunHistory({
         <h3>{t("routines.detail.recentRuns")}</h3>
         <span className={styles.note}>{t("routines.detail.recentRunsHint")}</span>
       </div>
-      {visibleRows.length > 0 && (
+      {visibleEntries.length > 0 && (
         <div className={styles.runListCard}>
-          {visibleRows.map((run) => (
-            <RunRow key={run.id} run={run} onChanged={page.refresh} />
-          ))}
+          {visibleEntries.map((entry) =>
+            entry.kind === "noChangeGroup" ? (
+              <NoChangeGroupRow key={entry.key} runs={entry.runs} onChanged={page.refresh} />
+            ) : (
+              <RunRow key={entry.run.id} run={entry.run} onChanged={page.refresh} />
+            ),
+          )}
         </div>
       )}
       {!page.loading && !page.error && !page.rows.length && (
@@ -269,7 +355,7 @@ export function RunHistory({
           {t("routines.detail.viewAllRuns", { count: page.rows.length })}
         </button>
       )}
-      {showAll && compact && page.rows.length > 4 && (
+      {showAll && compact && groupedEntries.length > 4 && (
         <button type="button" className={styles.viewAllRunsBtn} onClick={() => setShowAll(false)}>
           {t("routines.detail.showLessRuns")}
         </button>

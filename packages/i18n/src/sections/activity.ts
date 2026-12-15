@@ -50,6 +50,7 @@ export const activityZh = {
     "对外发送是指发帖、发邮件、发消息这类会离开这台电脑的事，每一次都会记在这里。",
   "activity.emptyFilteredDesc.run": "命令记录包含每次运行的程序、参数摘要和结果。",
   "activity.emptyFilteredDesc.approval": "你允许、拒绝或自动放行的每一次授权都会记在这里。",
+  "activity.emptyFilteredDesc.blocked": "被安全策略拦下或被你拒绝的操作都会记在这里。",
   "activity.emptyFilteredDesc.default": "审批、命令和对外发送都会按天记在这里，删了 Bot 也会保留。",
   "activity.try30Days": "看最近 30 天",
   "activity.allBotsAction": "看所有 Bot",
@@ -305,6 +306,7 @@ export const activityZh = {
   "audit.allTypes": "全部类型",
   "audit.countsError": "类型条数暂时读不到，请刷新重试。",
   "activity.kind.approval": "审批",
+  "activity.kind.blocked": "被拦下",
   "activity.kind.run": "运行命令",
   "activity.kind.file": "文件",
   "activity.kind.web": "联网",
@@ -445,6 +447,8 @@ export const activityEn = {
     "Command records list every program run along with its outcome.",
   "activity.emptyFilteredDesc.approval":
     "Every approval you allowed, denied, or auto-approved is logged here.",
+  "activity.emptyFilteredDesc.blocked":
+    "Actions blocked by safety rules or denied by you are logged here.",
   "activity.emptyFilteredDesc.default":
     "Approvals, commands, and external sends are logged here by day and kept even if a Bot is deleted.",
   "activity.try30Days": "Try last 30 days",
@@ -710,6 +714,7 @@ export const activityEn = {
   "audit.allTypes": "All types",
   "audit.countsError": "Type counts are unavailable. Refresh to try again.",
   "activity.kind.approval": "Approvals",
+  "activity.kind.blocked": "Blocked",
   "activity.kind.run": "Commands",
   "activity.kind.file": "Files",
   "activity.kind.web": "Web",

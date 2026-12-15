@@ -283,6 +283,19 @@
   min-width: 0;
   transition: opacity var(--dur-base) var(--ease-out);
 }
+.panelSurface[data-hosted="true"] {
+  animation: panelSwapIn var(--dur-small) var(--ease-out);
+}
+@keyframes panelSwapIn {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .panelSurface[data-hosted="true"] {
+    animation: none;
+  }
+}
 .panelSurface[data-dimmed="true"] {
   opacity: 0.32;
   pointer-events: none;

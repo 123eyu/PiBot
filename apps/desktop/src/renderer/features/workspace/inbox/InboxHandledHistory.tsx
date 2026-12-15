@@ -30,7 +30,7 @@ function handledKind(entry: AuditEntry): Exclude<HandledFilter, "all"> | null {
 export function InboxHandledHistory({ back }: { back(): void }) {
   const { peer } = useRpc();
   const { t, language } = useSettings();
-  const { openPage, openBotPermissions } = useNavigation();
+  const { navigate, openPage, openBotPermissions } = useNavigation();
   const workspace = useWorkspace();
   const [filter, setFilter] = useState<HandledFilter>("all");
   const [entries, setEntries] = useState<AuditEntry[]>([]);
@@ -163,6 +163,18 @@ export function InboxHandledHistory({ back }: { back(): void }) {
                 kind === "allowed" &&
                 entry.detail.remember === true &&
                 Boolean(bot && !bot.archivedAt);
+              const canAskAgain =
+                kind === "expired" &&
+                Boolean(entry.detail.groupId || (bot && !bot.archivedAt) || entry.detail.routineId);
+              const askAgain = () => {
+                if (entry.detail.groupId) {
+                  navigate({ name: "chat", groupId: entry.detail.groupId });
+                } else if (bot && !bot.archivedAt) {
+                  navigate({ name: "chat", botId: bot.id });
+                } else if (entry.detail.routineId) {
+                  openPage("routines");
+                }
+              };
               const icon =
                 kind === "denied"
                   ? "close"
@@ -195,6 +207,14 @@ export function InboxHandledHistory({ back }: { back(): void }) {
                             onClick={() => openBotPermissions(bot.id)}
                           >
                             {t("workspace.inboxHandledRevoke")}
+                          </button>
+                        </>
+                      )}
+                      {canAskAgain && (
+                        <>
+                          {" · "}
+                          <button type="button" className={styles.inlineLink} onClick={askAgain}>
+                            {t("workspace.inboxHandledAskAgain")}
                           </button>
                         </>
                       )}

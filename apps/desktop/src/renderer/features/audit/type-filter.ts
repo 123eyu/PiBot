@@ -1,9 +1,25 @@
 import { auditFilters, auditGroup, auditKinds } from "@pibot/client-core";
-import type { AuditCountBucket } from "@pibot/protocol";
+import type { AuditCountBucket, AuditKind } from "@pibot/protocol";
+import type { ActivityEntry } from "./activity.ts";
 
-export const activityTypes = [...auditFilters, "computer", "background"] as const;
+export const activityTypes = [...auditFilters, "blocked", "computer", "background"] as const;
 export type ActivityType = (typeof activityTypes)[number];
 const key = "pibot.audit.type.v1";
+
+const BLOCKED_AUDIT_KINDS: ReadonlySet<AuditKind> = new Set([
+  "policy.denied",
+  "routine.check.blocked",
+  "routine.step.blocked",
+  "tool.journal.replay_blocked",
+  "group.workflow.step_blocked",
+]);
+
+export function isBlockedActivity(entry: ActivityEntry): boolean {
+  if (entry.type !== "audit") return false;
+  if (BLOCKED_AUDIT_KINDS.has(entry.entry.kind)) return true;
+  return entry.entry.kind === "approval.resolved" && entry.entry.detail.decision === "deny";
+}
+
 export function isActivityType(value: unknown): value is ActivityType {
   return activityTypes.some((type) => type === value);
 }
@@ -41,6 +57,9 @@ export function activityTypeCounts(
     // The count query already decided "internal" from the full record (the quiet-record rules
     // look at detail fields a bucket does not carry), so only the group is projected here.
     if (bucket.internal && !showInternal) continue;
+    if (BLOCKED_AUDIT_KINDS.has(bucket.kind)) {
+      counts.blocked += bucket.count;
+    }
     const entry = {
       kind: bucket.kind,
       detail: bucket.category ? { category: bucket.category } : {},

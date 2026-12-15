@@ -3,6 +3,7 @@ import type { ActivityType } from "./type-filter.ts";
 
 /** One colour and mark per record type, shared by the row tile and the detail badge. */
 const marks: Record<Exclude<ActivityType, "all">, { icon: IconName; tone: Tone }> = {
+  blocked: { icon: "shield", tone: "red" },
   approval: { icon: "shield", tone: "amber" },
   scheduling: { icon: "clock", tone: "orange" },
   run: { icon: "terminal", tone: "orange" },

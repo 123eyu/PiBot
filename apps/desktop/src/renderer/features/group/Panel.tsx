@@ -7,13 +7,17 @@ import {
   useAction,
   useNavigation,
   useT,
+  useWorkspace,
   waitRpc,
 } from "@pibot/renderer-kit";
 import { GroupAvatar, Icon, OneLineText } from "@pibot/ui";
+import { useState } from "react";
 import { UsedFolders } from "../folders/UsedFolders.tsx";
+import { MemorySummary } from "../workspace/memory/MemorySummary.tsx";
 import { InlineBotField } from "../workspace/new-chat/InlineBotField.tsx";
 import { PanelFrame } from "../workspace/profile/BotPanelFrame.tsx";
 import { PanelMenu } from "../workspace/profile/PanelMenu.tsx";
+import { DeleteConversationDialog } from "../workspace/topics/DeleteConversationDialog.tsx";
 import type { GroupSnapshot } from "./data.ts";
 import styles from "./group.module.css";
 import { GroupPermissions } from "./members/GroupPermissions.tsx";
@@ -21,7 +25,7 @@ import { GroupMembers } from "./members/Members.tsx";
 import { GroupResources } from "./resources/GroupResources.tsx";
 import { GroupSettings } from "./Settings.tsx";
 import { GroupTopics } from "./topics/GroupTopics.tsx";
-export const groupTabs = ["details", "topics", "capabilities", "permissions"] as const;
+export const groupTabs = ["details", "topics", "capabilities", "memory", "permissions"] as const;
 export type GroupTab = (typeof groupTabs)[number];
 export function GroupPanel({
   peer,
@@ -49,9 +53,11 @@ export function GroupPanel({
   draft?: boolean;
 }) {
   const t = useT(),
-    { openWorkspace } = useNavigation(),
+    { navigate, openWorkspace } = useNavigation(),
+    workspace = useWorkspace(),
     group = data.group;
   const action = useAction();
+  const [archiving, setArchiving] = useState(false);
   if (!group) return null;
   const locked = !data.identityReady || !data.membersReady || data.error;
   const rename = async (name: string) => {
@@ -81,6 +87,12 @@ export function GroupPanel({
               id: "export",
               label: t("panel.exportGroup"),
               run: () => openWorkspace({ name: "share", target: { groupId: group.id } }),
+            },
+            {
+              id: "archive",
+              label: t("group.archiveGroup"),
+              disabled: locked || action.busy,
+              run: () => setArchiving(true),
             },
           ]}
         />
@@ -157,7 +169,25 @@ export function GroupPanel({
         />
       )}
       {tab === "capabilities" && <GroupResources key={group.id} data={data} />}
+      {tab === "memory" && (
+        <section className={panelStyles.section} aria-label={t("group.sharedMemory")}>
+          <h2>{t("group.sharedMemory")}</h2>
+          <MemorySummary key={group.id} owner={{ scope: "group", ownerId: group.id }} />
+        </section>
+      )}
       {tab === "permissions" && <GroupPermissions groupId={group.id} groupName={group.name} />}
+      {archiving && (
+        <DeleteConversationDialog
+          target={{ groupId: group.id }}
+          close={() => setArchiving(false)}
+          deleted={() => {
+            setArchiving(false);
+            close();
+            navigate({ name: "chat" });
+            void workspace.refresh();
+          }}
+        />
+      )}
     </PanelFrame>
   );
 }
