@@ -70,6 +70,22 @@ import { mentionText } from "./markdown-mentions.tsx";
 import { ReplyContent } from "./ReplyContent.tsx";
 import { VideoJobCard } from "./VideoJobCard.tsx";
 
+const NON_RETRYABLE_ERROR_CODES = new Set<string>([
+  "auth_failed",
+  "no_model",
+  "billing",
+  "quota_exhausted",
+  "claude_subscription_unsupported",
+  "subscription_unsupported",
+  "chatgpt_plan_denied",
+  "chatgpt_plan_not_eligible",
+  "output_limit",
+  "provider_rejected",
+  "context_overflow",
+  "context_too_large",
+  "session_unavailable",
+]);
+
 interface ChatMessageProps {
   message: Message;
   preview?: boolean;
@@ -721,37 +737,35 @@ export const ChatMessage = memo(function ChatMessage({
                   openProfile={() => navigation.openBotPanel(recoveryBot, "agent", true)}
                 />
               )}
-              {!codexModelRejected && !paidImage && failureCode !== "output_limit" && (
-                <Button
-                  variant="secondary"
-                  loading={retryingKeychain}
-                  disabled={
-                    busy || retryingKeychain || (retry === undefined && !retryAttachments?.length)
-                  }
-                  onClick={() => {
-                    if (failureCode !== "secrets_unavailable") {
-                      onRetry(retry ?? "", retryAttachments);
-                      return;
+              {!codexModelRejected &&
+                !paidImage &&
+                (!failureCode || !NON_RETRYABLE_ERROR_CODES.has(failureCode)) && (
+                  <Button
+                    variant="secondary"
+                    loading={retryingKeychain}
+                    disabled={
+                      busy || retryingKeychain || (retry === undefined && !retryAttachments?.length)
                     }
-                    // Clear the brain's thirty-second keychain back-off so an explicit retry asks
-                    // macOS Keychain again immediately instead of failing from the cached refusal.
-                    setRetryingKeychain(true);
-                    void (peer?.call("app.retryKeychain", undefined) ?? Promise.resolve(null))
-                      // An older brain without the method still runs the retry, as before.
-                      .catch(() => null)
-                      .then(() => {
-                        setRetryingKeychain(false);
+                    onClick={() => {
+                      if (failureCode !== "secrets_unavailable") {
                         onRetry(retry ?? "", retryAttachments);
-                      });
-                  }}
-                >
-                  {t(
-                    message.errorCode === "quota_exhausted"
-                      ? "chat.retryAfterQuota"
-                      : (retryLabel ?? "common.retry"),
-                  )}
-                </Button>
-              )}
+                        return;
+                      }
+                      // Clear the brain's thirty-second keychain back-off so an explicit retry asks
+                      // macOS Keychain again immediately instead of failing from the cached refusal.
+                      setRetryingKeychain(true);
+                      void (peer?.call("app.retryKeychain", undefined) ?? Promise.resolve(null))
+                        // An older brain without the method still runs the retry, as before.
+                        .catch(() => null)
+                        .then(() => {
+                          setRetryingKeychain(false);
+                          onRetry(retry ?? "", retryAttachments);
+                        });
+                    }}
+                  >
+                    {t(retryLabel ?? "common.retry")}
+                  </Button>
+                )}
               {(() => {
                 const spec = errorActionSpec(failureCode);
                 const actions = new Set([spec.primaryAction, spec.secondaryAction].filter(Boolean));
@@ -778,7 +792,7 @@ export const ChatMessage = memo(function ChatMessage({
                     {actions.has("open_network") && (
                       <Button
                         variant="ghost"
-                        onClick={() => navigation.openSettings("general", "network-proxy")}
+                        onClick={() => navigation.openSettings("dataNetwork", "network-proxy")}
                       >
                         {t(ERROR_ACTION_LABELS.open_network)}
                       </Button>
@@ -827,10 +841,38 @@ export const ChatMessage = memo(function ChatMessage({
               })()}
             </div>
             {!heading &&
-              failureCode !== "output_limit" &&
+              !codexModelRejected &&
+              !paidImage &&
+              (!failureCode || !NON_RETRYABLE_ERROR_CODES.has(failureCode)) &&
               retry === undefined &&
               !retryAttachments?.length && (
-                <span className={styles.notice}>{t("chat.retryNeedsHistory")}</span>
+                <div className={styles.actions}>
+                  <span className={styles.notice}>{t("chat.retryNeedsHistory")}</span>
+                  <Button
+                    variant="ghost"
+                    onClick={(event) => {
+                      if (turn?.origin?.id && navigation.view.name === "chat") {
+                        navigation.navigate({
+                          ...navigation.view,
+                          focus: { messageId: turn.origin.id },
+                        });
+                        return;
+                      }
+                      const scroller =
+                        event.currentTarget.closest<HTMLElement>("[data-sandbox-scope]");
+                      if (!scroller) return;
+                      scroller.scrollTo({
+                        top: 0,
+                        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+                          ? "instant"
+                          : "smooth",
+                      });
+                      scroller.querySelector<HTMLButtonElement>("[data-load-earlier]")?.click();
+                    }}
+                  >
+                    {t("chat.jumpToOrigin")}
+                  </Button>
+                </div>
               )}
           </Card>
         )}

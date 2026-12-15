@@ -1,5 +1,7 @@
 import {
   formatReceiptDuration,
+  type ReceiptRow,
+  type ReceiptSection,
   receiptBudgetRaise,
   receiptSections,
   runOriginLine,
@@ -12,6 +14,8 @@ import { useChangesLink } from "@pibot/workspaces/ui";
 import { memo, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { LayoutHint } from "../../app/layout-hints.tsx";
 import { useBackgroundRun } from "../chat/status/use-background-run.ts";
+import { useExecution } from "../execution/workspace.tsx";
+import { useOpenMemory } from "../workspace/memory/use-open-memory.ts";
 import { agentReceiptSection } from "./agent-receipt.ts";
 import { GroupExecutionFact } from "./GroupExecutionFact.tsx";
 import styles from "./receipt.module.css";
@@ -56,6 +60,8 @@ export const RunReceipt = memo(function RunReceipt({
   const { peer } = useRpc();
   const { openAudit, openSettings } = useNavigation();
   const changes = useChangesLink();
+  const execution = useExecution();
+  const openMemory = useOpenMemory();
   const { t, language } = useSettings();
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -142,6 +148,107 @@ export const RunReceipt = memo(function RunReceipt({
     if (jumpHighlight) step.classList.add(jumpHighlight);
     highlightedStep.current = step;
     setCanReturn(true);
+  };
+  const jumpToSteps = () => {
+    const block = detail.current?.querySelector<HTMLElement>("[data-receipt-steps]");
+    if (!block) {
+      openAudit(data.botId, data.groupId ?? undefined);
+      return;
+    }
+    clearJump();
+    block.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "instant" : "smooth" });
+    if (jumpHighlight) block.classList.add(jumpHighlight);
+    highlightedStep.current = block;
+    setCanReturn(true);
+  };
+  const rowJumpAction = (
+    sectionId: ReceiptSection["id"],
+    row: ReceiptRow,
+  ): { label: string; onClick(): void } | undefined => {
+    if (row.filePath) return undefined;
+    if (sectionId === "inputs") {
+      if (row.label === t("receipt.memories.title")) {
+        return {
+          label: t("receipt.jumpMemory"),
+          onClick: () =>
+            openMemory(
+              data.groupId
+                ? { scope: "group", ownerId: data.groupId }
+                : { scope: "bot", ownerId: data.botId },
+            ),
+        };
+      }
+      if (
+        row.label.startsWith(t("receipt.inputs.files")) ||
+        row.label.startsWith(t("receipt.inputs.web")) ||
+        row.label.startsWith(t("receipt.inputs.searches")) ||
+        row.label.startsWith(t("receipt.inputs.connectors")) ||
+        row.label.startsWith(t("receipt.inputs.phone")) ||
+        row.label === t("receipt.inputs.browser") ||
+        row.label === t("receipt.inputs.messages")
+      ) {
+        return steps
+          ? { label: t("receipt.jumpSteps"), onClick: jumpToSteps }
+          : {
+              label: t("receipt.jumpAudit"),
+              onClick: () => openAudit(data.botId, data.groupId ?? undefined),
+            };
+      }
+    }
+    if (sectionId === "outputs" && changes && row.label.startsWith(t("receipt.outputs.files"))) {
+      return {
+        label: t("receipt.jumpFiles"),
+        onClick: () => changes.open({ scope: "turn", runId }),
+      };
+    }
+    if (sectionId === "actions") {
+      if (row.label === t("receipt.actions.children") && execution) {
+        return {
+          label: t("receipt.jumpTasks"),
+          onClick: () => execution.open(data.botId),
+        };
+      }
+      if (row.label === t("receipt.actions.commands") && steps) {
+        return { label: t("receipt.jumpSteps"), onClick: jumpToSteps };
+      }
+      if (row.label) {
+        return {
+          label: t("receipt.jumpAudit"),
+          onClick: () => openAudit(data.botId, data.groupId ?? undefined),
+        };
+      }
+    }
+    if (sectionId === "approvals" && row.label) {
+      const firstApproval = approvalTrail[0];
+      if (firstApproval && steps) {
+        return {
+          label: t("receipt.jumpApproval"),
+          onClick: () => jumpToApproval(firstApproval.toolCallId),
+        };
+      }
+      return {
+        label: t("receipt.jumpAudit"),
+        onClick: () => openAudit(data.botId, data.groupId ?? undefined),
+      };
+    }
+    if (sectionId === "unverified" && row.label === t("receipt.unverified.todos") && execution) {
+      return {
+        label: t("receipt.jumpTasks"),
+        onClick: () => execution.revealPlan(data.botId),
+      };
+    }
+    if (
+      (sectionId === "uncertain" && row.label) ||
+      (sectionId === "unverified" && row.label === t("receipt.unverified.evidence"))
+    ) {
+      return steps
+        ? { label: t("receipt.jumpSteps"), onClick: jumpToSteps }
+        : {
+            label: t("receipt.jumpAudit"),
+            onClick: () => openAudit(data.botId, data.groupId ?? undefined),
+          };
+    }
+    return undefined;
   };
   const backToReceipt = () => {
     clearJump();
@@ -314,30 +421,39 @@ export const RunReceipt = memo(function RunReceipt({
                   .map((section) => (
                     <dl key={section.id} className={styles.facts}>
                       {section.rows.length
-                        ? section.rows.map((row) => (
-                            <div key={row.key}>
-                              {row.label && <dt>{row.label}</dt>}
-                              <dd className={row.code ? styles.code : undefined}>{row.value}</dd>
-                              {row.filePath && (
-                                <div className={styles.rowActions}>
-                                  {changes && (
-                                    <Button
-                                      variant="ghost"
-                                      onClick={() =>
-                                        changes.open({ scope: "turn", runId, path: row.filePath })
-                                      }
-                                    >
-                                      {t("changes.card.view")}
+                        ? section.rows.map((row) => {
+                            const action = rowJumpAction(section.id, row);
+                            return (
+                              <div key={row.key}>
+                                {row.label && <dt>{row.label}</dt>}
+                                <dd className={row.code ? styles.code : undefined}>{row.value}</dd>
+                                {row.filePath ? (
+                                  <div className={styles.rowActions}>
+                                    {changes && (
+                                      <Button
+                                        variant="ghost"
+                                        onClick={() =>
+                                          changes.open({ scope: "turn", runId, path: row.filePath })
+                                        }
+                                      >
+                                        {t("changes.card.view")}
+                                      </Button>
+                                    )}
+                                    <RevealFileButton
+                                      className={styles.reveal}
+                                      source={{ runId, path: row.filePath }}
+                                    />
+                                  </div>
+                                ) : action ? (
+                                  <div className={styles.rowActions}>
+                                    <Button variant="ghost" onClick={action.onClick}>
+                                      {action.label}
                                     </Button>
-                                  )}
-                                  <RevealFileButton
-                                    className={styles.reveal}
-                                    source={{ runId, path: row.filePath }}
-                                  />
-                                </div>
-                              )}
-                            </div>
-                          ))
+                                  </div>
+                                ) : null}
+                              </div>
+                            );
+                          })
                         : section.empty && (
                             <div>
                               <dd>{section.empty}</dd>

@@ -1,8 +1,10 @@
 import type { Message } from "@pibot/protocol";
 import { ExecutionStallSchema, UserQuestionPauseSchema } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
+import { Button } from "@pibot/ui";
 import styles from "./execution.module.css";
 import { UserQuestionCard } from "./UserQuestionCard.tsx";
+import { useExecution } from "./workspace.tsx";
 
 const reasons = [
   "approval",
@@ -18,6 +20,7 @@ const reasons = [
 ] as const;
 export function MessageExecutionPause({ message }: { message: Message }) {
   const t = useT();
+  const execution = useExecution();
   const usage = message.usage;
   if (message.role !== "assistant" || !usage || typeof usage !== "object" || Array.isArray(usage))
     return null;
@@ -47,16 +50,52 @@ export function MessageExecutionPause({ message }: { message: Message }) {
     ["blocked", "no_progress", "round_limit", "check_blocked", "needs_user"].includes(reason)
       ? "warn"
       : "info";
+  const text = `${
+    stall.success
+      ? t("execution.pause.stalledStep", { step: stall.data.index, title: stall.data.title })
+      : pause.observation === "promised_without_tools"
+        ? t("execution.pause.noToolExecution")
+        : reason === "approval" && typeof pause.durationMs === "number"
+          ? t("execution.pause.approvalResumed", { seconds: Math.floor(pause.durationMs / 1000) })
+          : t(`execution.pause.${reason}`)
+  }${summary ? ` ${summary}` : ""}`;
+  const botId = message.botId ?? undefined;
+  const canInspect = !!execution && !!botId;
+  const showActions = tone === "warn" || reason === "waiting_tasks";
   return (
-    <p className={styles.pauseBand} data-tone={tone} role="status">
-      {stall.success
-        ? t("execution.pause.stalledStep", { step: stall.data.index, title: stall.data.title })
-        : pause.observation === "promised_without_tools"
-          ? t("execution.pause.noToolExecution")
-          : reason === "approval" && typeof pause.durationMs === "number"
-            ? t("execution.pause.approvalResumed", { seconds: Math.floor(pause.durationMs / 1000) })
-            : t(`execution.pause.${reason}`)}
-      {summary ? ` ${summary}` : ""}
-    </p>
+    <div className={styles.pauseBand} data-tone={tone} role="status">
+      <span className={styles.pauseText}>{text}</span>
+      {showActions && (
+        <div className={styles.pauseActions}>
+          {canInspect && (
+            <Button
+              variant="ghost"
+              className={styles.compactAction}
+              onClick={() =>
+                tone === "warn" ? execution.revealPlan(botId) : execution.open(botId)
+              }
+            >
+              {t(tone === "warn" ? "execution.pause.viewBlocker" : "agentWork.inSidePane")}
+            </Button>
+          )}
+          {tone === "warn" && (
+            <Button
+              variant="secondary"
+              className={styles.compactAction}
+              onClick={(event) => {
+                const input = event.currentTarget
+                  .closest("main")
+                  ?.querySelector<HTMLTextAreaElement>("[data-chat-composer-input]");
+                if (!input || input.disabled) return;
+                input.focus();
+                input.scrollIntoView({ block: "nearest" });
+              }}
+            >
+              {t("execution.pause.tryAgain")}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

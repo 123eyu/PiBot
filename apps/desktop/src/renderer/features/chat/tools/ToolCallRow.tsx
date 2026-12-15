@@ -388,7 +388,9 @@ export function ToolCallRow({
             )
           ))}
         <div className={styles.actions}>
-          {tool.exitCode !== null && <span>{t("tool.exit", { code: tool.exitCode })}</span>}
+          {tool.exitCode !== null && (
+            <span>{t(tool.exitCode === 0 ? "tool.exitSuccess" : "tool.exitFailed")}</span>
+          )}
           {tool.durationMs !== null && (
             <span>
               {t("tool.duration", {

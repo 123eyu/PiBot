@@ -640,7 +640,7 @@ export function GroupConversationView({
                   {actions.has("open_network") && (
                     <Button
                       variant="ghost"
-                      onClick={() => openSettings("general", "network-proxy")}
+                      onClick={() => openSettings("dataNetwork", "network-proxy")}
                     >
                       {t(ERROR_ACTION_LABELS.open_network)}
                     </Button>

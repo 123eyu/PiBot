@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   glob,
   lstat,
-  mkdir,
   open,
   readdir,
   readFile,

@@ -7,11 +7,19 @@ import styles from "./chat.module.css";
 
 const newTopicShortcut = { mod: true, shift: true, key: "O" };
 const shortcuts = [
+  [{ mod: true, key: "K" }, "chat.shortcut.search"],
+  [{ mod: true, key: "N" }, "chat.shortcut.newChat"],
+  [{ mod: true, key: "," }, "chat.shortcut.settings"],
   [{ mod: true, key: "L" }, "chat.focusComposer"],
   [newTopicShortcut, "workspace.newTopic"],
+  [{ mod: true, key: "F" }, "chat.shortcut.findInChat"],
+  [{ mod: true, key: "I" }, "chat.shortcut.toggleTasks"],
+  [{ mod: true, shift: true, key: "E" }, "chat.shortcut.widenPane"],
   [{ mod: true, key: "J" }, "chat.focusPendingCard"],
-  [{ mod: true, key: "/" }, "chat.shortcutList"],
   [{ mod: true, shift: true, key: "T" }, "chat.cycleThinking"],
+  [{ mod: true, key: "ArrowDown" }, "chat.shortcut.jumpLatest"],
+  [{ mod: true, key: "+ / − / 0" }, "chat.shortcut.textSize"],
+  [{ mod: true, key: "/" }, "chat.shortcutList"],
 ] as const;
 
 export function ChatHeader({

@@ -480,9 +480,18 @@ export function GroupChat({
         panelOpen={!!panel}
         agentBadge={
           group && (
-            <span>
-              {t("chat.groupMemberCount", { count: group.members.length })}
-              {coordinator && ` · ${t("group.coordinator")} ${coordinator.name}`}
+            <span className={styles.headerMembers}>
+              {data.bots.length > 0 && (
+                <span className={styles.headerAvatars} aria-hidden="true">
+                  {data.bots.slice(0, 4).map((bot) => (
+                    <BotAvatar key={bot.id} bot={bot} size={18} />
+                  ))}
+                </span>
+              )}
+              <span>
+                {t("chat.groupMemberCount", { count: group.members.length })}
+                {coordinator && ` · ${t("group.coordinator")} ${coordinator.name}`}
+              </span>
             </span>
           )
         }

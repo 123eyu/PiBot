@@ -1007,6 +1007,24 @@
   background: var(--overlay);
   backdrop-filter: blur(3px);
 }
+/* On Windows/Linux keep the 32px title strip uncovered so window controls never dim. */
+:global(:root[data-title-strip]) .globalSearch::backdrop {
+  inset: var(--titlebar-height, 32px) 0 0 0;
+}
+:global(:root[data-title-strip]) .globalSearch {
+  margin-block-start: calc(var(--titlebar-height, 32px) + 16px);
+  max-height: min(42rem, calc(100dvh - var(--titlebar-height, 32px) - 32px));
+}
+.searchFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 6px 12px;
+  border-block-start: 1px solid var(--b1);
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
 .searchTop {
   display: flex;
   align-items: center;

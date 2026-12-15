@@ -14,7 +14,7 @@ export function YoloBadgeProvider({ children }: { children: ReactNode }) {
 
 export function YoloBadgeHost({ className }: { className?: string }) {
   const context = useContext(Context);
-  return <span ref={context?.setHost} className={className} />;
+  return <span ref={context?.setHost} className={className} data-yolo-host />;
 }
 
 export function YoloBadgePlacement({ children }: { children: ReactNode }) {

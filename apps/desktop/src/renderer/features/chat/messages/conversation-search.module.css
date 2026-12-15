@@ -33,6 +33,9 @@
   height: 26px;
   min-height: 0;
 }
+.prevIcon {
+  transform: rotate(180deg);
+}
 ::highlight(pibot-chat-search) {
   background: var(--warnBg);
   color: var(--text);

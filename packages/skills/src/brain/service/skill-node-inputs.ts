@@ -81,7 +81,7 @@ export function reviewNodeInputs(manifest: string, lock: string | undefined, arc
     const candidates = new Map<string, string>();
     const skipped = new Set<string>();
     const permits = (list: string[] | undefined, value: string) =>
-      !list?.includes("!" + value) &&
+      !list?.includes(`!${value}`) &&
       (!list?.some((item) => !item.startsWith("!")) || list.includes(value));
     for (const [path, value] of entries) {
       if (path === "") continue;

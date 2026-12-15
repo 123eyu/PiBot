@@ -924,6 +924,9 @@
     border-color var(--dur-small) var(--ease-out),
     box-shadow var(--dur-small) var(--ease-out);
 }
+.composer:has([data-yolo-badge]) {
+  border-color: color-mix(in srgb, var(--avatar-orange) 55%, transparent);
+}
 /* The send button is filled with the conversation's colour; Stop and confirm keep their look. */
 .composer button[type="submit"]:not(:disabled) {
   background: var(--chat-c, var(--prim));

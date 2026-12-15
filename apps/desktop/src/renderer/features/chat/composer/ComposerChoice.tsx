@@ -14,6 +14,7 @@ export function ComposerChoice({
   label,
   selectedLabel,
   compactLabel,
+  tooltip,
   icon,
   marker,
   value,
@@ -26,6 +27,7 @@ export function ComposerChoice({
   label: string;
   selectedLabel: string;
   compactLabel?: string;
+  tooltip?: string;
   icon?: IconName;
   marker?: ReactNode;
   value: string;
@@ -43,7 +45,7 @@ export function ComposerChoice({
         variant="ghost"
         className={styles.trigger}
         aria-label={label}
-        title={`${label} · ${selectedLabel}`}
+        title={tooltip ?? `${label} · ${selectedLabel}`}
         aria-haspopup="menu"
         aria-expanded={!!opener}
         aria-controls={opener ? id : undefined}

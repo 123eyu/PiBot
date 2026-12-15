@@ -97,6 +97,9 @@ export function Sidebar() {
       );
   };
   const [results, setResults] = useState<MethodResults["search.query"]>();
+  const [workspaceFiles, setWorkspaceFiles] = useState<
+    readonly { path: string; rootName: string }[]
+  >([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
   const [searchingMore, setSearchingMore] = useState(false);
@@ -157,6 +160,46 @@ export function Sidebar() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [platform]);
+  useEffect(() => {
+    if (!searchOpen || !peer || view.name !== "chat") {
+      setWorkspaceFiles([]);
+      return;
+    }
+    const conversationKey = view.groupId
+      ? `group:${view.groupId}`
+      : view.botId
+        ? `dm:${view.botId}`
+        : undefined;
+    if (!conversationKey) {
+      setWorkspaceFiles([]);
+      return;
+    }
+    const controller = new AbortController();
+    void peer
+      .call(
+        "changes.status",
+        {
+          conversationKey,
+          ...(view.botId && !view.groupId && view.topicId ? { topicId: view.topicId } : {}),
+          limit: 200,
+        },
+        { signal: controller.signal, timeoutMs: 5000 },
+      )
+      .then(
+        (status) => {
+          if (!controller.signal.aborted) {
+            setWorkspaceFiles(
+              status.files.map((file) => ({ path: file.path, rootName: status.root.name })),
+            );
+          }
+        },
+        () => {
+          // A conversation without an associated folder or git repo simply has no workspace files.
+          if (!controller.signal.aborted) setWorkspaceFiles([]);
+        },
+      );
+    return () => controller.abort();
+  }, [searchOpen, peer, view.name, view.botId, view.groupId, view.topicId]);
   useEffect(() => {
     return peer?.on("import.progress", ({ state, removed }) => {
       const hidden = state === "undoing" && removed?.topics === 0 && removed.messages === 0;
@@ -631,6 +674,30 @@ export function Sidebar() {
                 "[data-search-options] button:enabled",
               ),
             );
+            const mod =
+              platform === "darwin"
+                ? event.metaKey && !event.ctrlKey
+                : event.ctrlKey && !event.metaKey;
+            if (event.key === "Enter" && mod) {
+              const target =
+                event.target instanceof HTMLButtonElement && options.includes(event.target)
+                  ? event.target
+                  : event.target === search.current
+                    ? options[0]
+                    : undefined;
+              if (target) {
+                event.preventDefault();
+                target.dispatchEvent(
+                  new MouseEvent("click", {
+                    bubbles: true,
+                    cancelable: true,
+                    metaKey: platform === "darwin",
+                    ctrlKey: platform !== "darwin",
+                  }),
+                );
+              }
+              return;
+            }
             if (event.key === "Enter" && event.target === search.current && options[0]) {
               event.preventDefault();
               options[0].click();
@@ -688,6 +755,7 @@ export function Sidebar() {
               <SearchResults
                 query={query.trim()}
                 results={results}
+                workspaceFiles={workspaceFiles}
                 searching={searching}
                 error={searchError}
                 searchingMore={searchingMore}
@@ -711,15 +779,24 @@ export function Sidebar() {
               <SearchScopeCandidates
                 scope={searchScope}
                 busy={task.busy}
+                workspaceFiles={workspaceFiles}
                 open={(key) => {
                   open(key);
                   closeSearch();
                 }}
+                close={closeSearch}
               />
             )}
             {searchScope === "all" && (
               <GlobalSearchExtras query={query.trim()} close={closeSearch} />
             )}
+          </div>
+          <div className={styles.searchFooter}>
+            <span>
+              {t("globalNotice.openInSidePaneHint", {
+                shortcut: formatShortcut({ mod: true, key: "Enter" }, platform),
+              })}
+            </span>
           </div>
         </dialog>
       )}

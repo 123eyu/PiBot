@@ -1,13 +1,14 @@
 import type { MethodResults } from "@pibot/protocol";
-import { useNavigation, useRpc, useT } from "@pibot/renderer-kit";
+import { hostPlatform, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { useRoutineNavigation } from "@pibot/routines/ui";
 import { Button, Icon, OneLineText } from "@pibot/ui";
-import { useEffect, useState } from "react";
+import { type MouseEvent, useEffect, useState } from "react";
 
 export function GlobalSearchExtras({ query, close }: { query: string; close(): void }) {
   const t = useT();
+  const platform = hostPlatform();
   const { peer } = useRpc();
-  const { openSettings, openWorkspace, openAudit, openPage } = useNavigation();
+  const { view, openSettings, openWorkspace, openAudit, openPage } = useNavigation();
   const { openRoutines } = useRoutineNavigation();
   const [inbox, setInbox] = useState<MethodResults["inbox.list"]>([]);
   const [routines, setRoutines] = useState<MethodResults["routines.list"]>([]);
@@ -44,8 +45,21 @@ export function GlobalSearchExtras({ query, close }: { query: string; close(): v
         return title && includes(title) ? [{ cursor: item.cursor, title }] : [];
       })
     : [];
-  function go(open: () => void) {
+  function go(
+    open: () => void,
+    event?: MouseEvent<HTMLButtonElement>,
+    sidePaneTab?: "tasks" | "changes",
+  ) {
+    const mod =
+      !!event &&
+      (platform === "darwin" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey);
     close();
+    if (mod && sidePaneTab && view.name === "chat") {
+      window.dispatchEvent(
+        new CustomEvent("pibot:open-side-pane", { detail: { tab: sidePaneTab } }),
+      );
+      return;
+    }
     open();
   }
   return (
@@ -54,7 +68,13 @@ export function GlobalSearchExtras({ query, close }: { query: string; close(): v
         <section aria-label={t("globalNotice.destinations")}>
           <h2>{t("globalNotice.destinations")}</h2>
           {matches.map(([title, open]) => (
-            <Button key={title} variant="ghost" onClick={() => go(open)}>
+            <Button
+              key={title}
+              variant="ghost"
+              onClick={(event) =>
+                go(open, event, title === t("workspace.inbox") ? "tasks" : undefined)
+              }
+            >
               <Icon name="chevronRight" size={14} />
               <OneLineText>{title}</OneLineText>
             </Button>
@@ -68,7 +88,9 @@ export function GlobalSearchExtras({ query, close }: { query: string; close(): v
             <Button
               key={cursor}
               variant="ghost"
-              onClick={() => go(() => openWorkspace({ name: "inbox", cursor }))}
+              onClick={(event) =>
+                go(() => openWorkspace({ name: "inbox", cursor }), event, "tasks")
+              }
             >
               <OneLineText>{title}</OneLineText>
             </Button>
