@@ -23,7 +23,7 @@
 }
 .header h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--font-size-page-title);
   font-weight: 700;
 }
 .header h1:focus-visible {
@@ -33,7 +33,7 @@
 }
 .lead {
   padding-left: 42px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .filters {
@@ -48,7 +48,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .tabs {
@@ -73,7 +73,7 @@
 }
 .content h2 {
   margin: 18px 4px 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   color: var(--text2);
 }
@@ -137,7 +137,7 @@
 .row time {
   width: 42px;
   flex: none;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   font-variant-numeric: tabular-nums;
 }
@@ -159,7 +159,7 @@
 .botName {
   width: 72px;
   flex: none;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -170,7 +170,7 @@
   padding: 0 8px;
   border-radius: 11px;
   background: var(--hover);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   display: flex;
   align-items: center;
   flex: none;
@@ -187,7 +187,7 @@
 .what {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -197,7 +197,7 @@
   max-width: 210px;
   padding: 2px 9px;
   border-radius: var(--radius-pill);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   background: var(--tert);
   white-space: nowrap;
@@ -218,7 +218,7 @@
 }
 .chevron {
   color: var(--text2);
-  transition: transform 200ms var(--ease-out);
+  transition: transform var(--dur-small) var(--ease-out);
 }
 /* The opened record: a card inside the row's tint, so it reads as part of that row. */
 .details {
@@ -230,7 +230,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: open 220ms var(--ease-out);
+  animation: open var(--dur-small) var(--ease-out);
 }
 .entry:has(.row[aria-expanded="true"]) {
   background: color-mix(in srgb, var(--c) 5%, var(--card));
@@ -247,7 +247,7 @@
   border-radius: 10px;
   background: var(--code);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 18px;
   white-space: nowrap;
   overflow-x: auto;
@@ -274,7 +274,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 16px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   margin: 0;
 }
 .facts > div {
@@ -297,7 +297,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .links button {
   display: inline-flex;
@@ -341,18 +341,18 @@
 }
 .footer {
   margin: 16px 0 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   text-align: center;
 }
 .retention {
   margin: 4px 0 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   text-align: center;
 }
 .note {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .empty {
@@ -378,7 +378,7 @@
   border-radius: 12px;
   color: var(--danger);
   background: var(--dangerBg);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .details .danger {
   margin: 0;
@@ -397,7 +397,7 @@
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   text-align: center;
 }
 .runSteps li + li::before {
@@ -416,11 +416,11 @@
 .runSteps time {
   color: var(--text2);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 @media (max-width: 1100px) {
   .runSteps time {
-    font-size: 11px;
+    font-size: var(--font-size-small);
   }
   .row {
     gap: 8px;
@@ -459,7 +459,7 @@
   margin: -4px 0 8px 70px;
   padding: 0 10px;
   border: 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   background: var(--tert);
 }

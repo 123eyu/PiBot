@@ -55,7 +55,7 @@
   margin-top: 6px;
   padding: 8px 10px;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .bot:focus-visible {
   outline: 2px solid var(--accent);
@@ -87,7 +87,7 @@
 }
 .summary strong {
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 .isolationBadge {
   position: absolute;
@@ -105,7 +105,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 /* Account status chip sits on its own row so narrow sidebars never squeeze the agent name out. */
@@ -166,7 +166,7 @@
 .waitingTitle {
   padding: 8px 18px;
   color: var(--warn);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .summary > .waiting {
   color: var(--warn);
@@ -210,7 +210,7 @@
   align-items: center;
   gap: 8px;
   margin: 12px 10px 4px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--text2);
 }
@@ -227,7 +227,7 @@
   border-radius: 12px;
   background: var(--tert);
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .scroll {
   overflow-y: auto;
@@ -239,7 +239,7 @@
   margin: 0;
   padding: 10px 12px;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .bot[aria-current="page"] {
   position: relative;
@@ -285,7 +285,7 @@
   padding: 2px 6px;
   gap: 6px;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   color: var(--text2);
 }
@@ -293,7 +293,7 @@
   color: var(--text);
 }
 .sectionChevron {
-  transition: transform 200ms var(--ease-out);
+  transition: transform var(--dur-small) var(--ease-out);
 }
 .sectionName {
   min-width: 0;
@@ -301,7 +301,7 @@
 }
 .note {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .danger {
   color: var(--danger);
@@ -316,12 +316,12 @@
   border-radius: 14px;
   background: var(--dangerBg);
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .health button {
   min-height: 28px;
   padding: 3px 12px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--on-tone);
   background: var(--danger);
   border-color: transparent;
@@ -360,7 +360,7 @@
   flex-basis: 100%;
   margin: 0;
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .rename button {
@@ -383,7 +383,7 @@
 .searchRow .nameLine strong {
   min-width: 0;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 .topicTitle {
   color: var(--text2);
@@ -444,7 +444,7 @@
 
 .nameLine time {
   flex: none;
-  font-size: 11px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .summary {
@@ -474,8 +474,8 @@
   color: var(--tone-ink);
   background: color-mix(in srgb, var(--tone) 12%, transparent);
   transition:
-    transform 150ms ease,
-    background-color 200ms ease;
+    transform var(--dur-quick) ease,
+    background-color var(--dur-small) ease;
 }
 .shortcuts .shortcut:hover {
   transform: translateY(-1px);
@@ -573,7 +573,7 @@
 .acpError {
   margin: 4px 0 0;
   color: var(--danger);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .statusDot {
   width: 6px;
@@ -594,7 +594,7 @@
   border: 0;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  transition: transform 150ms ease;
+  transition: transform var(--dur-quick) ease;
 }
 .connect:hover {
   transform: translateY(-1px);
@@ -616,7 +616,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .connectHint {
@@ -624,7 +624,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 400;
   color: var(--text2);
 }
@@ -712,7 +712,7 @@
   align-items: center;
   gap: 8px;
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 700;
 }
 .archiveSection > h2::before {
@@ -724,7 +724,7 @@
 }
 .archiveSection > p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .archiveList {
@@ -745,14 +745,14 @@
 .archiveRow button {
   min-height: 30px;
   padding: 4px 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .archiveName {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -766,7 +766,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 700;
   color: var(--on-tone);
   background: var(--avatar-teal);
@@ -779,7 +779,7 @@
   padding: 18px 12px;
   border-radius: 14px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   background: var(--tert);
 }
@@ -787,7 +787,7 @@
   margin: 0;
   padding: 10px 12px;
   border-radius: 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--danger);
   background: var(--dangerBg);
 }
@@ -795,7 +795,7 @@
   margin: 0;
   padding: 10px 12px;
   border-radius: 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--warn);
   background: var(--warnBg);
 }
@@ -803,7 +803,7 @@
 .newMenu {
   width: 264px;
   -webkit-app-region: no-drag;
-  animation: newMenuIn 180ms var(--ease-out);
+  animation: newMenuIn var(--dur-quick) var(--ease-out);
 }
 .newMenu button {
   min-height: 52px;
@@ -818,11 +818,11 @@
   min-width: 0;
 }
 .newMenuTitle {
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
 }
 .newMenuNote {
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 400;
   color: var(--text2);
 }
@@ -998,14 +998,74 @@
   color: var(--text);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--move-menu))) scale(0.98);
+  transition:
+    opacity var(--dur-quick) var(--ease-in),
+    transform var(--dur-quick) var(--ease-in),
+    overlay var(--dur-quick) allow-discrete,
+    display var(--dur-quick) allow-discrete;
 }
 .globalSearch[open] {
   display: flex;
   flex-direction: column;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--dur-small) var(--ease-out),
+    transform var(--dur-small) var(--ease-out),
+    overlay var(--dur-small) allow-discrete,
+    display var(--dur-small) allow-discrete;
+}
+@starting-style {
+  .globalSearch[open] {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--move-menu))) scale(0.98);
+  }
 }
 .globalSearch::backdrop {
   background: var(--overlay);
   backdrop-filter: blur(3px);
+  opacity: 0;
+  transition:
+    opacity var(--dur-quick) var(--ease-in),
+    overlay var(--dur-quick) allow-discrete,
+    display var(--dur-quick) allow-discrete;
+}
+.globalSearch[open]::backdrop {
+  opacity: 1;
+  transition:
+    opacity var(--dur-small) var(--ease-out),
+    overlay var(--dur-small) allow-discrete,
+    display var(--dur-small) allow-discrete;
+}
+@starting-style {
+  .globalSearch[open]::backdrop {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .globalSearch,
+  .globalSearch[open] {
+    transform: none;
+    transition:
+      opacity var(--dur-reduced-motion) ease-out,
+      overlay var(--dur-reduced-motion) allow-discrete,
+      display var(--dur-reduced-motion) allow-discrete;
+  }
+  @starting-style {
+    .globalSearch[open] {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  .globalSearch::backdrop,
+  .globalSearch[open]::backdrop {
+    transition:
+      opacity var(--dur-reduced-motion) ease-out,
+      overlay var(--dur-reduced-motion) allow-discrete,
+      display var(--dur-reduced-motion) allow-discrete;
+  }
 }
 /* On Windows/Linux keep the 32px title strip uncovered so window controls never dim. */
 :global(:root[data-title-strip]) .globalSearch::backdrop {

@@ -36,7 +36,7 @@
 .previewInfo {
   margin: 0 0 12px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .previewInfo summary {
   cursor: pointer;
@@ -46,7 +46,7 @@
 }
 .error {
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .sheetTabs {
@@ -110,17 +110,17 @@
 }
 .heading {
   margin: 18px 0 10px;
-  font-size: 20px;
+  font-size: var(--font-size-page-title);
   font-weight: 650;
 }
 .heading[data-level="2"] {
-  font-size: 18px;
+  font-size: var(--font-size-page-title);
 }
 .heading[data-level="3"],
 .heading[data-level="4"],
 .heading[data-level="5"],
 .heading[data-level="6"] {
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
 }
 .tableScroll {
   max-width: 100%;
@@ -129,7 +129,7 @@
 }
 .tableScroll table {
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .tableScroll td,
 .tableScroll th {
@@ -149,7 +149,7 @@
 .formula small {
   display: block;
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .slide {
   margin: 0 auto 16px;
@@ -176,11 +176,11 @@
   gap: 8px;
   padding: 10px 12px;
   border-top: 1px solid var(--b2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .revision {
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 @media (max-width: 560px) {
   .body {
@@ -281,7 +281,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .workbook h3::before {
   content: "";
@@ -306,7 +306,7 @@
 .footer.footer > button[type] {
   min-height: 30px;
   padding: 4px 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .error {
   display: block;

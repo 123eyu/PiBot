@@ -38,7 +38,7 @@
 }
 .pageTitle h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--font-size-page-title);
   font-weight: 700;
   line-height: 1.25;
 }
@@ -109,7 +109,7 @@
 }
 .note {
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   margin: 0;
   overflow-wrap: anywhere;
 }
@@ -118,7 +118,7 @@
   background: var(--dangerBg);
   border-radius: 12px;
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .warn {
@@ -126,7 +126,7 @@
   background: var(--warnBg);
   border-radius: 12px;
   padding: 10px 12px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .confirmation {
   /* Keep nearest scrolling clear of the dialog's sticky heading. */
@@ -140,7 +140,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   min-width: 0;
 }
 .grid {
@@ -175,7 +175,7 @@
 .stack h2,
 .stack h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 .stack fieldset {
   border: 0;
@@ -364,7 +364,7 @@
 .item .warn,
 .item .error {
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .stateChip {
   align-self: center;
@@ -405,7 +405,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: start;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -421,7 +421,7 @@
   font-weight: 600;
 }
 .panelOpen small {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .panelOpen small.panelWarn {
@@ -435,7 +435,7 @@
   padding: 2px 9px;
   background: var(--tert);
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .dialog {
@@ -473,7 +473,7 @@
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 17px;
+  font-size: var(--font-size-card-title);
   margin: 0;
 }
 .body {
@@ -512,7 +512,7 @@
 .ticks {
   position: relative;
   height: 16px;
-  font-size: 11px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   font-variant-numeric: tabular-nums;
 }
@@ -546,7 +546,7 @@
   height: 20px;
   padding: 0 7px;
   border-radius: 10px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   white-space: nowrap;
   background: var(--hover);
@@ -572,7 +572,7 @@
   );
 }
 .serviceCard strong {
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
 }
 .banner {
@@ -582,14 +582,14 @@
   gap: 10px;
   padding: 10px 14px;
   border-radius: 14px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--warn);
   background: var(--warnBg);
 }
 .banner button {
   min-height: 32px;
   padding: 5px 14px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .banner button[aria-pressed="true"] {
   box-shadow: inset 0 0 0 2px var(--page-c);
@@ -599,7 +599,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 700;
   color: var(--text2);
 }
@@ -652,7 +652,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 700;
 }
 .formActions {
@@ -675,7 +675,7 @@
   min-width: 0;
   margin: 0;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -699,11 +699,11 @@
   border-radius: 14px;
   border-color: var(--b1);
   background: var(--card);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 500;
   transition:
-    transform 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out);
+    transform var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out);
 }
 .trigTiles button:not(:disabled):hover {
   transform: translateY(-1px);
@@ -725,7 +725,7 @@
 .manageRow button {
   min-height: 34px;
   padding: 6px 14px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .dangerButton {
   margin-inline-start: auto;
@@ -744,7 +744,7 @@
 .runCard button {
   min-height: 30px;
   padding: 4px 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .pageTitle > .note {
   padding-left: 42px;
@@ -756,7 +756,7 @@
 }
 .ledger summary {
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--ink-blue);
 }
 .ledger[open] summary {
@@ -788,12 +788,12 @@
   background: color-mix(in srgb, var(--text2) 11%, transparent);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
   transition:
-    background-color 160ms var(--ease-out),
-    color 160ms var(--ease-out),
-    transform 160ms var(--ease-out);
+    background-color var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
 }
 .chip:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text2) 18%, transparent);
@@ -824,7 +824,7 @@
   transform: scale(1.04);
 }
 .label {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text2);
 }
@@ -843,7 +843,7 @@
   align-items: center;
   gap: 10px;
   min-height: 36px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .switchRow > span {
   flex: 1;
@@ -885,7 +885,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .optText strong {
@@ -893,7 +893,7 @@
 }
 .optText small {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .optBody {
   flex: 1 1 100%;
@@ -916,7 +916,7 @@
   border-radius: var(--radius-pill);
   background: var(--card);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -936,11 +936,11 @@
   padding: 6px 6px 6px 12px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--avatar-amber) 10%, var(--card));
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .emptyTitle {
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
   font-weight: 700;
 }
 
@@ -977,7 +977,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .permItemText strong {
@@ -985,7 +985,7 @@
 }
 .permItemText small {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .permWarn {
   color: var(--warn);
@@ -997,7 +997,7 @@
   color: var(--ink-blue);
   min-height: 28px;
   padding: 4px 10px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .inlineStrong {
@@ -1056,7 +1056,7 @@
 }
 .confirmModalHeader h3 {
   margin: 0;
-  font-size: 15.5px;
+  font-size: var(--font-size-card-title);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -1068,7 +1068,7 @@
 }
 .confirmModalLead {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   color: var(--text);
 }
@@ -1083,7 +1083,7 @@
   grid-template-columns: minmax(92px, 112px) minmax(0, 1fr);
   gap: 6px 12px;
   align-items: baseline;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
 }
 .confirmList dt {
@@ -1113,7 +1113,7 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.45;
   color: var(--text);
   cursor: pointer;
@@ -1154,7 +1154,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .blockedHeader strong {
   font-weight: 600;
@@ -1181,7 +1181,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .blockedItemText strong {
@@ -1200,24 +1200,24 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text);
   cursor: pointer;
 }
 .statusOk {
   color: var(--ok);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .statusMuted {
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .firstRunItem {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -1231,7 +1231,7 @@
   border-radius: var(--radius-pill);
   background: var(--okBg);
   color: var(--ok);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1241,7 +1241,7 @@
   gap: 4px;
   padding-top: 4px;
   border-top: 1px solid var(--b1);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .firstRunFiltered ul {
@@ -1264,7 +1264,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 700;
 }
 .checkHeading::before {
@@ -1320,7 +1320,7 @@
   align-items: center;
   padding: 2px 9px;
   border-radius: var(--radius-pill);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   background: var(--hover);
   color: var(--text2);
@@ -1345,7 +1345,7 @@
   background: var(--card);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1354,7 +1354,7 @@
 }
 .checkStats {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
 }
 .checkDetailStrip {
@@ -1375,7 +1375,7 @@
   border: 1px solid color-mix(in srgb, var(--danger) 24%, var(--b1));
   background: var(--dangerBg);
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   min-width: 0;
 }
 .checkFailureText {
@@ -1392,7 +1392,7 @@
 .checkFailureActions button {
   min-height: 28px;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .checkNoiseStrip {
   display: flex;
@@ -1403,7 +1403,7 @@
   border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--b1));
   background: var(--warnBg);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   min-width: 0;
 }
 .item > .checkNoiseStrip {
@@ -1425,7 +1425,7 @@
 .checkNoiseActions button {
   min-height: 28px;
   padding: 4px 10px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .checkNoiseListBox {
   display: flex;
@@ -1465,7 +1465,7 @@
   flex: 1 1 auto;
 }
 .checkNoiseSample {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text);
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -1477,14 +1477,14 @@
   border-radius: var(--radius-pill);
   background: var(--hover);
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 500;
   flex: none;
 }
 .checkNoiseRow button {
   min-height: 26px;
   padding: 3px 9px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   flex: none;
 }
 .checkProposalBox {
@@ -1503,14 +1503,14 @@
 }
 .checkProposalLead {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text);
   line-height: 1.45;
 }
 .checkProposalCommand {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-family: var(--font-mono);
   color: var(--warn);
   line-height: 1.45;

@@ -239,7 +239,8 @@ export const connectionsEn: Record<keyof typeof connectionsZh, string> = {
   "connections.apps.available": "Available to connect",
   "connections.apps.reauthOne":
     "{name} sign-in or authorization expired. Sign in again to keep using it.",
-  "connections.apps.reauthMany.one": "{count} app ({names}) needs you to sign in or authorize again.",
+  "connections.apps.reauthMany.one":
+    "{count} app ({names}) needs you to sign in or authorize again.",
   "connections.apps.reauthMany": "{count} apps ({names}) need you to sign in or authorize again.",
   "connections.bringBar": "Still in {tools}, not brought over: {kind} ({count})",
   "connections.bringAction": "Bring over",

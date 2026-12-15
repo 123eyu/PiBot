@@ -7,7 +7,7 @@
   background: var(--dangerBg);
   padding: 1px 5px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .layout {
   flex: 1;
@@ -20,7 +20,7 @@
   min-height: 0;
   background: var(--bg);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
 }
 .head {
@@ -39,7 +39,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 650;
 }
 .grow {
@@ -59,7 +59,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -142,10 +142,10 @@
   white-space: nowrap;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  animation: entryIn 300ms var(--ease-spring);
+  animation: entryIn var(--dur-move) var(--ease-spring);
   transition:
-    background-color 200ms ease,
-    box-shadow 200ms ease;
+    background-color var(--dur-small) ease,
+    box-shadow var(--dur-small) ease;
 }
 .entry[data-tone="amber"] {
   --tone: var(--avatar-amber);
@@ -208,12 +208,12 @@
   margin: 0;
   padding: 64px 24px 24px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   text-align: center;
 }
 .empty b {
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 .empty p {
   max-width: 280px;

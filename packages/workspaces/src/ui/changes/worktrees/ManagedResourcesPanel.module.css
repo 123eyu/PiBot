@@ -1,7 +1,7 @@
 .panel {
   border-bottom: 1px solid var(--line);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   flex-shrink: 0;
   max-height: min(45vh, 420px);
   overflow: auto;

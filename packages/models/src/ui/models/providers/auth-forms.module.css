@@ -3,27 +3,27 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .field select,
 .field textarea,
 .field input[type="file"] {
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 400;
   color: var(--text);
   background: var(--tert);
   border: 1px solid transparent;
   border-radius: 12px;
   padding: 9px 12px;
-  transition: border-color 150ms ease;
+  transition: border-color var(--dur-quick) ease;
 }
 .field textarea {
   min-height: 120px;
   resize: vertical;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .field select:focus-visible,
 .field textarea:focus-visible,
@@ -57,7 +57,7 @@
   border-radius: 12px;
   background: var(--warnBg);
   color: var(--warn);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .confirm input {
   flex: none;

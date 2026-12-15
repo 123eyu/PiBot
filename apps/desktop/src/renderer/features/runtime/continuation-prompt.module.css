@@ -13,8 +13,8 @@
   border-radius: 12px;
   background: var(--warnBg);
   color: var(--warn);
-  font-size: 12.5px;
-  animation: barIn 350ms var(--ease-out);
+  font-size: var(--font-size-secondary);
+  animation: barIn var(--dur-move) var(--ease-out);
 }
 @keyframes barIn {
   from {

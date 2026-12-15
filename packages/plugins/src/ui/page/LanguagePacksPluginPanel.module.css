@@ -24,7 +24,7 @@
 .heroNote {
   margin: 0;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.55;
 }
 
@@ -46,7 +46,7 @@
   border-radius: 10px;
   background: var(--card);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
 }
 
@@ -57,7 +57,7 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--danger) 8%, var(--card));
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
 }
 
@@ -74,14 +74,14 @@
 .confirmTitle {
   margin: 0;
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
 }
 
 .confirmText {
   margin: 0;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.55;
 }
 
@@ -91,7 +91,7 @@
   border-radius: 8px;
   background: var(--side);
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 1.5;
 }
 
@@ -104,7 +104,7 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--warn) 12%, var(--card));
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 1.5;
 }
 
@@ -124,7 +124,7 @@
 .sectionTitle {
   margin: 0;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 
@@ -158,13 +158,13 @@
   flex-wrap: wrap;
   gap: 6px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
 .itemSub {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 
 .itemActions {
@@ -180,6 +180,6 @@
   border: 1px dashed var(--b1);
   border-radius: 10px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.55;
 }

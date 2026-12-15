@@ -34,7 +34,7 @@
   backdrop-filter: blur(2px);
 }
 .dialog[open] {
-  animation: logIn 260ms var(--ease-out);
+  animation: logIn var(--dur-base) var(--ease-out);
 }
 @keyframes logIn {
   from {
@@ -71,7 +71,7 @@
   gap: 16px;
   padding-top: 8px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .toolbar {
   display: flex;
@@ -111,7 +111,7 @@
 }
 .count {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -126,7 +126,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .body {
   font: 13px / 20px var(--font-mono);
@@ -179,7 +179,7 @@
   padding: 8px 20px;
   background: color-mix(in srgb, var(--avatar-amber) 16%, transparent);
   color: var(--avatar-amber);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .footer {
   display: flex;
@@ -190,7 +190,7 @@
   padding: 6px 16px;
   border-top: 1px solid var(--b1);
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .error {
   /* --danger is tuned for light grounds; mix toward white so it reads on the terminal. */
@@ -199,7 +199,7 @@
 .toolbar button {
   min-height: 30px;
   padding: 3px 11px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .wrap {
   gap: 8px;
@@ -208,6 +208,6 @@
 .footer button {
   min-height: 28px;
   padding: 3px 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   background: var(--hover);
 }

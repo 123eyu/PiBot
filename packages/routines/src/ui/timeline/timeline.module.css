@@ -63,7 +63,7 @@
   color: var(--text);
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 400;
   text-align: start;
   white-space: normal;

@@ -13,7 +13,7 @@
   background: var(--side);
   border-bottom: 1px solid var(--b1);
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   user-select: none;
   -webkit-app-region: drag;
 }

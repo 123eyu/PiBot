@@ -7,24 +7,24 @@
 }
 .heading {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--font-size-card-title);
 }
 .subheading {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text2);
 }
 .note {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   overflow-wrap: anywhere;
 }
 .warn {
   margin: 0;
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   border-radius: var(--radius-row);
   background: var(--warnBg);
   color: var(--text);
@@ -47,7 +47,7 @@
   box-shadow: var(--shadow-soft);
   color: var(--text2);
   border: 1px solid transparent;
-  transition: border-color 160ms ease;
+  transition: border-color var(--dur-quick) ease;
 }
 .searchField:focus-within {
   border-color: color-mix(in srgb, var(--avatar-violet) 55%, transparent);
@@ -82,11 +82,11 @@
   background: var(--tert);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
   transition:
-    background-color 160ms ease,
-    color 160ms ease;
+    background-color var(--dur-quick) ease,
+    color var(--dur-quick) ease;
 }
 .cats button:hover {
   background: var(--hover);
@@ -128,9 +128,9 @@
   text-align: start;
   cursor: pointer;
   transition:
-    transform 160ms var(--ease-out),
-    border-color 120ms ease,
-    background-color 120ms ease;
+    transform var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) ease,
+    background-color var(--dur-quick) ease;
 }
 .choice:hover:not(:disabled) {
   transform: translateY(-2px);
@@ -158,13 +158,13 @@
   overflow-wrap: anywhere;
 }
 .choiceBlurb {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   overflow-wrap: anywhere;
 }
 /* Secondary line under a blurb (a template's member count and coordinator). */
 .choiceMeta {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   opacity: 0.85;
 }
 /* The role grid: three soft cards a row, avatar on top, one line of description. */
@@ -193,10 +193,10 @@
   text-align: start;
   cursor: pointer;
   transition:
-    transform 160ms var(--ease-out),
-    box-shadow 200ms ease,
-    border-color 160ms ease,
-    background-color 160ms ease;
+    transform var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-small) ease,
+    border-color var(--dur-quick) ease,
+    background-color var(--dur-quick) ease;
 }
 .choice:hover:not(:disabled) {
   transform: translateY(-2px);
@@ -218,7 +218,7 @@
   width: 100%;
 }
 .roles .choiceBlurb {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -275,14 +275,14 @@
 .list {
   margin: 0;
   padding-inline-start: 18px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .pre {
   margin: 0;
   padding: 10px 12px;
   border-radius: var(--radius-row);
   background: var(--tert);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;
@@ -295,7 +295,7 @@
   border-radius: var(--radius-row);
   background: var(--tert);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -312,13 +312,13 @@
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: var(--tert);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .field {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .input,
 .textarea {
@@ -362,7 +362,7 @@
   border-radius: var(--radius-pill);
   background: var(--tert);
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 
 /* Profession picks: each card takes the colour of the Bots it brings (avatar tokens),
@@ -428,7 +428,7 @@
   gap: 3px;
 }
 .teamLine {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   white-space: nowrap;
   overflow: hidden;
@@ -475,7 +475,7 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--c, var(--text2)) 12%, transparent);
   color: var(--ci, var(--text));
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 
 /* Refresh stays beside search; longer locales may wrap below it. */
@@ -496,7 +496,7 @@
   background: transparent;
   color: var(--accent);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   cursor: pointer;
 }
 .catalogRefresh:focus-visible {
@@ -519,7 +519,7 @@
 }
 .catalogUpdateNote {
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   white-space: normal;
   overflow-wrap: anywhere;
 }

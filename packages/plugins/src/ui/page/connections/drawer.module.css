@@ -63,7 +63,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 17px;
+  font-size: var(--font-size-card-title);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -75,7 +75,7 @@
 }
 .heroNote {
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -99,7 +99,7 @@
 }
 .tabs[role="tablist"] > button {
   padding: 0 4px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .prep {
   display: flex;
@@ -113,7 +113,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -147,13 +147,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .fieldLabel small {
   color: var(--text2);
   font-weight: 400;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .inputBox {
   display: flex;
@@ -186,7 +186,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 .eye {
   flex: none;
@@ -210,18 +210,18 @@
 }
 .fieldNote {
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .fieldError {
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
 }
 .mono {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .more {
@@ -232,7 +232,7 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   text-align: start;
   cursor: pointer;
@@ -266,7 +266,7 @@
 }
 .footHint {
   margin-inline-end: auto;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .pathValue {
@@ -275,7 +275,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   color: var(--text);
 }
 .pathValue[data-empty] {
@@ -287,7 +287,7 @@
   background: none;
   color: var(--text2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   padding: 2px 6px;
   border-radius: 6px;
   cursor: pointer;
@@ -300,7 +300,7 @@
   flex: none;
   min-height: 28px;
   padding: 4px 10px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .inlineNotice {
   display: flex;
@@ -314,7 +314,7 @@
 }
 .techCode {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .techCode summary {

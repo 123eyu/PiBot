@@ -3,7 +3,7 @@
   display: flex;
   background: var(--bg);
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   line-height: 1.5;
 }
 .nav {
@@ -66,7 +66,7 @@
 }
 .stack h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
 }
 .stack p {
   margin: 0;
@@ -108,9 +108,9 @@
   flex-direction: column;
   gap: 4px;
   transition:
-    transform 160ms var(--ease-out),
-    border-color 200ms ease,
-    background-color 200ms ease;
+    transform var(--dur-quick) var(--ease-out),
+    border-color var(--dur-small) ease,
+    background-color var(--dur-small) ease;
 }
 .tile:hover:enabled {
   transform: translateY(-1px);
@@ -126,7 +126,7 @@
 }
 .note {
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .error {
   color: var(--danger);
@@ -193,7 +193,7 @@
   border-radius: 8px;
   padding: 5px;
   color: var(--text);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .previewChat i {
   align-self: flex-end;
@@ -217,7 +217,7 @@
   padding: 11px 12px;
   border-bottom: 1px solid var(--b1);
   border-radius: 0;
-  transition: background-color 140ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .model:hover {
   background: var(--hover);

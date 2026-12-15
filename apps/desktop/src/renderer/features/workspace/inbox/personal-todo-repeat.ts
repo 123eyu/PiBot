@@ -1,5 +1,5 @@
 import { localDeadline } from "@pibot/client-core";
-import { dayKey, parseDay, shiftDay } from "./personal-todo-calendar-date.ts";
+import { dayDate, dayKey, shiftDay } from "./personal-todo-calendar-date.ts";
 
 export const PersonalTodoRepeats = [
   "none",
@@ -79,7 +79,7 @@ function addMonthsClamped(base: Date, months: number): Date {
 
 export function nextRepeatDueAt(dueAt: string | null, repeat: PersonalTodoRepeat): string | null {
   if (repeat === "none") return dueAt;
-  const baseDate = dueAt ? (parseDay(dueAt.slice(0, 10)) ?? new Date()) : new Date();
+  const baseDate = dueAt ? (dayDate(dueAt.slice(0, 10)) ?? new Date()) : new Date();
   let nextDate: Date;
   if (repeat === "daily") {
     nextDate = shiftDay(baseDate, 1);

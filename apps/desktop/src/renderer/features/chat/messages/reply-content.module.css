@@ -17,10 +17,10 @@
   background: var(--tert);
   color: var(--text2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
   text-align: start;
-  transition: background-color 180ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .toggle:hover {
   background: color-mix(in srgb, var(--chat-c, var(--text2)) 10%, var(--tert));
@@ -30,7 +30,7 @@
 }
 .toggle svg {
   flex: none;
-  transition: transform 200ms var(--ease-out);
+  transition: transform var(--dur-small) var(--ease-out);
 }
 .toggle:focus-visible {
   outline: 2px solid var(--accent);
@@ -41,7 +41,7 @@
   padding: 2px 12px;
   border-inline-start: 2px solid color-mix(in srgb, var(--chat-c, var(--b2)) 30%, transparent);
   overflow-wrap: anywhere;
-  animation: unfold 260ms var(--ease-out);
+  animation: unfold var(--dur-base) var(--ease-out);
 }
 .details p {
   margin: 0 0 8px;
@@ -78,6 +78,6 @@ div.citations {
   margin: 0;
 }
 .citations small {
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   opacity: 0.8;
 }

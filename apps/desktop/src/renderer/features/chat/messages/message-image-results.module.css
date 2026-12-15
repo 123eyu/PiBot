@@ -18,7 +18,7 @@
 }
 .card > header span {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
 }
 .results {
@@ -47,7 +47,7 @@
 .label,
 .failure {
   padding-inline: 2px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .label {
   font-weight: 600;
@@ -63,7 +63,7 @@
 }
 .failureAction {
   padding-inline: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .image,
 .image img {

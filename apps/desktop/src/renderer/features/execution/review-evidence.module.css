@@ -1,6 +1,6 @@
 .panel {
   margin: 8px 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   min-width: 0;
 }
 .panel summary {
@@ -40,7 +40,7 @@
 }
 .title {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .body {
@@ -64,7 +64,7 @@
 .time {
   margin-left: auto;
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .recordDetails {
   width: 100%;

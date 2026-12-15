@@ -30,7 +30,7 @@
   margin: 0 0 14px;
 }
 .sourceGroupHead {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--text2);
 }
@@ -43,7 +43,7 @@
   background: none;
   color: var(--text2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   cursor: pointer;
 }
@@ -57,10 +57,10 @@
 }
 .codingCaret {
   flex: none;
-  transition: transform 150ms ease;
+  transition: transform var(--dur-quick) ease;
 }
 .codingSummary {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 400;
   color: var(--text2);
   opacity: 0.85;
@@ -78,13 +78,13 @@
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 6px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text);
 }
 .guideSteps {
   margin: 0;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.6;
   white-space: pre-line;
 }
@@ -95,7 +95,7 @@
   gap: 6px 10px;
   margin-top: 8px;
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .localHintWrap {
   margin: 0 0 18px;
@@ -119,7 +119,7 @@
   background: none;
   color: var(--text2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   cursor: pointer;
 }
@@ -138,7 +138,7 @@
   border-radius: 10px;
   background: var(--side);
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
@@ -157,8 +157,8 @@
   text-align: left;
   cursor: pointer;
   transition:
-    transform 160ms var(--ease-out),
-    border-color 160ms ease;
+    transform var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) ease;
 }
 .sourceTile:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--page-c, var(--text)) 35%, transparent);
@@ -196,7 +196,7 @@
   justify-content: center;
   background: var(--avatar-blue);
   color: var(--on-tone);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 700;
 }
 .sourceLogo {
@@ -209,7 +209,7 @@
   min-width: 0;
 }
 .sourceText strong {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -220,7 +220,7 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   line-height: 1.35;
   color: var(--text2);
 }
@@ -260,7 +260,7 @@
   border-radius: 12px;
   background: var(--side);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
 }
 .listExtras {
@@ -289,12 +289,12 @@
   min-width: 0;
 }
 .extraText strong {
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .extraText small {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .listToolbar {
   display: flex;
@@ -312,7 +312,7 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .searchInput::placeholder {
   color: var(--text2);
@@ -323,7 +323,7 @@
 }
 .listMeta {
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .convList {
   display: flex;
@@ -377,7 +377,7 @@
   min-width: 0;
 }
 .convTitle {
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 500;
   color: var(--text);
   overflow: hidden;
@@ -391,19 +391,19 @@
   background: var(--side);
   border: 1px solid var(--b2);
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 .convMeta {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .convInUseNote {
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   line-height: 1.4;
 }
 .card {
@@ -460,7 +460,7 @@
   background: var(--avatar-orange);
   color: var(--on-tone);
   font-weight: 700;
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 .stripText {
   display: flex;
@@ -471,7 +471,7 @@
 }
 .stripText small {
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .tabs {
   width: min(560px, 100%);
@@ -491,7 +491,7 @@
 }
 .hint {
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 400;
   text-align: end;
   overflow-wrap: anywhere;
@@ -521,7 +521,7 @@
 }
 .meta {
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .link {
   padding: 0;
@@ -529,7 +529,7 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   cursor: pointer;
 }
@@ -546,7 +546,7 @@
   align-items: center;
   gap: 4px;
   color: var(--ok);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 /* A destination chip: a Bot, 关于你 or a folder, with a caret; it wraps rather than overflows. */
 .chip {
@@ -562,7 +562,7 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
 }
 /* A text-only chip in a section title (整组改到), a little lower than the row chips. */
@@ -570,7 +570,7 @@
   flex: none;
   height: 26px;
   padding: 0 7px 0 10px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .chip:hover,
 .chip[aria-expanded="true"] {
@@ -606,7 +606,7 @@
 .menuLabel {
   padding: 6px 10px 4px;
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 .menuItem {
@@ -636,7 +636,7 @@
 .diffPath {
   margin: 0 0 8px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .diff pre {
@@ -645,7 +645,7 @@
   overflow: auto;
   color: var(--ok);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -660,7 +660,7 @@
 .diffFoot span {
   flex: 1 1 160px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .compare {
   display: grid;
@@ -678,14 +678,14 @@
 .compare h3 {
   margin: 0 0 6px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 .compare p {
   max-height: 180px;
   margin: 0;
   overflow: auto;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -695,7 +695,7 @@
   flex-direction: column;
   gap: 4px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .notes p {
   margin: 0;
@@ -718,7 +718,7 @@
   border-radius: 10px;
   background: var(--side);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.45;
 }
 .footerSpacer {
@@ -728,7 +728,7 @@
   flex: 1 1 220px;
   min-width: 0;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .summary strong {
   color: var(--text);

@@ -17,7 +17,7 @@
   border-radius: 9px;
   background: var(--accentBg);
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .header > button {
   -webkit-app-region: no-drag;
@@ -43,7 +43,7 @@
 .subtitle,
 .note {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 18px;
 }
 .note {
@@ -60,7 +60,7 @@
   padding: 8px 20px;
   background: var(--tert);
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   border-bottom: 1px solid var(--b1);
 }
 /* Rounds bar: a soft band with a violet-to-pink progress line; paused turns amber. */
@@ -71,7 +71,7 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--card) 70%, transparent);
   box-shadow: var(--shadow-soft);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .rounds[data-paused] {
   background: var(--warnBg);
@@ -109,7 +109,7 @@
   height: 100%;
   border-radius: 6px;
   background: linear-gradient(90deg, var(--avatar-violet), var(--avatar-pink));
-  transition: width 400ms var(--ease-out);
+  transition: width var(--dur-scene) var(--ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
   .roundsBar > i {
@@ -125,7 +125,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .rounds .toggle {
   flex: none;
@@ -138,7 +138,7 @@
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   padding-bottom: 8px;
 }
 .taskHeader > span {
@@ -156,7 +156,7 @@
   color: var(--text);
   text-align: left;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   cursor: pointer;
 }
 .task:hover {
@@ -187,7 +187,7 @@
 .taskText strong {
   display: block;
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 400;
 }
 .taskText > span {
@@ -216,7 +216,7 @@
   flex: none;
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   line-height: 1.4;
   white-space: nowrap;
   color: var(--text2);
@@ -253,7 +253,7 @@
   background: transparent;
   color: var(--text2);
   font: inherit;
-  font-size: 11px;
+  font-size: var(--font-size-small);
   text-align: left;
 }
 button.taskSource,
@@ -282,8 +282,8 @@ button.taskSource:hover,
   background: var(--card);
   box-shadow: var(--shadow-soft);
   color: var(--text);
-  font-size: 12px;
-  transition: background-color 160ms ease;
+  font-size: var(--font-size-small);
+  transition: background-color var(--dur-quick) ease;
 }
 .assignmentLine:hover {
   color: var(--text);
@@ -330,7 +330,7 @@ button.taskSource:hover,
 }
 .threadMetadata {
   padding: 0 16px 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .folderText {
   flex: 1;
@@ -340,7 +340,7 @@ button.taskSource:hover,
 .folderText small {
   display: block;
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 button.taskSource:focus-visible,
 .assignmentLine:focus-visible,
@@ -379,7 +379,7 @@ button.taskSource:focus-visible,
 }
 .label,
 .threadTitle {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   margin: 0;
 }
@@ -387,7 +387,7 @@ button.taskSource:focus-visible,
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .field input,
 .field textarea {
@@ -416,7 +416,7 @@ button.taskSource:focus-visible,
 .memberName small {
   display: block;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .memberOpen {
   display: flex;
@@ -465,7 +465,7 @@ button.taskSource:focus-visible,
   grid-template-columns: minmax(60px, auto) minmax(0, 1fr);
   gap: 10px 12px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .memberFacts dt,
 .memberLegacy {
@@ -478,17 +478,17 @@ button.taskSource:focus-visible,
 .memberLegacy {
   display: block;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .confirm {
   border: 1px solid var(--danger);
   border-radius: var(--radius-row);
   padding: 12px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .error {
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   padding: 8px 16px;
   margin: 0;
 }
@@ -509,7 +509,7 @@ button.taskSource:focus-visible,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 /* Who is replying reads as a breathing pill in the group colour. */
 .run > span:first-child {
@@ -528,7 +528,7 @@ button.taskSource:focus-visible,
   height: 6px;
   border-radius: 50%;
   background: var(--chat-c, var(--avatar-teal));
-  animation: runBreath 1.6s ease-in-out infinite;
+  animation: runBreath var(--dur-loading) ease-in-out infinite;
 }
 @keyframes runBreath {
   50% {
@@ -547,7 +547,7 @@ button.taskSource:focus-visible,
   padding: 3px 12px;
   border-radius: var(--radius-pill);
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .run > .stopRun:hover:not(:disabled) {
   background: var(--dangerBg);
@@ -563,7 +563,7 @@ button.taskSource:focus-visible,
   min-width: 0;
   gap: 4px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .mentionAnchor {
   position: relative;
@@ -584,11 +584,28 @@ button.taskSource:focus-visible,
   border-radius: 14px;
   background: var(--card);
   box-shadow: var(--shadow-soft);
+  animation: mentionIn var(--dur-small) var(--ease-out);
+}
+@keyframes mentionIn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--move-menu));
+  }
+}
+@keyframes groupFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mentions {
+    animation: groupFadeIn var(--dur-reduced-motion) ease-out;
+  }
 }
 .mentionHeading {
   padding: 6px 10px 4px;
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 .mention {
@@ -617,7 +634,7 @@ button.taskSource:focus-visible,
 }
 .mention small {
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .mentionName {
   display: flex;
@@ -659,13 +676,13 @@ button.taskSource:focus-visible,
   border-radius: 14px;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   overflow-wrap: anywhere;
 }
 .threadCard b {
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .task:focus-visible,
 .mention:focus-visible {
@@ -708,11 +725,11 @@ button.taskSource:focus-visible,
 /* Group panel cleanup. Theme tokens only. */
 .panelName {
   margin-top: 6px;
-  font-size: 18px;
+  font-size: var(--font-size-page-title);
   font-weight: 650;
 }
 .panelLine {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .memberList {
@@ -735,7 +752,7 @@ button.taskSource:focus-visible,
   background: transparent;
   color: var(--text2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
 }
 .filterText[aria-pressed="true"] {
@@ -754,13 +771,13 @@ button.taskSource:focus-visible,
   border-radius: 4px;
 }
 .fieldTitle {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text2);
 }
 .fieldNote {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   color: var(--text2);
 }
@@ -775,11 +792,11 @@ button.taskSource:focus-visible,
   gap: 10px;
   padding: 22px 16px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .emptyCard > strong {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   color: var(--text);
 }
 .emptyIcon {
@@ -793,7 +810,7 @@ button.taskSource:focus-visible,
 .emptyButton {
   min-height: 34px;
   padding: 6px 16px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .fileRow {
   width: 100%;
@@ -834,7 +851,7 @@ button.taskSource:focus-visible,
 }
 .taskDetailTitle {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-body);
   overflow-wrap: anywhere;
 }
 .taskDetailOwner {
@@ -842,11 +859,11 @@ button.taskSource:focus-visible,
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .taskFold {
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .taskFold > summary {
@@ -927,19 +944,19 @@ button.taskSource:focus-visible,
   gap: 6px;
   min-height: 30px;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .taskWorkspace h3 {
   margin: 0 0 10px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .taskExecutionGroup {
   margin-top: 12px;
 }
 .taskExecutionGroup h4 {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -953,7 +970,7 @@ button.taskSource:focus-visible,
   display: grid;
   gap: 8px;
   margin: 10px 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .groupUsage > div {
   display: flex;
@@ -1015,12 +1032,12 @@ button.taskSource:focus-visible,
 }
 .taskFailure > p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   color: var(--text2);
 }
 .taskFailureTitle {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
@@ -1042,7 +1059,7 @@ button.taskSource:focus-visible,
   padding: 8px 10px;
   border: 1px solid var(--b1);
   border-radius: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   min-width: 0;
 }
 .handoffHead {
@@ -1055,7 +1072,7 @@ button.taskSource:focus-visible,
 }
 .handoffState {
   flex: none;
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 400;
   color: var(--text2);
 }
@@ -1083,7 +1100,7 @@ button.taskSource:focus-visible,
 .handoffList code,
 .handoff .note code {
   margin-right: 6px;
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .handoffItems {
   display: flex;
@@ -1125,7 +1142,7 @@ button.taskSource:focus-visible,
   align-items: center;
   gap: 6px;
   margin: 4px 2px 8px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   letter-spacing: 0.03em;
   color: var(--text2);
@@ -1162,8 +1179,8 @@ button.taskSource:focus-visible,
   background: var(--card);
   box-shadow: var(--shadow-soft);
   transition:
-    transform 180ms var(--ease-out),
-    box-shadow 180ms ease;
+    transform var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) ease;
 }
 .taskWorkspace .taskRow:hover {
   transform: translateY(-1px);
@@ -1171,7 +1188,7 @@ button.taskSource:focus-visible,
 .taskWorkspace .taskRow .task {
   flex: 1;
   padding: 9px 4px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   border-radius: 10px;
 }
 .taskWorkspace .taskRow .task:hover {
@@ -1183,7 +1200,7 @@ button.taskSource:focus-visible,
 .taskWorkspace .taskStatus {
   padding: 2px 8px;
   border-radius: var(--radius-pill);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   background: var(--tert);
 }
 .taskWorkspace .taskStatus:is([data-status="running"], [data-status="open"]) {
@@ -1201,7 +1218,7 @@ button.taskSource:focus-visible,
 }
 .taskWorkspace .closedTasks {
   margin-top: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 .taskWorkspace .taskFailure {
@@ -1247,7 +1264,7 @@ button.taskSource:focus-visible,
 .taskWorkspace .handoffList {
   grid-template-columns: 88px minmax(0, 1fr);
   gap: 6px 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .taskWorkspace .handoffState {
   padding: 2px 8px;
@@ -1266,7 +1283,7 @@ button.taskSource:focus-visible,
 .taskWorkspace .taskActions > button {
   min-height: 32px;
   padding: 4px 14px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 @media (prefers-reduced-motion: reduce) {
   .taskWorkspace .taskRow {
@@ -1299,8 +1316,8 @@ button.taskSource:focus-visible,
   padding: 10px 6px 8px;
   text-align: center;
   transition:
-    background-color 150ms ease,
-    transform 180ms var(--ease-out);
+    background-color var(--dur-quick) ease,
+    transform var(--dur-quick) var(--ease-out);
 }
 .memberList .memberOpen:hover:not(:disabled) {
   transform: translateY(-1px);
@@ -1309,10 +1326,10 @@ button.taskSource:focus-visible,
   display: none;
 }
 .memberList .memberName {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .memberList .memberName small {
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .memberList > .member[data-coordinator] .memberOpen > :first-child {
   border-radius: 50%;
@@ -1412,8 +1429,8 @@ button.taskSource:focus-visible,
   background: var(--tert);
   cursor: pointer;
   transition:
-    background-color 160ms ease,
-    border-color 160ms ease;
+    background-color var(--dur-quick) ease,
+    border-color var(--dur-quick) ease;
 }
 .resultOption[data-on] {
   border-color: var(--avatar-teal);
@@ -1470,18 +1487,18 @@ button.taskSource:focus-visible,
     0 0 0 4px var(--avatar-amber);
 }
 .memberCard > strong {
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 .memberCardRole {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .stack > .memberFacts {
   padding: 12px 14px;
   border-radius: 14px;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .memberEdit {
   display: flex;
@@ -1525,9 +1542,9 @@ button.taskSource:focus-visible,
   background: var(--tert);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
-  transition: box-shadow 150ms ease;
+  transition: box-shadow var(--dur-quick) ease;
 }
 .settingsInput:focus-visible,
 .announcementInput:focus-visible {
@@ -1552,10 +1569,10 @@ button.taskSource:focus-visible,
   background: var(--tert);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.55;
   resize: vertical;
-  transition: box-shadow 150ms ease;
+  transition: box-shadow var(--dur-quick) ease;
 }
 @media (prefers-reduced-motion: reduce) {
   .settingsInput,
@@ -1587,7 +1604,7 @@ button.taskSource:focus-visible,
   border-radius: 7px;
   background: var(--tert);
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .taskDetailTags > span[data-tone="ok"] {
   background: var(--okBg);
@@ -1621,7 +1638,7 @@ button.taskSource:focus-visible,
   min-width: 0;
   padding: 6px 8px;
   border-radius: 9px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1700,8 +1717,14 @@ button.taskSource:focus-visible,
   border-radius: 12px;
   background: color-mix(in srgb, var(--card) 92%, transparent);
   box-shadow: var(--shadow-soft);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text);
+  animation: mentionIn var(--dur-small) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .runBar {
+    animation: groupFadeIn var(--dur-reduced-motion) ease-out;
+  }
 }
 .runBar[data-paused],
 .runBar[data-choice] {
@@ -1791,10 +1814,10 @@ button.taskSource:focus-visible,
 }
 @media (prefers-reduced-motion: no-preference) {
   .runBarDot {
-    animation: runBarPulse 1.6s ease-in-out infinite;
+    animation: runBarPulse var(--dur-loading) ease-in-out infinite;
   }
   .runBar[data-choice] .runBarDot {
-    animation: runBarChoicePulse 1.6s ease-in-out infinite;
+    animation: runBarChoicePulse var(--dur-loading) ease-in-out infinite;
   }
 }
 @keyframes runBarPulse {
@@ -1863,14 +1886,14 @@ button.taskSource:focus-visible,
   min-width: 0;
 }
 .briefFlowText > span {
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .briefFlowText > strong {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -1902,13 +1925,13 @@ button.taskSource:focus-visible,
 }
 .briefCardHead > h3 {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 700;
   color: var(--text);
 }
 .briefCardNote {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   white-space: nowrap;
 }
@@ -1918,11 +1941,11 @@ button.taskSource:focus-visible,
   gap: 6px;
   min-width: 0;
   padding-inline-start: 38px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .briefMarkdown {
   min-width: 0;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.7;
   overflow-wrap: anywhere;
   color: var(--text);
@@ -1949,7 +1972,7 @@ button.taskSource:focus-visible,
 }
 .briefMarkdown code {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .briefMarkdown pre {
   max-width: 100%;
@@ -1980,13 +2003,13 @@ button.taskSource:focus-visible,
   border: 2px dashed var(--b3);
 }
 .briefMuted {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   white-space: nowrap;
 }
 .briefNote {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .briefInputFile {
@@ -2060,7 +2083,7 @@ button.taskSource:focus-visible,
 .briefInputs dd[data-kind="file"],
 .briefInputs dd[data-kind="folder"] {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .briefProgress {
   height: 6px;
@@ -2074,7 +2097,7 @@ button.taskSource:focus-visible,
   height: 100%;
   border-radius: 3px;
   background: var(--ok);
-  transition: width 240ms var(--ease-out);
+  transition: width var(--dur-base) var(--ease-out);
 }
 .briefRows {
   display: flex;
@@ -2126,7 +2149,7 @@ button.briefRowButton:focus-visible {
   min-width: 7em;
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2144,7 +2167,7 @@ button.briefRowButton:focus-visible {
   overflow-wrap: anywhere;
 }
 .briefCheckText > small {
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   color: var(--danger);
 }
 .briefTag {
@@ -2155,7 +2178,7 @@ button.briefRowButton:focus-visible {
   border-radius: var(--radius-pill);
   background: var(--tert);
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -2165,7 +2188,7 @@ button.briefRowButton:focus-visible {
   align-items: center;
   gap: 6px 8px;
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .briefNextStep {
@@ -2195,13 +2218,13 @@ button.briefRowButton:focus-visible {
   border: 1px solid var(--b2);
   border-radius: var(--radius-pill);
   color: var(--accent);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 .briefRaw {
   min-width: 0;
   margin: 2px 2px 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .briefRaw > summary {

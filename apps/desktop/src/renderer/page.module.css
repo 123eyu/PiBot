@@ -38,16 +38,16 @@ body {
   align-items: center;
   gap: 6px;
   text-align: center;
-  animation: rise 450ms var(--ease-out);
+  animation: rise var(--dur-scene) var(--ease-out);
 }
 .card h1 {
   margin: 10px 0 0;
-  font-size: 20px;
+  font-size: var(--font-size-page-title);
 }
 .card p {
   margin: 0;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 @keyframes rise {
   from {

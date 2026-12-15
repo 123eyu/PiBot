@@ -2,7 +2,7 @@
   flex: none;
   color: var(--ok);
   font-size: var(--font-size-small);
-  animation: saved 2s var(--ease-out) both;
+  animation: saved var(--dur-loading) var(--ease-out) both;
 }
 .relocation.relocation {
   animation: relocation var(--dur-upgrade) var(--ease-out);

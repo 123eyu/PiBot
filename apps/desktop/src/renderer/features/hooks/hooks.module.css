@@ -10,8 +10,8 @@
   background: var(--tert);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12.5px;
-  transition: box-shadow 150ms ease;
+  font-size: var(--font-size-secondary);
+  transition: box-shadow var(--dur-quick) ease;
 }
 .command:focus-visible {
   outline: none;
@@ -34,16 +34,16 @@
   flex-direction: column;
   gap: 2px;
   padding: 0 12px 10px 52px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .field > small {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 1.5;
 }
 .saved {
-  animation: savedFade 2.5s ease forwards;
+  animation: savedFade var(--dur-breathe) ease forwards;
 }
 @keyframes savedFade {
   70% {

@@ -20,7 +20,7 @@
 }
 .heading {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 .text,
 .persona {
@@ -41,7 +41,7 @@
 }
 .note {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .error {
@@ -59,17 +59,17 @@
   padding: 8px 12px;
   border-radius: 12px;
   background: var(--warnBg);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .list {
   margin: 0;
   padding-inline-start: 18px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .file {
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .code {
   max-height: 240px;
@@ -79,7 +79,7 @@
   border-radius: 12px;
   background: var(--tert);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -115,10 +115,10 @@
   padding: 8px 12px;
   border-radius: 12px;
   background: var(--tert);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .persona.persona {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .error.error {
   padding: 8px 12px;
@@ -143,7 +143,7 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 150ms;
+  transition: background var(--dur-quick);
 }
 .professions:hover:enabled {
   background: var(--hover);

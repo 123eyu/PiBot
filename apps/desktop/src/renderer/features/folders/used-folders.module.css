@@ -37,7 +37,7 @@
   padding: 3px 11px;
   border-radius: var(--radius-pill);
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .forget:enabled:hover {
   color: var(--danger);
@@ -62,6 +62,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }

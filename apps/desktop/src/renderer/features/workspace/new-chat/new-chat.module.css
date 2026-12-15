@@ -26,7 +26,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 .input:focus-visible {
   outline: none;
@@ -58,7 +58,7 @@
   border-radius: 12px;
   background: transparent;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--font-size-body);
   color: var(--text);
   text-align: left;
   cursor: pointer;
@@ -93,7 +93,7 @@
   align-items: center;
   gap: 8px;
   padding: 12px 12px 4px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   color: var(--text2);
 }
@@ -132,13 +132,13 @@
   text-overflow: ellipsis;
 }
 .subtitle {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .note {
   padding: 8px 12px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 /* An empty section reads as a quiet line inside it, aligned with the rows. */
@@ -147,7 +147,7 @@
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--tert);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .banner {
@@ -156,7 +156,7 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--avatar-teal) 10%, transparent);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .chip {
   display: flex;
@@ -174,7 +174,7 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 .removeChip {
   min-height: 20px;
@@ -229,17 +229,17 @@
   gap: 14px;
 }
 .heading {
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   margin: 0;
 }
 .hint {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   margin: 2px 0 0;
 }
 .fieldLabel {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .description {
@@ -249,7 +249,7 @@
   border: 0;
   border-radius: 12px;
   font: inherit;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   color: var(--text);
   background: var(--tert);
   resize: vertical;
@@ -296,7 +296,7 @@
 }
 .cardTitle {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
 }
 .cardTitle::before {
@@ -365,7 +365,7 @@
 .botFooter > span,
 .groupFooter > span {
   flex: 1 1 120px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .avatarPreview {

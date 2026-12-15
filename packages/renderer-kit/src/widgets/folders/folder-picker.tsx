@@ -265,6 +265,7 @@ export function FolderPicker({
             id={id}
             role="dialog"
             aria-label={heading ?? t("folders.title")}
+            data-placement={placement}
             className={`${styles.panel} ${styles[variant]}`}
             style={position}
             onKeyDown={(event) => {

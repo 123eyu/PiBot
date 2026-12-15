@@ -10,7 +10,7 @@
 }
 .head strong {
   display: block;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 650;
 }
 .head p {
@@ -25,7 +25,7 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   background: color-mix(in srgb, var(--avatar-blue) 10%, transparent);
   color: var(--ink-blue);
 }
@@ -38,7 +38,7 @@
   color: var(--danger);
 }
 .band strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .band p {
   margin: 0;
@@ -55,7 +55,7 @@
 }
 .link {
   color: var(--accent);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   text-decoration: none;
 }
@@ -66,11 +66,11 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .manual summary {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   cursor: pointer;
 }
