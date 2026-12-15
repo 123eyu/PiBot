@@ -695,6 +695,35 @@ button.stepText {
 .childSummary {
   flex: 0 0 auto;
 }
+.questionActionCard {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.questionActionCard fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.questionActionCard textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--b2);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 8px;
+  font: inherit;
+  resize: vertical;
+}
+.questionPrompt {
+  display: block;
+  margin-bottom: 6px;
+}
 .questionCard {
   border: 1px solid var(--b2);
   border-radius: 14px;
@@ -1226,9 +1255,13 @@ button.stepText {
 }
 /* An execution pause under a reply reads as a toned band, like the chat's status lines. */
 .pauseBand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   align-self: flex-start;
   margin: 6px 0 0;
-  padding: 7px 14px;
+  padding: 7px 12px 7px 14px;
   border-radius: 12px;
   font-size: 12.5px;
   background: color-mix(in srgb, var(--avatar-blue) 11%, transparent);
@@ -1237,6 +1270,17 @@ button.stepText {
 .pauseBand[data-tone="warn"] {
   background: var(--warnBg);
   color: var(--warn);
+}
+.pauseText {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.pauseActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
 }
 /* Empty tasks page: a tile, the bold title and one note, like the other side-pane pages. */
 .paneEmpty {
@@ -1542,37 +1586,81 @@ button.stepText {
 
 .receiptSections {
   display: grid;
-  gap: 12px;
-  margin: 10px 0;
+  gap: 10px;
+  margin: 10px 0 4px;
 }
 
-.receiptSections section {
-  min-width: 0;
-}
-
-.receiptSections section + section {
-  border-top: 1px solid var(--b1);
-  padding-top: 8px;
-}
-
-.receiptSections dl {
-  margin: 4px 0;
-}
-
-.receiptSections dl > div {
+.receiptSummary {
   display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-row);
+  background: var(--tert);
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+
+.receiptSummary > svg {
+  flex: none;
+  color: var(--ok);
+}
+
+.receiptQuestion {
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--b1);
+}
+
+.receiptQuestion h4 {
+  margin: 0 0 6px;
+  color: var(--text);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.receiptRows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.receiptRow {
+  display: flex;
+  align-items: baseline;
   justify-content: space-between;
   gap: 12px;
+  padding-block: 2px;
+  font-size: var(--font-size-secondary);
 }
 
-.receiptSections dd {
-  margin: 0;
+.receiptRow > span {
+  color: var(--text2);
+}
+
+.receiptRow > strong {
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   text-align: end;
 }
 
-.receiptSections section > span {
+.receiptCode {
   display: block;
+  margin-top: 4px;
   color: var(--text2);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+}
+
+.receiptEmpty,
+.receiptNote,
+.receiptFootnote {
+  margin: 4px 0 0;
+  color: var(--text2);
+  font-size: var(--font-size-small);
 }
 
 .planSegments {

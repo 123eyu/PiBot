@@ -292,8 +292,24 @@
 .badgeCompactIcon {
   display: none;
 }
-/* Keep the warning colours and the original one-click off action in the narrowest header. */
+/* Keep the warning colours and the original one-click off action in narrow headers and composers. */
 @container chat-header (max-width: 680px) {
+  .badge {
+    padding: 0;
+  }
+  .badgeLabel,
+  .badgeClose {
+    display: none;
+  }
+  .badgeOff {
+    width: 26px;
+    height: 26px;
+  }
+  .badgeCompactIcon {
+    display: block;
+  }
+}
+@container chat-column (max-width: 680px) {
   .badge {
     padding: 0;
   }

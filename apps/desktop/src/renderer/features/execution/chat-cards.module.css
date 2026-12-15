@@ -64,17 +64,10 @@
   transition: width 400ms var(--ease-out);
 }
 
-/* 需要你决定: a washed header with a mark in the conversation's colour, options as soft rows. */
+/* 需要你决定: colour tokens and soft option rows inside ActionCard. */
 .question.question {
   --q: var(--chat-c, var(--avatar-violet));
   --q-ink: var(--chat-ink, var(--ink-violet));
-  gap: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 18px;
-  background: var(--card);
-  box-shadow: var(--shadow-soft);
   animation: rise 400ms var(--ease-out) both;
 }
 .questionHead {

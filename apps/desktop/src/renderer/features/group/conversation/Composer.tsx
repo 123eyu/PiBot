@@ -297,7 +297,7 @@ export function GroupComposer({
     everyone.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) &&
     members.length > 0;
   const everyoneBots = showEveryone ? members.filter((member) => !member.archivedAt) : [];
-  const everyoneTokens = everyoneBots.map((member) => "@" + member.name).join(" ");
+  const everyoneTokens = everyoneBots.map((member) => `@${member.name}`).join(" ");
   const allPickIds = pickedMentions(everyoneTokens, everyoneBots, everyoneBots);
   const exceedsMentionLimit = allPickIds.length !== everyoneBots.length;
   const options = [...matchingMembers, ...(everyoneBots.length ? [null] : []), ...nonMembers];
@@ -314,7 +314,7 @@ export function GroupComposer({
     // have to guess between members (names are unique now, older data may still repeat one).
     const picked = bot ? [bot] : everyoneBots;
     picks.current = [...picks.current, ...picked.map(({ id, name }) => ({ id, name }))];
-    const prefix = text.slice(0, start) + picked.map((member) => "@" + member.name).join(" ") + " ";
+    const prefix = `${text.slice(0, start) + picked.map((member) => `@${member.name}`).join(" ")} `;
     history.edit(prefix + text.slice(caret));
     setCaret(prefix.length);
     setDismissed(true);
@@ -479,7 +479,7 @@ export function GroupComposer({
                     type="button"
                     role="option"
                     key="everyone"
-                    id={id + "-" + index}
+                    id={`${id}-${index}`}
                     className={styles.mention}
                     aria-selected={activeOption === index}
                     aria-disabled={exceedsMentionLimit || undefined}

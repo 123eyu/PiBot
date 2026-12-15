@@ -71,8 +71,7 @@ export async function exportSkillPackages(
             url: pinned ?? origin.url,
             subpath: origin.subpath,
           });
-        const source =
-          record.importSource ?? (locator && locator.success ? locator.data : undefined);
+        const source = record.importSource ?? (locator?.success ? locator.data : undefined);
         skills.push({
           folder: record.path.slice("skills/".length),
           enabled: false,

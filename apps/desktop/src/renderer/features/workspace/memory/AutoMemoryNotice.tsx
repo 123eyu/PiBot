@@ -26,33 +26,18 @@ export function AutoMemoryNotice({
     proposal.ownerId ?? (scope === "user" ? "user" : scope === "bot" ? proposal.botId : undefined);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const [fading, setFading] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
-    if (receipt) return;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const dismiss = () => controller.dismissNotice(proposal.id);
-    const reduced = () => {
-      if (motion.matches && fading) dismiss();
-    };
-    motion.addEventListener("change", reduced);
-    if (hovered || focused || busy) setFading(false);
-    else if (fading) timer = setTimeout(dismiss, motion.matches ? 0 : 180);
-    else
-      timer = setTimeout(() => {
-        if (motion.matches) dismiss();
-        else setFading(true);
-      }, AUTO_NOTICE_MS);
-    return () => {
-      clearTimeout(timer);
-      motion.removeEventListener("change", reduced);
-    };
-  }, [controller, proposal.id, hovered, focused, busy, fading, receipt]);
+    if (receipt || collapsed) return;
+    if (hovered || focused || busy) return;
+    const timer = setTimeout(() => setCollapsed(true), AUTO_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [hovered, focused, busy, collapsed, receipt]);
   return (
     <fieldset
       aria-label={t("workspace.memory")}
       className={`${styles.item} ${styles.autoNotice}`}
-      data-fading={(!receipt && fading) || undefined}
+      data-collapsed={(!receipt && collapsed) || undefined}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocusCapture={() => setFocused(true)}
@@ -68,10 +53,10 @@ export function AutoMemoryNotice({
           )}{" "}
           · {t(`workspace.category.${proposal.category ?? "other"}`)}
         </strong>
-        <MemoryScopeLabel scope={proposal.scope} />
+        {(!collapsed || receipt) && <MemoryScopeLabel scope={proposal.scope} />}
       </div>
       <div className={styles.noticeBody}>
-        <p>{proposal.text}</p>
+        <p title={proposal.text}>{proposal.text}</p>
         <Button
           variant="secondary"
           disabled={busy}

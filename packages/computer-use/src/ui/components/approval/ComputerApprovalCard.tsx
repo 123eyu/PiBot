@@ -17,7 +17,7 @@ import {
   useSettings,
   useWorkspace,
 } from "@pibot/renderer-kit";
-import { Button, Icon, SegmentedControl } from "@pibot/ui";
+import { ActionCard, Icon, SegmentedControl } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import styles from "../computer.module.css";
 import { computerErrorKey, isDesktopApp } from "../presentation.ts";
@@ -219,198 +219,192 @@ export function ComputerApprovalCard({
       ? t("computerUse.card.noticeProvider", { provider: request.providerName })
       : t("computerUse.card.noticeLocal")
     : t("computerUse.card.noticeNoImages");
+  const subtitle =
+    request.reason === "first" || (!acceptsImages && request.reason === "coordinates")
+      ? t("computerUse.card.subtitle")
+      : t(reasonKey);
+  const countdown =
+    remaining > 0 ? (
+      <span className={styles.countdownInline} role="timer">
+        <CountdownRing remaining={remaining} total={totalWindowMs} />
+        {t(pauses ? "approval.chatCountdown" : "approval.countdown", {
+          time: approvalCountdown(remaining),
+        })}
+      </span>
+    ) : (
+      <span role="status" className={styles.countdownInline}>
+        {t(paused ? "approval.paused" : "approval.awaitingExpiry")}
+      </span>
+    );
   return (
     <section
       tabIndex={-1}
       id={`approval-${approval.id}`}
-      className={`${approvalStyles.approval} ${inbox ? approvalStyles.inbox : styles.card}`}
-      data-tone="pink"
+      data-chat-awaiting="true"
       aria-label={t("computerUse.card.label")}
     >
-      <header className={styles.grantHeader}>
-        {bot ? (
-          <BotAvatar bot={bot} size={26} label={bot.name} />
-        ) : (
-          <span aria-hidden="true">
-            <MonitorIcon />
-          </span>
-        )}
-        <div className={styles.grantHeading}>
-          <strong>{approvalText(approval, language).title}</strong>
-          <p className={styles.grantSub}>
-            {request.reason === "first" || (!acceptsImages && request.reason === "coordinates")
-              ? t("computerUse.card.subtitle")
-              : t(reasonKey)}
-          </p>
-        </div>
-      </header>
-      <ApprovalExplanation {...approvalExplanation(approval, t)} />
-      <SystemPermissionRows compact />
-      <div className={styles.appPills}>
-        {apps.map((app) => {
-          const isLocked = app.blocked;
-          const always = inAlways(app.id);
-          if (isLocked) {
-            return (
-              <span key={app.id} className={styles.appPill} data-locked>
-                <LockIcon />
-                <span className={styles.appPillName}>{app.name}</span>
-                <span className={styles.pillHint} data-tone="danger">
-                  {t("computerUse.card.blocked")}
-                </span>
-              </span>
-            );
-          }
-          return (
-            <label key={app.id} className={styles.appPill}>
-              <input
-                type="checkbox"
-                checked={selected.has(app.id)}
-                disabled={disabled}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked;
-                  setSelected((old) => {
-                    const next = new Set(old);
-                    if (checked) next.add(app.id);
-                    else next.delete(app.id);
-                    return next;
-                  });
-                }}
-              />
-              <span className={styles.appPillName}>{app.name}</span>
-              {always ? (
-                <span className={styles.pillHint} data-tone="muted">
-                  {t("computerUse.card.inAlways")}
-                </span>
-              ) : (
-                app.suggested && (
-                  <span className={styles.pillHint}>{t("computerUse.card.suggested")}</span>
-                )
-              )}
-            </label>
-          );
-        })}
-      </div>
-      <div className={styles.durationRow}>
-        <span>{t("computerUse.card.duration")}</span>
-        <SegmentedControl<ComputerGrantChoiceDuration>
-          label={t("computerUse.card.duration")}
-          value={effectiveDuration}
-          disabled={disabled}
-          options={durationOptions}
-          onValueChange={setDuration}
-        />
-      </div>
-      <ul className={styles.cardNotices}>
-        <li>
-          <Icon name="image" size={13} />
-          <span>{screenNotice}</span>
-        </li>
-        <li>
-          <Icon name="shield" size={13} />
-          <span>{t("computerUse.card.noticePassword")}</span>
-        </li>
-      </ul>
-      {moreOpen && (
-        <div className={styles.morePanel}>
-          <label className={styles.optionRow}>
-            <input
-              type="checkbox"
-              checked={foregroundAsk}
-              disabled={disabled}
-              onChange={(event) => setForegroundAsk(event.currentTarget.checked)}
+      <ActionCard
+        variant={inbox ? "compact" : "chat"}
+        tone="confirmation"
+        title={approvalText(approval, language).title}
+        description={subtitle}
+        icon={
+          bot ? (
+            <BotAvatar bot={bot} size={26} label={bot.name} />
+          ) : (
+            <span aria-hidden="true">
+              <MonitorIcon />
+            </span>
+          )
+        }
+        headerEnd={countdown}
+        supplementary={
+          <button
+            type="button"
+            className={styles.moreToggle}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((open) => !open)}
+          >
+            {t(moreOpen ? "computerUse.card.hideDetails" : "computerUse.card.moreDetails")}
+            <Icon
+              name="chevron"
+              size={12}
+              className={moreOpen ? styles.chevronOpen : styles.chevronClosed}
             />
-            <span className={styles.optionText}>{t("computerUse.card.foregroundAsk")}</span>
-          </label>
-          {acceptsImages && (
+          </button>
+        }
+        dismiss={{
+          label: t("approval.deny"),
+          disabled,
+          onClick: () => void resolve("deny"),
+        }}
+        alternate={
+          error || expired ? { label: t("common.retry"), onClick: () => void refresh() } : undefined
+        }
+        primary={{
+          label: t("approval.allow"),
+          loading: busy,
+          disabled: !peer || expired || selected.size === 0,
+          onClick: () => void resolve("allow"),
+        }}
+      >
+        <ApprovalExplanation {...approvalExplanation(approval, t)} />
+        <SystemPermissionRows compact />
+        <div className={styles.appPills}>
+          {apps.map((app) => {
+            const isLocked = app.blocked;
+            const always = inAlways(app.id);
+            if (isLocked) {
+              return (
+                <span key={app.id} className={styles.appPill} data-locked>
+                  <LockIcon />
+                  <span className={styles.appPillName}>{app.name}</span>
+                  <span className={styles.pillHint} data-tone="danger">
+                    {t("computerUse.card.blocked")}
+                  </span>
+                </span>
+              );
+            }
+            return (
+              <label key={app.id} className={styles.appPill}>
+                <input
+                  type="checkbox"
+                  checked={selected.has(app.id)}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setSelected((old) => {
+                      const next = new Set(old);
+                      if (checked) next.add(app.id);
+                      else next.delete(app.id);
+                      return next;
+                    });
+                  }}
+                />
+                <span className={styles.appPillName}>{app.name}</span>
+                {always ? (
+                  <span className={styles.pillHint} data-tone="muted">
+                    {t("computerUse.card.inAlways")}
+                  </span>
+                ) : (
+                  app.suggested && (
+                    <span className={styles.pillHint}>{t("computerUse.card.suggested")}</span>
+                  )
+                )}
+              </label>
+            );
+          })}
+        </div>
+        <div className={styles.durationRow}>
+          <span>{t("computerUse.card.duration")}</span>
+          <SegmentedControl<ComputerGrantChoiceDuration>
+            label={t("computerUse.card.duration")}
+            value={effectiveDuration}
+            disabled={disabled}
+            options={durationOptions}
+            onValueChange={setDuration}
+          />
+        </div>
+        <ul className={styles.cardNotices}>
+          <li>
+            <Icon name="image" size={13} />
+            <span>{screenNotice}</span>
+          </li>
+          <li>
+            <Icon name="shield" size={13} />
+            <span>{t("computerUse.card.noticePassword")}</span>
+          </li>
+        </ul>
+        {moreOpen && (
+          <div className={styles.morePanel}>
             <label className={styles.optionRow}>
               <input
                 type="checkbox"
-                checked={coordinates}
+                checked={foregroundAsk}
                 disabled={disabled}
-                onChange={(event) => setCoordinates(event.currentTarget.checked)}
+                onChange={(event) => setForegroundAsk(event.currentTarget.checked)}
               />
-              <span className={styles.optionText}>
-                <span>{t("computerUse.card.coordinates")}</span>
-                <small>{t("computerUse.card.coordinatesNote")}</small>
-                {request.coordinatesRequested && (
-                  <small>{t("computerUse.card.coordinatesRequested")}</small>
-                )}
-              </span>
+              <span className={styles.optionText}>{t("computerUse.card.foregroundAsk")}</span>
             </label>
-          )}
-          {!paused && !external && !isRoutineCard && (
-            <p className={styles.moreNote}>{t("computerUse.card.alwaysNote")}</p>
-          )}
-          {!paused && canPreauthorize && (
-            <p className={styles.moreNote}>{t("routines.computerPreauth.allowApps")}</p>
-          )}
-          {nonPreauthReason && (
-            <p className={styles.moreNote}>{t(`routines.nonRememberable.${nonPreauthReason}`)}</p>
-          )}
-        </div>
-      )}
-      <footer className={styles.grantFooter}>
-        <div className={styles.grantStatus}>
-          {selected.size === 0 && remaining > 0 && (
-            <p role="status" className={approvalStyles.note}>
-              {t("computerUse.card.noneSelected")}
-            </p>
-          )}
-          {error && (
-            <p role="alert" className={approvalStyles.risk}>
-              {t(error)}
-            </p>
-          )}
-        </div>
-        <div className={styles.grantFooterBar}>
-          <div className={styles.grantMeta}>
-            {remaining > 0 ? (
-              <span className={styles.countdownInline} role="timer">
-                <CountdownRing remaining={remaining} total={totalWindowMs} />
-                {t(pauses ? "approval.chatCountdown" : "approval.countdown", {
-                  time: approvalCountdown(remaining),
-                })}
-              </span>
-            ) : (
-              <span role="status" className={styles.countdownInline}>
-                {t(paused ? "approval.paused" : "approval.awaitingExpiry")}
-              </span>
+            {acceptsImages && (
+              <label className={styles.optionRow}>
+                <input
+                  type="checkbox"
+                  checked={coordinates}
+                  disabled={disabled}
+                  onChange={(event) => setCoordinates(event.currentTarget.checked)}
+                />
+                <span className={styles.optionText}>
+                  <span>{t("computerUse.card.coordinates")}</span>
+                  <small>{t("computerUse.card.coordinatesNote")}</small>
+                  {request.coordinatesRequested && (
+                    <small>{t("computerUse.card.coordinatesRequested")}</small>
+                  )}
+                </span>
+              </label>
             )}
-            <button
-              type="button"
-              className={styles.moreToggle}
-              aria-expanded={moreOpen}
-              onClick={() => setMoreOpen((open) => !open)}
-            >
-              {t(moreOpen ? "computerUse.card.hideDetails" : "computerUse.card.moreDetails")}
-              <Icon
-                name="chevron"
-                size={12}
-                className={moreOpen ? styles.chevronOpen : styles.chevronClosed}
-              />
-            </button>
-          </div>
-          <div className={approvalStyles.actions}>
-            {(error || expired) && (
-              <Button variant="ghost" onClick={() => void refresh()}>
-                {t("common.retry")}
-              </Button>
+            {!paused && !external && !isRoutineCard && (
+              <p className={styles.moreNote}>{t("computerUse.card.alwaysNote")}</p>
             )}
-            <Button variant="secondary" disabled={disabled} onClick={() => void resolve("deny")}>
-              {t("approval.deny")}
-            </Button>
-            <Button
-              className={inbox ? undefined : styles.primary}
-              loading={busy}
-              disabled={!peer || expired || selected.size === 0}
-              onClick={() => void resolve("allow")}
-            >
-              {t("approval.allow")}
-            </Button>
+            {!paused && canPreauthorize && (
+              <p className={styles.moreNote}>{t("routines.computerPreauth.allowApps")}</p>
+            )}
+            {nonPreauthReason && (
+              <p className={styles.moreNote}>{t(`routines.nonRememberable.${nonPreauthReason}`)}</p>
+            )}
           </div>
-        </div>
-      </footer>
+        )}
+        {selected.size === 0 && remaining > 0 && (
+          <p role="status" className={approvalStyles.note}>
+            {t("computerUse.card.noneSelected")}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className={approvalStyles.risk}>
+            {t(error)}
+          </p>
+        )}
+      </ActionCard>
     </section>
   );
 }

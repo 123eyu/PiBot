@@ -15,6 +15,8 @@ export const executionZh = {
   "execution.topicReceiptEmpty": "这个话题还没有回复收据。",
   "execution.topicReceiptAsked": "问过你",
   "execution.topicReceiptMissingCost": "有些回复没有花费记录。",
+  "execution.topicReceiptSummary": "{runs} 次回复 · {requests} · {cost}",
+  "execution.topicReceiptSummary.one": "{runs} 次回复 · {requests} · {cost}",
   "execution.operationsCount": "动手次数（读写文件、运行命令等）",
   "execution.nextRunLimits": "下次运行的上限",
   "execution.costUnavailable": "费用算不出来",
@@ -66,6 +68,8 @@ export const executionZh = {
   "execution.pause.waiting_tasks": "正在等待子任务，完成后将核对结果并在允许时继续剩余计划。",
   "execution.pause.check_blocked": "自动检查尚未通过，计划执行已暂停，请先处理检查结果。",
   "execution.pause.review_summary": "独立审查已汇总；本次只审查，没有修改文件。",
+  "execution.pause.viewBlocker": "看卡在哪",
+  "execution.pause.tryAgain": "再试一轮",
 
   "execution.manageEntry": "管理此条目",
   "execution.manage": "管理",
@@ -189,6 +193,8 @@ export const executionEn: Record<keyof typeof executionZh, string> = {
   "execution.topicReceiptEmpty": "This topic has no reply receipts yet.",
   "execution.topicReceiptAsked": "Asked you",
   "execution.topicReceiptMissingCost": "Some replies have no cost record.",
+  "execution.topicReceiptSummary": "{runs} replies · {requests} · {cost}",
+  "execution.topicReceiptSummary.one": "{runs} reply · {requests} · {cost}",
   "execution.operationsCount": "Actions (file reads and writes, commands, and more)",
   "execution.nextRunLimits": "Next run’s limits",
   "execution.costUnavailable": "Cost unavailable",
@@ -257,6 +263,8 @@ export const executionEn: Record<keyof typeof executionZh, string> = {
     "The automatic check has not passed. Plan execution paused; resolve the check result first.",
   "execution.pause.review_summary":
     "Independent review summarized; this review did not modify files.",
+  "execution.pause.viewBlocker": "See where it stopped",
+  "execution.pause.tryAgain": "Try another round",
 
   "execution.manageEntry": "Manage this entry",
   "execution.manage": "Manage",

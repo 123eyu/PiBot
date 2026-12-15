@@ -212,6 +212,7 @@ export function renderChatHistory(screen: ChatScreenModel) {
             <Button
               variant="ghost"
               className={styles.earlier}
+              data-load-earlier
               loading={state.loadingMore}
               onClick={() => void loadMore()}
             >

@@ -6,7 +6,7 @@ import styles from "./app-menu.module.css";
 export function UserAvatar({
   size,
   image,
-  color = "blue",
+  color = "amber",
 }: {
   size: number;
   image?: string | null;
@@ -23,7 +23,8 @@ export function UserAvatar({
         {
           "--user-avatar-size": `${size}px`,
           "--user-avatar-color": `var(--avatar-${color})`,
-          "--user-avatar-ink": color === "gray" ? "var(--avatar-ink)" : "var(--on-tone)",
+          "--user-avatar-ink":
+            color === "gray" || color === "amber" ? "var(--avatar-ink)" : "var(--on-tone)",
         } as CSSProperties
       }
       aria-hidden="true"

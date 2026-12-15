@@ -270,7 +270,7 @@ export function ModelOverrideControl({
       disabled ||
       pending ||
       !levels.length ||
-      !root.current?.getClientRects().length ||
+      !root.current?.closest("form")?.getClientRects().length ||
       root.current.closest("[inert]") ||
       document.querySelector("dialog[open]")
     )
@@ -321,37 +321,51 @@ export function ModelOverrideControl({
             }
           }}
         />
-        {composer && levels.length > 0 ? (
-          <span key={pulse} className={pulse ? styles.thinkingPulse : undefined}>
-            <ComposerChoice
-              label={thinkingTitle}
-              selectedLabel={t("chat.thinkingAt", {
-                level:
+        {composer && chatModel ? (
+          levels.length > 0 ? (
+            <span key={pulse} className={pulse ? styles.thinkingPulse : undefined}>
+              <ComposerChoice
+                label={thinkingTitle}
+                selectedLabel={t("chat.thinkingAt", {
+                  level:
+                    thinking === DEFAULT
+                      ? t("chat.topicModel.memberThinking")
+                      : t(`models.thinking.${thinking}`),
+                })}
+                compactLabel={
                   thinking === DEFAULT
                     ? t("chat.topicModel.memberThinking")
-                    : t(`models.thinking.${thinking}`),
-              })}
-              compactLabel={
-                thinking === DEFAULT
-                  ? t("chat.topicModel.memberThinking")
-                  : t(`models.thinking.${thinking}`)
-              }
-              marker={<ThinkingSignal value={thinking} />}
-              value={thinking}
-              options={thinkingChoices}
-              disabled={disabled || pending}
-              choose={pickThinking}
-              hint={(close) => <LayoutHint kind="thinking" afterDismiss={close} />}
-              footer={
-                openThinkingDefaults
-                  ? {
-                      label: t("chat.thinkingDefaults"),
-                      action: openThinkingDefaults,
-                    }
-                  : undefined
-              }
+                    : t(`models.thinking.${thinking}`)
+                }
+                marker={<ThinkingSignal value={thinking} />}
+                value={thinking}
+                options={thinkingChoices}
+                disabled={disabled || pending}
+                choose={pickThinking}
+                hint={(close) => <LayoutHint kind="thinking" afterDismiss={close} />}
+                footer={
+                  openThinkingDefaults
+                    ? {
+                        label: t("chat.thinkingDefaults"),
+                        action: openThinkingDefaults,
+                      }
+                    : undefined
+                }
+              />
+            </span>
+          ) : (
+            <ComposerChoice
+              label={thinkingTitle}
+              selectedLabel={t("chat.thinkingAt", { level: t("models.thinking.off") })}
+              compactLabel={t("models.thinking.off")}
+              tooltip={t("chat.thinkingUnsupported")}
+              marker={<ThinkingSignal value="off" />}
+              value="off"
+              options={[]}
+              disabled
+              choose={() => {}}
             />
-          </span>
+          )
         ) : (
           chatModel &&
           levels.length > 0 && (

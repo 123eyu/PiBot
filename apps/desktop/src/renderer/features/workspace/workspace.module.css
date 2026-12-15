@@ -220,10 +220,29 @@ fieldset.form {
   font-size: 12px;
 }
 .autoNotice {
-  transition: opacity 180ms ease-out;
+  transition:
+    padding var(--dur-base) var(--ease-out),
+    gap var(--dur-base) var(--ease-out);
 }
-.autoNotice[data-fading] {
-  opacity: 0;
+.autoNotice[data-collapsed] {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+}
+.autoNotice[data-collapsed] .noticeHead {
+  flex: none;
+}
+.autoNotice[data-collapsed] .noticeBody {
+  flex: 1;
+  min-width: 0;
+}
+.autoNotice[data-collapsed] .noticeBody > p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text2);
 }
 @keyframes noticeIn {
   from {

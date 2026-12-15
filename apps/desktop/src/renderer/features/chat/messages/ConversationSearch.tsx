@@ -174,7 +174,7 @@ export function ConversationSearch({
         disabled={!ranges.length}
         onClick={() => step(-1)}
       >
-        <Icon name="send" size={14} />
+        <Icon name="chevron" size={14} className={styles.prevIcon} />
       </IconButton>
       <IconButton
         variant="ghost"

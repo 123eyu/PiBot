@@ -8,7 +8,7 @@ import { UserAvatar } from "./UserAvatar.tsx";
 
 export function AvatarUpload({
   image,
-  color = "blue",
+  color = "amber",
   changeColor,
   disabled,
   change,
@@ -133,7 +133,9 @@ export function AvatarUpload({
               style={
                 {
                   "--swatch-color": `var(--avatar-${option})`,
-                  ...(option === "gray" ? { "--swatch-ink": "var(--avatar-ink)" } : {}),
+                  ...(option === "gray" || option === "amber"
+                    ? { "--swatch-ink": "var(--avatar-ink)" }
+                    : {}),
                 } as CSSProperties
               }
               aria-label={t(`appMenu.avatarColor.${option}`)}

@@ -114,6 +114,22 @@ export function TopicReceipt({ conversationId }: { conversationId: string }) {
   const total = open && entries ? summarize(entries) : undefined;
   const cost = total?.cost;
   const amount = cost?.priced ? `$${budgetAmount(cost.usd)}` : undefined;
+  const costLabel = cost
+    ? cost.unknown
+      ? amount
+        ? t("receipt.cost.partial", { cost: amount, count: cost.unknown })
+        : t("receipt.cost.unknown", { count: cost.unknown })
+      : (amount ?? t("receipt.cost.none"))
+    : "";
+  const inputRows = total
+    ? ([...readBuckets, "messages", "browser"] as const).filter((key) => total.inputs[key] > 0)
+    : [];
+  const outputRows = total
+    ? (["files", "attachments", "images"] as const).filter((key) => total.outputs[key] > 0)
+    : [];
+  const approvalRows = total
+    ? (["allowed", "denied", "unanswered"] as const).filter((key) => total.approvals[key] > 0)
+    : [];
   return (
     <details
       className={styles.paneFold}
@@ -136,77 +152,103 @@ export function TopicReceipt({ conversationId }: { conversationId: string }) {
       {open && entries?.length === 0 && <p>{t("execution.topicReceiptEmpty")}</p>}
       {total && !!entries?.length && cost && (
         <div className={styles.receiptSections} data-topic-receipt-content>
-          <section>
-            <h3>{t("receipt.section.inputs")}</h3>
-            <dl>
-              {([...readBuckets, "messages", "browser"] as const).map((key) =>
-                total.inputs[key] ? (
-                  <div key={key}>
-                    <dt>{t(`receipt.inputs.${key}`)}</dt>
-                    <dd>{total.inputs[key]}</dd>
-                  </div>
-                ) : null,
+          <header className={styles.receiptSummary}>
+            <Icon name="check" size={14} />
+            <OneLineText>
+              {t(
+                entries.length === 1
+                  ? "execution.topicReceiptSummary.one"
+                  : "execution.topicReceiptSummary",
+                {
+                  runs: entries.length,
+                  requests: t(
+                    cost.requests === 1 ? "execution.usageRequests.one" : "execution.usageRequests",
+                    { count: cost.requests },
+                  ),
+                  cost: amount ?? t("receipt.chip.costUnknown"),
+                },
               )}
-            </dl>
-            {Object.values(total.inputs).every((count) => !count) && (
-              <p>{t("receipt.inputs.none")}</p>
+            </OneLineText>
+          </header>
+          <section className={styles.receiptQuestion}>
+            <h4>{t("receipt.question.read")}</h4>
+            {inputRows.length > 0 ? (
+              <ul className={styles.receiptRows}>
+                {inputRows.map((key) => (
+                  <li key={key} className={styles.receiptRow}>
+                    <span>{t(`receipt.inputs.${key}`)}</span>
+                    <strong>{total.inputs[key]}</strong>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.receiptEmpty}>{t("receipt.inputs.none")}</p>
             )}
             {[...total.readExamples].map(([key, examples]) =>
               examples.size ? (
-                <OneLineText key={key}>{[...examples].join(" · ")}</OneLineText>
+                <OneLineText key={key} className={styles.receiptCode}>
+                  {[...examples].join(" · ")}
+                </OneLineText>
               ) : null,
             )}
           </section>
-          <section>
-            <h3>{t("receipt.section.outputs")}</h3>
-            <dl>
-              {(["files", "attachments", "images"] as const).map((key) => (
-                <div key={key}>
-                  <dt>{t(`receipt.outputs.${key}`)}</dt>
-                  <dd>{total.outputs[key]}</dd>
-                </div>
-              ))}
-            </dl>
+          <section className={styles.receiptQuestion}>
+            <h4>{t("receipt.question.did")}</h4>
+            {outputRows.length > 0 ? (
+              <ul className={styles.receiptRows}>
+                {outputRows.map((key) => (
+                  <li key={key} className={styles.receiptRow}>
+                    <span>{t(`receipt.outputs.${key}`)}</span>
+                    <strong>{total.outputs[key]}</strong>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.receiptEmpty}>{t("receipt.outputs.none")}</p>
+            )}
             {[...total.files].map((path) => (
-              <OneLineText key={path}>{path}</OneLineText>
+              <OneLineText key={path} className={styles.receiptCode}>
+                {path}
+              </OneLineText>
             ))}
           </section>
-          <section>
-            <h3>{t("receipt.section.approvals")}</h3>
-            <dl>
-              <div>
-                <dt>{t("execution.topicReceiptAsked")}</dt>
-                <dd>{total.approvals.asked}</dd>
-              </div>
-              {(["allowed", "denied", "unanswered"] as const).map((key) => (
-                <div key={key}>
-                  <dt>{t(`receipt.approvals.${key}`)}</dt>
-                  <dd>{total.approvals[key]}</dd>
-                </div>
-              ))}
-            </dl>
+          <section className={styles.receiptQuestion}>
+            <h4>{t("receipt.question.asked")}</h4>
+            {total.approvals.asked > 0 ? (
+              <ul className={styles.receiptRows}>
+                <li className={styles.receiptRow}>
+                  <span>{t("execution.topicReceiptAsked")}</span>
+                  <strong>{total.approvals.asked}</strong>
+                </li>
+                {approvalRows.map((key) => (
+                  <li key={key} className={styles.receiptRow}>
+                    <span>{t(`receipt.approvals.${key}`)}</span>
+                    <strong>{total.approvals[key]}</strong>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.receiptEmpty}>{t("receipt.approvals.none")}</p>
+            )}
           </section>
-          <section>
-            <h3>{t("receipt.section.cost")}</h3>
-            <dl>
-              <div>
-                <dt>{t("receipt.cost.requests")}</dt>
-                <dd>{cost.requests}</dd>
-              </div>
-              <div>
-                <dt>{t("receipt.cost.cost")}</dt>
-                <dd>
-                  {cost.unknown
-                    ? amount
-                      ? t("receipt.cost.partial", { cost: amount, count: cost.unknown })
-                      : t("receipt.cost.unknown", { count: cost.unknown })
-                    : (amount ?? t("receipt.cost.none"))}
-                </dd>
-              </div>
-            </dl>
-            {cost.missing && <p>{t("execution.topicReceiptMissingCost")}</p>}
-            {cost.shared && <p>{t("receipt.cost.shared")}</p>}
+          <section className={styles.receiptQuestion}>
+            <h4>{t("receipt.question.cost")}</h4>
+            <ul className={styles.receiptRows}>
+              <li className={styles.receiptRow}>
+                <span>{t("receipt.cost.requests")}</span>
+                <strong>{cost.requests}</strong>
+              </li>
+              <li className={styles.receiptRow}>
+                <span>{t("receipt.cost.cost")}</span>
+                <strong>{costLabel}</strong>
+              </li>
+            </ul>
+            {cost.missing && (
+              <p className={styles.receiptNote}>{t("execution.topicReceiptMissingCost")}</p>
+            )}
+            {cost.shared && <p className={styles.receiptNote}>{t("receipt.cost.shared")}</p>}
           </section>
+          <p className={styles.receiptFootnote}>{t("receipt.footnote")}</p>
         </div>
       )}
     </details>
