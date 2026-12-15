@@ -923,7 +923,7 @@ export function ConnectorsPage({
               const expiredNames = expiredConnectors.map((row) => {
                 const app = row.appId ? appItems.find((item) => item.id === row.appId) : undefined;
                 if (app) return builtinAppName(app, language, t);
-                return pickLocalized(row.name, language);
+                return row.name;
               });
               const firstExpired = expiredConnectors[0];
               const hasConnected = connectedApps.length > 0 || connectedPluginApps.length > 0;
