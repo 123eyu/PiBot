@@ -161,6 +161,8 @@ export async function startEmbeddedDesktop(options: {
   let trayBackground: BackgroundPresentation = { lifecycle: "starting" };
   const trayOptions = (): Parameters<typeof createTray>[0] => ({
     resourcesDir: fileURLToPath(new URL("../../resources/", import.meta.url)),
+    outputDir,
+    logger,
     language,
     open: () => openWindow?.(),
     show: (target) => {

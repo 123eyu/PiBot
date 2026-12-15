@@ -885,6 +885,8 @@ export async function startBackgroundOwner(options: {
     const makeTray = () =>
       createTray({
         resourcesDir: fileURLToPath(new URL("../../resources/", import.meta.url)),
+        outputDir: options.outputDir,
+        logger: options.logger,
         language,
         open,
         show: (target) => navigate(target),

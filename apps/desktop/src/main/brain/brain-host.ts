@@ -11,7 +11,7 @@ import { rulesGuard, type UserBrowser } from "@pibot/browser/host";
 import { inboxTotal } from "@pibot/client-core";
 import { childNodeRuntime, unpackedPath } from "@pibot/execution";
 import { matchesFileIdentity } from "@pibot/execution/file-identity";
-import { createTranslator, resolveLanguage, toBuiltinLanguage } from "@pibot/i18n";
+import { createTranslator, resolveLanguage, toBuiltinLanguage, toIntlLocale } from "@pibot/i18n";
 import { detectKnowledge, openKnowledgeNote } from "@pibot/plugins/host";
 import {
   BackgroundBrainReplySchema,
@@ -941,22 +941,98 @@ export function startBrainHost(options: BrainHostOptions) {
         throw new Error("brain_unavailable");
       const [counts, items] = await Promise.all([
         mainPeer.call("inbox.counts", undefined, { signal }),
-        mainPeer.call("inbox.list", { limit: 20 }, { signal }),
+        mainPeer.call("inbox.list", { limit: 8 }, { signal }),
       ]);
+      const bots = items.length
+        ? await mainPeer.call("bots.list", undefined, { signal }).catch(() => [])
+        : [];
+      const botsById = new Map(bots.map((bot) => [bot.id, bot]));
       const t = createTranslator(language);
+      const locale = toIntlLocale(language);
+      const formatClock = (iso: string) => {
+        const ms = Date.parse(iso);
+        if (!Number.isFinite(ms)) return undefined;
+        return new Intl.DateTimeFormat(locale, {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: false,
+        }).format(new Date(ms));
+      };
+      const formatAge = (iso: string) => {
+        const ms = Date.parse(iso);
+        if (!Number.isFinite(ms)) return undefined;
+        const minutes = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
+        if (minutes < 1) return t("tray.justNow");
+        if (minutes < 60) return t("tray.minutesAgo", { count: minutes });
+        return t("tray.hoursAgo", { count: Math.floor(minutes / 60) });
+      };
       return {
         count: inboxTotal(counts),
-        items: items.map((item, index) => ({
-          cursor: item.cursor,
-          label:
-            item.kind === "approval"
+        items: items.map((item, index) => {
+          const botId =
+            item.origin?.botId ??
+            (item.kind === "approval" || item.kind === "routine_approval"
+              ? item.approval.botId
+              : null);
+          const bot = botId ? botsById.get(botId) : undefined;
+          const avatar = bot
+            ? {
+                shape: bot.avatarShape,
+                color: bot.avatarColor,
+                eyes: bot.avatarEyes,
+                image: bot.avatarImage ?? null,
+              }
+            : undefined;
+          const label =
+            item.kind === "approval" || item.kind === "routine_approval"
               ? options.redactor.redact(
                   item.approval.localized?.[language]?.title ?? item.approval.title,
                 )
               : item.kind === "personal_todo"
                 ? options.redactor.redact(item.todo.title)
-                : t("globalNotice.pendingItem", { index: index + 1 }),
-        })),
+                : item.kind === "computer_handoff"
+                  ? options.redactor.redact(
+                      t("computerHandoff.titleBot", {
+                        name: item.origin?.botName ?? bot?.name ?? t("app.name"),
+                        app: item.notice.appName,
+                      }),
+                    )
+                  : item.kind === "user_question"
+                    ? options.redactor.redact(item.pause.question.prompt)
+                    : item.kind === "connector_auth"
+                      ? options.redactor.redact(item.name)
+                      : item.kind === "routine_proposal"
+                        ? options.redactor.redact(item.proposal.name)
+                        : item.kind === "routine_trigger_error" ||
+                            item.kind === "routine_check_error"
+                          ? options.redactor.redact(item.routine.name)
+                          : item.kind === "routine_missed"
+                            ? options.redactor.redact(item.run.routineName)
+                            : t("globalNotice.pendingItem", { index: index + 1 });
+          const originLabel = item.origin?.groupName
+            ? options.redactor.redact(item.origin.groupName)
+            : item.origin?.conversationKind === "direct" ||
+                ((item.kind === "approval" || item.kind === "routine_approval") &&
+                  item.conversationKind === "direct")
+              ? t("tray.originDirect")
+              : item.origin?.botName
+                ? options.redactor.redact(item.origin.botName)
+                : undefined;
+          const cursorTime = item.cursor.split("|")[0] ?? "";
+          let timeLabel: string | undefined;
+          if (item.kind === "approval" || item.kind === "routine_approval") {
+            const clock = formatClock(item.approval.expiresAt);
+            if (clock) timeLabel = t("tray.waitSince", { time: clock });
+          }
+          if (!timeLabel) timeLabel = formatAge(cursorTime);
+          const subtitle = [originLabel, timeLabel].filter(Boolean).join(" · ") || undefined;
+          return {
+            cursor: item.cursor,
+            label,
+            ...(subtitle ? { subtitle } : {}),
+            ...(avatar ? { avatar } : {}),
+          };
+        }),
       };
     },
     loginItem,
