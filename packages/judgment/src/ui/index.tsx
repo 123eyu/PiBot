@@ -126,8 +126,15 @@ export function JudgmentSettingsPage() {
       : undefined;
   const mutedCategories = settings.autoAllowMuted ?? [];
   return (
-    <SettingsPage>
+    <SettingsPage lead={t("judgment.intro")}>
       {failed && <p role="alert">{t("judgment.failed")}</p>}
+      <div className={styles.about}>
+        <ul className={styles.aboutList}>
+          <li>{t("judgment.aboutSafety")}</li>
+          <li>{t("judgment.aboutQuiet")}</li>
+          <li>{t("judgment.aboutOptional")}</li>
+        </ul>
+      </div>
       <SettingsSection title={t("settings.judgment")}>
         {(["enabled", "autoAllow", "screenshots"] as const).map((field) => {
           const locked = field !== "enabled" && !settings.enabled;

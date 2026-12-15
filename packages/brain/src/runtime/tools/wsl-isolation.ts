@@ -2,7 +2,7 @@ import {
   createWinNativeRuntime,
   createWslRuntime,
   installedWindowsRoot,
-  MANAGED_WSL_DISTRIBUTION,
+  isManagedWslDistributionName,
   type SrtWinStageEvent,
   type WinNativeAuditEntry,
   WinNativeSandboxError,
@@ -93,6 +93,11 @@ export class WslIsolation {
 
   isNativeEnabledForProbe(signal: AbortSignal): Promise<boolean> {
     return this.native.isEnabledForProbe(signal);
+  }
+
+  /** Synchronous snapshot of whether WSL2 isolation is currently verified active (populated at boot and on every status refresh). */
+  isActiveSync(): boolean {
+    return this.local.deps.platform === "win32" && this.lastStatus?.active === true;
   }
 
   /**
@@ -361,7 +366,7 @@ export class WslIsolation {
       ...(this.progress ? { progress: this.progress } : {}),
       reboot: saved.reboot,
       distributions: result.distributions.filter(
-        (item) => item.name.toLowerCase() !== MANAGED_WSL_DISTRIBUTION,
+        (item) => !isManagedWslDistributionName(item.name),
       ),
       download: this.download,
       reason,

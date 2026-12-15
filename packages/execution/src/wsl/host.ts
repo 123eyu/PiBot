@@ -9,6 +9,13 @@ import {
 
 export const MANAGED_WSL_DISTRIBUTION = "pibot-sandbox";
 
+const MANAGED_WSL_NAME_PATTERN = /^pibot-sandbox(?:-[a-z0-9]{1,16})?$/i;
+
+/** Matches Pi Bot's default managed distro name and per-dataDir / fallback managed variants. */
+export function isManagedWslDistributionName(name: string): boolean {
+  return MANAGED_WSL_NAME_PATTERN.test(name.trim());
+}
+
 export type WslFailure =
   | "wsl_platform_unsupported"
   | "wsl_virtualization_unavailable"
@@ -69,9 +76,10 @@ export async function findRegistration(
   host: WslHost,
   choice: WslDistributionChoice,
   signal: AbortSignal,
+  managedName?: string,
 ) {
-  const name = choice.kind === "managed" ? MANAGED_WSL_DISTRIBUTION : choice.name;
-  if (choice.kind === "existing" && name.toLowerCase() === MANAGED_WSL_DISTRIBUTION)
+  const name = choice.kind === "managed" ? (managedName ?? MANAGED_WSL_DISTRIBUTION) : choice.name;
+  if (choice.kind === "existing" && isManagedWslDistributionName(name))
     throw new WslError("wsl_distribution_conflict");
   const rows = await listRegistrations(host, signal);
   return rows.find((row) => row.name.toLowerCase() === name.toLowerCase());

@@ -108,9 +108,10 @@ function short(value: unknown, limit = MAX_TITLE): string | null {
 }
 
 /**
- * Extracts strictly simple-confirmation metadata for direct allow/deny on the Live Island.
- * Complex, dangerous, outside-sandbox, or multi-choice approvals return undefined so clicking
- * opens the main conversation card instead.
+ * Extracts Live Island card metadata for a pending approval.
+ * Simple normal-risk confirmations get direct Allow/Deny (`approval` / `draft` / `calendar`).
+ * High-risk, outside-sandbox, or multi-choice approvals get `kind: "review"` so the island still
+ * drops down a visible alert card that opens the full approval in the main window (never Allow).
  */
 function islandApprovalOf(row: Row): LiveIslandApproval | undefined {
   const raw = text(row.requestJson);
@@ -129,9 +130,10 @@ function islandApprovalOf(row: Row): LiveIslandApproval | undefined {
       resolvedAt: null,
       expiresAt,
     });
-    if (!parsed.success || !isSimpleIslandApproval(parsed.data)) return undefined;
+    if (!parsed.success) return undefined;
     const approval = parsed.data;
-    if (approval.draft) {
+    const simple = isSimpleIslandApproval(approval);
+    if (simple && approval.draft) {
       const targetLine = short(
         [approval.draft.connectorName, approval.draft.target].filter(Boolean).join(" · "),
         240,
@@ -153,9 +155,18 @@ function islandApprovalOf(row: Row): LiveIslandApproval | undefined {
       240,
     );
     const fallback = short(approval.facts[0]?.value, 240);
+    const highRisk =
+      !simple &&
+      (approval.risk !== "normal" ||
+        approval.isolation.reason === "outside_sandbox" ||
+        approval.isolation.windowsYoloConsent === true ||
+        Boolean(approval.secretUses?.length) ||
+        Boolean(approval.login) ||
+        approval.category === "settings_change");
     return {
       approvalId: approval.id,
-      kind: "approval",
+      kind: simple ? "approval" : "review",
+      ...(highRisk ? { highRisk: true } : {}),
       ...(leadZh && leadEn
         ? { localizedSummary: { zh: leadZh, en: leadEn } }
         : fallback

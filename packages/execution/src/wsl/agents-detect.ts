@@ -8,13 +8,14 @@ import { WslChoiceSchema, wslSelectionName } from "./command-route.ts";
 import {
   findRegistration,
   guestCommand,
+  isManagedWslDistributionName,
   listRegistrations,
-  MANAGED_WSL_DISTRIBUTION,
   WslError,
   type WslHost,
   type WslRegistration,
   wslHost,
 } from "./host.ts";
+import { readManagedDistributionName } from "./managed.ts";
 import { runWslProcess } from "./process.ts";
 import { readWslState, wslPaths } from "./state.ts";
 
@@ -93,7 +94,8 @@ export async function wslSelectedSandboxDistro(
   try {
     const choice = await readWslState(win32.join(paths.state, wslSelectionName), WslChoiceSchema);
     if (!choice) return null;
-    const expected = choice.kind === "managed" ? MANAGED_WSL_DISTRIBUTION : choice.name;
+    const expected =
+      choice.kind === "managed" ? await readManagedDistributionName(paths) : choice.name;
     const rows = await listRegistrations(host, signal);
     const match = rows.find(
       (row) => row.version === 2 && row.name.toLowerCase() === expected.toLowerCase(),
@@ -378,10 +380,9 @@ export async function probeWslAgentConfigFiles(
   if (!safeFiles.length) return [];
   const registration = await findRegistration(
     host,
-    distro.toLowerCase() === MANAGED_WSL_DISTRIBUTION
-      ? { kind: "managed" }
-      : { kind: "existing", name: distro },
+    isManagedWslDistributionName(distro) ? { kind: "managed" } : { kind: "existing", name: distro },
     signal,
+    isManagedWslDistributionName(distro) ? distro : undefined,
   ).catch(() => undefined);
   if (registration?.version !== 2) return [];
   const marker = "---PIBOT-WSL-FILE-SEP---";

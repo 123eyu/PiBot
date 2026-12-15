@@ -29,9 +29,11 @@ export const IslandCardSchema = z.discriminatedUnion("cardType", [
   z.strictObject({
     cardType: z.literal("approval"),
     approvalId: z.string().min(1).max(200),
-    kind: z.enum(["calendar", "draft", "approval"]),
+    kind: z.enum(["calendar", "draft", "approval", "review"]),
+    highRisk: z.boolean().optional(),
     title: line,
     summary: line.optional(),
+    reviewNote: line.optional(),
     reviewedDigest: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
@@ -40,7 +42,8 @@ export const IslandCardSchema = z.discriminatedUnion("cardType", [
     durationMs: z.number().int().positive(),
     openLabel: line,
     denyLabel: line,
-    allowLabel: line,
+    allowLabel: line.optional(),
+    reviewLabel: line.optional(),
   }),
   z.strictObject({
     cardType: z.literal("handoff"),
@@ -198,7 +201,7 @@ export const IslandActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("approval"),
     approvalId: z.string().min(1).max(200),
-    approvalKind: z.enum(["calendar", "draft", "approval"]),
+    approvalKind: z.enum(["calendar", "draft", "approval", "review"]),
     decision: z.enum(["allow", "deny"]),
     reviewedDigest: z
       .string()

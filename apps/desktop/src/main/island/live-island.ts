@@ -75,18 +75,29 @@ function cardForItem(
       : info.summary;
     const startedAt = Math.max(0, Date.parse(item.startedAt) || Date.now());
     const expiresAt = Math.max(Date.now(), Date.parse(info.expiresAt) || Date.now() + 600_000);
+    const reviewOnly = info.kind === "review";
     return {
       cardType: "approval",
       approvalId: info.approvalId,
       kind: info.kind,
+      ...(info.highRisk ? { highRisk: true } : {}),
       title,
       ...(summary ? { summary } : {}),
+      ...(reviewOnly
+        ? {
+            reviewNote: t(
+              info.highRisk ? "liveIsland.reviewHighRiskNote" : "liveIsland.reviewNote",
+            ),
+            reviewLabel: t("liveIsland.reviewInWindow"),
+          }
+        : {
+            allowLabel: t("liveIsland.allow"),
+          }),
       ...(info.reviewedDigest ? { reviewedDigest: info.reviewedDigest } : {}),
       expiresAt,
       durationMs: Math.max(1_000, expiresAt - startedAt),
       openLabel: t("liveIsland.viewInChat"),
       denyLabel: t("liveIsland.deny"),
-      allowLabel: t("liveIsland.allow"),
     };
   }
   if (item.islandHandoff) {

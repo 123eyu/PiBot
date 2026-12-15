@@ -457,6 +457,7 @@ export async function generateRun(
   let routineReference: string | undefined;
   let routineReferenceId: string | undefined;
   let workplace: string | undefined;
+  let wslLocalRun = false;
   // Ids of memory notes injected into this run's prompts, listed on its receipt.
   const usedMemoryIds = new Set<string>();
   let runSucceeded = false;
@@ -653,6 +654,7 @@ export async function generateRun(
         }
       }
       if (local.deps.platform === "win32" && place.boundary.location?.target === "local") {
+        wslLocalRun = local.wslIsolation?.isActiveSync() === true;
         const folders = place.displayFolders ?? place.value.folders;
         displayPath = (path) => windowsDisplayPath(path, folders);
       }
@@ -1119,7 +1121,7 @@ export async function generateRun(
           local?.knowledgeSources(bot.id, resourceGroupId) ?? [],
         );
         const scans = tools?.ports.definitions.some((tool) => tool.name === "run_command")
-          ? commandScanGuidance(deps.language())
+          ? commandScanGuidance(deps.language(), wslLocalRun)
           : "";
         return deps.redactor.redact([system, scans].filter(Boolean).join("\n\n"));
       },

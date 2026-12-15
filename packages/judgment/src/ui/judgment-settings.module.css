@@ -1,3 +1,18 @@
+.about {
+  padding: 12px 16px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--b1);
+  background: var(--tert);
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+  line-height: 1.55;
+}
+.aboutList {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-inline-start: 18px;
+}
 .switchRow[data-disabled] {
   opacity: 0.55;
 }

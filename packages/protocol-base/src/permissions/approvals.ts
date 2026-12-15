@@ -438,10 +438,7 @@ export function isSimpleIslandApproval(
     approval.connectorNetworkSite ||
     approval.modelOptions?.length ||
     approval.secretUses?.length ||
-    approval.canAddWritableFolder ||
-    approval.taskAutoApprove ||
     approval.windowsConsentOffer ||
-    approval.directRunRemember !== undefined ||
     approval.pibotConfirmation ||
     approval.category === "settings_change"
   )

@@ -26,8 +26,8 @@ import { hasBubblewrap } from "../wsl/existing.ts";
 import {
   findRegistration,
   guestCommand,
+  isManagedWslDistributionName,
   localWslDrives,
-  MANAGED_WSL_DISTRIBUTION,
   requireWsl2,
   WslError,
   type WslHost,
@@ -172,11 +172,11 @@ async function resolveWslDistro(
   distro: string,
   signal: AbortSignal,
 ): Promise<WslRegistration> {
-  const choice =
-    distro.toLowerCase() === MANAGED_WSL_DISTRIBUTION
-      ? ({ kind: "managed" } as const)
-      : ({ kind: "existing", name: distro } as const);
-  return requireWsl2(await findRegistration(host, choice, signal));
+  const managed = isManagedWslDistributionName(distro);
+  const choice = managed
+    ? ({ kind: "managed" } as const)
+    : ({ kind: "existing", name: distro } as const);
+  return requireWsl2(await findRegistration(host, choice, signal, managed ? distro : undefined));
 }
 
 async function validateWorkspaceRoots(

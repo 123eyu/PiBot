@@ -108,6 +108,10 @@ const ICONS = {
   ],
   send: ["M22 2L11 13", "M22 2l-7 20-4-9-9-4 20-7z"],
   check: ["M20 6L9 17l-5-5"],
+  alert: [
+    "M12 9v4M12 17h.01",
+    "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+  ],
   hand: [
     "M18 11V6a2 2 0 0 0-4 0v4",
     "M14 10V4a2 2 0 0 0-4 0v6",
@@ -811,6 +815,9 @@ function ensureItemCard(item: IslandState["items"][number]) {
     if (cardData.cardType === "handoff") {
       iconWrap.dataset.tone = "amber";
       iconWrap.append(svgIcon(ICONS.hand));
+    } else if (cardData.kind === "review") {
+      iconWrap.dataset.tone = cardData.highRisk ? "danger" : "amber";
+      iconWrap.append(svgIcon(ICONS.alert));
     } else if (cardData.kind === "calendar") {
       iconWrap.dataset.tone = "danger";
       iconWrap.append(svgIcon(ICONS.calendar));
@@ -847,7 +854,10 @@ function ensureItemCard(item: IslandState["items"][number]) {
   slot.el.setAttribute("aria-label", cardData.title);
   if (slot.title.textContent !== cardData.title) slot.title.textContent = cardData.title;
   if (slot.title.title !== cardData.title) slot.title.title = cardData.title;
-  const subText = cardData.cardType === "handoff" ? cardData.body : cardData.summary;
+  const subText =
+    cardData.cardType === "handoff"
+      ? cardData.body
+      : [cardData.summary, cardData.reviewNote].filter(Boolean).join(" · ");
   if (subText) {
     if (slot.sub.textContent !== subText) slot.sub.textContent = subText;
     if (!slot.sub.isConnected) slot.title.parentElement?.append(slot.sub);
@@ -856,6 +866,8 @@ function ensureItemCard(item: IslandState["items"][number]) {
   }
   updateRing(slot.ring, cardData.expiresAt, cardData.durationMs);
 
+  const isReview = cardData.cardType === "approval" && cardData.kind === "review";
+  slot.openBtn.el.hidden = isReview;
   syncManagedButton(slot.openBtn, "card-link", cardData.openLabel, false, () =>
     send({ kind: "open", key: item.key }),
   );
@@ -891,26 +903,40 @@ function ensureItemCard(item: IslandState["items"][number]) {
       undefined,
       "Esc",
     );
-    const allowBtn = getBtn("allow");
-    syncManagedButton(
-      allowBtn,
-      "card-btn",
-      cardData.allowLabel,
-      true,
-      () => {
-        disableAll();
-        send({
-          kind: "approval",
-          approvalId: cardData.approvalId,
-          approvalKind: cardData.kind,
-          decision: "allow",
-          ...(cardData.reviewedDigest ? { reviewedDigest: cardData.reviewedDigest } : {}),
-        });
-      },
-      undefined,
-      "↵",
-    );
-    actionEls.push(denyBtn.el, allowBtn.el);
+    if (cardData.kind === "review") {
+      const reviewBtn = getBtn("review");
+      syncManagedButton(
+        reviewBtn,
+        "card-btn",
+        cardData.reviewLabel ?? cardData.openLabel,
+        true,
+        () => send({ kind: "open", key: item.key }),
+        undefined,
+        "↵",
+      );
+      actionEls.push(denyBtn.el, reviewBtn.el);
+    } else {
+      const allowBtn = getBtn("allow");
+      syncManagedButton(
+        allowBtn,
+        "card-btn",
+        cardData.allowLabel ?? cardData.openLabel,
+        true,
+        () => {
+          disableAll();
+          send({
+            kind: "approval",
+            approvalId: cardData.approvalId,
+            approvalKind: cardData.kind,
+            decision: "allow",
+            ...(cardData.reviewedDigest ? { reviewedDigest: cardData.reviewedDigest } : {}),
+          });
+        },
+        undefined,
+        "↵",
+      );
+      actionEls.push(denyBtn.el, allowBtn.el);
+    }
   } else {
     const declineBtn = getBtn("decline");
     syncManagedButton(
@@ -1465,7 +1491,9 @@ ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
   render();
 });
 
-function activeCardButtons(): { primary: ManagedButton; dismiss: ManagedButton } | undefined {
+function activeCardButtons():
+  | { primary: ManagedButton; dismiss: ManagedButton; reviewOnly?: boolean }
+  | undefined {
   if (!state) return undefined;
   if (state.guard) {
     for (const row of state.guard.rows) {
@@ -1480,13 +1508,15 @@ function activeCardButtons(): { primary: ManagedButton; dismiss: ManagedButton }
   const slot = itemCardPool.get(itemCardKey(item.card));
   if (!slot?.el.isConnected) return undefined;
   if (item.card.cardType === "approval") {
-    const primary = slot.buttons.get("allow");
+    const primary = slot.buttons.get(item.card.kind === "review" ? "review" : "allow");
     const dismiss = slot.buttons.get("deny");
-    return primary && dismiss ? { primary, dismiss } : undefined;
+    return primary && dismiss
+      ? { primary, dismiss, reviewOnly: item.card.kind === "review" }
+      : undefined;
   }
   const primary = slot.buttons.get("continue");
   const dismiss = slot.buttons.get("decline");
-  return primary && dismiss ? { primary, dismiss } : undefined;
+  return primary && dismiss ? { primary, dismiss, reviewOnly: false } : undefined;
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -1589,7 +1619,11 @@ window.addEventListener("DOMContentLoaded", () => {
     const activeCard = activeCardButtons();
     if (activeCard) {
       const key = event.key;
-      if (key === "Enter" || key === "y" || key === "Y") {
+      if (
+        key === "Enter" ||
+        (activeCard.reviewOnly && key === " ") ||
+        (!activeCard.reviewOnly && (key === "y" || key === "Y"))
+      ) {
         if (
           key === "Enter" &&
           (target instanceof HTMLButtonElement || target instanceof HTMLAnchorElement)

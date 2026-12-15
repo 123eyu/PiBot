@@ -327,6 +327,7 @@ function YoloMenu({
           <IconTile icon="settings" tone="blue" size="sm" />
           <span className={styles.menuText}>
             <strong>{t(group ? "chat.openGroupSettings" : "chat.openBotSettings")}</strong>
+            <span>{t(group ? "chat.openGroupSettingsHint" : "chat.openBotSettingsHint")}</span>
           </span>
         </Button>
       )}

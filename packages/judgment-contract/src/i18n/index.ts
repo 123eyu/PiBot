@@ -1,5 +1,13 @@
 export const judgmentEn = {
   "settings.judgment": "Judgment model (Jev)",
+  "judgment.intro":
+    "Jev is an optional lightweight judgment model that assists Pi Bot in the background — assessing risk, catching privacy or drift before sending, and cutting down low-risk approval prompts. Pi Bot works normally without it.",
+  "judgment.aboutSafety":
+    "Safety check: flags risky steps, privacy leaks, and altered drafts before they run or send.",
+  "judgment.aboutQuiet":
+    "Less interruption: lets eligible low-risk reads and topic-folder writes skip popups (always logged).",
+  "judgment.aboutOptional":
+    "Completely optional: off by default, requires a TypeSafe API key, and falls back gracefully anytime.",
   "judgment.master": "Enable judgment model",
   "judgment.disclosure":
     "When enabled, selected checks can send small excerpts of messages, draft text, tool descriptions or page summaries to TypeSafe in the United States. TypeSafe says customer requests are not used to train models. Screenshots require separate consent. Turn this switch off at any time to stop requests.",
@@ -96,6 +104,14 @@ export const judgmentEn = {
 } as const;
 export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
   "settings.judgment": "判断模型（Jev）",
+  "judgment.intro":
+    "Jev 是一个可选的轻量辅助判断模型，在后台帮 Pi Bot 评估操作风险、发送前拦下隐私泄露或改写跑偏，并减少低风险确认弹窗。不启用也完全不影响 Pi Bot 正常使用。",
+  "judgment.aboutSafety":
+    "安全把关：在执行命令或发送草稿前做风险与隐私复核，发现异常及时提醒或拦截。",
+  "judgment.aboutQuiet":
+    "减少打扰：低风险读取与话题文件夹内写入可自动放行，每笔仍留记录、可一键恢复询问。",
+  "judgment.aboutOptional":
+    "完全可选：默认关闭，需要填写 TypeSafe API Key 才会生效，随时关闭或断网都不影响主流程。",
   "judgment.master": "启用判断模型",
   "judgment.disclosure":
     "启用后，选定场景可能会把少量消息、草稿、工具说明或网页摘要发送至美国 TypeSafe。TypeSafe 表示不使用客户请求训练模型。截图需要单独确认。随时关闭此开关即可停止请求。",

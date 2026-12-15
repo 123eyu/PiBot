@@ -28,13 +28,15 @@ export type LiveIslandPosition = z.infer<typeof LiveIslandPositionSchema>;
 
 const label = z.string().min(1).max(64);
 /**
- * Simple confirmation metadata for direct allow/deny on the Live Island (calendar, send draft,
- * or one-time normal-risk confirmation only). Complex, dangerous, or multi-choice approvals omit
- * this field and always open the conversation card.
+ * Approval card metadata shown on the Live Island.
+ * - `calendar`, `draft`, `approval`: simple one-time confirmations answerable directly on the island.
+ * - `review`: high-risk, outside-sandbox, or multi-choice approvals that alert visibly on the
+ *   island with Deny + "Review in window" (never one-click Allow).
  */
 export const LiveIslandApprovalSchema = z.strictObject({
   approvalId: IdSchema,
-  kind: z.enum(["calendar", "draft", "approval"]),
+  kind: z.enum(["calendar", "draft", "approval", "review"]),
+  highRisk: z.boolean().optional(),
   summary: z.string().min(1).max(240).optional(),
   localizedSummary: z
     .strictObject({ zh: z.string().min(1).max(240), en: z.string().min(1).max(240) })

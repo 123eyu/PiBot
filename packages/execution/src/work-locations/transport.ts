@@ -6,7 +6,7 @@ import { join, posix, win32 } from "node:path";
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { installedWindowsRoot } from "../core/windows-environment.ts";
-import { localWslDrives, MANAGED_WSL_DISTRIBUTION, wslHost } from "../wsl/host.ts";
+import { isManagedWslDistributionName, localWslDrives, wslHost } from "../wsl/host.ts";
 import { wslPath } from "../wsl/paths.ts";
 
 export type LocationEndpoint = { kind: "ssh" | "wsl"; address: string };
@@ -39,13 +39,10 @@ const maxOutput = 64 * 1024;
 function allowedDistro(name: string) {
   return (
     distro.test(name) &&
-    ![
-      MANAGED_WSL_DISTRIBUTION,
-      "docker-desktop",
-      "docker-desktop-data",
-      "rancher-desktop",
-      "rancher-desktop-data",
-    ].includes(name.toLowerCase())
+    !isManagedWslDistributionName(name) &&
+    !["docker-desktop", "docker-desktop-data", "rancher-desktop", "rancher-desktop-data"].includes(
+      name.toLowerCase(),
+    )
   );
 }
 
