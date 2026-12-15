@@ -9,4 +9,10 @@ export { AgentPanel } from "./profile/AgentPanel.tsx";
 export { AgentReplyFacts } from "./profile/AgentReplyFacts.tsx";
 export { AgentSettingsForm } from "./profile/AgentSettings.tsx";
 export { AgentIsolationProvider } from "./profile/agent-isolation-state.tsx";
+export {
+  closestVariant,
+  modelFamilies,
+  parseVariant,
+  variantControls,
+} from "./profile/model-variants.ts";
 export { useAgentOptions } from "./profile/use-agent-options.ts";

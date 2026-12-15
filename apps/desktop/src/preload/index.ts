@@ -568,7 +568,9 @@ window.addEventListener("message", (event) => {
       .invoke(QUICK_ASK_CAPTURE_SCREEN_CHANNEL)
       .then((value: unknown) => {
         const parsed = QuickAskCaptureResultSchema.safeParse(value);
-        return parsed.success ? parsed.data : { ok: false as const, reason: "unavailable" as const };
+        return parsed.success
+          ? parsed.data
+          : { ok: false as const, reason: "unavailable" as const };
       })
       .catch(() => ({ ok: false as const, reason: "unavailable" as const }))
       .then((result) =>
@@ -681,10 +683,7 @@ ipcRenderer.on(DESKTOP_UPDATES_STATE_CHANNEL, (_event, value: unknown) => {
 ipcRenderer.on(SYSTEM_RESUME_CHANNEL, (_event, value: unknown) => {
   const parsed = SystemResumeEventSchema.safeParse(value);
   if (parsed.success)
-    window.postMessage(
-      { type: "pibot:system-resume-push", resumedAt: parsed.data.resumedAt },
-      "*",
-    );
+    window.postMessage({ type: "pibot:system-resume-push", resumedAt: parsed.data.resumedAt }, "*");
 });
 ipcRenderer.on(QUICK_ASK_STATE_CHANNEL, (_event, value: unknown) => {
   const parsed = QuickAskStateSchema.safeParse(value);

@@ -45,7 +45,10 @@ export const QuickAskScreenshotSchema = z.strictObject({
     .min(4)
     .max(QUICK_ASK_MAX_SCREENSHOT_BASE64)
     .regex(/^[A-Za-z0-9+/]*={0,2}$/),
-  dataUrl: z.string().min(20).max(QUICK_ASK_MAX_SCREENSHOT_BASE64 + 64),
+  dataUrl: z
+    .string()
+    .min(20)
+    .max(QUICK_ASK_MAX_SCREENSHOT_BASE64 + 64),
   width: z.number().int().positive(),
   height: z.number().int().positive(),
 });

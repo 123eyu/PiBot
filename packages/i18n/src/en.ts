@@ -221,17 +221,16 @@ const common = {
   "welcome.external.readyNamed": "{name} is ready",
   "welcome.external.readyNote":
     "You can open its chat now and set up a model for Pi later in Settings.",
-  "welcome.external.readyStarterSubtitle": "Click a starter to send it to {name}, or type your own.",
+  "welcome.external.readyStarterSubtitle":
+    "Click a starter to send it to {name}, or type your own.",
   "welcome.external.chat": "Open chat",
   "welcome.external.chatNamed": "Chat with {name}",
   "welcome.external.piLaterFootnote": "You can set up a model for Pi anytime in Settings",
-  "welcome.external.starter.explore":
-    "Map out this project’s directory structure and entry points",
+  "welcome.external.starter.explore": "Map out this project’s directory structure and entry points",
   "welcome.external.starter.review":
     "Review recent changes and flag potential risks or improvements",
   "welcome.external.starter.debug": "Help me trace this error and propose a minimal fix",
-  "welcome.external.starter.test":
-    "Write unit tests covering key edge cases for this core module",
+  "welcome.external.starter.test": "Write unit tests covering key edge cases for this core module",
   "welcome.both.readyTitle": "Pi and {name} are both ready",
   "welcome.both.readySubtitle":
     "Both are pinned in your sidebar — pick who to chat with first and switch anytime.",

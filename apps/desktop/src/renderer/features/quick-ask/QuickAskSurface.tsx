@@ -160,8 +160,7 @@ export function QuickAskSurface() {
       textareaRef.current?.focus();
       return;
     }
-    const capture =
-      window.pibot?.captureQuickAskScreen ?? window.pibot?.quickAsk?.captureScreen;
+    const capture = window.pibot?.captureQuickAskScreen ?? window.pibot?.quickAsk?.captureScreen;
     if (!capture) {
       setErrorKey("quickAsk.captureFailed");
       return;
@@ -213,9 +212,7 @@ export function QuickAskSurface() {
         setScreenshot(null);
         setErrorKey(null);
       } else {
-        setErrorKey(
-          reply.error === "unavailable" ? "quickAsk.unavailable" : "quickAsk.sendFailed",
-        );
+        setErrorKey(reply.error === "unavailable" ? "quickAsk.unavailable" : "quickAsk.sendFailed");
       }
     } catch {
       setErrorKey("quickAsk.sendFailed");
@@ -225,7 +222,7 @@ export function QuickAskSurface() {
   }, [canSend, selectedBot, text, openAfterSend, screenshot]);
 
   const onInputKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.isComposing) return;
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Tab") {
       event.preventDefault();
       cycleBot(event.shiftKey ? -1 : 1);
@@ -242,7 +239,7 @@ export function QuickAskSurface() {
       <div ref={frameRef} className={styles.frame}>
         <section className={styles.card} aria-label={t("quickAsk.label")}>
           {state.bots.length > 0 && (
-            <div className={styles.picker} role="group" aria-label={t("quickAsk.pickBot")}>
+            <fieldset className={styles.picker} aria-label={t("quickAsk.pickBot")}>
               {state.bots.map((bot) => {
                 const selected = bot.id === selectedBot?.id;
                 return (
@@ -262,7 +259,7 @@ export function QuickAskSurface() {
                   </button>
                 );
               })}
-            </div>
+            </fieldset>
           )}
 
           {!state.ready || !selectedBot ? (

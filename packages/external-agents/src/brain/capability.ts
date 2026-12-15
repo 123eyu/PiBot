@@ -537,7 +537,7 @@ export function externalAgentsCapability(): BrainCapability {
       });
       handle("externalAgents.sessionOptions", async ({ botId, conversationId }) => {
         const record = bound(botId);
-        if (!conversationId) service.refreshDefaultOptions(record);
+        service.refreshDefaultOptions(record);
         const descriptor =
           record.agentId === "custom" ? undefined : agentDescriptor(record.agentId);
         return {
@@ -545,6 +545,7 @@ export function externalAgentsCapability(): BrainCapability {
           acceptsImages: service.acceptsImages(botId),
           unisolated:
             service.isolation(record) === "unisolated" || service.sessions.hasUnisolated(botId),
+          loading: service.isRefreshingOptions(botId),
           notices: [
             ...(descriptor?.codexCommandApprovals && service.isolation(record) === "sandbox"
               ? ["codex_command_approvals" as const]

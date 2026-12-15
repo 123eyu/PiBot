@@ -399,7 +399,9 @@ export function createQuickAskController(options: {
           },
         };
       } catch {
-        options.logger.warn(JSON.stringify({ module: "quick-ask", event: "screen_capture_failed" }));
+        options.logger.warn(
+          JSON.stringify({ module: "quick-ask", event: "screen_capture_failed" }),
+        );
         return { ok: false, reason: "unavailable" };
       } finally {
         if (!disposed && !target.isDestroyed() && wasVisible) {

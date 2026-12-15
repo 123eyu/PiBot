@@ -987,6 +987,7 @@ export class ExternalAgentsService {
       key.botId,
       modelMetadataMissing ? { ...process.options, modelMetadataMissing } : process.options,
     );
+    this.deps.optionsChanged?.({ botId: key.botId, conversationId: key.conversationId });
     return process;
   }
 
@@ -1059,6 +1060,10 @@ export class ExternalAgentsService {
   private readonly optionRefreshes = new Map<string, Promise<void>>();
   private readonly lifetime = new AbortController();
 
+  isRefreshingOptions(botId: string) {
+    return this.optionRefreshes.has(botId);
+  }
+
   /** No prompt or bridge token: discovery cannot execute a delegated Pi Bot action. */
   refreshDefaultOptions(record: AgentBotRecord) {
     const options = this.bots.defaults(record.botId).options;
@@ -1079,7 +1084,10 @@ export class ExternalAgentsService {
           }),
         ),
       )
-      .finally(() => this.optionRefreshes.delete(record.botId));
+      .finally(() => {
+        this.optionRefreshes.delete(record.botId);
+        this.deps.optionsChanged?.({ botId: record.botId });
+      });
     this.optionRefreshes.set(record.botId, work);
   }
 

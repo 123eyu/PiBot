@@ -63,7 +63,7 @@ export function QuickAskBridge() {
 
   useEffect(() => {
     void pushSnapshot(false);
-  }, [snapshot, pushSnapshot]);
+  }, [pushSnapshot]);
 
   useEffect(() => {
     const api = window.pibot?.quickAsk;

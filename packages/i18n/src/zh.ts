@@ -226,7 +226,8 @@ const common = {
   "welcome.both.chatPiFirst": "先聊 Pi",
   "welcome.both.chatAgentFirst": "先聊{name}",
   "welcome.both.startChat": "开始聊天",
-  "welcome.both.footerTip": "Pi 和{agent}都已固定在侧栏；手机也能连这台电脑，在「设置 · 手机」里扫码。",
+  "welcome.both.footerTip":
+    "Pi 和{agent}都已固定在侧栏；手机也能连这台电脑，在「设置 · 手机」里扫码。",
   "welcome.both.footerTipWithHelper":
     "Pi、{agent}和{helper}都已在侧栏就位；手机也能连这台电脑，在「设置 · 手机」里扫码。",
   "welcome.model.route": "模型来源",

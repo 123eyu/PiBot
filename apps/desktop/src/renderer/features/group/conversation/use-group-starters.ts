@@ -1,5 +1,5 @@
 import type { ChatPeer } from "@pibot/client-core";
-import { type Language, toBuiltinLanguage, type TranslationKey } from "@pibot/i18n";
+import { type Language, type TranslationKey, toBuiltinLanguage } from "@pibot/i18n";
 import type { Bot, Group } from "@pibot/protocol";
 import { useSettings } from "@pibot/renderer-kit";
 import type { IconName, Tone } from "@pibot/ui";

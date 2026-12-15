@@ -38,8 +38,11 @@ export function WakeRecoveryBanner() {
     async (resumedAt: number, signal: AbortSignal) => {
       if (!peer) return;
       const from = new Date(resumedAt - ROUTINE_WINDOW_BEFORE_MS).toISOString();
-      const { bots: currentBots, entries: currentEntries, summaries: currentSummaries } =
-        workspaceRef.current;
+      const {
+        bots: currentBots,
+        entries: currentEntries,
+        summaries: currentSummaries,
+      } = workspaceRef.current;
 
       const activeBots = currentBots.filter((bot) => !bot.archivedAt);
       const recentBotIds = currentEntries

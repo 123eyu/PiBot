@@ -242,9 +242,7 @@ export function ExternalAgentsSection({
           const adapter =
             descriptor.launch.kind === "adapter" ? descriptor.launch.adapter : undefined;
           const needsAdapter = Boolean(adapter && !entry.adapterInstalled);
-          const wslNodeMissing = Boolean(
-            entry.wsl && adapter && entry.wsl.nodeAvailable === false,
-          );
+          const wslNodeMissing = Boolean(entry.wsl && adapter && entry.wsl.nodeAvailable === false);
           const isAdded = addedKeys.has(entry.key) || sessionAdded.has(entry.key);
           const isAddingThis = adding?.key === entry.key;
           const isConfirmingThis = confirming?.entry.key === entry.key;

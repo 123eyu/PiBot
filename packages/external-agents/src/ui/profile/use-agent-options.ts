@@ -23,6 +23,7 @@ export function useAgentOptions(botId: string, conversationId?: string, enabled 
     value: boolean | null;
   }>();
   const [unisolated, setUnisolated] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [notices, setNotices] = useState<readonly string[]>([]);
   const [revision, setRevision] = useState(0);
   const [failed, setFailed] = useState<"refused" | "failed">();
@@ -57,18 +58,20 @@ export function useAgentOptions(botId: string, conversationId?: string, enabled 
         { botId, ...(conversationId ? { conversationId } : {}) },
         { signal: controller.signal },
       )
-      .then(({ notices: next, acceptsImages, unisolated, ...result }) => {
+      .then(({ notices: next, acceptsImages, unisolated, loading: refreshing, ...result }) => {
         if (controller.signal.aborted) return;
         setImageCapability({ botId, value: acceptsImages ?? null });
         setOptions(result);
         setNotices(next);
         setUnisolated(unisolated === true);
+        setLoading(refreshing === true);
       })
       .catch(() => {
         // Options are decoration: without them the form says the agent has not offered any yet.
         if (!controller.signal.aborted) {
           setOptions(undefined);
           setImageCapability({ botId, value: null });
+          setLoading(false);
         }
       });
     return () => controller.abort();
@@ -140,6 +143,7 @@ export function useAgentOptions(botId: string, conversationId?: string, enabled 
     acceptsImages: enabled && imageCapability?.botId === botId ? imageCapability.value : null,
     notices,
     unisolated,
+    loading,
     change,
     failed,
     refresh,

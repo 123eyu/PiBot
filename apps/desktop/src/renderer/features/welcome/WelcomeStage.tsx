@@ -219,11 +219,7 @@ export function WelcomeStage({
           </div>
         )}
 
-        <div
-          className={styles.stageActors}
-          data-stage-mode={stageMode}
-          data-actor-mode={actorMode}
-        >
+        <div className={styles.stageActors} data-stage-mode={stageMode} data-actor-mode={actorMode}>
           <div
             className={styles.stagePiWrap}
             data-subdued={showExternalSolo || undefined}
@@ -352,9 +348,7 @@ export function WelcomeStage({
               <Icon name="check" size={12} />
             </span>
             <OneLineText>
-              {model.providerName
-                ? `${model.modelName} · ${model.providerName}`
-                : model.modelName}
+              {model.providerName ? `${model.modelName} · ${model.providerName}` : model.modelName}
             </OneLineText>
           </div>
         )}

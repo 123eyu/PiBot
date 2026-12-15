@@ -1,8 +1,18 @@
-import { useAgentOptions } from "@pibot/external-agents/ui";
+import {
+  closestVariant,
+  modelFamilies,
+  parseVariant,
+  useAgentOptions,
+  variantControls,
+} from "@pibot/external-agents/ui";
 import { useT } from "@pibot/renderer-kit";
+import { useMemo } from "react";
 import styles from "../chat.module.css";
 import { ComposerChoice } from "../composer/ComposerChoice.tsx";
 import { ThinkingBars } from "./ModelOverrideControl.tsx";
+
+const EFFORT_VARIANT_KEY = /^(thought[-_]?level|reasoning[-_]?effort|effort|thinking)$/iu;
+const FAST_VARIANT_KEY = /^fast$/iu;
 
 const NAMED_EFFORT_STRENGTH: Record<string, number> = {
   off: 0,
@@ -60,31 +70,165 @@ export function AgentModelControl({
   disabled?: boolean;
 }) {
   const t = useT();
-  const { options, change } = useAgentOptions(botId, conversationId);
+  const { options, loading, change } = useAgentOptions(botId, conversationId);
   const model = options?.model?.options.length ? options.model : undefined;
+  const families = useMemo(() => (model ? modelFamilies(model.options) : []), [model]);
+  const family = model
+    ? families.find((item) => item.variants.some((v) => v.id === model.current))
+    : undefined;
+  const currentVariant =
+    model && family ? family.variants.find((variant) => variant.id === model.current) : undefined;
+  const variantParams = model ? (currentVariant?.params ?? parseVariant(model.current).params) : {};
+  const modelEntries = useMemo(() => {
+    if (!model) return [];
+    const entries = families.map((item) => {
+      const variant =
+        item === family && currentVariant ? currentVariant : closestVariant(item, variantParams);
+      const fast = variant.params.fast === "true" && !/fast/iu.test(item.name);
+      return {
+        id: variant.id,
+        name: fast ? `${item.name} · ${t("externalAgents.session.fast")}` : item.name,
+      };
+    });
+    if (!family && model.current) entries.unshift({ id: model.current, name: model.current });
+    return entries;
+  }, [model, families, family, currentVariant, variantParams, t]);
+  const inlineVariants = useMemo(
+    () => (family && currentVariant ? variantControls(family, currentVariant) : []),
+    [family, currentVariant],
+  );
   // Reasoning effort and speed sit beside the model, as for ordinary Bots; the agent's other
   // settings stay in the profile.
   const quick = (options?.settings ?? []).filter(
     (item) => item.kind !== "other" && item.options.length > 1,
   );
-  if (!model && !quick.length) return null;
+  if (!model && !quick.length) {
+    if (!loading) return null;
+    return (
+      <div className={styles.modelOverridePickers}>
+        <ComposerChoice
+          label={t("externalAgents.session.model")}
+          selectedLabel={t("externalAgents.session.loadingModels")}
+          icon="bulb"
+          value=""
+          disabled
+          options={[]}
+          choose={() => {}}
+        />
+      </div>
+    );
+  }
   const name = (list: { options: { id: string; name: string }[] }, id: string) =>
     list.options.find((option) => option.id === id)?.name ?? id;
+  const pickVariant = (key: string, value: string) => {
+    if (!model || !family) return;
+    const next = closestVariant(family, { ...variantParams, [key]: value }, key);
+    if (next.id !== model.current) void change({ kind: "model", value: next.id });
+  };
   return (
     <div className={styles.modelOverridePickers}>
       {model && (
         <ComposerChoice
           label={t("externalAgents.session.model")}
-          selectedLabel={name(model, model.current)}
+          selectedLabel={
+            modelEntries.find((entry) => entry.id === model.current)?.name ??
+            name(model, model.current)
+          }
           icon="bulb"
           value={model.current}
           disabled={disabled}
-          options={model.options.map((option) => ({ value: option.id, label: option.name }))}
+          options={modelEntries.map((option) => ({ value: option.id, label: option.name }))}
           choose={(value) => {
             if (value !== model.current) void change({ kind: "model", value });
           }}
         />
       )}
+      {inlineVariants.map((control) => {
+        const isFast = FAST_VARIANT_KEY.test(control.key);
+        const isEffort = EFFORT_VARIANT_KEY.test(control.key);
+        if (control.kind === "toggle") {
+          const onLabel = isFast
+            ? t("externalAgents.session.fast")
+            : isEffort
+              ? t("externalAgents.session.thinking")
+              : `${control.key}: ${t("externalAgents.session.fastOn")}`;
+          const offLabel = isFast
+            ? `${t("externalAgents.session.fast")} (${t("externalAgents.session.fastOff")})`
+            : isEffort
+              ? `${t("externalAgents.session.thinking")} (${t("externalAgents.session.fastOff")})`
+              : `${control.key}: ${t("externalAgents.session.fastOff")}`;
+          const toggleOptions = [
+            { id: "false", name: offLabel },
+            { id: "true", name: onLabel },
+          ];
+          const currentValue = control.on ? "true" : "false";
+          return (
+            <ComposerChoice
+              key={`variant-${control.key}`}
+              label={
+                isFast
+                  ? t("externalAgents.session.speed")
+                  : isEffort
+                    ? t("externalAgents.session.effort")
+                    : control.key
+              }
+              selectedLabel={control.on ? onLabel : offLabel}
+              {...(isEffort
+                ? { marker: <ThinkingBars strength={control.on ? 4 : 0} /> }
+                : isFast
+                  ? { icon: "bolt" as const }
+                  : {})}
+              value={currentValue}
+              disabled={disabled}
+              options={toggleOptions.map((option) => ({
+                value: option.id,
+                label: option.name,
+                ...(isEffort
+                  ? { marker: <ThinkingBars strength={option.id === "true" ? 4 : 0} /> }
+                  : {}),
+              }))}
+              choose={(value) => {
+                if (value !== currentValue) pickVariant(control.key, value);
+              }}
+            />
+          );
+        }
+        const choiceOptions = control.values.map((val) => ({ id: val, name: val }));
+        return (
+          <ComposerChoice
+            key={`variant-${control.key}`}
+            label={isEffort ? t("externalAgents.session.effort") : control.key}
+            selectedLabel={control.value}
+            {...(isEffort
+              ? {
+                  marker: (
+                    <ThinkingBars
+                      strength={effortStrength(choiceOptions, control.value, control.value)}
+                    />
+                  ),
+                }
+              : {})}
+            value={control.value}
+            disabled={disabled}
+            options={choiceOptions.map((option) => ({
+              value: option.id,
+              label: option.name,
+              ...(isEffort
+                ? {
+                    marker: (
+                      <ThinkingBars
+                        strength={effortStrength(choiceOptions, option.id, option.name)}
+                      />
+                    ),
+                  }
+                : {}),
+            }))}
+            choose={(value) => {
+              if (value !== control.value) pickVariant(control.key, value);
+            }}
+          />
+        );
+      })}
       {quick.map((item) => {
         const isEffort = item.kind === "effort";
         const currentName = name(item, item.current);

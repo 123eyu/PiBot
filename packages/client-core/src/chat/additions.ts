@@ -42,8 +42,8 @@ export async function append(
     });
     for (const event of this.earlyEvents) this.applyEvent(event);
     const accepted = !["interrupted", "unsent", "cancelled"].includes(
-  chatAddition(message)?.state ?? "",
-);
+      chatAddition(message)?.state ?? "",
+    );
     if (!this.disposed) this.uncertainAppend = undefined;
     this.patch({ requestError: accepted ? undefined : "append_unavailable" });
     return accepted;
@@ -136,8 +136,8 @@ export async function confirmAppend(this: ChatSession) {
       });
       this.uncertainAppend = undefined;
       const accepted = !["interrupted", "unsent", "cancelled"].includes(
-  chatAddition(message)?.state ?? "",
-);
+        chatAddition(message)?.state ?? "",
+      );
       this.patch({
         appendUncertain: false,
         requestError: accepted ? undefined : "append_unavailable",

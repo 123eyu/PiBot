@@ -267,6 +267,8 @@ export const ExternalAgentMethods = {
       /** Last ACP initialize capability; null until the agent has initialized. */
       acceptsImages: z.boolean().nullable().optional(),
       unisolated: z.boolean().optional(),
+      /** True while background default-option discovery is still running for this Bot. */
+      loading: z.boolean().optional(),
       /** What Pi Bot tells the user about this agent here (Codex command approvals). */
       notices: z
         // no_ask_mode_reset: a no-ask mode saved before confirmations existed is not applied.
