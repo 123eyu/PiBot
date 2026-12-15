@@ -1,10 +1,3 @@
-import { ExternalAgentsCategory, useAgents } from "@pibot/external-agents/ui";
-import {
-  agentDescriptor,
-  type DetectedAgent,
-  isAgentVersionOld,
-  type KnownAgentId,
-} from "@pibot/external-agents-contract";
 import {
   configuredTextModels,
   groupedProviderCatalog,
@@ -23,7 +16,6 @@ import {
 } from "@pibot/protocol";
 import {
   modelDisplayName,
-  Overlay,
   TaskStatus,
   useComboboxText,
   useModelOptions,
@@ -74,12 +66,6 @@ import styles from "./welcome.module.css";
 type Mode = "recommended" | "chatgpt" | "local" | "provider" | "magpie" | "sponsor";
 const OPENROUTER = "openrouter";
 
-function formatDetectedLabel(entry: DetectedAgent & { agentId: KnownAgentId }) {
-  const name = agentDescriptor(entry.agentId).name;
-  const match = entry.version ? /\b[vV]?(\d+\.\d+)(?:\.\d+)?/.exec(entry.version) : null;
-  return match?.[1] ? `${name} ${match[1]}` : name;
-}
-
 const OTHER_ROUTES = [
   {
     id: "chatgpt",
@@ -129,21 +115,21 @@ export function ModelStep({
   onStageChange,
   onBack,
   onContinue,
-  onAgentCreated,
+  hasDetectedExternalAgents,
+  onSkipForExternalAgent,
 }: {
   ref: Ref<ModelStepHandle>;
   onStatus(status: ModelStepStatus): void;
   onStageChange?(stage: StageModelState): void;
   onBack(): void;
   onContinue(): void;
-  onAgentCreated?(botId: string): void;
+  hasDetectedExternalAgents?: boolean;
+  onSkipForExternalAgent?(): void;
 }) {
   const { peer } = useRpc();
-  const { language, network } = useSettings();
+  const { network } = useSettings();
   const t = useT();
   const route = RECOMMENDED_ROUTE;
-  const externalAgents = useAgents();
-  const [agentPickerOpen, setAgentPickerOpen] = useState(false);
   // OpenRouter is expanded by default so the user sees one immediate decision on arrival.
   const [mode, setMode] = useState<Mode>("recommended");
   const [selection, setSelection] = useState<{ epoch: number; identity: string }>();
@@ -557,36 +543,6 @@ export function ModelStep({
         ? t("welcome.model.proxyStatusSystem")
         : t("welcome.model.proxyStatusDirect");
 
-  const installedAgents = externalAgents.agents.filter(
-    (entry): entry is DetectedAgent & { agentId: KnownAgentId } =>
-      entry.agentId !== "custom" &&
-      entry.installed &&
-      !isAgentVersionOld(entry.version, agentDescriptor(entry.agentId).minimumVersion),
-  );
-  const detectedAgentCopy = (() => {
-    if (!onAgentCreated || !installedAgents.length) return undefined;
-    const labels = installedAgents.slice(0, 2).map(formatDetectedLabel);
-    const list =
-      labels.length === 1
-        ? (labels[0] ?? "")
-        : language === "zh"
-          ? labels.join("、")
-          : installedAgents.length === 2
-            ? `${labels[0]} and ${labels[1]}`
-            : labels.join(", ");
-    const lead =
-      installedAgents.length === 1
-        ? t("welcome.model.detectedAgentsOne", { agents: list })
-        : installedAgents.length === 2
-          ? t("welcome.model.detectedAgentsMany", { agents: list })
-          : t("welcome.model.detectedAgentsMore", { agents: list, count: installedAgents.length });
-    const action =
-      installedAgents.length === 1
-        ? t("welcome.model.detectedAgentsActionOne")
-        : t("welcome.model.detectedAgentsActionMany");
-    return { lead, action };
-  })();
-
   return (
     <div className={styles.modelStep}>
       <TaskStatus task={task} />
@@ -643,29 +599,6 @@ export function ModelStep({
             <OneLineText>{t("setup.retry")}</OneLineText>
           </Button>
         </div>
-      )}
-
-      {/* Detected external agents row: shown above the recommended route only when at least one is installed. */}
-      {detectedAgentCopy && (
-        <button
-          type="button"
-          className={styles.detectedAgentsBar}
-          data-welcome-agents
-          disabled={locked}
-          onClick={() => request(() => setAgentPickerOpen(true))}
-        >
-          <Icon name="terminal" size={15} className={styles.detectedAgentsIcon} />
-          <span className={styles.detectedAgentsText}>
-            <span>{detectedAgentCopy.lead}</span>
-            {language === "zh" ? "" : " "}
-            <strong
-              className={styles.detectedAgentsAction}
-              data-nowrap={language === "zh" || undefined}
-            >
-              {detectedAgentCopy.action}&nbsp;→
-            </strong>
-          </span>
-        </button>
       )}
 
       {/* Stacked single-column radio cards: clicking a card expands its controls inline inside it. */}
@@ -882,20 +815,20 @@ export function ModelStep({
           )}
         </div>
       )}
-      {agentPickerOpen && onAgentCreated && (
-        <Overlay
-          icon="bot"
-          tone="violet"
-          title={t("externalAgents.category")}
-          close={() => setAgentPickerOpen(false)}
-        >
-          <ExternalAgentsCategory
-            onCreated={(botId) => {
-              setAgentPickerOpen(false);
-              onAgentCreated(botId);
-            }}
-          />
-        </Overlay>
+
+      {onSkipForExternalAgent && hasDetectedExternalAgents && !ready && (
+        <div className={styles.skipForExternalRow}>
+          <button
+            type="button"
+            className={styles.skipForExternalLink}
+            data-welcome-agents-skip
+            disabled={locked}
+            onClick={() => request(onSkipForExternalAgent)}
+          >
+            <span>{t("welcome.model.skipForExternal")}</span>
+            <Icon name="arrow" size={13} />
+          </button>
+        </div>
       )}
     </div>
   );

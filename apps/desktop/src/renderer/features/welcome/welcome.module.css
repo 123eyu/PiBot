@@ -103,17 +103,75 @@
   margin-top: 28px;
 }
 
+.stageActors[data-actor-mode="external-solo"] {
+  gap: 0;
+}
+
+.stageActors[data-actor-mode="pair"] {
+  gap: 12px;
+}
+
 .stagePiWrap {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
   flex: none;
-  transition: transform var(--dur-scene) var(--ease-out);
+  max-width: 150px;
+  transition:
+    transform var(--dur-move) var(--ease-out),
+    opacity var(--dur-move) var(--ease-out),
+    max-width var(--dur-move) var(--ease-out);
 }
 
-.stagePiFloat {
+.stagePiWrap[data-subdued] {
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(-20px) scale(0.72);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stagePiWrap[data-spotlight] {
+  transform: scale(1.04);
+}
+
+.stagePiFloat,
+.stageExternalFloat {
   animation: piFloat var(--dur-breathe) var(--ease-out) infinite alternate;
+}
+
+.stageExternalWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  animation: stagePop var(--dur-move) var(--ease-out);
+  transition:
+    transform var(--dur-move) var(--ease-out),
+    opacity var(--dur-move) var(--ease-out);
+}
+
+.stageExternalWrap[data-spotlight] {
+  transform: scale(1.04);
+}
+
+.stagePairModel {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 240px;
+  margin-top: 16px;
+  padding: 6px 12px 6px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  border: 1px solid color-mix(in srgb, var(--ok) 40%, var(--b1));
+  box-shadow: var(--shadow-soft);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  color: var(--text);
+  animation: stagePop var(--dur-move) var(--ease-out);
 }
 
 .stageShadow {
@@ -474,58 +532,159 @@
   min-width: 0;
 }
 
-.detectedAgentsBar {
+.skipForExternalRow {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--brand) 26%, var(--b2));
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--brand) 6%, var(--card));
-  color: var(--text);
+  padding-top: 2px;
+}
+
+.skipForExternalLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text2);
   font: inherit;
-  font-size: var(--font-size-secondary);
-  line-height: 1.45;
-  text-align: start;
+  font-size: var(--font-size-small);
   cursor: pointer;
-  transition:
-    border-color var(--dur-base) var(--ease-out),
-    background-color var(--dur-base) var(--ease-out);
+  transition: color var(--dur-quick) var(--ease-out);
 }
 
-.detectedAgentsBar:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--brand) 52%, var(--b2));
-  background: color-mix(in srgb, var(--brand) 10%, var(--card));
+.skipForExternalLink:hover:not(:disabled) {
+  color: var(--brand);
+  text-decoration: underline;
 }
 
-.detectedAgentsBar:focus-visible {
+.skipForExternalLink:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
+  border-radius: 4px;
 }
 
-.detectedAgentsBar:disabled {
-  opacity: 0.65;
+.skipForExternalLink:disabled {
+  opacity: 0.6;
   cursor: default;
 }
 
-.detectedAgentsIcon {
-  flex: none;
-  color: var(--brand);
+/* --- Step 2 Helpers + External Agents --- */
+.helperStepStack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-width: 0;
 }
 
-.detectedAgentsText {
+.externalAgentsSection {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+
+.externalAgentsHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.externalAgentsTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.externalAgentsTitle {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: 650;
+  color: var(--text);
+}
+
+.detectedAgentList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detectedAgentItem {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--b1);
+}
+
+.detectedAgentItem:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.detectedAgentRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.detectedAgentInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.detectedAgentNameRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.detectedAgentNameRow strong {
+  font-size: var(--font-size-body);
+  font-weight: 650;
+  color: var(--text);
+}
+
+.detectedAgentVersion {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 
-.detectedAgentsAction {
-  font-weight: 600;
-  color: var(--brand);
+.detectedAgentMeta,
+.detectedAgentNote {
+  font-size: var(--font-size-small);
+  color: var(--text2);
+  line-height: 1.4;
 }
 
-.detectedAgentsAction[data-nowrap] {
-  white-space: nowrap;
+.detectedAgentAction {
+  flex: none;
+}
+
+.detectedAgentConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-row);
+  background: var(--warnBg);
+  font-size: var(--font-size-secondary);
+}
+
+.detectedAgentConfirm[data-tone="danger"] {
+  background: var(--dangerBg);
 }
 
 .routeList {
@@ -1064,6 +1223,11 @@
   gap: 14px;
 }
 
+.readySwitchRow {
+  display: flex;
+  align-items: center;
+}
+
 .starterGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1355,6 +1519,8 @@
   .stageBubble,
   .stagePill,
   .stageModelCard,
+  .stageExternalWrap,
+  .stagePairModel,
   .stageHelperWrap,
   .stageWindow,
   .content,
@@ -1362,6 +1528,7 @@
     animation: fadeOnly var(--dur-reduced-motion) linear both;
   }
   .stagePiFloat,
+  .stageExternalFloat,
   .stageLine[data-waiting],
   .spinner,
   .breatheDot,
@@ -1370,6 +1537,7 @@
   }
   .stageActors,
   .stagePiWrap,
+  .stageExternalWrap,
   .routeCard,
   .radio,
   .starterCard,

@@ -14,7 +14,7 @@ import { AboutPanel } from "../features/app-menu/AppPanels.tsx";
 import { ProviderImportDialog } from "../features/app-menu/ProviderImportDialog.tsx";
 import { UpdatesPanel, WhatsNewDialog } from "../features/app-menu/UpdatesPanel.tsx";
 import { UpdatesProvider } from "../features/app-menu/updates.tsx";
-import { ComposerDraftProvider } from "../features/chat/composer/composer-drafts.tsx";
+import { ComposerDraftProvider, useDraftFill } from "../features/chat/composer/composer-drafts.tsx";
 import { ChatScreen } from "../features/chat/index.tsx";
 import { TaskInputProvider } from "../features/execution/task-inputs.tsx";
 import { GlobalStatus } from "../features/global-state/GlobalStatus.tsx";
@@ -72,6 +72,7 @@ function Routes() {
   const { state, peer, navigation, consumeNavigation } = useRpc();
   const { settings, update, t } = useSettings();
   const { openRoutines } = useRoutineNavigation();
+  const fillDraft = useDraftFill();
   const {
     settingsOverlay,
     dialog,
@@ -271,9 +272,27 @@ function Routes() {
           <WelcomeFlow
             onDone={async (result) => {
               if (result?.botId) {
-                // Pi has no model yet; the main page relies on the shared quiet no-model hint
-                // (TODO: confirm the quiet no-model banner from feat/prompt-args covers this on merge).
-                navigate({ name: "chat", botId: result.botId });
+                if (result.initialPrompt && peer) {
+                  const sent = await peer
+                    .call("chat.send", { botId: result.botId, text: result.initialPrompt })
+                    .then(() => true)
+                    .catch(() => false);
+                  if (sent) {
+                    navigate({ name: "chat", botId: result.botId });
+                  } else {
+                    // External agents require a working folder before sending; keep the starter
+                    // prompt ready in the composer instead of dropping it.
+                    const draftId = crypto.randomUUID();
+                    fillDraft(
+                      peer,
+                      JSON.stringify(["dm", result.botId, draftId]),
+                      result.initialPrompt,
+                    );
+                    navigate({ name: "chat", botId: result.botId, draftId });
+                  }
+                } else {
+                  navigate({ name: "chat", botId: result.botId });
+                }
                 await update({ onboardingCompleted: true });
                 return;
               }

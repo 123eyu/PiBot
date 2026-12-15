@@ -19,6 +19,7 @@ export interface StageHelperState {
 }
 
 export interface StageExternalAgentState {
+  id?: string;
   name: string;
   avatarImage?: string | null;
   avatarColor?: string | null;
@@ -27,9 +28,11 @@ export interface StageExternalAgentState {
 export interface WelcomeStageProps {
   step: number;
   model: StageModelState;
+  hasPiModel: boolean;
   helper?: StageHelperState;
   helperSkipped?: boolean;
   externalAgent?: StageExternalAgentState;
+  readyTarget?: "pi" | "external";
   permissions?: ComputerPermissions["items"];
 }
 
@@ -53,41 +56,102 @@ const PRIVACY_BY_STEP: readonly {
 export function WelcomeStage({
   step,
   model,
+  hasPiModel,
   helper,
   helperSkipped,
   externalAgent,
+  readyTarget,
   permissions,
 }: WelcomeStageProps) {
   const t = useT();
   const privacy = PRIVACY_BY_STEP[step] ?? DEFAULT_PRIVACY;
-  const hasCompanion = (!!helper && !helperSkipped) || !!externalAgent;
+  // On Step 1 (Model), keep Pi's model-connection preview visible while configuring a model;
+  // on Steps 2-4 without a Pi model, hand the centered hero spotlight to the external agent.
+  const showExternalSolo = step >= 2 && !hasPiModel && !!externalAgent;
+  const showPair = step > 0 && hasPiModel && !!externalAgent;
+  const actorMode = showExternalSolo ? "external-solo" : showPair ? "pair" : "pi-only";
+  const hasVisibleHelper = (step === 2 || step === 4) && hasPiModel && !!helper && !helperSkipped;
+  const showExternalActor = !!externalAgent && (showExternalSolo || showPair);
+
+  const hasCompanion = (hasPiModel && !!helper && !helperSkipped) || showPair;
   const stageMode =
     step === 0
       ? "intro"
       : step === 1
-        ? "model"
+        ? actorMode === "external-solo"
+          ? "external-solo"
+          : actorMode === "pair"
+            ? "pair"
+            : "model"
         : step === 2
-          ? helper && !helperSkipped
-            ? "helper"
-            : "helper-solo"
+          ? showExternalSolo
+            ? "external-solo"
+            : showPair
+              ? "pair"
+              : hasVisibleHelper
+                ? "helper"
+                : "helper-solo"
           : step === 3
             ? "permissions"
-            : hasCompanion
-              ? "chat-pair"
-              : "chat-solo";
+            : showExternalSolo
+              ? "external-solo"
+              : hasCompanion
+                ? "chat-pair"
+                : "chat-solo";
 
   const bubble =
     step === 0
       ? t("welcome.stage.hello")
-      : step === 1 && (model.status === "connected" || externalAgent)
-        ? t("welcome.stage.connectedBubble")
-        : step === 2 && helper && !helperSkipped
-          ? t("welcome.stage.helperWelcome", { name: helper.name })
-          : step === 2 && helperSkipped
-            ? t("welcome.stage.helperSolo")
-            : step === 4
-              ? t("welcome.stage.readyBubble")
-              : undefined;
+      : step === 1 && showExternalSolo && externalAgent
+        ? t("welcome.stage.externalReadyBubble", { name: externalAgent.name })
+        : step === 1 && showPair && externalAgent
+          ? t("welcome.stage.pairReadyBubble", { name: externalAgent.name })
+          : step === 1 && model.status === "connected"
+            ? t("welcome.stage.connectedBubble")
+            : step === 2 && showExternalSolo && externalAgent
+              ? t("welcome.stage.externalReadyBubble", { name: externalAgent.name })
+              : step === 2 && showPair && externalAgent && hasVisibleHelper && helper
+                ? t("welcome.stage.pairWithHelperBubble", {
+                    agent: externalAgent.name,
+                    helper: helper.name,
+                  })
+                : step === 2 && showPair && externalAgent
+                  ? t("welcome.stage.pairReadyBubble", { name: externalAgent.name })
+                  : step === 2 && hasVisibleHelper && helper
+                    ? t("welcome.stage.helperWelcome", { name: helper.name })
+                    : step === 2 && hasPiModel && helperSkipped
+                      ? t("welcome.stage.helperSolo")
+                      : step === 4 && showExternalSolo && externalAgent
+                        ? t("welcome.stage.externalChatBubble", { name: externalAgent.name })
+                        : step === 4 && showPair && externalAgent
+                          ? t("welcome.stage.pairChatBubble", { name: externalAgent.name })
+                          : step === 4
+                            ? t("welcome.stage.readyBubble")
+                            : undefined;
+
+  const piSize = showPair
+    ? step === 3
+      ? 82
+      : hasVisibleHelper
+        ? 84
+        : step === 4
+          ? 98
+          : 92
+    : step === 1 || step === 3
+      ? 104
+      : 118;
+
+  const externalSize = showExternalSolo
+    ? step === 1 || step === 2 || step === 3
+      ? 104
+      : 118
+    : step === 3
+      ? 82
+      : hasVisibleHelper
+        ? 80
+        : step === 4
+          ? 98
+          : 92;
 
   const permRows =
     permissions && permissions.length > 0
@@ -99,7 +163,12 @@ export function WelcomeStage({
         ] as const);
 
   return (
-    <aside className={styles.stage} aria-hidden="true" data-stage-mode={stageMode}>
+    <aside
+      className={styles.stage}
+      aria-hidden="true"
+      data-stage-mode={stageMode}
+      data-actor-mode={actorMode}
+    >
       <div className={styles.stageBrand}>
         <Logo size={24} />
         <span>{t("app.name")}</span>
@@ -150,63 +219,64 @@ export function WelcomeStage({
           </div>
         )}
 
-        <div className={styles.stageActors} data-stage-mode={stageMode}>
-          <div className={styles.stagePiWrap}>
+        <div
+          className={styles.stageActors}
+          data-stage-mode={stageMode}
+          data-actor-mode={actorMode}
+        >
+          <div
+            className={styles.stagePiWrap}
+            data-subdued={showExternalSolo || undefined}
+            data-spotlight={step === 4 && showPair && readyTarget === "pi" ? true : undefined}
+          >
             <div className={styles.stagePiFloat}>
               <Avatar
                 shape="blob"
                 color="violet"
                 eyes="marks"
-                size={step === 1 || step === 3 ? 104 : 118}
+                size={piSize}
                 label={t("sidebar.piLabel")}
               />
             </div>
-            <span className={styles.stageShadow} />
+            <span className={showPair ? styles.stageShadowSmall : styles.stageShadow} />
+            {showPair && (
+              <span className={styles.stageHelperCaption}>
+                <OneLineText>Pi</OneLineText>
+              </span>
+            )}
           </div>
 
-          {step === 1 && (
+          {step === 1 && actorMode === "pi-only" && (
             <>
               <div
                 className={styles.stageLine}
-                data-connected={model.status === "connected" || !!externalAgent || undefined}
+                data-connected={model.status === "connected" || undefined}
                 data-waiting={
-                  !externalAgent &&
-                  (model.status === "waiting-browser" || model.status === "waiting-ollama")
+                  model.status === "waiting-browser" || model.status === "waiting-ollama"
                     ? true
                     : undefined
                 }
               />
               <div
                 className={styles.stageModelCard}
-                data-connected={model.status === "connected" || !!externalAgent || undefined}
+                data-connected={model.status === "connected" || undefined}
               >
-                {externalAgent && model.status !== "connected" ? (
-                  <Avatar
-                    size={28}
-                    label={externalAgent.name}
-                    image={externalAgent.avatarImage ?? undefined}
-                    color={avatarColors.find((v) => v === externalAgent.avatarColor) ?? "violet"}
-                  />
-                ) : (
-                  <span
-                    className={styles.stageModelBadge}
-                    data-connected={model.status === "connected" || undefined}
-                  >
-                    <Icon name={model.status === "connected" ? "check" : "network"} size={14} />
-                  </span>
-                )}
+                <span
+                  className={styles.stageModelBadge}
+                  data-connected={model.status === "connected" || undefined}
+                >
+                  <Icon name={model.status === "connected" ? "check" : "network"} size={14} />
+                </span>
                 <span className={styles.stageModelMeta}>
                   <strong>
                     <OneLineText>
                       {model.status === "connected" && model.modelName
                         ? model.modelName
-                        : externalAgent
-                          ? externalAgent.name
-                          : model.status === "waiting-browser"
-                            ? (model.providerName ?? t("welcome.model.openrouter"))
-                            : model.status === "waiting-ollama"
-                              ? "Ollama"
-                              : t("welcome.stage.pickModelTitle")}
+                        : model.status === "waiting-browser"
+                          ? (model.providerName ?? t("welcome.model.openrouter"))
+                          : model.status === "waiting-ollama"
+                            ? "Ollama"
+                            : t("welcome.stage.pickModelTitle")}
                     </OneLineText>
                   </strong>
                   <span>
@@ -218,13 +288,11 @@ export function WelcomeStage({
                               : "welcome.stage.connectedDirect",
                             { provider: model.providerName },
                           )
-                        : externalAgent
-                          ? t("welcome.external.ready")
-                          : model.status === "waiting-browser"
-                            ? t("welcome.stage.waitingBrowser")
-                            : model.status === "waiting-ollama"
-                              ? t("welcome.stage.waitingOllama")
-                              : t("welcome.stage.pickModelSub")}
+                        : model.status === "waiting-browser"
+                          ? t("welcome.stage.waitingBrowser")
+                          : model.status === "waiting-ollama"
+                            ? t("welcome.stage.waitingOllama")
+                            : t("welcome.stage.pickModelSub")}
                     </OneLineText>
                   </span>
                 </span>
@@ -232,11 +300,34 @@ export function WelcomeStage({
             </>
           )}
 
-          {(step === 2 || step === 4) && helper && !helperSkipped && (
+          {showExternalActor && externalAgent && (
+            <div
+              className={styles.stageExternalWrap}
+              data-hero={showExternalSolo || undefined}
+              data-spotlight={
+                step === 4 && showPair && readyTarget === "external" ? true : undefined
+              }
+            >
+              <div className={styles.stageExternalFloat}>
+                <Avatar
+                  size={externalSize}
+                  label={externalAgent.name}
+                  image={externalAgent.avatarImage ?? undefined}
+                  color={avatarColors.find((v) => v === externalAgent.avatarColor) ?? "violet"}
+                />
+              </div>
+              <span className={showExternalSolo ? styles.stageShadow : styles.stageShadowSmall} />
+              <span className={styles.stageHelperCaption}>
+                <OneLineText>{externalAgent.name}</OneLineText>
+              </span>
+            </div>
+          )}
+
+          {hasVisibleHelper && helper && (
             <div className={styles.stageHelperWrap}>
               <div className={styles.stageHelperFloat}>
                 <Avatar
-                  size={step === 4 ? 76 : 86}
+                  size={step === 4 ? (showPair ? 68 : 76) : showPair ? 68 : 86}
                   label={helper.name}
                   shape={avatarShapes.find((v) => v === helper.avatar.shape) ?? "blob"}
                   color={avatarColors.find((v) => v === helper.avatar.color) ?? "teal"}
@@ -246,29 +337,27 @@ export function WelcomeStage({
               <span className={styles.stageShadowSmall} />
               {step === 2 && (
                 <span className={styles.stageHelperCaption}>
-                  <OneLineText>{`${helper.name} · ${helper.roleName}`}</OneLineText>
+                  <OneLineText>
+                    {showPair ? helper.name : `${helper.name} · ${helper.roleName}`}
+                  </OneLineText>
                 </span>
               )}
             </div>
           )}
-
-          {(step === 3 || step === 4) && externalAgent && (!helper || helperSkipped) && (
-            <div className={styles.stageHelperWrap}>
-              <div className={styles.stageHelperFloat}>
-                <Avatar
-                  size={step === 4 ? 76 : 68}
-                  label={externalAgent.name}
-                  image={externalAgent.avatarImage ?? undefined}
-                  color={avatarColors.find((v) => v === externalAgent.avatarColor) ?? "violet"}
-                />
-              </div>
-              <span className={styles.stageShadowSmall} />
-              <span className={styles.stageHelperCaption}>
-                <OneLineText>{externalAgent.name}</OneLineText>
-              </span>
-            </div>
-          )}
         </div>
+
+        {step === 1 && showPair && model.status === "connected" && model.modelName && (
+          <div className={styles.stagePairModel}>
+            <span className={styles.stageModelBadge} data-connected>
+              <Icon name="check" size={12} />
+            </span>
+            <OneLineText>
+              {model.providerName
+                ? `${model.modelName} · ${model.providerName}`
+                : model.modelName}
+            </OneLineText>
+          </div>
+        )}
       </div>
 
       <div className={styles.stagePrivacy}>

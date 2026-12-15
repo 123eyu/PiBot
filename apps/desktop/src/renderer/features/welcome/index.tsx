@@ -12,6 +12,11 @@ import { Button, Icon, IconTile, OneLineText, SegmentedControl } from "@pibot/ui
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { languageSegmentControl } from "../settings/language-options.ts";
 import { requirePeer } from "../settings/operations.ts";
+import {
+  type CreatedExternalAgent,
+  ExternalAgentsSection,
+  useInstalledExternalAgents,
+} from "./ExternalAgentsInline.tsx";
 import { ModelStep, type ModelStepHandle, type ModelStepStatus } from "./ModelStep.tsx";
 import { readPermissionStep, welcomeSteps } from "./permission-step.ts";
 import { SystemPermissionsStep } from "./SystemPermissionsStep.tsx";
@@ -31,9 +36,11 @@ const LAST = 4;
  * earlier setup steps.
  */
 const RESUME_KEY = "pibot.welcome.resume";
-// An external agent Bot picked on the model step; the rest of welcome still runs and its last
-// step opens that Bot's chat (owner 2026-12-14), so a restart must not create a second one.
+// An external agent Bot invited during welcome; remembered locally so a macOS Screen Recording
+// restart resumes with the same Bot instead of losing it.
 const RESUME_AGENT_KEY = "pibot.welcome.agent";
+// Whether Pi has a configured model from Step 1, preserved across macOS Screen Recording restarts.
+const RESUME_PI_MODEL_KEY = "pibot.welcome.piModel";
 const RESUMABLE = new Set([3, LAST]);
 function resumedStep(): number {
   try {
@@ -56,9 +63,26 @@ function resumedAgent(): string | undefined {
     return undefined;
   }
 }
+function resumedPiModel(hasResumedAgent: boolean): boolean {
+  try {
+    const saved = localStorage.getItem(RESUME_PI_MODEL_KEY);
+    if (saved === "1") return true;
+    if (saved === "0") return false;
+    return resumedStep() >= 3 && !hasResumedAgent;
+  } catch {
+    return false;
+  }
+}
 function rememberStep(step: number) {
   try {
     if (RESUMABLE.has(step)) localStorage.setItem(RESUME_KEY, String(step));
+  } catch {
+    // Not remembering only means a restart begins from step 1 again.
+  }
+}
+function rememberPiModel(configured: boolean) {
+  try {
+    localStorage.setItem(RESUME_PI_MODEL_KEY, configured ? "1" : "0");
   } catch {
     // Not remembering only means a restart begins from step 1 again.
   }
@@ -67,6 +91,7 @@ function forgetStep() {
   try {
     localStorage.removeItem(RESUME_KEY);
     localStorage.removeItem(RESUME_AGENT_KEY);
+    localStorage.removeItem(RESUME_PI_MODEL_KEY);
   } catch {
     // Nothing to clean up when storage is blocked.
   }
@@ -95,6 +120,13 @@ const STARTER_KEYS = [
   "welcome.pi.starter.learn",
 ] as const;
 
+const EXTERNAL_STARTER_KEYS = [
+  "welcome.external.starter.explore",
+  "welcome.external.starter.review",
+  "welcome.external.starter.debug",
+  "welcome.external.starter.test",
+] as const;
+
 export type WelcomeFinish = { initialPrompt?: string; botId?: string };
 
 export function WelcomeFlow({
@@ -108,21 +140,16 @@ export function WelcomeFlow({
   const reasonId = useId();
   const [step, setStep] = useState<number>(resumedStep);
   const [agentBotId, setAgentBotId] = useState<string | undefined>(resumedAgent);
+  const [piModelConfigured, setPiModelConfigured] = useState<boolean>(() =>
+    resumedPiModel(Boolean(resumedAgent())),
+  );
+  const [readyTarget, setReadyTarget] = useState<"pi" | "external">("pi");
+  const [externalAgentBusy, setExternalAgentBusy] = useState(false);
+  const { agents: installedExternalAgents, addedKeys: detectedAddedKeys } =
+    useInstalledExternalAgents();
   useEffect(() => {
     rememberStep(step);
   }, [step]);
-
-  // Warm external-agent detection on Step 0 so Step 1 can show detected agents immediately.
-  useEffect(() => {
-    if (step !== 0 || !peer) return;
-    const controller = new AbortController();
-    void peer
-      .call("externalAgents.detect", {}, { signal: controller.signal, timeoutMs: 90_000 })
-      .catch(() => {
-        // ModelStep runs its own detection call; warming is best-effort only.
-      });
-    return () => controller.abort();
-  }, [step, peer]);
 
   const onDone = useCallback(
     (result?: WelcomeFinish) => {
@@ -136,9 +163,7 @@ export function WelcomeFlow({
   );
 
   const [omitPermissions, setOmitPermissions] = useState(hostPlatform() === "win32");
-  // With an external agent instead of a model there is nothing for a helper to run on, so that
-  // step is dropped (owner 2026-12-14); permissions stay because agent Bots can operate the computer.
-  const steps = welcomeSteps(omitPermissions).filter((id) => !agentBotId || id !== 2);
+  const steps = welcomeSteps(omitPermissions);
   const permissionRead = useRef<AbortController | undefined>(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a retired peer must not navigate from its late status reply.
   useLayoutEffect(() => () => permissionRead.current?.abort(), [peer]);
@@ -195,27 +220,44 @@ export function WelcomeFlow({
     [peer, task],
   );
 
-  const startWithAgent = useCallback(
-    (botId: string) => {
+  const handleExternalAgentCreated = useCallback(
+    (agent: CreatedExternalAgent) => {
       try {
-        localStorage.setItem(RESUME_AGENT_KEY, botId);
+        localStorage.setItem(RESUME_AGENT_KEY, agent.botId);
       } catch {
-        // Not remembering only means a restart offers to create the agent Bot again.
+        // Not remembering only means a restart offers to add the agent Bot again.
       }
-      setAgentBotId(botId);
-      // Pi stays first among pins; the agent the person chose to start with sits right below it.
+      setAgentBotId(agent.botId);
+      setExternalAgent({
+        id: agent.id,
+        name: agent.name,
+        avatarImage: agent.avatarImage,
+        avatarColor: agent.avatarColor,
+      });
+      // Pi stays first among pins; the invited external agent sits right below it.
       void peer
         ?.call("sidebar.update", {
-          conversationKey: `dm:${botId}`,
+          conversationKey: `dm:${agent.botId}`,
           pinnedAt: new Date().toISOString(),
         })
         .catch(() => {
           // Pinning is a convenience; the Bot and its chat exist either way.
         });
-      afterBot();
     },
-    [afterBot, peer],
+    [peer],
   );
+
+  const handleModelContinue = useCallback(() => {
+    setPiModelConfigured(true);
+    rememberPiModel(true);
+    setStep(2);
+  }, []);
+
+  const handleSkipModelForExternal = useCallback(() => {
+    setPiModelConfigured(false);
+    rememberPiModel(false);
+    setStep(2);
+  }, []);
 
   const modelStep = useRef<ModelStepHandle>(null);
   const [modelStatus, setModelStatus] = useState<ModelStepStatus>({ busy: false, ready: false });
@@ -229,21 +271,26 @@ export function WelcomeFlow({
     skipped: false,
   });
 
-  // Glow the Continue button once when Step 2 becomes ready.
-  const prevModelReady = useRef(false);
+  const hasPiModel = step === 1 ? modelStatus.ready : piModelConfigured;
+  const readyCase = agentBotId ? (hasPiModel ? "both" : "external") : "pi";
+
+  // Glow the Continue button once when Step 1 (or external-only Step 2) becomes ready.
+  const prevStepReady = useRef(false);
   const [continueGlow, setContinueGlow] = useState(false);
+  const glowReady =
+    (step === 1 && modelStatus.ready) || (step === 2 && !hasPiModel && !!agentBotId);
   useEffect(() => {
-    if (step === 1 && modelStatus.ready && !prevModelReady.current) {
+    if (glowReady && !prevStepReady.current) {
       setContinueGlow(true);
       const timer = window.setTimeout(() => setContinueGlow(false), 1200);
-      prevModelReady.current = true;
+      prevStepReady.current = true;
       return () => window.clearTimeout(timer);
     }
-    if (!modelStatus.ready || step !== 1) {
-      prevModelReady.current = false;
+    if (!glowReady) {
+      prevStepReady.current = false;
       setContinueGlow(false);
     }
-  }, [step, modelStatus.ready]);
+  }, [glowReady]);
 
   const body = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll back to top when switching steps.
@@ -251,26 +298,31 @@ export function WelcomeFlow({
     body.current?.scrollTo({ top: 0 });
   }, [step, botStatus.stage]);
 
-  const stepBusy = (step === 1 && modelStatus.busy) || (step === 2 && botStatus.busy);
+  const stepBusy =
+    (step === 1 && modelStatus.busy) || (step === 2 && (botStatus.busy || externalAgentBusy));
   const primaryDisabled =
     !peer ||
-    (step === 1 && !modelStatus.ready && !agentBotId) ||
-    (step === 2 && !botStatus.ready) ||
+    (step === 1 && !modelStatus.ready) ||
+    (step === 2 && (hasPiModel ? !botStatus.ready : !agentBotId)) ||
     (step === 3 && !permissionsReady);
 
   const next = useCallback(() => {
-    if (step === 1 && agentBotId && !modelStatus.ready) afterBot();
-    else if (step === 1) modelStep.current?.next();
+    if (step === 1) modelStep.current?.next();
+    else if (step === 2 && !hasPiModel) afterBot();
     else if (step === 2) botStep.current?.next();
-    else if (step === LAST) onDone(agentBotId ? { botId: agentBotId } : undefined);
-    else setStep((current) => current + 1);
-  }, [step, agentBotId, modelStatus.ready, onDone, afterBot]);
+    else if (step === LAST) {
+      if (readyCase === "external" && agentBotId) onDone({ botId: agentBotId });
+      else if (readyCase === "both" && readyTarget === "external" && agentBotId)
+        onDone({ botId: agentBotId });
+      else onDone();
+    } else setStep((current) => current + 1);
+  }, [step, hasPiModel, readyCase, readyTarget, agentBotId, onDone, afterBot]);
 
   const back = useCallback(() => {
     if (step === 1) modelStep.current?.back();
-    else if (step !== 2 || !botStep.current?.back())
+    else if (step !== 2 || !hasPiModel || !botStep.current?.back())
       setStep(steps[Math.max(0, steps.indexOf(step) - 1)] ?? 0);
-  }, [step, steps]);
+  }, [step, steps, hasPiModel]);
 
   // Enter continues when the primary action is enabled and focus is not inside a form control.
   useEffect(() => {
@@ -309,24 +361,32 @@ export function WelcomeFlow({
   const stepNameKey = STEP_NAME_KEYS[step] ?? "welcome.step.intro";
   const progressLabel = `${t("welcome.progress", { step: activeIndex + 1, total: steps.length })}: ${t(stepNameKey)}`;
 
-  const activeHelper = step === 2 ? botStatus.helper : createdHelper;
-  const activeHelperSkipped = step === 2 ? botStatus.skipped : !createdHelper;
+  const activeHelper = hasPiModel ? (step === 2 ? botStatus.helper : createdHelper) : undefined;
+  const activeHelperSkipped = hasPiModel ? (step === 2 ? botStatus.skipped : !createdHelper) : true;
 
   const primaryLabel =
     step === 0
       ? t("welcome.start")
-      : step === 2 && botStatus.helper && !botStatus.skipped
+      : step === 2 && hasPiModel && botStatus.helper && !botStatus.skipped
         ? t("builtin.firstBot.invite", { name: botStatus.helper.name })
         : step === LAST
-          ? t(agentBotId ? "welcome.external.chat" : "welcome.pi.chat")
+          ? readyCase === "both"
+            ? t("welcome.both.startChat")
+            : readyCase === "external"
+              ? externalAgent
+                ? t("welcome.external.chatNamed", { name: externalAgent.name })
+                : t("welcome.external.chat")
+              : t("welcome.pi.chat")
           : t("common.continue");
 
   const disabledReason =
-    step === 1 && !modelStatus.ready && !agentBotId && modelStatus.reasonKey
+    step === 1 && !modelStatus.ready && modelStatus.reasonKey
       ? t(modelStatus.reasonKey)
-      : step === 3 && !permissionsReady
-        ? t("welcome.computer.laterNote")
-        : undefined;
+      : step === 2 && !hasPiModel && !agentBotId
+        ? t("welcome.external.needOneToContinue")
+        : step === 3 && !permissionsReady
+          ? t("welcome.computer.laterNote")
+          : undefined;
 
   const eyebrow =
     step === 0
@@ -336,7 +396,7 @@ export function WelcomeFlow({
         : step === 2
           ? t("welcome.eyebrow.helper")
           : step === 3
-            ? t("welcome.eyebrow.permissions")
+            ? t("welcome.eyebrow.permissionsStep", { step: activeIndex + 1 })
             : t("welcome.eyebrow.chat", { step: steps.length });
 
   const heading =
@@ -345,14 +405,20 @@ export function WelcomeFlow({
       : step === 1
         ? t("welcome.model.title")
         : step === 2
-          ? t("builtin.firstBot.title")
+          ? hasPiModel
+            ? t("builtin.firstBot.title")
+            : t("welcome.external.stepTitle")
           : step === 3
             ? t("welcome.computer.title")
-            : agentBotId
-              ? t("welcome.external.ready")
-              : createdHelper
-                ? t("welcome.pi.titleWithHelper", { name: createdHelper.name })
-                : t("welcome.pi.title");
+            : readyCase === "both" && externalAgent
+              ? t("welcome.both.readyTitle", { name: externalAgent.name })
+              : readyCase === "external"
+                ? externalAgent
+                  ? t("welcome.external.readyNamed", { name: externalAgent.name })
+                  : t("welcome.external.ready")
+                : createdHelper
+                  ? t("welcome.pi.titleWithHelper", { name: createdHelper.name })
+                  : t("welcome.pi.title");
 
   const subtitle =
     step === 0
@@ -362,29 +428,47 @@ export function WelcomeFlow({
       : step === 1
         ? t("welcome.model.subtitle")
         : step === 2
-          ? t("builtin.firstBot.subtitle")
+          ? hasPiModel
+            ? t("builtin.firstBot.subtitle")
+            : t("welcome.external.stepSubtitle")
           : step === 3
             ? t(
                 hostPlatform() === "darwin"
                   ? "welcome.computer.body"
                   : "welcome.computer.bodyOther",
               )
-            : agentBotId
-              ? t("welcome.external.readyNote")
-              : createdHelper
-                ? t("welcome.pi.subtitleWithHelper", { name: createdHelper.name })
-                : t("welcome.pi.subtitle");
+            : readyCase === "both"
+              ? t("welcome.both.readySubtitle")
+              : readyCase === "external"
+                ? externalAgent
+                  ? t("welcome.external.readyStarterSubtitle", { name: externalAgent.name })
+                  : t("welcome.external.readyNote")
+                : createdHelper
+                  ? t("welcome.pi.subtitleWithHelper", { name: createdHelper.name })
+                  : t("welcome.pi.subtitle");
 
   const privacyKey = PRIVACY_KEYS[step] ?? "welcome.privacy.intro";
+
+  const activeStarterKeys =
+    readyCase === "external" || (readyCase === "both" && readyTarget === "external")
+      ? EXTERNAL_STARTER_KEYS
+      : STARTER_KEYS;
+
+  const starterTargetBotId =
+    readyCase === "external" || (readyCase === "both" && readyTarget === "external")
+      ? agentBotId
+      : undefined;
 
   return (
     <main className={styles.root}>
       <WelcomeStage
         step={step}
         model={stageModel}
+        hasPiModel={hasPiModel}
         helper={activeHelper}
         helperSkipped={activeHelperSkipped}
         externalAgent={externalAgent}
+        readyTarget={readyCase === "both" ? readyTarget : undefined}
         permissions={permissionItems}
       />
 
@@ -397,7 +481,7 @@ export function WelcomeFlow({
               {t(privacyKey, { store: t(credentialStoreKey(hostPlatform())) })}
             </p>
 
-            {!(step === 2 && botStatus.stage === "more") && (
+            {!(step === 2 && hasPiModel && botStatus.stage === "more") && (
               <header className={styles.stepHeader}>
                 <span className={styles.eyebrow}>{eyebrow}</span>
                 <h1 className={styles.title}>{heading}</h1>
@@ -470,23 +554,60 @@ export function WelcomeFlow({
                 onStatus={setModelStatus}
                 onStageChange={setStageModel}
                 onBack={() => setStep(0)}
-                onContinue={() => setStep(2)}
-                onAgentCreated={startWithAgent}
+                onContinue={handleModelContinue}
+                hasDetectedExternalAgents={installedExternalAgents.length > 0}
+                onSkipForExternalAgent={handleSkipModelForExternal}
               />
             )}
 
-            {step === 2 && (
-              <FirstBotStep
-                ref={botStep}
-                initialRole={botRole}
-                initialSkipped={botSkipped}
-                onRole={(roleId, skipped) => {
-                  setBotRole(roleId);
-                  setBotSkipped(skipped);
-                }}
-                onStatus={setBotStatus}
-                onFinish={afterBot}
-              />
+            {step === 2 && hasPiModel && (
+              <div className={styles.helperStepStack}>
+                <FirstBotStep
+                  ref={botStep}
+                  initialRole={botRole}
+                  initialSkipped={botSkipped}
+                  onRole={(roleId, skipped) => {
+                    setBotRole(roleId);
+                    setBotSkipped(skipped);
+                  }}
+                  onStatus={setBotStatus}
+                  onFinish={afterBot}
+                />
+                {botStatus.stage !== "more" && installedExternalAgents.length > 0 && (
+                  <ExternalAgentsSection
+                    agents={installedExternalAgents}
+                    addedKeys={detectedAddedKeys}
+                    showHeading
+                    disabled={task.busy || botStatus.busy}
+                    onBusyChange={setExternalAgentBusy}
+                    onCreated={handleExternalAgentCreated}
+                  />
+                )}
+              </div>
+            )}
+
+            {step === 2 && !hasPiModel && (
+              <div className={styles.helperStepStack}>
+                <ExternalAgentsSection
+                  agents={installedExternalAgents}
+                  addedKeys={detectedAddedKeys}
+                  showHeading={false}
+                  disabled={task.busy}
+                  onBusyChange={setExternalAgentBusy}
+                  onCreated={handleExternalAgentCreated}
+                />
+                <p className={styles.inlineSubNote}>
+                  {t("welcome.external.backToModelNote")}{" "}
+                  <button
+                    type="button"
+                    className={styles.textButton}
+                    disabled={task.busy || externalAgentBusy}
+                    onClick={() => setStep(1)}
+                  >
+                    {t("welcome.external.backToModelLink")}
+                  </button>
+                </p>
+              </div>
             )}
 
             {step === 3 && (
@@ -496,17 +617,41 @@ export function WelcomeFlow({
               />
             )}
 
-            {step === LAST && !agentBotId && (
+            {step === LAST && (
               <div className={styles.readyBody}>
+                {readyCase === "both" && externalAgent && (
+                  <div className={styles.readySwitchRow}>
+                    <SegmentedControl
+                      label={t("welcome.both.pickFirstLabel")}
+                      disabled={task.busy || !peer}
+                      value={readyTarget}
+                      options={[
+                        { value: "pi", label: t("welcome.both.chatPiFirst") },
+                        {
+                          value: "external",
+                          label: t("welcome.both.chatAgentFirst", { name: externalAgent.name }),
+                        },
+                      ]}
+                      onValueChange={setReadyTarget}
+                    />
+                  </div>
+                )}
+
                 <div className={styles.starterGrid}>
-                  {STARTER_KEYS.map((key) => {
+                  {activeStarterKeys.map((key) => {
                     const text = t(key);
                     return (
                       <button
                         key={key}
                         type="button"
                         className={styles.starterCard}
-                        onClick={() => onDone({ initialPrompt: text })}
+                        onClick={() =>
+                          onDone(
+                            starterTargetBotId
+                              ? { botId: starterTargetBotId, initialPrompt: text }
+                              : { initialPrompt: text },
+                          )
+                        }
                       >
                         <Icon name="send" size={14} className={styles.starterIcon} />
                         <span>{text}</span>
@@ -514,12 +659,22 @@ export function WelcomeFlow({
                     );
                   })}
                 </div>
+
                 <div className={styles.readyTip}>
                   <Icon name="info" size={15} className={styles.readyTipIcon} />
                   <span>
-                    {createdHelper
-                      ? t("welcome.pi.footerTipWithHelper", { name: createdHelper.name })
-                      : t("welcome.pi.footerTip")}
+                    {readyCase === "external"
+                      ? t("welcome.external.piLaterFootnote")
+                      : readyCase === "both" && externalAgent
+                        ? createdHelper
+                          ? t("welcome.both.footerTipWithHelper", {
+                              agent: externalAgent.name,
+                              helper: createdHelper.name,
+                            })
+                          : t("welcome.both.footerTip", { agent: externalAgent.name })
+                        : createdHelper
+                          ? t("welcome.pi.footerTipWithHelper", { name: createdHelper.name })
+                          : t("welcome.pi.footerTip")}
                   </span>
                 </div>
               </div>
@@ -564,7 +719,7 @@ export function WelcomeFlow({
                   <OneLineText>{t("common.back")}</OneLineText>
                 </Button>
               )}
-              {step === 1 && !modelStatus.ready && !agentBotId && (
+              {step === 1 && !modelStatus.ready && (
                 <Button
                   variant="secondary"
                   disabled={!peer || task.busy || stepBusy}

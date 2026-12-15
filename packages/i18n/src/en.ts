@@ -132,6 +132,7 @@ const common = {
   "welcome.eyebrow.model": "STEP 2 · MODEL",
   "welcome.eyebrow.helper": "STEP 3 · HELPER",
   "welcome.eyebrow.permissions": "STEP 4 · PERMISSIONS (OPTIONAL)",
+  "welcome.eyebrow.permissionsStep": "STEP {step} · PERMISSIONS (OPTIONAL)",
   "welcome.eyebrow.chat": "STEP {step} · CHAT",
   "welcome.step.intro": "Intro",
   "welcome.step.model": "Model",
@@ -171,6 +172,11 @@ const common = {
   "welcome.stage.helperWelcome": "Welcome, {name}!",
   "welcome.stage.helperSolo": "Just the two of us works too 🙂",
   "welcome.stage.readyBubble": "Ready! Tell me one thing on your mind today 🙌",
+  "welcome.stage.externalReadyBubble": "{name} is ready ✨",
+  "welcome.stage.externalChatBubble": "All set! Pick something to hand to {name} 🙌",
+  "welcome.stage.pairReadyBubble": "Pi and {name} are both ready ✨",
+  "welcome.stage.pairWithHelperBubble": "{agent} and {helper} are joining!",
+  "welcome.stage.pairChatBubble": "Both ready! Chat with either of us first 🙌",
   "welcome.privacy.intro":
     "Chats, files, and keys stay on this computer. Pi Bot collects no usage data.",
   "credentialStore.darwin": "system Keychain",
@@ -193,10 +199,50 @@ const common = {
   "welcome.model.detectedAgentsMore": "{agents} ({count} total) are installed here.",
   "welcome.model.detectedAgentsActionOne": "Start with it instead of setting up a model",
   "welcome.model.detectedAgentsActionMany": "Start with them instead of setting up a model",
+  "welcome.model.skipForExternal": "Skip model setup and use an external agent only",
+  "welcome.model.agentAdd": "Add",
+  "welcome.model.agentDownloadAndAdd": "Download & add",
+  "welcome.model.agentDownloading": "Downloading…",
+  "welcome.model.agentAddedChip": "Added",
+  "welcome.model.agentNeedsAdapter": "First use downloads adapter ({size})",
+  "welcome.model.agentInstallingAdapter": "Downloading and verifying {name}’s adapter…",
+  "welcome.helper.externalTitle": "Invite external agents on this computer",
+  "welcome.helper.externalSubtitle":
+    "Uses your existing accounts at no extra charge; runs in Pi Bot’s sandbox without reading your tokens.",
+  "welcome.helper.agentBillingNote": "Uses your existing {vendor} account, no extra charge",
+  "welcome.external.stepTitle": "Invite an external agent on this computer",
+  "welcome.external.stepSubtitle":
+    "Use a coding assistant you’re already signed in to at no extra charge. You can set up a model for Pi anytime in Settings.",
+  "welcome.external.needOneToContinue": "Add an external agent to continue",
+  "welcome.external.backToModelNote":
+    "Built-in helpers need a model for Pi. Want to use built-in helpers too?",
+  "welcome.external.backToModelLink": "Go back to model setup",
   "welcome.external.ready": "External Bot added",
+  "welcome.external.readyNamed": "{name} is ready",
   "welcome.external.readyNote":
     "You can open its chat now and set up a model for Pi later in Settings.",
+  "welcome.external.readyStarterSubtitle": "Click a starter to send it to {name}, or type your own.",
   "welcome.external.chat": "Open chat",
+  "welcome.external.chatNamed": "Chat with {name}",
+  "welcome.external.piLaterFootnote": "You can set up a model for Pi anytime in Settings",
+  "welcome.external.starter.explore":
+    "Map out this project’s directory structure and entry points",
+  "welcome.external.starter.review":
+    "Review recent changes and flag potential risks or improvements",
+  "welcome.external.starter.debug": "Help me trace this error and propose a minimal fix",
+  "welcome.external.starter.test":
+    "Write unit tests covering key edge cases for this core module",
+  "welcome.both.readyTitle": "Pi and {name} are both ready",
+  "welcome.both.readySubtitle":
+    "Both are pinned in your sidebar — pick who to chat with first and switch anytime.",
+  "welcome.both.pickFirstLabel": "Who to chat with first",
+  "welcome.both.chatPiFirst": "Chat with Pi first",
+  "welcome.both.chatAgentFirst": "Chat with {name} first",
+  "welcome.both.startChat": "Start chatting",
+  "welcome.both.footerTip":
+    "Both Pi and {agent} are pinned in your sidebar; connect your phone via Settings · Phone.",
+  "welcome.both.footerTipWithHelper":
+    "Pi, {agent}, and {helper} are ready in your sidebar; connect your phone via Settings · Phone.",
   "welcome.model.route": "Model source",
   "welcome.model.recommended": "Recommended · OpenRouter",
   "welcome.model.deepseek": "DeepSeek",
@@ -237,13 +283,14 @@ const common = {
   "welcome.model.recommendedModel": "Pi will start with {name}",
   "welcome.model.changeModel": "Change",
   "welcome.model.local": "Local · Ollama",
-  "welcome.model.localNote": "Fully offline — conversations never leave this computer",
+  "welcome.model.localNote": "Fully offline and free — conversations never leave this computer",
   "welcome.model.apiKey": "I have an API key",
   "welcome.model.apiKeyNote":
     "Connect to a model provider of your choice. The provider charges for usage.",
-  "welcome.model.openrouterShort": "One account for many models, including free ones",
-  "welcome.model.chatgptNote": "Use your existing ChatGPT subscription, no key needed",
-  "welcome.model.apiKeyShort": "Just paste it — we’ll detect the provider automatically",
+  "welcome.model.openrouterShort":
+    "One account for many models — pay-as-you-go, free models included",
+  "welcome.model.chatgptNote": "Uses your existing ChatGPT subscription, no extra charge",
+  "welcome.model.apiKeyShort": "Direct to your provider, billed by them — paste to auto-detect",
   "welcome.model.chatgptBody":
     "Sign in to ChatGPT in your browser. Uses your plan’s allowance at no extra cost; chats go straight to OpenAI.",
   "welcome.model.chatgptSignIn": "Sign in with ChatGPT",
