@@ -326,7 +326,19 @@ class PibotAccessibilityService : AccessibilityService() {
     if (PhoneControlGuard.isBlockedApp(pkg, label) ||
       PhoneControlGuard.isProtectedApp(pkg, label, packageName)
     ) return
-    val launch = packageManager.getLaunchIntentForPackage(pkg) ?: return
+    val launch = packageManager.getLaunchIntentForPackage(pkg)
+    if (launch == null) {
+      // Launchers (e.g. Samsung One UI Home) have no LAUNCHER intent; return to Home instead of
+      // leaving Pi Bot stuck in front after an approval card.
+      val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+      val homePkg = packageManager.resolveActivity(homeIntent, 0)?.activityInfo?.packageName
+      if (homePkg == pkg) {
+        lastBotActionAt = SystemClock.uptimeMillis()
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        sleepChecked(400L)
+      }
+      return
+    }
     try {
       lastBotActionAt = SystemClock.uptimeMillis()
       startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

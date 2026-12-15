@@ -301,6 +301,7 @@ export const remoteEn = {
   "remote.runners": "Runners",
   "remote.addDevice": "Add device",
   "remote.addPhone": "Phone (scan)",
+  "remote.addPhoneDisabledHint": "Turn on remote access first",
   "remote.addRunner": "Another computer / server",
   "remote.advanced": "Advanced",
   "remote.advancedSummary": "Relay · Direct connection · LAN discovery · Keep awake",

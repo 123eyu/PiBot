@@ -268,6 +268,12 @@ export function resolvePhoneTarget(
     const element = screen.elements.find((item) => item.id === target);
     return element ? { element } : { missing: true };
   }
+  // Flat model-facing schemas pass element numbers as strings ("1", "#1", "[1]").
+  const idMatch = /^(?:#|\[)?(\d+)\]?$/.exec(target.trim());
+  if (idMatch) {
+    const byId = screen.elements.find((item) => item.id === Number(idMatch[1]));
+    if (byId) return { element: byId };
+  }
   const wanted = normal(target);
   const exact = screen.elements.filter((item) => normal(item.text) === wanted);
   const near = exact.length

@@ -693,14 +693,17 @@ function StandardApprovalCard({
                   onClick: () => void resolve("allow", true),
                 }
               : undefined;
+  const roundOnlyScope = scope?.id === "round";
   const allowLabel = t(
-    (retain && scope) || connectorChoice !== "once"
-      ? "approval.allowRemember"
-      : approval.searchDisclosure
-        ? "search.allow"
-        : isRoutineCard
-          ? "routines.allowOnce"
-          : "approval.allowOnce",
+    retain && roundOnlyScope
+      ? "approval.allowRound"
+      : (retain && scope) || connectorChoice !== "once"
+        ? "approval.allowRemember"
+        : approval.searchDisclosure
+          ? "search.allow"
+          : isRoutineCard
+            ? "routines.allowOnce"
+            : "approval.allowOnce",
   );
   const runAllow = () => void (retain && scope ? scope.run() : resolve("allow"));
   const displayTitle = hasPreflight
@@ -940,10 +943,16 @@ function StandardApprovalCard({
                   disabled={disabled}
                   onChange={(event) => setRetain(event.currentTarget.checked)}
                 />
-                {t("approval.dontAskAgain")}
+                {t(
+                  scopes.length === 1 && roundOnlyScope
+                    ? "approval.dontAskThisRound"
+                    : "approval.dontAskAgain",
+                )}
               </label>
               {scopes.length === 1 ? (
-                <small>{scope.text}</small>
+                roundOnlyScope ? null : (
+                  <small>{scope.text}</small>
+                )
               ) : (
                 <select
                   aria-label={t("approval.rememberScope")}
@@ -1068,6 +1077,14 @@ function StandardApprovalCard({
           (originalModel || approval.category === "phone_control") &&
           "lead" in text &&
           text.lead && <p className={styles.context}>{text.lead}</p>}
+        {!paused && approval.category === "phone_control" && approval.risk !== "danger" && (
+          <div className={styles.context}>
+            <span>{t("approval.phoneControlAlwaysHint")}</span>{" "}
+            <Button variant="ghost" onClick={() => openSettings("permissions")}>
+              {t("approval.openPermissionsSettings")}
+            </Button>
+          </div>
+        )}
         {approval.screenshot && (
           // The phone screen the step was judged on, so the person can check its target.
           <img

@@ -522,14 +522,15 @@ export class MobileRuntime {
   }
   /**
    * A phone-control approval arrived while a Bot operates this phone: hide the operating banner
-   * and bring the card to the front. In the foreground the caller navigates; from the background
-   * only the accessibility service can open Pi Bot. True when the native side opened the card.
+   * and, when `openCard` is true (high-risk commitment approvals), bring the card to the front.
+   * Ordinary per-round approvals only pause the operating banner so desktop-initiated runs do not
+   * hijack the phone screen. True when the native side opened the card.
    */
-  async pausePhoneControlForApproval(approvalId: string) {
+  async pausePhoneControlForApproval(approvalId: string, openCard = true) {
     if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
     const pc = this.phone.phoneControl;
     await pc?.stop("approval_pending").catch(() => undefined);
-    if (this.foreground || !pc) return false;
+    if (!openCard || this.foreground || !pc) return false;
     return pc.showApproval(approvalId);
   }
   /**

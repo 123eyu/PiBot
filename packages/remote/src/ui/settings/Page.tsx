@@ -369,7 +369,14 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
                   }}
                 >
                   <IconTile icon="phone" tone="teal" size="sm" />
-                  {t("remote.addPhone")}
+                  <span className={styles.menuItemText}>
+                    <span>{t("remote.addPhone")}</span>
+                    {!pairingAvailable && (
+                      <small className={styles.menuItemHint}>
+                        {t("remote.addPhoneDisabledHint")}
+                      </small>
+                    )}
+                  </span>
                 </button>
                 <button
                   type="button"

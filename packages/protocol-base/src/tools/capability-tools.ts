@@ -28,6 +28,8 @@ export interface CapabilityToolSpec {
   /** System-prompt rule added when this tool is directly available (tools without a group). */
   rule?: { zh: string; en: string };
   schema: z.ZodType;
+  /** Optional model-facing schema when the runtime schema uses unions/preprocessors models drop. */
+  declaredSchema?: z.ZodType;
   /** Shown to the model; English, like the kernel's tool descriptions. */
   description: string;
   /**

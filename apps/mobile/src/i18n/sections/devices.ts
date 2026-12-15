@@ -96,6 +96,8 @@ export const devicesZh = {
   scopeHint:
     "可查看聊天、处理任务和审批，以及调整 Bot 和群设置。请在电脑上管理密钥、设置模型服务或导入对话。",
   otherComputers: "其他电脑",
+  pairAnotherComputer: "配对另一台电脑",
+  pairAnotherComputerHint: "保留当前配对，扫码新增一台电脑",
   connect: "连接",
   unpair: "解除配对",
   unpairTitle: "解除和这台电脑的配对？",
@@ -276,6 +278,8 @@ export const devicesEn: Record<keyof typeof devicesZh, string> = {
   scopeHint:
     "View chats, handle tasks and approvals, and manage Bot and group settings. Use the computer to manage keys, set up model providers, or import chats.",
   otherComputers: "Other computers",
+  pairAnotherComputer: "Pair another computer",
+  pairAnotherComputerHint: "Keep existing pairings and scan to add a computer",
   connect: "Connect",
   unpair: "Unpair",
   unpairTitle: "Unpair this computer?",

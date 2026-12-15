@@ -276,6 +276,7 @@ export const remoteZh = {
   "remote.runners": "工作位置",
   "remote.addDevice": "添加设备",
   "remote.addPhone": "手机（扫码）",
+  "remote.addPhoneDisabledHint": "请先开启远程访问",
   "remote.addRunner": "另一台电脑 / 服务器",
   "remote.advanced": "高级",
   "remote.advancedSummary": "中继 · 直连 · 局域网发现 · 保持唤醒",

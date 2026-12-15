@@ -1,5 +1,6 @@
 import type { ToolRunContext } from "@pibot/brain/kit";
 import type { PolicyRequest } from "@pibot/policy";
+import { normalizePhoneInput } from "@pibot/protocol-base";
 import {
   type ControlledPhone,
   type PhoneAction,
@@ -168,7 +169,7 @@ export function phonePolicy(service: PhoneControlService) {
     input: Record<string, unknown>,
     signal: AbortSignal,
   ): Promise<Policy> {
-    const parsed = phoneTools[tool].schema.safeParse(input);
+    const parsed = phoneTools[tool].schema.safeParse(normalizePhoneInput(tool, input));
     if (!parsed.success)
       return refuse("phone_invalid", "The call's arguments are not valid. / 调用参数无效。");
     // The person stopped Bots on a phone during this run: it ends; nothing is read or asked.

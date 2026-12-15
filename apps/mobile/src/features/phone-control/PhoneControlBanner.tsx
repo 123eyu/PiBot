@@ -28,9 +28,11 @@ export function PhoneControlBanner() {
     return mobile.peer.on("approval.requested", (event) => {
       if (!runtime.getSnapshot().phoneControlActive) return;
       if (event.category !== "phone_control") return;
-      void runtime.pausePhoneControlForApproval(event.id).then((opened) => {
-        // From the background the accessibility service opened the card's link itself.
-        if (!opened) router.push(`/approval/${event.id}`);
+      const openCard = event.risk === "danger";
+      void runtime.pausePhoneControlForApproval(event.id, openCard).then((opened) => {
+        // Only high-risk commitment approvals (send/pay/delete/...) pull the approval screen to
+        // the front; ordinary per-round approvals stay non-intrusive on the phone.
+        if (openCard && !opened) router.push(`/approval/${event.id}`);
       });
     });
   }, [mobile.peer, runtime, router]);

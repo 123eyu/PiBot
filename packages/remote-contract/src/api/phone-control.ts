@@ -86,25 +86,78 @@ const targetSchema = z.union([
 
 /** One step. Fields an action does not use are refused by `phoneActionProblem`. */
 export const PhoneActionSchema = z.strictObject({
-  action: PhoneActionNameSchema,
+  action: PhoneActionNameSchema.describe(
+    "Step action: tap, type, swipe, key, open_app, back, home, or wait.",
+  ),
   /** The element: its number from the last read, or its visible text. */
-  target: targetSchema.optional(),
+  target: targetSchema
+    .optional()
+    .describe(
+      'Required for tap (and optional for type/swipe): element number from phone_screen (e.g. "1") or exact visible text (e.g. "Search").',
+    ),
   /** type: the text; wait: the text to wait for. */
-  text: z.string().max(4000).optional(),
+  text: z
+    .string()
+    .max(4000)
+    .optional()
+    .describe("Required for type (text to enter) and wait (visible text to wait for)."),
   /** type: press Enter afterwards. */
-  submit: z.boolean().optional(),
+  submit: z.boolean().optional().describe("For type: press Enter/Search after typing."),
   /** type: keep the field's current text. */
-  append: z.boolean().optional(),
+  append: z
+    .boolean()
+    .optional()
+    .describe("For type: append to existing field text instead of replacing."),
   /** tap: press and hold. */
-  longPress: z.boolean().optional(),
-  direction: z.enum(["up", "down", "left", "right"]).optional(),
-  key: PhoneKeySchema.optional(),
+  longPress: z.boolean().optional().describe("For tap: long-press instead of normal tap."),
+  direction: z
+    .enum(["up", "down", "left", "right"])
+    .optional()
+    .describe("Required for swipe: up, down, left, or right."),
+  key: PhoneKeySchema.optional().describe(
+    "Required for key: enter, delete, recents, tab, or escape.",
+  ),
   /** open_app: an app name, package name / bundle id, or a link. */
-  app: z.string().trim().min(1).max(500).optional(),
+  app: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe('Required for open_app: app name (e.g. "微信", "淘宝闪购"), package name, or link.'),
   /** wait: how long at most (default 10 s). */
-  timeoutMs: z.number().int().min(0).max(30_000).optional(),
+  timeoutMs: z
+    .number()
+    .int()
+    .min(0)
+    .max(30_000)
+    .optional()
+    .describe("For wait: maximum milliseconds to wait (default 10000)."),
   /** One sentence on why; shown to the person and in the activity record. */
-  intent: z.string().trim().min(1).max(200).optional(),
+  intent: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe("Short human-readable reason for this step."),
+});
+
+/**
+ * Model-facing action schema without `anyOf` on `target`: some OpenAI-compatible gateways and
+ * models (e.g. DeepSeek on OpenRouter) drop `anyOf` properties during tool-call decoding.
+ * Runtime validation still uses `PhoneActionSchema` and accepts both numbers and strings.
+ */
+export const PhoneActionDeclaredSchema = PhoneActionSchema.extend({
+  target: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe(
+      'Required for tap (and optional for type/swipe): element number from phone_screen as string (e.g. "1") or exact visible text (e.g. "Search").',
+    ),
 });
 
 /** Why a step is malformed for its action, or undefined. */

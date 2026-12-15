@@ -59,6 +59,7 @@ export * from "./computer/computer.ts";
 export * from "./computer/computer-input.ts";
 export * from "./computer/host.ts";
 export * from "./computer/host-guard.ts";
+export * from "./computer/phone-input.ts";
 export * from "./connectors/apps.ts";
 export * from "./connectors/availability.ts";
 export * from "./connectors/call-result.ts";

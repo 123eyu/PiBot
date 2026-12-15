@@ -259,6 +259,10 @@ export const permissionsZh = {
   "approval.label": "操作审批",
   "approval.allowRemember": "允许并记住",
   "approval.dontAskAgain": "以后不用问",
+  "approval.dontAskThisRound": "本轮不再询问",
+  "approval.phoneControlAlwaysHint":
+    "想以后常规操作不再每轮询问，可在权限设置中将「操作手机」设为始终允许（发送、付款、删除仍每次确认）。",
+  "approval.openPermissionsSettings": "前往权限设置",
   "approval.rememberScope": "记住的范围",
   "approval.scope.routine": "这个例行任务",
   "approval.scope.future": "记住下方说明的权限",
@@ -1065,6 +1069,10 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.label": "Operation approval",
   "approval.allowRemember": "Allow and remember",
   "approval.dontAskAgain": "Remember this permission",
+  "approval.dontAskThisRound": "Don't ask again this round",
+  "approval.phoneControlAlwaysHint":
+    "To skip per-round prompts for routine phone steps, set Operate phone to Always allow in Permissions (send, pay, and delete still ask every time).",
+  "approval.openPermissionsSettings": "Open Permissions",
   "approval.rememberScope": "Permission scope",
   "approval.scope.routine": "This routine",
   "approval.scope.future": "The permission described below",

@@ -57,11 +57,11 @@
 }
 .body {
   min-height: 100%;
+  width: 100%;
   box-sizing: border-box;
   padding: 16px 36px 20px;
   display: flex;
   flex-direction: column;
-  max-width: 1040px;
 }
 .bring {
   display: flex;
@@ -194,12 +194,13 @@
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap: 12px;
 }
 .appCard {
   display: flex;
   flex-direction: column;
+  gap: 12px;
   min-width: 0;
   padding: 14px;
   border-radius: 16px;
@@ -223,7 +224,7 @@
   justify-content: flex-end;
   gap: 8px;
   min-height: 32px;
-  margin-top: 12px;
+  margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid var(--b1);
 }

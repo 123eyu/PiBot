@@ -195,7 +195,7 @@ export function DevicesScreen() {
             />
           </ListCard>
         )}
-        {others.length > 0 && (
+        {current && (
           <>
             <SectionTitle title={t("otherComputers")} />
             <ListCard>
@@ -217,6 +217,14 @@ export function DevicesScreen() {
                   />
                 </View>
               ))}
+              {others.length > 0 && <Separator />}
+              <SettingRow
+                icon="qr"
+                tint="violet"
+                title={t("pairAnotherComputer")}
+                hint={t("pairAnotherComputerHint")}
+                onPress={() => router.push("/pair")}
+              />
             </ListCard>
           </>
         )}

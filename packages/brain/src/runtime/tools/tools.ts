@@ -24,6 +24,7 @@ import {
   MemoryTypeSchema,
   normalizeComputerInput,
   normalizeOfficeInput,
+  normalizePhoneInput,
   normalizeTodoPauseInput,
   optionalPageOffset,
   PersonalTodoToolDeclarationSchema,
@@ -483,7 +484,10 @@ function definitions(
     const description = descriptions[name];
     if (!description) throw new Error(`Missing tool description: ${name}`);
     // The dialect URL is repeated in every tool and is not an argument constraint.
-    const declared = z.toJSONSchema(declaredSchemas[name] ?? schema, { io: "input" });
+    const declared = z.toJSONSchema(
+      declaredSchemas[name] ?? registry.specs[name]?.declaredSchema ?? schema,
+      { io: "input" },
+    );
     const parameters: Record<string, unknown> = Object.hasOwn(officeToolSchemas, name)
       ? compactOfficeSchema(declared, name === "office_edit", name === "office_create")
       : declared;
@@ -561,7 +565,11 @@ export function isBrowserInput(input: ToolInput): input is BrowserInput {
 export function parseTool(call: LocalToolCall, registry: CapabilityToolRegistry): ToolInput {
   const capability = registry.specs[call.tool];
   if (capability)
-    return { capability: true, tool: call.tool, args: capability.schema.parse(call.input) };
+    return {
+      capability: true,
+      tool: call.tool,
+      args: capability.schema.parse(normalizePhoneInput(call.tool, call.input)),
+    };
   if (!Object.hasOwn(schemas, call.tool)) throw new Error("Unknown tool");
   if (
     (call.tool === "office_create" || call.tool === "office_edit") &&
@@ -628,7 +636,10 @@ export function toolInputFailure(
     : schema.safeParse(
         tool === "todo_pause"
           ? normalizeTodoPauseInput(input)
-          : normalizeOfficeInput(tool, normalizeComputerInput(tool, input)),
+          : normalizeOfficeInput(
+              tool,
+              normalizeComputerInput(tool, normalizePhoneInput(tool, input)),
+            ),
       );
   if (parsed.success) return undefined;
   // Arguments that arrive as {} for a tool with required fields usually mean the reply hit the
