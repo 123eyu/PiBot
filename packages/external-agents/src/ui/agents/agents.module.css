@@ -180,9 +180,19 @@
   background: var(--warnBg);
   color: var(--warn);
 }
+.band[data-tone="danger"] {
+  background: var(--dangerBg);
+  color: var(--danger);
+}
 .band svg {
   flex: none;
   margin-top: 1px;
+}
+.footerStack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
 }
 .footer {
   display: flex;

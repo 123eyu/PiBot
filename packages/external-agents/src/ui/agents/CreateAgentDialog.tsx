@@ -121,37 +121,47 @@ export function CreateAgentDialog({
       busy={busy}
       close={onClose}
       footer={
-        <div
-          className={styles.footer}
-          style={
-            {
-              "--button-fill": accent,
-              "--button-on":
-                agentId === "custom"
-                  ? "var(--onPrim)"
-                  : agentId === "codex"
-                    ? "var(--avatar-eye-gray)"
-                    : "var(--on-tone)",
-            } as CSSProperties
-          }
-        >
-          <span>
-            {descriptor
-              ? t("externalAgents.create.footnote", { name })
-              : t("externalAgents.create.footnoteCustom")}
-          </span>
-          <Button variant="secondary" disabled={busy} onClick={onBack ?? onClose}>
-            {t(onBack ? "externalAgents.presets.back" : "common.cancel")}
-          </Button>
-          <Button
-            loading={busy}
-            disabled={programMissing || wslNodeMissing || (!sandboxAvailable && !runUnisolated)}
-            onClick={() => void create()}
+        <div className={styles.footerStack}>
+          {failure && (
+            <p role="alert" className={styles.band} data-tone="danger">
+              <Icon name="warning" size={16} />
+              <span>{failure}</span>
+            </p>
+          )}
+          <div
+            className={styles.footer}
+            style={
+              {
+                "--button-fill": accent,
+                "--button-on":
+                  agentId === "custom"
+                    ? "var(--onPrim)"
+                    : agentId === "codex"
+                      ? "var(--avatar-eye-gray)"
+                      : "var(--on-tone)",
+              } as CSSProperties
+            }
           >
-            {t(
-              download ? "externalAgents.create.downloadAndCreate" : "externalAgents.create.create",
-            )}
-          </Button>
+            <span>
+              {descriptor
+                ? t("externalAgents.create.footnote", { name })
+                : t("externalAgents.create.footnoteCustom")}
+            </span>
+            <Button variant="secondary" disabled={busy} onClick={onBack ?? onClose}>
+              {t(onBack ? "externalAgents.presets.back" : "common.cancel")}
+            </Button>
+            <Button
+              loading={busy}
+              disabled={programMissing || wslNodeMissing || (!sandboxAvailable && !runUnisolated)}
+              onClick={() => void create()}
+            >
+              {t(
+                download
+                  ? "externalAgents.create.downloadAndCreate"
+                  : "externalAgents.create.create",
+              )}
+            </Button>
+          </div>
         </div>
       }
     >
@@ -310,11 +320,6 @@ export function CreateAgentDialog({
               setConfirming(undefined);
             }}
           />
-        )}
-        {failure && (
-          <p role="alert" className={styles.error}>
-            {failure}
-          </p>
         )}
       </div>
     </Overlay>

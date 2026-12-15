@@ -133,7 +133,7 @@ export class ExternalAgentsService {
     this.bots = new ExternalAgentBotsRepo(deps.db);
     this.sessionsRepo = new ExternalAgentSessionsRepo(deps.db);
     this.confirmations = new ExternalAgentConfirmationsRepo(deps.db);
-    this.adapters = new AdapterStore(deps.dataDir, deps.proxy);
+    this.adapters = new AdapterStore(deps.dataDir, deps.proxy, deps.logger);
     this.versions = new VersionCache(join(deps.dataDir, "runtimes", "agent-versions.json"));
     this.bridge = new PibotBridge({
       platform: deps.platform,
