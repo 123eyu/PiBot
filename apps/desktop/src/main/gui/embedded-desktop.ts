@@ -176,6 +176,17 @@ export async function startEmbeddedDesktop(options: {
       active: () => computerGuard?.isActive() ?? false,
       stopAll: () => computerGuard?.stopAll(),
     },
+    runs: {
+      stop: async (runId) => {
+        if (!brain) throw new Error("brain_unavailable");
+        await brain.abortRun(runId);
+      },
+      failed: () => logger.warn("tray stop run failed"),
+    },
+    keyringRecovery: () => {
+      openWindow?.();
+      brain?.navigate({ view: "settings" });
+    },
     inbox: {
       read: (signal) => {
         if (!brain) return Promise.reject(new Error("brain_unavailable"));

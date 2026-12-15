@@ -79,7 +79,7 @@ export function SidePaneActions({
         disabled={disabled}
         onClick={() => (pane.open && pane.tab === "tasks" ? pane.close() : openTasks())}
       >
-        <Icon name="audit" size={15} />
+        <Icon name="plan" size={15} />
         <span className={styles.entryLabel}>{t("agentWork.tasks")}</span>
         {running > 0 && attention === 0 && (
           <span className={styles.badge}>{formatCount(running)}</span>
@@ -109,7 +109,7 @@ export function SidePaneActions({
             disabled={disabled}
             onClick={openChanges}
           >
-            <Icon name="chart" size={15} />
+            <Icon name="file" size={15} />
             <span className={styles.entryLabel}>{t("sidePane.changes")}</span>
             {!!total && <span className={styles.badge}>{formatCount(total)}</span>}
           </Button>
@@ -140,7 +140,7 @@ export function SidePaneActions({
           aria-pressed={pane.open && pane.tab === "preview"}
           onClick={() => pane.toggle("preview")}
         >
-          <Icon name="file" size={15} />
+          <Icon name="eye" size={15} />
           <span className={styles.entryLabel}>{t("preview.title")}</span>
           <span className={styles.badge}>{previewCount}</span>
         </Button>

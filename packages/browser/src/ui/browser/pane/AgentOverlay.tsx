@@ -1,6 +1,7 @@
 import { useT } from "@pibot/renderer-kit";
 import { StopConfirmation } from "@pibot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import styles from "./bot-browser.module.css";
 
 /** Within this distance of the pill the Bot is working there, so the pill fades and lets clicks through. */
 const PILL_CLEARANCE_PX = 160;
@@ -99,7 +100,9 @@ export function AgentOverlay(props: AgentOverlayProps) {
   );
   return (
     <>
-      <div className="agent-glow" data-state={state} aria-hidden="true" />
+      {state !== "paused" && (
+        <div className={`agent-glow ${styles.agentGlow}`} data-state={state} aria-hidden="true" />
+      )}
       {pointer && state !== "paused" && (
         <div
           className="agent-cursor"
@@ -109,7 +112,7 @@ export function AgentOverlay(props: AgentOverlayProps) {
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 2l7.5 19 2.6-7.9L21 10.5z" />
           </svg>
-          <span className="agent-ring" data-on={ring} />
+          <span className={`agent-ring ${styles.agentRing}`} data-on={ring} />
         </div>
       )}
       <div ref={dock} className="agent-dock" data-faded={(faded && !open) || undefined}>

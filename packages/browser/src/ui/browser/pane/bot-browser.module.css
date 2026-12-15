@@ -12,17 +12,59 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 12px 10px 14px;
+  gap: 6px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--b1);
   min-width: 0;
 }
+.heading {
+  min-inline-size: 0;
+  margin-inline-start: 4px;
+  display: flex;
+  flex-direction: column;
+}
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
 .title {
-  font-size: 14px;
+  margin: 0;
+  font-size: var(--font-size-body);
   font-weight: 650;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+.headStatus {
+  display: block;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.headAction {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+.headAction:hover {
+  background: var(--hover);
+}
+.headAction:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .spacer {
   flex: 1;
@@ -56,7 +98,7 @@
   color: var(--ok);
 }
 .tagLive .dot {
-  animation: pulse 1.4s ease-in-out infinite;
+  animation: pulse var(--dur-pulse) ease-in-out infinite;
 }
 .tagTakeover {
   background: var(--accentBg);
@@ -391,7 +433,7 @@
   margin: 0 16px 12px;
 }
 .frameTakeover {
-  border: 2px solid var(--accent);
+  border-color: var(--b1);
 }
 .canvas {
   display: block;
@@ -425,7 +467,7 @@
 }
 .empty {
   flex: 1;
-  margin: 0 12px 12px;
+  margin: 12px;
   border-radius: 12px;
   border: 1px dashed var(--b3);
   display: flex;
@@ -579,10 +621,11 @@
 }
 
 /* Lively Bot browser: tabs, address bar and page read as one browser card (tabs on a grey
-   strip, the active tab lifted, the address row white, the page below). 你在操作 and the
-   takeover edge are orange, as is 交还; the live light keeps breathing. */
+   strip, the active tab lifted, the address row white, the page below). While working the edge
+   breathes purple; while waiting for confirmation it turns static amber; during user takeover
+   there is no edge halo/glow. */
 .tabs {
-  margin: 0 12px;
+  margin: 8px 12px 0;
   padding: 6px 6px 0;
   gap: 3px;
   border-radius: 14px 14px 0 0;
@@ -633,10 +676,24 @@
   );
 }
 .frameTakeover.frameTakeover {
-  border: 0;
+  border: 1px solid var(--b1);
+  box-shadow: var(--shadow-soft);
+}
+.agentGlow.agentGlow {
   box-shadow:
-    inset 0 0 0 3px var(--avatar-orange),
-    var(--shadow-soft);
+    inset 0 0 0 2px color-mix(in srgb, var(--brand) 72%, transparent),
+    inset 0 0 16px 2px color-mix(in srgb, var(--brand) 42%, transparent),
+    inset 0 0 40px 4px color-mix(in srgb, var(--brand) 14%, transparent);
+  animation: agent-breathe var(--dur-breathe) ease-in-out infinite;
+}
+.agentGlow.agentGlow[data-state="waiting"] {
+  animation: none;
+  box-shadow:
+    inset 0 0 0 2px color-mix(in srgb, var(--agent-glow-paused) 82%, transparent),
+    inset 0 0 14px 2px color-mix(in srgb, var(--agent-glow-paused) 28%, transparent);
+}
+.agentRing.agentRing {
+  border-color: var(--brand);
 }
 .tagTakeover {
   color: var(--ink-orange);
@@ -932,8 +989,13 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .addressProgress {
+  .addressProgress,
+  .agentGlow.agentGlow {
     animation: none;
+  }
+  .pageApproval,
+  .compatMoved {
+    animation-duration: var(--dur-reduced-motion);
   }
 }
 

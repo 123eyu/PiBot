@@ -65,6 +65,8 @@ export type LiveIslandHandoff = z.infer<typeof LiveIslandHandoffSchema>;
 export const LiveActivityItemSchema = z.strictObject({
   /** Stable while the same work goes on, so the island keeps its place across updates. */
   key: z.string().min(1).max(200),
+  /** Active run identifier for direct stop actions (e.g. from the system tray menu). */
+  runId: IdSchema.optional(),
   botId: IdSchema,
   botName: z.string().min(1).max(200),
   runnerName: z.string().min(1).max(200).optional(),

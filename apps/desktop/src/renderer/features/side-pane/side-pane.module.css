@@ -112,7 +112,7 @@
   border-radius: 50%;
   background: var(--ok);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
-  animation: live 1.2s ease-in-out infinite;
+  animation: live var(--dur-pulse) ease-in-out infinite;
 }
 @keyframes live {
   50% {
@@ -195,7 +195,8 @@
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
-  .entry.entry {
+  .entry.entry,
+  .liveDot {
     animation: none;
   }
 }

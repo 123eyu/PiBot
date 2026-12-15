@@ -20,6 +20,8 @@ const INITIAL = { width: 660, height: 72 };
 const TOP_GAP = 6;
 // Let the OS compositor commit the hidden island on platforms without content protection.
 const SCREENSHOT_SETTLE_MS = 40;
+// Match --dur-move-out (220 ms) plus a small frame margin so the exit animation completes before hiding.
+const HIDE_ANIMATION_MS = 230;
 // The macOS panel needs to stay ordered in to avoid its show animation.
 const FADE = process.platform === "darwin";
 // macOS (NSWindowSharingNone) and Windows 10 2004+ / 11 (WDA_EXCLUDEFROMCAPTURE) exclude
@@ -37,12 +39,13 @@ export const ISLAND_PAGE_HTML = `<!doctype html><html><head><meta charset="utf-8
 html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font-sans);user-select:none;cursor:default}
 #host{display:inline-flex;flex-direction:column;align-items:center;padding:4px 12px 14px;
   opacity:var(--island-opacity,1);
-  animation:island-in var(--dur-move) var(--ease-out) both;
   transition:opacity var(--dur-quick) var(--ease-out)}
+#host[data-state="visible"]{animation:island-in var(--dur-move) var(--ease-out) both}
+#host[data-state="leaving"]{animation:island-out var(--dur-move-out) var(--ease-in) both;pointer-events:none}
 .pill{display:flex;align-items:center;gap:10px;height:44px;box-sizing:border-box;padding:0 8px 0 9px;
   border-radius:var(--radius-pill);background:var(--prim);color:var(--bg);box-shadow:var(--shadow-soft);
   font-size:var(--font-size-secondary);position:relative;z-index:2;cursor:grab;white-space:nowrap;
-  transition:width var(--dur-move) var(--ease-out),background-color var(--dur-move) var(--ease-out),color var(--dur-move) var(--ease-out)}
+  transition:width var(--dur-move) var(--ease-out),height var(--dur-move) var(--ease-out),border-radius var(--dur-move) var(--ease-out),padding var(--dur-move) var(--ease-out),background-color var(--dur-move) var(--ease-out),color var(--dur-move) var(--ease-out)}
 body[data-dragging="true"] .pill{cursor:grabbing}
 .pill.full{width:520px;max-width:calc(var(--island-room,100vw) - 24px)}
 .pill.avatars{gap:6px;padding:0 12px 0 9px}
@@ -53,7 +56,8 @@ body[data-dragging="true"] .pill{cursor:grabbing}
 .pill.guard.paused{background:var(--warn);color:var(--on-tone)}
 .pill.guard.done{background:var(--ok);color:var(--on-tone)}
 .pill.feedback{width:auto;min-width:220px;padding:0 16px;gap:8px}
-.pill + .pill.feedback,.island-card + .pill.feedback,.peek + .pill.feedback{margin-top:6px}
+.pill + .pill.feedback,.island-card + .pill.feedback,.peek + .pill.feedback{margin-top:6px;animation:card-drop var(--dur-move) var(--ease-out) both}
+.pill.feedback[data-leaving="true"]{animation:card-collapse var(--dur-move-out) var(--ease-in) both;pointer-events:none}
 .pill.feedback[data-tone="ok"]{background:var(--ok);color:var(--on-tone)}
 .pill.feedback[data-tone="error"]{background:var(--danger);color:var(--on-tone)}
 .face{width:26px;height:26px;flex:none;display:inline-flex;border-radius:50%;background:var(--bg);overflow:hidden}
@@ -93,6 +97,7 @@ body[data-dragging="true"] .pill{cursor:grabbing}
   background:var(--card);color:var(--text);border:1px solid var(--b2);box-shadow:var(--shadow-soft);
   position:relative;z-index:2;display:flex;flex-direction:column;gap:10px;
   animation:card-drop var(--dur-move) var(--ease-out) both}
+.island-card[data-leaving="true"],.tip-bar[data-leaving="true"]{animation:card-collapse var(--dur-move-out) var(--ease-in) both;pointer-events:none}
 .card-head{display:flex;align-items:flex-start;gap:10px;min-width:0}
 .card-icon{width:28px;height:28px;border-radius:8px;flex:none;display:inline-flex;align-items:center;
   justify-content:center;color:var(--on-tone);background:var(--accent)}
@@ -155,16 +160,25 @@ body[data-dragging="true"] .pill{cursor:grabbing}
   overflow-wrap:anywhere;pointer-events:none}
 .details.flip{animation:flip var(--dur-small) var(--ease-out)}
 @keyframes island-in{from{opacity:0;transform:translateY(calc(-1 * var(--move-card))) scale(.98)}to{opacity:var(--island-opacity,1);transform:none}}
+@keyframes island-out{from{opacity:var(--island-opacity,1);transform:none}to{opacity:0;transform:translateY(calc(-1 * var(--move-card))) scale(.98)}}
 @keyframes card-drop{from{opacity:0;transform:translateY(calc(-1 * var(--move-card))) scale(.98)}to{opacity:1;transform:none}}
+@keyframes card-collapse{from{opacity:1;transform:none}to{opacity:0;transform:translateY(calc(-1 * var(--move-card))) scale(.98)}}
 @keyframes pulse{50%{opacity:.35}}
 @keyframes flip{from{opacity:0;transform:translateY(var(--move-menu))}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){
-  #host{animation:fade-in var(--dur-reduced-motion) ease both;transition:opacity var(--dur-reduced-motion) ease}
-  .pill{transition:background-color var(--dur-reduced-motion) ease}
-  .island-card,.tip-bar{animation:fade-in var(--dur-reduced-motion) ease both}
-  .dot,.guard-dot,.details.flip{animation:none!important}
+  #host{transition:opacity var(--dur-reduced-motion) ease}
+  #host[data-state="visible"]{animation:island-fade-in var(--dur-reduced-motion) ease both}
+  #host[data-state="leaving"]{animation:island-fade-out var(--dur-reduced-motion) ease both}
+  .pill{transition:opacity var(--dur-reduced-motion) ease,background-color var(--dur-reduced-motion) ease,color var(--dur-reduced-motion) ease}
+  .island-card,.tip-bar,.pill + .pill.feedback,.island-card + .pill.feedback,.peek + .pill.feedback{animation:fade-in var(--dur-reduced-motion) ease both}
+  .island-card[data-leaving="true"],.tip-bar[data-leaving="true"],.pill.feedback[data-leaving="true"]{animation:fade-out var(--dur-reduced-motion) ease both}
+  .details.flip{animation:fade-in var(--dur-reduced-motion) ease both}
+  .dot,.guard-dot{animation:none!important}
 }
+@keyframes island-fade-in{from{opacity:0}to{opacity:var(--island-opacity,1)}}
+@keyframes island-fade-out{from{opacity:var(--island-opacity,1)}to{opacity:0}}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
+@keyframes fade-out{from{opacity:1}to{opacity:0}}
 </style></head><body><div id="host" role="status" aria-live="polite"></div></body></html>`;
 
 /**
@@ -195,6 +209,12 @@ export function createIslandWindow(options: {
   let customPosition: LiveIslandPosition | null = persisted?.position ?? null;
   let anchorWidth: number | undefined;
   let drag: { cursor: Electron.Point; origin: Electron.Rectangle } | undefined;
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearHideTimer = () => {
+    if (!hideTimer) return;
+    clearTimeout(hideTimer);
+    hideTimer = undefined;
+  };
   const report = (event: "create" | "show" | "failed", reason: string) => {
     const line = JSON.stringify({
       module: "live-island",
@@ -475,6 +495,7 @@ export function createIslandWindow(options: {
 
   return {
     show({ title, view }: IslandPresentation, nextPriority: IslandPriority = "normal") {
+      clearHideTimer();
       latest = view;
       const levelChanged = priority !== nextPriority;
       priority = nextPriority;
@@ -499,7 +520,13 @@ export function createIslandWindow(options: {
       // Opacity and click-through do not necessarily dispatch pointerleave to the document.
       send();
       if (!window || window.isDestroyed()) return;
-      applyHiddenVisual(window);
+      if (FADE) window.setIgnoreMouseEvents(true);
+      clearHideTimer();
+      const target = window;
+      hideTimer = setTimeout(() => {
+        hideTimer = undefined;
+        if (!latest && window === target && !target.isDestroyed()) applyHiddenVisual(target);
+      }, HIDE_ANIMATION_MS);
     },
     async withHiddenForScreenshot<T>(fn: () => Promise<T>): Promise<T> {
       // On macOS and Windows with OS content protection active, screen captures already exclude
@@ -509,6 +536,7 @@ export function createIslandWindow(options: {
       const shouldHide =
         suppressedCount === 1 && !!window && !window.isDestroyed() && !!latest && canShow;
       if (shouldHide && window) {
+        clearHideTimer();
         applyHiddenVisual(window);
         await delay(SCREENSHOT_SETTLE_MS);
       }
@@ -529,6 +557,7 @@ export function createIslandWindow(options: {
       if (window && !window.isDestroyed()) window.setBounds(bounds());
     },
     destroy() {
+      clearHideTimer();
       drag = undefined;
       suppressedCount = 0;
       ipcMain.off(LIVE_ISLAND_READY, onReady);
