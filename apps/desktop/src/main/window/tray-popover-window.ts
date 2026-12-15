@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { Logger } from "@pibot/observability";
-import tokens from "@pibot/ui/tokens.css?raw";
+import { tokens as uiTokens } from "@pibot/ui/tokens";
 import { BrowserWindow, ipcMain, nativeTheme, screen, session } from "electron";
 import {
   TRAY_POPOVER_ACTION,
@@ -10,6 +10,14 @@ import {
   TrayPopoverActionSchema,
   type TrayPopoverView,
 } from "../../shared/tray-popover.ts";
+
+function tokenBlock(values: Record<string, string>): string {
+  return Object.entries(values)
+    .map(([key, value]) => `--${key}:${value};`)
+    .join("");
+}
+
+const tokens = `:root{${tokenBlock(uiTokens.light)}}[data-theme="dark"]{${tokenBlock(uiTokens.dark)}}`;
 
 const PARTITION = "pibot-tray-popover";
 const INITIAL = { width: 336, height: 260 };
