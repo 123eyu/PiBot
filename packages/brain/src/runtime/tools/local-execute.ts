@@ -447,6 +447,7 @@ export async function executeTool(
           input.args.query,
           input.args.count ?? 5,
           signal,
+          input.args.objective,
         );
       } catch (error) {
         if (

@@ -106,9 +106,19 @@ type CapabilityPolicyProvider = (
 export class LocalService {
   endpoints?: import("@pibot/protocol-base").EndpointCapabilityPort;
   private definitions?: ReturnType<typeof createToolDefinitions>;
+  private objectiveDefinitions?: ReturnType<typeof createToolDefinitions>;
   get toolDefinitions() {
+    // The optional search objective is only part of the schema while Keenable is the service.
+    if (this.deps.search?.get()?.provider === "keenable") {
+      this.objectiveDefinitions ??= this.buildDefinitions(true);
+      return this.objectiveDefinitions;
+    }
+    this.definitions ??= this.buildDefinitions(false);
+    return this.definitions;
+  }
+  private buildDefinitions(searchObjective: boolean) {
     // JSON schema conversion is only needed when a run actually exposes tools to the model.
-    this.definitions ??= createToolDefinitions(this.deps.capabilityTools).filter(
+    return createToolDefinitions(this.deps.capabilityTools, searchObjective).filter(
       // Compares one commit with and without the code-navigation tools. Permission levels
       // are per category (code_navigate and code_map share read_file with search_text), so these
       // two names can only be removed where the tool list is built. A name here can only take a
@@ -122,7 +132,6 @@ export class LocalService {
             tool.name.startsWith("browser_"))
         ),
     );
-    return this.definitions;
   }
   /** Persisted selection plus the default resolver; each model run freezes one resolved map. */
   readonly capabilities: StoredCapabilityResolver;

@@ -143,6 +143,7 @@ export async function executeSearch(
   query: string,
   count: number,
   signal: AbortSignal,
+  objective?: string,
 ): Promise<SearchResult[]> {
   const search = run.local.deps.search;
   const timing = run.timing(original.call.id);
@@ -178,14 +179,21 @@ export async function executeSearch(
         ...(reasonCode ? { reasonCode } : {}),
       },
     });
-    return search.query(query, count, signal, providerId, {
-      recipient: providerId,
-      snapshot: search.snapshot(),
-      allowUndisclosed: allowedByYolo(prepared.result),
-      current: () =>
-        (!allowedByYolo(prepared.result) || runYolo(run.local, run.context)) &&
-        run.validSearch(prepared),
-    });
+    return search.query(
+      query,
+      count,
+      signal,
+      providerId,
+      {
+        recipient: providerId,
+        snapshot: search.snapshot(),
+        allowUndisclosed: allowedByYolo(prepared.result),
+        current: () =>
+          (!allowedByYolo(prepared.result) || runYolo(run.local, run.context)) &&
+          run.validSearch(prepared),
+      },
+      objective,
+    );
   };
   try {
     return await send(
