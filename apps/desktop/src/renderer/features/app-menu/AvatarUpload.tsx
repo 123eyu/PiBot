@@ -8,7 +8,7 @@ import { UserAvatar } from "./UserAvatar.tsx";
 
 export function AvatarUpload({
   image,
-  color = "amber",
+  color = "blue",
   changeColor,
   disabled,
   change,
