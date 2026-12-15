@@ -3783,6 +3783,26 @@ const methodCases = {
     badParams: { groupId: id, conversationId: id, botId: id, requestId: id, mode: "steer" },
     badResult: { ...message, id: "bad" },
   },
+  "chat.appendCancel": {
+    params: { botId: id, topicId: id, requestId: id },
+    result: {
+      ...message,
+      role: "user",
+      usage: { chatAddition: { requestId: id, mode: "followUp", state: "cancelled" } },
+    },
+    badParams: { botId: id, topicId: id, requestId: "bad" },
+    badResult: { ...message, id: "bad" },
+  },
+  "groups.appendCancel": {
+    params: { groupId: id, conversationId: id, requestId: id },
+    result: {
+      ...message,
+      role: "user",
+      usage: { chatAddition: { requestId: id, mode: "steer", state: "cancelled" } },
+    },
+    badParams: { groupId: id, conversationId: id, requestId: "bad" },
+    badResult: { ...message, id: "bad" },
+  },
   "chat.appendStatus": {
     params: { botId: id, topicId: id, requestId: id },
     result: { state: "absent", message: null },
