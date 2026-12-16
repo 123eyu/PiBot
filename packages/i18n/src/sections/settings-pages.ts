@@ -104,7 +104,7 @@ export const settingsPagesZh = {
   "search.sends.brave": "查询词发给 Brave Search（api.search.brave.com），用你的 API Key。",
   "search.sends.tavily": "查询词发给 Tavily（api.tavily.com），用你的 API Key。",
   "search.sends.keenable":
-    "查询词发给 Keenable（api.keenable.ai），用你的 API Key。Keenable 在默认数据政策下会记录搜索请求；填 Key 不会关闭记录。",
+    "查询词发给 Keenable（api.keenable.ai），用你的 API Key。Bot 有时会附上一两句话，说明要找什么。Keenable 在默认数据政策下会记录搜索请求；填 Key 不会关闭记录。",
   "search.sends.you":
     "查询词发给 You.com。没有 Key 时发到 api.you.com（免费额度大约每天 100 次）；保存 API Key 后发到 ydc-index.io。",
   "search.sends.searxng": "查询词只发给你填的 SearXNG 服务地址。",
@@ -287,7 +287,7 @@ export const settingsPagesEn = {
   "search.sends.brave": "Search terms go to Brave Search (api.search.brave.com) with your API key.",
   "search.sends.tavily": "Search terms go to Tavily (api.tavily.com) with your API key.",
   "search.sends.keenable":
-    "Search terms go to Keenable (api.keenable.ai) with your API key. Keenable logs search requests under its default data policy; adding a key does not turn logging off.",
+    "Search terms go to Keenable (api.keenable.ai) with your API key. The Bot may add a sentence or two about what it is looking for. Keenable logs search requests under its default data policy; adding a key does not turn logging off.",
   "search.sends.you":
     "Search terms go to You.com. Without a key they go to api.you.com (about 100 free requests per day); with a saved API key they go to ydc-index.io.",
   "search.sends.searxng": "Search terms go only to the SearXNG address you enter.",

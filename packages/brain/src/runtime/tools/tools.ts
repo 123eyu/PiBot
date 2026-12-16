@@ -91,6 +91,11 @@ function jsonObjectText(value: unknown) {
 /** Model-facing argument schemas where the parse schema has a preprocess step. */
 const declaredSchemas: Readonly<Record<string, z.ZodType>> = {
   group_plan: z.strictObject({ plan: GroupPlanToolDeclarationSchema }),
+  // Model-facing schema of every search service except Keenable: no objective.
+  web_search: z.strictObject({
+    query: z.string().trim().min(1).max(2000),
+    count: z.number().int().min(1).max(10).optional(),
+  }),
   todo_pause: TodoPauseToolDeclarationSchema,
   personal_todo: PersonalTodoToolDeclarationSchema,
   // Gemini rejects recursive JSON schemas; the execution parser and connector validator retain
@@ -99,6 +104,17 @@ const declaredSchemas: Readonly<Record<string, z.ZodType>> = {
     args: z.record(z.string(), z.unknown()),
   }),
 };
+/** The Keenable search service takes an optional objective; see createToolDefinitions. */
+const searchObjectiveDeclaration = z.strictObject({
+  query: z.string().trim().min(1).max(2000),
+  count: z.number().int().min(1).max(10).optional(),
+  objective: z
+    .string()
+    .optional()
+    .describe(
+      "Optional. One or two self-contained sentences of public, task-relevant context the query lacks (key facts, dates, wanted sources); no personal, confidential or sensitive details; omit if unsure. At most 1,000 characters.",
+    ),
+});
 const jsonTextArguments: Readonly<Record<string, readonly string[]>> = { group_plan: ["plan"] };
 const schemas = {
   project_notes: projectNotesInput,
@@ -323,6 +339,8 @@ const schemas = {
   web_search: z.strictObject({
     query: z.string().trim().min(1).max(2000),
     count: z.number().int().min(1).max(10).optional(),
+    // Only offered to the model, and only sent, when the Keenable service is configured.
+    objective: z.string().max(100_000).optional(),
   }),
   review_finding: z.strictObject({
     path,
@@ -479,13 +497,16 @@ function definitions(
   entries: Readonly<Record<string, z.ZodType>>,
   descriptions: Readonly<Record<string, string>>,
   registry: CapabilityToolRegistry,
+  searchObjective = false,
 ): LocalToolDefinition[] {
   return Object.entries(entries).map(([name, schema]) => {
     const description = descriptions[name];
     if (!description) throw new Error(`Missing tool description: ${name}`);
     // The dialect URL is repeated in every tool and is not an argument constraint.
     const declared = z.toJSONSchema(
-      declaredSchemas[name] ?? registry.specs[name]?.declaredSchema ?? schema,
+      name === "web_search" && searchObjective
+        ? searchObjectiveDeclaration
+        : (declaredSchemas[name] ?? registry.specs[name]?.declaredSchema ?? schema),
       { io: "input" },
     );
     const parameters: Record<string, unknown> = Object.hasOwn(officeToolSchemas, name)
@@ -527,7 +548,14 @@ function kernelSchema(tool: string, registry: CapabilityToolRegistry): z.ZodType
   if (tool === "tool_discover") return discoverSchema(registry);
   return isKernelToolName(tool) ? schemas[tool] : undefined;
 }
-export function createToolDefinitions(registry: CapabilityToolRegistry): LocalToolDefinition[] {
+/**
+ * `searchObjective` adds the optional web_search objective for the Keenable service only; every
+ * other service keeps the previous model-facing schema, byte for byte.
+ */
+export function createToolDefinitions(
+  registry: CapabilityToolRegistry,
+  searchObjective = false,
+): LocalToolDefinition[] {
   const capabilitySchemas = Object.fromEntries(
     Object.entries(registry.specs).map(([name, spec]) => [name, spec.schema]),
   );
@@ -542,6 +570,7 @@ export function createToolDefinitions(registry: CapabilityToolRegistry): LocalTo
     { ...kernelSchemas, tool_discover: discoverSchema(registry), ...capabilitySchemas },
     { ...descriptions, ...capabilityDescriptions },
     registry,
+    searchObjective,
   );
 }
 type KernelToolInput = {
