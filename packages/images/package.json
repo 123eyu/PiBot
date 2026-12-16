@@ -18,7 +18,7 @@
     "@pibot/execution": "workspace:0.0.0",
     "@pibot/policy": "workspace:0.0.0",
     "@pibot/storage": "workspace:0.0.0",
-    "zod": "4.6.5",
+    "zod": "4.6.6",
     "@pibot/images-contract": "workspace:0.0.0",
     "@pibot/observability": "workspace:0.0.0"
   }
