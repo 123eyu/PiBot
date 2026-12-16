@@ -282,6 +282,20 @@
   gap: 10px;
   flex: none;
 }
+/* The enable switch replaced the form's old Disable button: the first one glows once. */
+[data-layout-hint="routineSwitch"] + .list > :first-child [role="switch"] {
+  animation: routine-switch-moved var(--dur-pulse) var(--ease-out);
+}
+@keyframes routine-switch-moved {
+  40% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-layout-hint="routineSwitch"] + .list > :first-child [role="switch"] {
+    animation: none;
+  }
+}
 .itemActionBtn {
   min-height: 30px;
   padding: 0 12px;
@@ -2107,4 +2121,16 @@
   align-items: center;
   justify-content: flex-start;
   padding-top: 4px;
+}
+.ledgerLink:has([data-layout-hint="runSteps"]) {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ledgerLink:has([data-layout-hint="runSteps"]) > button {
+  animation: routine-switch-moved var(--dur-pulse) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ledgerLink:has([data-layout-hint="runSteps"]) > button {
+    animation: none;
+  }
 }

@@ -220,13 +220,15 @@
   min-inline-size: 0;
   padding-bottom: 1px;
 }
+/* After flying in from the header (--dur-upgrade), the moved toolbar glows once. */
 .composerArea:has([data-layout-hint="composer"]) .composerControls {
-  animation: chat-controls-moved var(--dur-pulse) var(--ease-out);
+  border-radius: var(--radius-row);
+  animation: chat-controls-moved var(--dur-pulse) var(--ease-out) var(--dur-upgrade);
 }
 @keyframes chat-controls-moved {
   40% {
     background: var(--tert);
-    transform: translateY(calc(-0.5 * var(--move-menu)));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
   }
 }
 @media (prefers-reduced-motion: reduce) {

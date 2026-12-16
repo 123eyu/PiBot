@@ -1719,8 +1719,20 @@ button.taskSource:focus-visible,
   color: var(--text);
   animation: mentionIn var(--dur-small) var(--ease-out);
 }
+/* Rounds and pause moved here from the header: after flying in, the bar glows once. */
+.runBar:has(+ [data-layout-hint="groupRunBar"]) {
+  animation: run-bar-moved var(--dur-pulse) var(--ease-out) var(--dur-upgrade);
+}
+@keyframes run-bar-moved {
+  40% {
+    box-shadow:
+      var(--shadow-soft),
+      0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .runBar {
+  .runBar,
+  .runBar:has(+ [data-layout-hint="groupRunBar"]) {
     animation: groupFadeIn var(--dur-reduced-motion) ease-out;
   }
 }

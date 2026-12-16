@@ -11,10 +11,15 @@ import {
   thinkingLevelOrder,
   thinkingLevelsForModel,
 } from "@pibot/protocol";
-import { hostPlatform, modelDisplayName, useComboboxText, useT } from "@pibot/renderer-kit";
+import {
+  hostPlatform,
+  LayoutHint,
+  modelDisplayName,
+  useComboboxText,
+  useT,
+} from "@pibot/renderer-kit";
 import { Combobox } from "@pibot/ui";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { LayoutHint } from "../../../app/layout-hints.tsx";
 import styles from "../chat.module.css";
 import { ComposerChoice } from "../composer/ComposerChoice.tsx";
 

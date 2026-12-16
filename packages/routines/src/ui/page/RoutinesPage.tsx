@@ -1,5 +1,5 @@
 import { isIndefinitePause } from "@pibot/protocol";
-import { type Peer, useRpc, useRpcEvent, useSettings } from "@pibot/renderer-kit";
+import { LayoutHint, type Peer, useRpc, useRpcEvent, useSettings } from "@pibot/renderer-kit";
 import { Button, Icon, IconTile, pageTone, StatusDot } from "@pibot/ui";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRoutineBots } from "../editor/use-routine-bot.ts";
@@ -247,6 +247,7 @@ export function RoutinesPage() {
 
           {hasRoutines && <Timeline />}
 
+          {!!visible.length && <LayoutHint kind="routineSwitch" />}
           {!!visible.length && (
             <div className={styles.list}>
               {visible.map((routine) => (

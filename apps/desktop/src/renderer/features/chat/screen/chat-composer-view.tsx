@@ -1,8 +1,8 @@
 import { ERROR_ACTION_LABELS, errorActionSpec } from "@pibot/client-core";
 import { attachmentContinuationOf } from "@pibot/protocol";
+import { LayoutHint } from "@pibot/renderer-kit";
 import { Button, Card, IconButton } from "@pibot/ui";
 import type { ReactNode } from "react";
-import { LayoutHint } from "../../../app/layout-hints.tsx";
 import { ExecutionPanel } from "../../execution/ExecutionPanel.tsx";
 import {
   MemoryNoticesStatus,
@@ -17,6 +17,7 @@ import {
   AttachmentProgress,
   RetryAttachmentDrafts,
 } from "../composer/Attachments.tsx";
+import { ComposerControls } from "../composer/ComposerControls.tsx";
 import { shouldSend } from "../composer/input.ts";
 import { ModeSwitch } from "../composer/ModeSwitch.tsx";
 import { NextReplyField } from "../composer/NextReplySuggestion.tsx";
@@ -444,7 +445,7 @@ export function renderChatComposer(
             }}
           />
         </NextReplyField>
-        <div className={styles.composerControls}>
+        <ComposerControls>
           <AttachmentButton
             disabled={draftLocked || attachments.reading}
             add={attachments.add}
@@ -461,15 +462,13 @@ export function renderChatComposer(
               }
             />
           )}
-          <>
-            <div className={styles.composerFolder}>
-              {folderControl}
-              {isDraft && screen.folderModel && (
-                <span className={styles.visuallyHidden}>{t("folders.draftNote")}</span>
-              )}
-            </div>
-            <div className={styles.composerModel}>{modelControl}</div>
-          </>
+          <div className={styles.composerFolder}>
+            {folderControl}
+            {isDraft && screen.folderModel && (
+              <span className={styles.visuallyHidden}>{t("folders.draftNote")}</span>
+            )}
+          </div>
+          <div className={styles.composerModel}>{modelControl}</div>
           <YoloBadgeHost className={styles.composerYolo} />
           <div className={styles.composerActions} data-composer-actions>
             {state.appendUncertain ? (
@@ -591,7 +590,7 @@ export function renderChatComposer(
               </IconButton>
             )}
           </div>
-        </div>
+        </ComposerControls>
       </form>
       {/* An external agent has its own model; Pi Bot's model settings do not apply. */}
       {!state.loading &&

@@ -126,6 +126,18 @@ article:focus-within .toolbar {
 article:focus-within .toolbar {
   transition-delay: 0ms;
 }
+/* While its move notice shows, the toolbar stays in view and glows once. */
+article:has([data-layout-hint="messageToolbar"]) .toolbar {
+  opacity: 1;
+  translate: 0;
+  pointer-events: auto;
+  animation: toolbar-moved var(--dur-pulse) var(--ease-out);
+}
+@keyframes toolbar-moved {
+  40% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
 .toolbar time {
   padding: 0 6px;
   white-space: nowrap;
@@ -164,5 +176,8 @@ article:focus-within .toolbar {
   article:hover .toolbar,
   article:focus-within .toolbar {
     translate: none;
+  }
+  article:has([data-layout-hint="messageToolbar"]) .toolbar {
+    animation: none;
   }
 }

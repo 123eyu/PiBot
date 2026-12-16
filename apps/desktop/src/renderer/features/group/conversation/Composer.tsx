@@ -12,10 +12,9 @@ import {
   resolveGroupMentions,
   slashHelpRequest,
 } from "@pibot/protocol";
-import { BotAvatar, useNavigation, useT, useWorkspace } from "@pibot/renderer-kit";
+import { BotAvatar, LayoutHint, useNavigation, useT, useWorkspace } from "@pibot/renderer-kit";
 import { Button, Icon, IconButton } from "@pibot/ui";
 import { type MutableRefObject, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { LayoutHint } from "../../../app/layout-hints.tsx";
 import chatStyles from "../../chat/chat.module.css";
 import { AdditionQueueStrip } from "../../chat/composer/AdditionQueueStrip.tsx";
 import {
@@ -25,6 +24,7 @@ import {
   AttachmentIssues,
   AttachmentProgress,
 } from "../../chat/composer/Attachments.tsx";
+import { ComposerControls } from "../../chat/composer/ComposerControls.tsx";
 import {
   groupDraftKey,
   useComposerDraft,
@@ -678,7 +678,7 @@ export function GroupComposer({
               }}
             />
           </NextReplyField>
-          <div className={chatStyles.composerControls}>
+          <ComposerControls>
             <AttachmentButton disabled={disabled || attachments.reading} add={attachments.add} />
             <ModeSwitch
               modeControl={{
@@ -752,7 +752,7 @@ export function GroupComposer({
                 </IconButton>
               )}
             </div>
-          </div>
+          </ComposerControls>
         </form>
       </div>
       <span className={chatStyles.inputHint} id={inputHintId}>

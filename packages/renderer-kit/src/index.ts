@@ -34,6 +34,7 @@ export {
   keychainPlatform,
   keychainShortKey,
 } from "./widgets/keychain-error.ts";
+export * from "./widgets/layout-hints.tsx";
 export * from "./widgets/model-options.ts";
 export { normalizedThinking } from "./widgets/normalized-thinking.ts";
 export { PopupMenu } from "./widgets/PopupMenu.tsx";

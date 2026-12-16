@@ -1,5 +1,5 @@
 import type { MethodResults, PersonalTodo } from "@pibot/protocol";
-import { useAction, useRpc, useSettings } from "@pibot/renderer-kit";
+import { LayoutHint, useAction, useRpc, useSettings } from "@pibot/renderer-kit";
 import { Button, formatShortcut, Icon, IconTile } from "@pibot/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./inbox.module.css";
@@ -445,6 +445,7 @@ export function PersonalTodoList({
             </div>
           )}
 
+          {visibleOpen.length > 0 && <LayoutHint kind="todoCheckbox" />}
           {visibleOpen.length > 0 && (
             <section className={styles.todoCardGroup} aria-label={t("personalTodos.open")}>
               {visibleOpen.map((todo) => (

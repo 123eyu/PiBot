@@ -1606,6 +1606,20 @@
 }
 
 /* Undo toast */
+/* Completing moved onto the circle: the first one glows once beside its move notice. */
+[data-layout-hint="todoCheckbox"] + .todoCardGroup > :first-child .todoCheckbox {
+  animation: todo-checkbox-moved var(--dur-pulse) var(--ease-out);
+}
+@keyframes todo-checkbox-moved {
+  40% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-layout-hint="todoCheckbox"] + .todoCardGroup > :first-child .todoCheckbox {
+    animation: none;
+  }
+}
 /* Deleting a repeating to-do: a card rises from the bottom and names what each choice removes. */
 .repeatDelete {
   position: fixed;

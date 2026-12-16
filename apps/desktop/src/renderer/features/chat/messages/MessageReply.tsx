@@ -1,6 +1,14 @@
 import { messageShownText } from "@pibot/client-core";
 import { type Message, type MessageQuote, messageForward, messageQuote } from "@pibot/protocol";
-import { revealFileLabel, useNavigation, useRpc, useT, useWorkspace } from "@pibot/renderer-kit";
+import {
+  LayoutHint,
+  revealFileLabel,
+  useLayoutHintPending,
+  useNavigation,
+  useRpc,
+  useT,
+  useWorkspace,
+} from "@pibot/renderer-kit";
 import { Button, Icon, IconButton, IconTile } from "@pibot/ui";
 import {
   createContext,
@@ -472,6 +480,18 @@ export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom
   const [copied, setCopied] = useState<"done" | "failed">();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const copying = useRef<AbortController>(undefined);
+  const toolbar = useRef<HTMLFieldSetElement>(null);
+  // The move notice waits for the first hover, when the toolbar actually appears.
+  const hintPending = useLayoutHintPending("messageToolbar");
+  const [hovered, setHovered] = useState(false);
+  useEffect(() => {
+    if (!hintPending || hovered) return;
+    const article = toolbar.current?.closest("article");
+    if (!article) return;
+    const enter = () => setHovered(true);
+    article.addEventListener("pointerenter", enter);
+    return () => article.removeEventListener("pointerenter", enter);
+  }, [hintPending, hovered]);
   useEffect(
     () => () => {
       clearTimeout(timer.current);
@@ -516,7 +536,12 @@ export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom
 
   return (
     <>
-      <fieldset data-message-toolbar className={styles.toolbar} aria-label={t("messages.actions")}>
+      <fieldset
+        ref={toolbar}
+        data-message-toolbar
+        className={styles.toolbar}
+        aria-label={t("messages.actions")}
+      >
         <time dateTime={message.createdAt}>
           {time.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
         </time>
@@ -578,6 +603,7 @@ export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom
           <Icon name="more" size={14} />
         </IconButton>
       </fieldset>
+      {hovered && hintPending && <LayoutHint kind="messageToolbar" anchor={toolbar} />}
       {copied && (
         <span
           role="status"

@@ -1,7 +1,8 @@
 import type { Bot, Group, MethodResults } from "@pibot/protocol";
-import { useNavigation, useRpc, useT } from "@pibot/renderer-kit";
+import { LayoutHint, useLayoutHintFlight, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { Icon } from "@pibot/ui";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { chatHeaderOrigin } from "../../chat/composer/header-origin.ts";
 import type { PublicRun } from "../data.ts";
 import styles from "../group.module.css";
 
@@ -30,6 +31,9 @@ export function GroupRunBar({
   const [current, setCurrent] = useState<Current>(null);
   const [progress, setProgress] = useState<Progress>();
   const [revision, setRevision] = useState(0);
+  const bar = useRef<HTMLDivElement>(null);
+  // Rounds and pause used to sit at the right of the group header.
+  useLayoutHintFlight("groupRunBar", bar, () => chatHeaderOrigin("end"));
   useEffect(() => {
     if (!peer) return;
     const reload = (groupId: string) => {
@@ -169,44 +173,48 @@ export function GroupRunBar({
     </span>
   );
   return (
-    <div
-      className={styles.runBar}
-      data-group-run-bar
-      data-paused={group.paused || undefined}
-      data-choice={waitingChoice || undefined}
-      role="status"
-    >
-      {rounds}
-      {planMessageId && lead ? (
-        <button
-          type="button"
-          className={styles.runBarJump}
-          title={t(waitingChoice ? "group.bar.jumpToChoice" : "group.bar.jumpToPlan")}
-          onClick={jumpToPlan}
-        >
-          {indicator}
-          {label}
-          <Icon name="chevronRight" size={14} className={styles.runBarChevron} />
-        </button>
-      ) : (
-        lead && (
-          <>
+    <>
+      <div
+        ref={bar}
+        className={styles.runBar}
+        data-group-run-bar
+        data-paused={group.paused || undefined}
+        data-choice={waitingChoice || undefined}
+        role="status"
+      >
+        {rounds}
+        {planMessageId && lead ? (
+          <button
+            type="button"
+            className={styles.runBarJump}
+            title={t(waitingChoice ? "group.bar.jumpToChoice" : "group.bar.jumpToPlan")}
+            onClick={jumpToPlan}
+          >
             {indicator}
             {label}
-          </>
-        )
-      )}
-      <button
-        type="button"
-        className={group.paused ? styles.runBarContinue : styles.runBarPause}
-        aria-label={t(group.paused ? "group.bar.continue" : "group.bar.finishRound")}
-        title={t(group.paused ? "group.bar.continue" : "group.bar.finishRound")}
-        disabled={busy}
-        onClick={toggle}
-      >
-        <Icon name={group.paused ? "play" : "pause"} size={13} />
-        <span>{t(group.paused ? "group.bar.continue" : "group.bar.finishRound")}</span>
-      </button>
-    </div>
+            <Icon name="chevronRight" size={14} className={styles.runBarChevron} />
+          </button>
+        ) : (
+          lead && (
+            <>
+              {indicator}
+              {label}
+            </>
+          )
+        )}
+        <button
+          type="button"
+          className={group.paused ? styles.runBarContinue : styles.runBarPause}
+          aria-label={t(group.paused ? "group.bar.continue" : "group.bar.finishRound")}
+          title={t(group.paused ? "group.bar.continue" : "group.bar.finishRound")}
+          disabled={busy}
+          onClick={toggle}
+        >
+          <Icon name={group.paused ? "play" : "pause"} size={13} />
+          <span>{t(group.paused ? "group.bar.continue" : "group.bar.finishRound")}</span>
+        </button>
+      </div>
+      <LayoutHint kind="groupRunBar" />
+    </>
   );
 }
