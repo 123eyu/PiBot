@@ -575,7 +575,11 @@ export class ResumableSession {
           fail(new ResumeRejectedError("buffer_overflow"));
           return;
         }
-        const nextEpoch = this.relayEpoch + 1;
+        // Use the mutually agreed resume counter as the epoch number rather than incrementing a
+        // local counter independently: if an earlier RESUME_ACK was lost or aborted in flight,
+        // the responder already advanced its local epoch while the initiator did not, which would
+        // permanently desync header.epoch on all subsequent frames.
+        const nextEpoch = Number(counter) >>> 0;
         const channel = deriveEpochChannel({
           role: "initiator",
           resumeKey: this.resumeKey,
@@ -659,7 +663,9 @@ export class ResumableSession {
       clientNonce: req.clientNonce,
       serverNonce,
     });
-    const nextEpoch = this.relayEpoch + 1;
+    // Match the initiator's mutually agreed counter-based epoch so a lost RESUME_ACK cannot
+    // permanently desync header.epoch between peers.
+    const nextEpoch = Number(req.counter) >>> 0;
     const channel = deriveEpochChannel({
       role: "responder",
       resumeKey: this.resumeKey,
