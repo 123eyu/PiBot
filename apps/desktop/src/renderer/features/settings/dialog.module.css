@@ -114,8 +114,13 @@
 .navItem.navItem:focus-visible {
   outline-offset: -2px;
 }
+/* A long name takes a second line in a narrow window instead of losing its end. */
 .navItem > span:nth-child(2) {
   flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 .sidebarFooter {
   flex: none;

@@ -438,10 +438,27 @@ class PibotAccessibilityService : AccessibilityService() {
     var screenshot: Map<String, String>? = null
     var screenshotStatus: String? = null
     if (wantScreenshot) {
-      if (PhoneScreenCapture.hasConsent()) {
-        val data = PhoneScreenCapture.captureJpegBase64(this)
+      val useAccessibility =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+          ((serviceInfo?.capabilities ?: 0) and AccessibilityServiceInfo.CAPABILITY_CAN_TAKE_SCREENSHOT) != 0
+      if (useAccessibility) {
+        val data = PhoneScreenCapture.captureFromAccessibility(this) { cancelCurrent.get() }
         // The picture is taken after the tree: if a blocked app, Pi Bot itself or the lock
         // screen came up meanwhile, the frame may show it and is dropped.
+        val now = PhoneScreenReader.foregroundPackage(this)
+        val nowLabel = PhoneScreenReader.appLabel(this, now)
+        val changed = now != snapshot.appId ||
+          isScreenLocked() ||
+          PhoneControlGuard.isBlockedApp(now, nowLabel) ||
+          PhoneControlGuard.isProtectedApp(now, nowLabel, packageName)
+        if (data != null && !changed) {
+          screenshot = mapOf("mimeType" to "image/jpeg", "data" to data)
+          screenshotStatus = "granted"
+        } else {
+          screenshotStatus = "unavailable"
+        }
+      } else if (PhoneScreenCapture.hasConsent()) {
+        val data = PhoneScreenCapture.captureJpegBase64(this)
         val now = PhoneScreenReader.foregroundPackage(this)
         val nowLabel = PhoneScreenReader.appLabel(this, now)
         val changed = now != snapshot.appId ||

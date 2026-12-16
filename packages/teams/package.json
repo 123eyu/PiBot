@@ -23,7 +23,7 @@
     "@pibot/storage": "workspace:0.0.0",
     "@pibot/ui": "workspace:0.0.0",
     "react": "19.3.0",
-    "zod": "4.6.5",
+    "zod": "4.6.6",
     "@pibot/observability": "workspace:0.0.0",
     "@pibot/secrets": "workspace:0.0.0",
     "@pibot/teams-contract": "workspace:0.0.0"

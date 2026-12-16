@@ -18,6 +18,7 @@ import {
   ImageUnitPriceSchema,
 } from "@pibot/protocol-base";
 import { z } from "zod";
+import { describeFileSummary } from "./approval-summary-target.ts";
 import { auditLeaf } from "./audit-fields.ts";
 
 const imageEstimate = ImageUnitPriceSchema.extend({ references: z.number().int().nonnegative() });
@@ -676,7 +677,11 @@ export function buildApprovalPlainSummary(
     hasComputer?: boolean;
   } = {},
 ): ApprovalPlainSummary {
-  const concerns = new Set<Concern>();
+  // A task's upfront card lists its own items; it is not about the files of one call.
+  const files = options.preflightItems?.length
+    ? undefined
+    : describeFileSummary(result, category, redactor);
+  const concerns = new Set<Concern>(files?.concerns);
   const add = (concern: Concern) => {
     if (concerns.size < 4) concerns.add(concern);
   };
@@ -696,7 +701,8 @@ export function buildApprovalPlainSummary(
     result.secretUses?.length ||
     result.videoModel ||
     call.tool === "image_generation" ||
-    result.reason === PUBLISH_COMMAND_REASON ||
+    // Uploading a named file is about that file; a push or a package release uses an account.
+    (result.reason === PUBLISH_COMMAND_REASON && !files) ||
     result.reason === ACCOUNT_CLI_READ_REASON ||
     result.reason === ACCOUNT_CLI_WRITE_REASON ||
     result.reason === "browser_publish_confirmation" ||
@@ -739,6 +745,7 @@ export function buildApprovalPlainSummary(
   }
 
   const undoable =
+    files?.undoable !== false &&
     result.risk !== "danger" &&
     category !== "send_out" &&
     category !== "computer" &&
@@ -765,7 +772,8 @@ export function buildApprovalPlainSummary(
         : "allow";
 
   let targetLabel: ApprovalPlainSummary["targetLabel"];
-  if (result.domain) {
+  if (files?.target) targetLabel = files.target;
+  else if (result.domain) {
     const site = describeWebsite(result.domain);
     const domain = redactor.redact(result.domain);
     targetLabel = {
@@ -806,6 +814,8 @@ export function buildApprovalPlainSummary(
       zh: "WSL 隔离暂不支持后台命令，这条命令将改在 Windows 中直接运行，没有命令沙箱。",
       en: "WSL isolation does not support background commands yet, so this command will run directly in Windows without a sandbox.",
     };
+  } else if (files?.exposure) {
+    dataExposure = files.exposure;
   } else if (result.reason === "outside_sandbox_tls") {
     dataExposure = {
       zh: "这个工具在沙箱里联不上网（Windows 的限制），要在沙箱外运行这一条吗？",

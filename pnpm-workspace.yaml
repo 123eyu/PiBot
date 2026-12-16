@@ -57,6 +57,30 @@ supportedArchitectures:
 
 # Keep unreviewed lifecycle scripts blocked; approve only the locked build-tool versions.
 strictDepBuilds: true
+
+# Scoped overrides only for parents without a compatible fixed release (or pinned upstream packages).
+overrides:
+  # @anthropic-ai/sandbox-runtime stays pinned at 0.0.81 and imports "zod/v3",
+  # which zod@4 provides specifically for consumers resolving zod to v4 (GHSA-mrhx-c7xc-m3w5).
+  '@anthropic-ai/sandbox-runtime>zod': 4.6.6
+  # exceljs@4.4.0 is the latest release; only calls unzipper.Parse({ forceStream: true }) (GHSA-2756-j7rr-9464).
+  'exceljs>unzipper': 0.12.5
+  # exceljs@4.4.0 only calls CommonJS require('uuid').v4() with no args; uuid@11.1.1 keeps CJS export (GHSA-w5hq-g745-h8pq).
+  'exceljs>uuid': 11.1.1
+  # pptxgenjs@4.0.1 is the latest release; its dist bundle never imports image-size and we only use addChart (GHSA-5p2g-fcmc-qvqq, GHSA-w3rx-r6r6-pgpr).
+  'pptxgenjs>image-size': 2.0.3
+  # electron-updater (even latest 6.8.12) pins semver ~7.7.3; minor bump within v7 fixes GHSA-rfgr-cjwv-66j6.
+  'electron-updater>semver': 7.8.6
+  # @earendil-works/pi-coding-agent stays pinned at 1.10.0; patch bumps fix GHSA-rfgr-cjwv-66j6 and GHSA-3924-r96c-gp9w.
+  '@earendil-works/pi-coding-agent>semver': 7.8.6
+  '@earendil-works/pi-coding-agent>minimatch': 11.0.10
+  # react-native-markdown-display@7.0.2 is the latest release (unmaintained); markdown-it@14.3.3 fixes all 5 markdown-it advisories and pulls linkify-it@^5.0.2 (fixing both linkify-it high advisories).
+  'react-native-markdown-display>markdown-it': 14.3.3
+  # Dev-only: wrangler@4.151.3 pins miniflare@5.20261019.1-beta; upgrading wrangler would pull a new workerd outside allowBuilds.
+  'miniflare>undici': 7.30.5
+  'miniflare>ws': 8.23.0
+  # Dev-only: app-builder-lib (even latest 26.18.0) pins semver ~7.7.3 (GHSA-rfgr-cjwv-66j6).
+  'app-builder-lib>semver': 7.8.6
 allowBuilds:
   'esbuild@0.25.12 || 0.28.2': true
   # Published JS/WASM is used directly; Windows packaging uses NSIS, not Squirrel.

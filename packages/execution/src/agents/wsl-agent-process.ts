@@ -357,7 +357,7 @@ async function verifySandboxDistro(
 // Guest supervisor for sandboxed WSL ACP agents:
 // - Keeps stdin & stdout cleanly attached to the bwrap child for ACP JSON-RPC framing.
 // - Sets up outside-bwrap socat (direct TCP or hvsocket FIFO) when proxy_mode != "none",
-//   bind-mounting $state/proxy.sock into /tmp/pibot-proxy.sock inside bwrap (--unshare-net).
+//   bind-mounting $state/proxy.sock into /run/pibot-proxy.sock inside bwrap (--unshare-net).
 // - Cleans up proxy helper and temp dir on exit.
 const AGENT_SUPERVISE = `
 set +e
@@ -383,7 +383,7 @@ if test "$proxy_mode" = "direct"; then
   test -S "$state/proxy.sock" || exit 1
   bwrap_cmd=$1
   shift
-  "$bwrap_cmd" --bind "$state/proxy.sock" /tmp/pibot-proxy.sock "$@"
+  "$bwrap_cmd" --bind "$state/proxy.sock" /run/pibot-proxy.sock "$@"
   status=$?
 elif test "$proxy_mode" = "hvsocket"; then
   mkfifo -m 600 "$state/ctl" || exit 1
@@ -409,7 +409,7 @@ EOF
   printf '%s%s\\n' "$ctl_marker" "$state/ctl" >&2
   bwrap_cmd=$1
   shift
-  "$bwrap_cmd" --bind "$state/proxy.sock" /tmp/pibot-proxy.sock "$@"
+  "$bwrap_cmd" --bind "$state/proxy.sock" /run/pibot-proxy.sock "$@"
   status=$?
 else
   "$@"
@@ -418,10 +418,10 @@ fi
 exit "$status"
 `;
 
-// Inside bwrap: starts the loopback socat listener bridging 127.0.0.1:<guestPort> -> /tmp/pibot-proxy.sock,
+// Inside bwrap: starts the loopback socat listener bridging 127.0.0.1:<guestPort> -> /run/pibot-proxy.sock,
 // then execs the ACP agent directly so stdin/stdout stay pure JSON-RPC.
 const GUEST_PROXY_EXEC = `
-/usr/bin/socat TCP-LISTEN:"$1",bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/tmp/pibot-proxy.sock </dev/null >/dev/null 2>&1 &
+/usr/bin/socat TCP-LISTEN:"$1",bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/run/pibot-proxy.sock </dev/null >/dev/null 2>&1 &
 shift
 sleep 0.05
 exec "$@"

@@ -56,6 +56,7 @@ export {
 } from "./room/index.ts";
 export { runnerDeviceId } from "./room/runner.ts";
 export {
+  CAP_COUNTER_EPOCH,
   CAP_ICE_RESTART,
   CAP_RELAY_MAILBOX,
   CAP_SESSION_RESUME,

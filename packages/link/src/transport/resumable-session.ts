@@ -7,6 +7,7 @@ import {
 import type { z } from "zod";
 import { EMPTY, equal, LinkError, type RandomBytes, text, utf8 } from "../core/bytes.ts";
 import type { NoiseChannel } from "../noise/channel.ts";
+import { CAP_COUNTER_EPOCH } from "./capabilities.ts";
 import type { BinaryTransport } from "./port.ts";
 import {
   buildResumeAck,
@@ -575,7 +576,7 @@ export class ResumableSession {
           fail(new ResumeRejectedError("buffer_overflow"));
           return;
         }
-        const nextEpoch = this.relayEpoch + 1;
+        const nextEpoch = this.epochAfterResume(counter);
         const channel = deriveEpochChannel({
           role: "initiator",
           resumeKey: this.resumeKey,
@@ -659,7 +660,7 @@ export class ResumableSession {
       clientNonce: req.clientNonce,
       serverNonce,
     });
-    const nextEpoch = this.relayEpoch + 1;
+    const nextEpoch = this.epochAfterResume(req.counter);
     const channel = deriveEpochChannel({
       role: "responder",
       resumeKey: this.resumeKey,
@@ -686,6 +687,16 @@ export class ResumableSession {
     const ms = Math.max(0, this.now() - started);
     this.options.onResumed?.({ replayedTx, mailboxRx: 0, ms, standby });
     return { ok: true, replayedTx, standby };
+  }
+
+  /**
+   * A lost RESUME_ACK leaves the responder one resume ahead of the initiator. Counting resumes on
+   * each side would then keep their frame numbers apart for good; the counter is the same on both.
+   */
+  private epochAfterResume(counter: bigint): number {
+    return (this.capabilities & CAP_COUNTER_EPOCH) !== 0
+      ? Number(BigInt.asUintN(32, counter))
+      : this.relayEpoch + 1;
   }
 
   private handleFrame(wire: AttachedWire, frame: Uint8Array) {

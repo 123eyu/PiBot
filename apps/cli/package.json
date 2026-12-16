@@ -23,7 +23,7 @@
     "@pibot/protocol": "workspace:*",
     "@pibot/sdk": "workspace:0.0.0",
     "@pibot/storage": "workspace:*",
-    "zod": "4.6.5",
+    "zod": "4.6.6",
     "@pibot/remote-contract": "workspace:*",
     "@pibot/secrets": "workspace:*",
     "@pibot/link-node": "workspace:*",

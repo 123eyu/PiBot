@@ -250,20 +250,40 @@ export function MobileProvider({ children }: { children: ReactNode }) {
         // Unknown until the first event; that event then counts as a change.
       });
     /** `resume`: no event behind it, so an unreadable network is not taken for a change. */
+    let checkingNetwork = false;
+    let pendingResume: boolean | undefined;
+    const runNetworkCheck = (resume: boolean) => {
+      if (checkingNetwork) {
+        pendingResume = pendingResume === false ? false : resume;
+        return;
+      }
+      checkingNetwork = true;
+      void networkKey()
+        .catch(() => undefined)
+        .then((key) => {
+          if (disposed || (key === undefined ? resume : key === lastNetwork)) return;
+          lastNetwork = key;
+          return current?.networkChanged();
+        })
+        .catch(() => {
+          if (!disposed) setError(true);
+        })
+        .finally(() => {
+          checkingNetwork = false;
+          const next = pendingResume;
+          pendingResume = undefined;
+          if (next !== undefined && !disposed) runNetworkCheck(next);
+        });
+    };
     const checkNetwork = (resume = false) => {
       clearTimeout(settle);
-      settle = setTimeout(() => {
-        void networkKey()
-          .catch(() => undefined)
-          .then((key) => {
-            if (disposed || (key === undefined ? resume : key === lastNetwork)) return;
-            lastNetwork = key;
-            return current?.networkChanged();
-          })
-          .catch(() => {
-            if (!disposed) setError(true);
-          });
-      }, 800);
+      // React Native suspends JS setTimeout while backgrounded (e.g. while a Bot operates another
+      // app): run the check directly so network recovery wakes the link instead of stalling.
+      if (!resume && AppState.currentState !== "active") {
+        runNetworkCheck(false);
+        return;
+      }
+      settle = setTimeout(() => runNetworkCheck(resume), 800);
     };
     const network = addNetworkStateListener(() => checkNetwork());
     return () => {

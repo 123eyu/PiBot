@@ -96,6 +96,7 @@ export function PermissionsContent({
   piManager = false,
   defaultOpenCategory,
   categoryNotes,
+  commandsIsolated = state.data?.isolation.available === true,
 }: {
   state: PermissionState;
   description?: ReactNode;
@@ -111,6 +112,8 @@ export function PermissionsContent({
   activity?: ReactNode;
   defaultOpenCategory?: PermissionSectionKey;
   categoryNotes?: Partial<Record<Category, string>>;
+  /** Commands run in a sandbox here, also one the caller alone knows about (Windows). */
+  commandsIsolated?: boolean;
 }) {
   const { t, language } = useSettings();
   const [overridesOnly, setOverridesOnly] = useState(false);
@@ -132,10 +135,21 @@ export function PermissionsContent({
   const overrideCount =
     categories.filter(changed).length +
     (isGlobal ? 0 : Number(!!overrides?.network) + Number(!!overrides?.sandboxCommandMode));
+  // "Ask" for commands means outside the sandbox: inside it they run without a question, and the
+  // summary must not say otherwise.
+  const sandboxedCommands =
+    commandsIsolated &&
+    effectiveLevel(state, "run_command") === "ask" &&
+    (state.data?.effective?.sandboxCommandMode ??
+      overrides?.sandboxCommandMode ??
+      state.global?.sandboxCommandMode ??
+      "allow") === "allow";
+  const summaryLevel = (category: Category) =>
+    category === "run_command" && sandboxedCommands ? "always" : effectiveLevel(state, category);
   const groupSummary = (items: readonly Category[]) =>
     levels
       .flatMap((level) => {
-        const count = items.filter((item) => effectiveLevel(state, item) === level).length;
+        const count = items.filter((item) => summaryLevel(item) === level).length;
         return count ? [`${t(`panel.permissionSummary.${level}`)} ${count}`] : [];
       })
       .join(" · ");
@@ -225,13 +239,13 @@ export function PermissionsContent({
       {state.data && state.global && (
         <>
           <section className={styles.permissionOverview} data-permission-overview>
-            <strong>{t("panel.permissionOverview")}</strong>
+            <strong>
+              {t(isGlobal ? "settings.permissions.overview" : "panel.permissionOverview")}
+            </strong>
             <span>{t("panel.permissionOverrides", { count: overrideCount })}</span>
             <p>{t("panel.permissionLimits")}</p>
             {(["always", "ask", "never"] as const).map((level) => {
-              const matching = categories.filter(
-                (category) => effectiveLevel(state, category) === level,
-              );
+              const matching = categories.filter((category) => summaryLevel(category) === level);
               return (
                 <section key={level} className={styles.permissionLevel} data-level={level}>
                   <strong>{t(`panel.permissionSummary.${level}`)}</strong>
@@ -239,7 +253,9 @@ export function PermissionsContent({
                     {matching.length ? (
                       matching.map((category) => (
                         <li className={styles.permissionCount} key={category}>
-                          {t(`permissions.category.${category}`)}
+                          {category === "run_command" && sandboxedCommands
+                            ? t("panel.permissionCommandsIsolated")
+                            : t(`permissions.category.${category}`)}
                         </li>
                       ))
                     ) : (

@@ -131,6 +131,7 @@ export {
   type MemoryWriteOrigin,
   memoryWritePolicy,
 } from "./core/memory-write.ts";
+export { looksLikeKeyFile } from "./core/outside-read.ts";
 export {
   isLocalServiceHost,
   OUTSIDE_FILE_READ_REASON,

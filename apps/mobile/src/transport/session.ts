@@ -316,6 +316,8 @@ export class MobileSession {
   }
   private nativeClock = false;
   private verifying = false;
+  /** Wall-clock deadline of the outer reconnect backoff so background native ticks can wake it. */
+  private retryDeadline?: number;
   setNativeClock(active: boolean) {
     if (this.nativeClock === active) return;
     if (active) this.lastTick = Date.now();
@@ -334,6 +336,10 @@ export class MobileSession {
   backgroundTick() {
     this.tick();
     this.connection?.pulse?.();
+    if (this.retryDeadline !== undefined && Date.now() >= this.retryDeadline) {
+      this.retryDeadline = undefined;
+      this.wake.abort();
+    }
   }
   /** The close came right after (or is noticed before the ticker saw) an OS freeze. */
   private frozenRecently() {
@@ -724,14 +730,16 @@ export class MobileSession {
           continue;
         }
         try {
-          await pause(
-            AbortSignal.any([signal, wake]),
-            // The wait in the room already paced an attempt that found the computer away.
-            quiet && absent ? 1000 : Math.min(60_000, 1000 * 2 ** Math.min(attempt++, 6)),
-          );
+          // The wait in the room already paced an attempt that found the computer away.
+          const waitMs =
+            quiet && absent ? 1000 : Math.min(60_000, 1000 * 2 ** Math.min(attempt++, 6));
+          this.retryDeadline = Date.now() + waitMs;
+          await pause(AbortSignal.any([signal, wake]), waitMs);
         } catch {
           if (signal.aborted) break;
           attempt = 0;
+        } finally {
+          this.retryDeadline = undefined;
         } // Parent cancellation ends the reconnect loop.
       }
     } finally {

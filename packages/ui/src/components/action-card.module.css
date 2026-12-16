@@ -43,6 +43,10 @@
   border-end-start-radius: 0;
   border-end-end-radius: 0;
 }
+/* A card that is only a header ends with it: keep its lower corners round too. */
+.card > .header:only-child {
+  border-radius: inherit;
+}
 .card[data-variant="panel"] .header {
   background: var(--action-card-header-bg);
 }

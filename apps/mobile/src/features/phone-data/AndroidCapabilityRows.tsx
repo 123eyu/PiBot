@@ -119,23 +119,33 @@ export function AndroidCapabilityRows({ data }: { data: ReturnType<typeof usePho
               onPress={data.openAccessibilitySettings}
             />
           )}
-          <Text style={{ fontSize: 12.5, color: colors.text2 }}>
-            {t(
-              pc?.screenCaptureGranted
-                ? "phoneControlScreenshotGranted"
-                : "phoneControlScreenshotHint",
-            )}
-          </Text>
-          <Button
-            title={t(
-              pc?.screenCaptureGranted
-                ? "phoneControlScreenshotRevoke"
-                : "phoneControlScreenshotAllow",
-            )}
-            variant={pc?.screenCaptureGranted ? "danger" : "default"}
-            disabled={data.busy}
-            onPress={() => void data.toggleScreenCapture()}
-          />
+          {pc?.accessibilityScreenshot ? (
+            pc.accessibilityEnabled && (
+              <Text style={{ fontSize: 12.5, color: colors.text2 }}>
+                {t("phoneControlScreenshotAuto")}
+              </Text>
+            )
+          ) : (
+            <>
+              <Text style={{ fontSize: 12.5, color: colors.text2 }}>
+                {t(
+                  pc?.screenCaptureGranted
+                    ? "phoneControlScreenshotGranted"
+                    : "phoneControlScreenshotHint",
+                )}
+              </Text>
+              <Button
+                title={t(
+                  pc?.screenCaptureGranted
+                    ? "phoneControlScreenshotRevoke"
+                    : "phoneControlScreenshotAllow",
+                )}
+                variant={pc?.screenCaptureGranted ? "danger" : "default"}
+                disabled={data.busy}
+                onPress={() => void data.toggleScreenCapture()}
+              />
+            </>
+          )}
         </View>
       )}
       {/* Shizuku has no operation contract yet; iPhone does not list it. */}

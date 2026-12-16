@@ -20,6 +20,7 @@ import { lanSocket } from "@pibot/link/lan-socket";
 import type { Port } from "@pibot/protocol-base";
 import { desktopNetworkHint } from "../link/network-hint.ts";
 import type { LinkSession, RemoteLinkPort } from "../link/port.ts";
+import { watchResumablePresence } from "../link/presence.ts";
 
 export type LanConnect = Parameters<RemoteLinkPort["connect"]>[0];
 export async function acceptLanSession(
@@ -173,12 +174,7 @@ export async function acceptLanSession(
         onDirectFailure: (fn) => resumable.onDirectFailure(fn),
         latency: () => resumable.latency(),
         onLatency: (fn) => resumable.onLatency(fn),
-        onPresence(fn) {
-          fn(!resumable.closed.aborted);
-          const stop = () => fn(false);
-          resumable.closed.addEventListener("abort", stop, { once: true });
-          return () => resumable.closed.removeEventListener("abort", stop);
-        },
+        onPresence: (fn) => watchResumablePresence(resumable, fn),
         close: (reason) => resumable.close(reason),
       };
     }

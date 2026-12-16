@@ -1002,6 +1002,14 @@ export class RemoteConnections {
       wake.abort();
     }
   }
+  /** Probes a paired phone's active path after an RPC timeout to detect silent drops faster. */
+  probePhone(id: string, timeoutMs = 3_000) {
+    const entry = this.entries.get(id);
+    if (!entry?.session?.probe || entry.draining || entry.controller.signal.aborted) return;
+    void entry.session.probe(timeoutMs).catch(() => {
+      /* Probe failures retire the dead path inside the transport layer. */
+    });
+  }
   /**
    * Host wake or network change: recovers both paired phones and paired runners by probing live
    * paths, nudging direct upgrades, probing waiting relay rooms, and clearing reconnect backoffs.

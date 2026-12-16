@@ -363,7 +363,7 @@ export function SettingsScreen({
                       }}
                     >
                       <IconTile icon={LOOK[item][0]} tone={LOOK[item][1]} />
-                      <OneLineText>{t(`settings.${item}`)}</OneLineText>
+                      <span>{t(`settings.${item}`)}</span>
                       {!!issues[item] && (
                         <Chip tone="warn">
                           <span

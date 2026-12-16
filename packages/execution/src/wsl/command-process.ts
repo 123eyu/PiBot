@@ -22,7 +22,8 @@ const BRIDGE_SOCK_RE = /^\/tmp\/pibot-wsl-[A-Za-z0-9]{6}\/b-\d+-\d+\.sock$/;
 // the guest supervisor; terminating its bubblewrap child tears down the whole PID namespace.
 // The in-guest deadline also bounds the tree if the Windows client disappears.
 // When proxy_mode is "direct" or "hvsocket", an outside-bwrap socat listens on $state/proxy.sock
-// (bind-mounted into bwrap at /tmp/pibot-proxy.sock) while bwrap stays under --unshare-net.
+// (bind-mounted into bwrap at /run/pibot-proxy.sock) while bwrap stays under --unshare-net.
+// Not under /tmp: bubblewrap mounts in order, and the empty /tmp that follows would cover it.
 const supervise = `
 set +e
 PATH=/usr/bin:/bin
@@ -50,7 +51,7 @@ if test "$proxy_mode" = "direct"; then
   i=0
   while test ! -S "$state/proxy.sock" && test "$i" -lt 100; do i=$((i + 1)); sleep 0.01; done
   test -S "$state/proxy.sock" || exit 1
-  set -- --bind "$state/proxy.sock" /tmp/pibot-proxy.sock "$@"
+  set -- --bind "$state/proxy.sock" /run/pibot-proxy.sock "$@"
 elif test "$proxy_mode" = "hvsocket"; then
   mkfifo -m 600 "$state/ctl" || exit 1
   exec 6<>"$state/ctl"
@@ -73,7 +74,7 @@ EOF
   while test ! -S "$state/proxy.sock" && test "$i" -lt 100; do i=$((i + 1)); sleep 0.01; done
   test -S "$state/proxy.sock" || exit 1
   printf '%s%s\\n' "$ctl_marker" "$state/ctl" >&2
-  set -- --bind "$state/proxy.sock" /tmp/pibot-proxy.sock "$@"
+  set -- --bind "$state/proxy.sock" /run/pibot-proxy.sock "$@"
 fi
 /usr/bin/timeout -k 2 "$seconds" "$launcher" --info-fd 4 "$@" 4>"$info" </dev/null &
 worker=$!
@@ -136,7 +137,7 @@ exit "$status"
 
 const guestProxyEntry = `
 printf "%s" "$1" >&2
-/usr/bin/socat TCP-LISTEN:"$3",bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/tmp/pibot-proxy.sock </dev/null >/dev/null 2>&1 &
+/usr/bin/socat TCP-LISTEN:"$3",bind=127.0.0.1,reuseaddr,fork UNIX-CONNECT:/run/pibot-proxy.sock </dev/null >/dev/null 2>&1 &
 guest_proxy=$!
 trap 'kill "$guest_proxy" 2>/dev/null' EXIT
 sleep 0.05
