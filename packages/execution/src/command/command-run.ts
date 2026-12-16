@@ -7,6 +7,7 @@ import { sameFile } from "../core/file-identity.ts";
 import {
   type CommandResult,
   ExecError,
+  IsolationStartError,
   type IsolationStatus,
   type RunCommandOptions,
 } from "../core/types.ts";
@@ -293,8 +294,21 @@ async function executePhase(
         | undefined;
       let guestProxyUrl: string | undefined;
       if (needsProxy) {
-        const transport = await probeWslProxyTransport(binding.host, binding.registration, signal);
-        if (!transport.available) throw new ExecError("isolation_unavailable");
+        const probing = performance.now();
+        const transport = await probeWslProxyTransport(
+          binding.host,
+          binding.registration,
+          signal,
+        ).catch((error: unknown) => {
+          // This command's own time limit ran out while WSL was still starting. Nothing ran, which
+          // is not the same as a command that took too long.
+          if (signal.aborted && !input.signal.aborted && !deps.lifetime.signal.aborted)
+            throw new IsolationStartError("wsl_unresponsive", {
+              elapsedMs: Math.round(performance.now() - probing),
+            });
+          throw error;
+        });
+        if (!transport.available) throw new IsolationStartError(transport.reason, transport.facts);
         const guestPort = 18080;
         wslProxy = await createWslNetworkProxy({
           listenHost: transport.host,

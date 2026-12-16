@@ -111,13 +111,13 @@ export async function wslCommandManifest(
         policy.privateReads.some((path) => within(path, root)),
     )
   )
-    throw new ExecError("outside_workplace");
+    throw new ExecError("outside_workplace", "workspace_protected");
   await Promise.all(mounted.map(rootIdentity));
   const denied = [...new Set(input.denyWriteRoots ?? [])].filter((path) =>
     mounted.some((root) => within(root, path)),
   );
   if (write.some((root) => denied.some((path) => within(path, root))))
-    throw new ExecError("isolation_unavailable");
+    throw new ExecError("isolation_unavailable", "write_path_protected");
   // Nothing outside the work folders exists in the guest, so a path policy opened for this call has
   // to be mounted. One that overlaps a protected tree is left out and simply stays invisible.
   const grants: string[] = [];
@@ -145,7 +145,7 @@ export async function wslCommandManifest(
       return undefined;
     });
     if (!info) continue;
-    if (info.isSymbolicLink()) throw new ExecError("isolation_unavailable");
+    if (info.isSymbolicLink()) throw new ExecError("isolation_unavailable", "workspace_link");
     if (info.isDirectory()) hiddenDirectories.add(wslPath(path).toLowerCase());
     hidden.add(path);
   }
@@ -182,7 +182,7 @@ async function gitMetadata(roots: string[], signal: AbortSignal) {
       if (++entries > 100_000 || protectedPaths.size > 256)
         throw new ExecError("isolation_scan_limit");
       const path = win32.join(root, entry.name);
-      if (entry.isSymbolicLink()) throw new ExecError("isolation_unavailable");
+      if (entry.isSymbolicLink()) throw new ExecError("isolation_unavailable", "workspace_link");
       if (entry.name.toLowerCase() === ".git") protectedPaths.add(path);
       else if (entry.isDirectory()) queue.push(path);
     }

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { win32 } from "node:path";
 import { z } from "zod";
-import type { ExecOptions } from "../core/types.ts";
+import type { ExecOptions, IsolationStartFacts, IsolationStartReason } from "../core/types.ts";
 import { installedWindowsRoot } from "../core/windows-environment.ts";
 import { findRegistration, localWslDrives, WslError, wslHost } from "./host.ts";
 import { managedRegistration } from "./managed.ts";
@@ -55,7 +55,10 @@ export function wslProxyAvailabilityProbe(
   }
   const host = wslHost(systemRoot, runWslProcess);
   const selection = win32.join(paths.state, wslSelectionName);
-  return async (signal: AbortSignal): Promise<boolean> => {
+  return async (
+    signal: AbortSignal,
+    unavailable: (reason: IsolationStartReason, facts: IsolationStartFacts) => void,
+  ): Promise<boolean> => {
     try {
       const choice = await readWslState(selection, WslChoiceSchema);
       if (!choice) return false;
@@ -65,9 +68,14 @@ export function wslProxyAvailabilityProbe(
           : await findRegistration(host, choice, signal);
       if (registration?.version !== 2) return false;
       const transport = await probeWslProxyTransport(host, registration, signal);
+      if (!transport.available) unavailable(transport.reason, transport.facts);
       return transport.available;
-    } catch {
+    } catch (error) {
       signal.throwIfAborted();
+      unavailable(
+        "isolation_start_failed",
+        error instanceof WslError ? { hostCode: error.reason } : {},
+      );
       return false;
     }
   };

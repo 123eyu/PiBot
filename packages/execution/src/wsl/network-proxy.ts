@@ -7,6 +7,7 @@ import {
 } from "node:http";
 import { type AddressInfo, createServer as createTcpServer, type Socket } from "node:net";
 import { networkInterfaces } from "node:os";
+import type { IsolationStartFacts, IsolationStartReason } from "../core/types.ts";
 import { dialTarget } from "../sandbox/network-dial.ts";
 import {
   checkedTarget,
@@ -15,7 +16,14 @@ import {
   targetUrl,
 } from "../sandbox/network-target.ts";
 import type { NetworkProxy } from "../web/network-proxy.ts";
-import { guestCommand, type WslHost, type WslRegistration } from "./host.ts";
+import {
+  guestCommand,
+  WSL_START_TIMEOUT_MS,
+  type WslHost,
+  type WslRegistration,
+  wslHostCode,
+} from "./host.ts";
+import type { WslProcessResult } from "./process.ts";
 
 export interface WslNetworkProxyOptions {
   listenHost: string;
@@ -268,10 +276,12 @@ export async function createWslNetworkProxy(
 export type WslProxyTransport =
   | { available: true; mode: "direct"; host: string }
   | { available: true; mode: "hvsocket"; host: "127.0.0.1" }
-  | { available: false; reason: "socat_missing" | "probe_failed" };
+  | { available: false; reason: IsolationStartReason; facts: IsolationStartFacts };
 
 const transportCache = new Map<string, { at: number; transport: WslProxyTransport }>();
 const TRANSPORT_CACHE_MS = 60_000;
+const HELPER_READY = "pibot-socat-ready";
+const HELPER_MISSING_EXIT = 43;
 
 function wslAdapterIpv4s(): string[] {
   const result: string[] = [];
@@ -335,7 +345,9 @@ async function testDirectReachable(
 /**
  * Probes whether the selected WSL2 distro can bridge `bwrap --unshare-net` traffic to Pi Bot's
  * host per-domain proxy:
- * 1. Requires `/usr/bin/socat` inside the distro (installed in Pi Bot's managed Alpine).
+ * 1. Requires `/usr/bin/socat` inside the distro (installed in Pi Bot's managed Alpine). A distro
+ *    that did not answer is reported as such and never remembered: a slow start used to be cached
+ *    as "socat missing", which refused every command for the next minute.
  * 2. Prefers Direct TCP to `127.0.0.1` (WSL2 mirrored mode) or the `vEthernet (WSL)` IPv4
  *    address (NAT mode when allowed by Windows Firewall).
  * 3. Falls back to the `wsl.exe` hvsocket stdio bridge when Windows Firewall blocks WSL2→host TCP.
@@ -351,28 +363,52 @@ export async function probeWslProxyTransport(
     return cached.transport;
   }
 
-  const socatCheck = await guestCommand(
+  signal.throwIfAborted();
+  const started = performance.now();
+  const helper = await guestCommand(
     host,
     registration,
-    ["/bin/sh", "-c", "test -x /usr/bin/socat && /usr/bin/socat -V >/dev/null 2>&1"],
+    [
+      "/bin/sh",
+      "-c",
+      `/usr/bin/socat -V >/dev/null 2>&1 || exit ${HELPER_MISSING_EXIT}; printf ${HELPER_READY}`,
+    ],
     signal,
-    { timeout: 10_000 },
-  ).catch(() => ({ code: 1, stdout: "", stderr: "" }));
-
-  if (socatCheck.code !== 0) {
-    const transport: WslProxyTransport = { available: false, reason: "socat_missing" };
-    transportCache.set(key, { at: Date.now(), transport });
-    return transport;
+    { timeout: WSL_START_TIMEOUT_MS },
+  ).catch((): WslProcessResult => {
+    // Only a stop is thrown; a client that could not run at all is a failed start.
+    signal.throwIfAborted();
+    return { code: null, stdout: "", stderr: "" };
+  });
+  if (helper.code !== 0 || helper.stdout.trim() !== HELPER_READY) {
+    const elapsedMs = Math.round(performance.now() - started);
+    const hostCode = wslHostCode(helper);
+    const facts = { elapsedMs, exitCode: helper.code, ...(hostCode ? { hostCode } : {}) };
+    if (helper.code === HELPER_MISSING_EXIT) {
+      const transport: WslProxyTransport = {
+        available: false,
+        reason: "wsl_network_helper_missing",
+        facts,
+      };
+      transportCache.set(key, { at: Date.now(), transport });
+      return transport;
+    }
+    return {
+      available: false,
+      reason: helper.timedOut ? "wsl_unresponsive" : "isolation_start_failed",
+      facts,
+    };
   }
 
   // Try WSL2 mirrored loopback first, then any dedicated WSL vEthernet IPv4 interface.
   for (const candidate of ["127.0.0.1", ...wslAdapterIpv4s()]) {
-    if (signal.aborted) break;
     if (await testDirectReachable(host, registration, candidate, signal)) {
       const transport: WslProxyTransport = { available: true, mode: "direct", host: candidate };
       transportCache.set(key, { at: Date.now(), transport });
       return transport;
     }
+    // A cancelled attempt proves nothing about the route, so it must not be remembered.
+    signal.throwIfAborted();
   }
 
   // Direct TCP was blocked (typical default NAT + Windows Firewall). The hvsocket stdio bridge

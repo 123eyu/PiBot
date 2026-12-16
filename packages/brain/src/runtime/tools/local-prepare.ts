@@ -793,7 +793,7 @@ async function prepareToolCurrent(
     const proxyAvailable =
       (await local
         .targetFor(workplace.boundary.location)
-        .wslProxyAvailable?.(signal)
+        .wslProxyAvailable?.(signal, context.runId)
         .catch(() => {
           signal.throwIfAborted();
           return false;

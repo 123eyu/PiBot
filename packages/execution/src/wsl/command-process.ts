@@ -4,8 +4,8 @@ import { connect as connectTcp } from "node:net";
 import type { Writable } from "node:stream";
 import { CommandOutput } from "../command/output.ts";
 import { ProcessCleanupError } from "../command/process.ts";
-import { ExecError, type ExecRedactor } from "../core/types.ts";
-import type { WslHost, WslRegistration } from "./host.ts";
+import { ExecError, type ExecRedactor, IsolationStartError } from "../core/types.ts";
+import { type WslHost, type WslRegistration, wslHostCode } from "./host.ts";
 
 export interface WslCommandProxyBridge {
   mode: "direct" | "hvsocket";
@@ -146,6 +146,11 @@ kill "$guest_proxy" 2>/dev/null
 wait "$guest_proxy" 2>/dev/null
 exit "$rc"
 `;
+
+/** bubblewrap's own failures by their fixed beginning; the paths after them are never kept. */
+const BWRAP_FAILURE =
+  /bwrap: (?:Can't (?:find source path|bind mount|remount|mount|mkdir|create file|chdir|open)|Creating new namespace failed|No permissions to create|Unable to|setting up uid map|execvp)/;
+const START_OUTPUT_LIMIT = 4_096;
 
 export async function runWslCommand(input: {
   host: WslHost;
@@ -316,13 +321,18 @@ export async function runWslCommand(input: {
   const stdout = output.channel(redactor);
   const stderr = output.channel(redactor, true);
   let proof = "";
+  // Kept only until the command itself starts, to name why the isolation did not come up.
+  let startOutput = "";
   let entered = false,
     exited = false;
   const maxMarker = Math.max(drained.length, ctlMarker.length + 64);
   const extractProof = (text: string, done = false) => {
     proof += text;
+    if (!entered && startOutput.length < START_OUTPUT_LIMIT)
+      startOutput += text.slice(0, START_OUTPUT_LIMIT - startOutput.length);
     if (proof.includes(started)) {
       entered = true;
+      startOutput = "";
       proof = proof.replace(started, "");
     }
     const ctlIndex = proof.indexOf(ctlMarker);
@@ -373,7 +383,15 @@ export async function runWslCommand(input: {
       const record = child.pid ? { group: child.pid, processes: [], spawnedAt } : undefined;
       throw new ProcessCleanupError(record, "unconfirmed");
     }
-    if (!entered && !signal.aborted) throw new ExecError("isolation_unavailable");
+    if (!entered && !signal.aborted) {
+      const hostCode =
+        BWRAP_FAILURE.exec(startOutput)?.[0] ?? wslHostCode({ stdout: "", stderr: startOutput });
+      throw new IsolationStartError("isolation_start_failed", {
+        elapsedMs: Date.now() - spawnedAt,
+        exitCode: code,
+        ...(hostCode ? { hostCode } : {}),
+      });
+    }
     return { exitCode, truncatedOutput, isolationBackend: entered ? ("wsl" as const) : undefined };
   } finally {
     stopHvsocketBridges();
