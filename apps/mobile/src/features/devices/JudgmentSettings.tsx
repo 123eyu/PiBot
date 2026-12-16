@@ -5,6 +5,7 @@ import {
   modules,
   type Outcome,
   scenarios,
+  screenshotsUsed,
 } from "@pibot/judgment-contract";
 import { useEffect, useState } from "react";
 import { Alert, TextInput, View } from "react-native";
@@ -27,6 +28,9 @@ const consentRows = [
   ["autoAllow", "confirmAutoAllow", "judgment.autoAllow", "judgment.autoDisclosure"],
   ["screenshots", "confirmScreenshots", "judgment.screenshots", "judgment.screenshotDisclosure"],
 ] as const;
+const shownConsentRows = consentRows.filter(
+  ([field]) => field !== "screenshots" || screenshotsUsed,
+);
 
 const recoveryKeys = {
   authentication: "judgment.outcome.recovery.authentication",
@@ -97,7 +101,7 @@ export function JudgmentSettings() {
     <>
       <SectionTitle title={t("settings.judgment")} />
       <ListCard>
-        {consentRows.map(([field, confirm, label, note]) => (
+        {shownConsentRows.map(([field, confirm, label, note]) => (
           <View key={field}>
             <SettingRow
               title={t(label)}

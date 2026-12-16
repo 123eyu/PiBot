@@ -5,6 +5,7 @@ import {
   modules,
   type Outcome,
   scenarios,
+  screenshotsUsed,
 } from "@pibot/judgment-contract";
 import {
   layoutStyles,
@@ -138,6 +139,7 @@ export function JudgmentSettingsPage() {
       </div>
       <SettingsSection title={t("settings.judgment")}>
         {(["enabled", "autoAllow", "screenshots"] as const).map((field) => {
+          if (field === "screenshots" && !screenshotsUsed) return null;
           const locked = field !== "enabled" && !settings.enabled;
           const pending = consent === field;
           return (

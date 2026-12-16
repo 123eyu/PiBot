@@ -808,10 +808,29 @@ export const PHONE_FALLBACK_SCENARIO = "phone.fallback";
 export function phoneFallbackPassed() {
   return scenarioById.get(PHONE_FALLBACK_SCENARIO)?.evalStatus === "passed";
 }
+/**
+ * The judgments something in the app really asks. The others passed their evaluation but have no
+ * caller yet, and a switch that changes nothing would mislead; add an id here when it is connected.
+ * A choice saved for a hidden row is kept.
+ */
+const CONNECTED: ReadonlySet<ScenarioId> = new Set<ScenarioId>([
+  "preflight.tools",
+  "group.dispatch",
+  "group.stall",
+  "approval.risk",
+  "approval.labels",
+  "approval.draft",
+  "approval.privacy",
+  "approval.facts",
+  PHONE_FALLBACK_SCENARIO,
+]);
+/** Screenshots are only worth a switch once a connected judgment looks at one. */
+export const screenshotsUsed = scenarios.some((row) => row.screenshot && CONNECTED.has(row.id));
 /** The rows the settings pages list (both the computer and the phone). */
 export function listedScenario(row: (typeof scenarios)[number]) {
   return (
     row.product &&
+    (row.evalStatus !== "passed" || CONNECTED.has(row.id)) &&
     row.evalStatus !== "blocked" &&
     (row.id !== PHONE_FALLBACK_SCENARIO || row.evalStatus === "passed")
   );
