@@ -106,6 +106,11 @@ object PhoneControlGuard {
     "accessibility|无障碍|device ?admin|设备管理|admin app|unknown ?(?:apps|sources)|未知(?:来源|应用)|special app access|特殊(?:应用)?(?:访问)?权限|usage access|使用情况访问",
     RegexOption.IGNORE_CASE,
   )
+  /** The list of accessibility services has its own page on some phones, named like an app list. */
+  private val SERVICE_LIST_TITLE = Regex(
+    "^(?:已安装|已下载)的?(?:应用(?:程序)?|服务)$|^(?:installed|downloaded) (?:apps|services)$",
+    RegexOption.IGNORE_CASE,
+  )
   private val POWER_CLASS = Regex(
     "Accessibility|DeviceAdmin|UnknownSource|ManageExternalSources|SpecialAccess",
     RegexOption.IGNORE_CASE,
@@ -159,6 +164,27 @@ object PhoneControlGuard {
     if (!SETTINGS_PACKAGE.containsMatchIn(pkg)) return false
     if (!title.isNullOrEmpty() && POWER_SCREEN.containsMatchIn(title)) return true
     return !windowClass.isNullOrEmpty() && POWER_CLASS.containsMatchIn(windowClass)
+  }
+
+  /**
+   * Vendors name these pages as they like, so the names of the installed accessibility services
+   * count too: the page of one service carries its name on top, and their list is mostly those
+   * names. An app list mentions few of them among many others.
+   */
+  fun isAccessibilityServicePage(screen: ScreenSnapshot, services: Set<String>): Boolean {
+    val pkg = screen.appId ?: return false
+    if (!SETTINGS_PACKAGE.containsMatchIn(pkg)) return false
+    val heading = screen.elements
+      .filter { it.role == "text" && it.text.isNotBlank() && !it.text.startsWith("[id:") }
+      .minByOrNull { it.centerY }?.text
+    val titles = listOfNotNull(screen.windowTitle, heading).map { it.trim().lowercase() }
+    if (titles.any { SERVICE_LIST_TITLE.matches(it) || it in services }) return true
+    val rows = screen.elements
+      .filter { it.role != "text" && it.role != "list" && it.bounds.width() > screen.width * 0.6 }
+      .map { it.text.trim().lowercase() }
+      .filter { it.isNotEmpty() }
+    val named = rows.count { row -> services.any { row == it || row.startsWith("$it ") } }
+    return named >= 2 && named * 2 >= rows.size
   }
 
   fun isPaymentLink(value: String): Boolean = PAY_SCHEME_PATTERN.containsMatchIn(value.trim())

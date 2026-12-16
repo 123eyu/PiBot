@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import org.json.JSONObject
@@ -377,6 +378,21 @@ class PibotAccessibilityService : AccessibilityService() {
     }
   }
 
+  private fun isPowerPage(screen: ScreenSnapshot): Boolean {
+    if (PhoneControlGuard.isPowerScreen(screen.appId, screen.windowTitle, lastWindowClass)) return true
+    if (!PhoneControlGuard.isSettingsApp(screen.appId ?: return false)) return false
+    val services = try {
+      (getSystemService(ACCESSIBILITY_SERVICE) as? AccessibilityManager)
+        ?.installedAccessibilityServiceList.orEmpty()
+        .mapNotNull { it.resolveInfo?.loadLabel(packageManager)?.toString()?.trim()?.lowercase() }
+        .filterTo(HashSet()) { it.length >= 2 }
+    } catch (_: RuntimeException) {
+      // The names are an extra check; the page titles above still apply.
+      emptySet<String>()
+    }
+    return PhoneControlGuard.isAccessibilityServicePage(screen, services)
+  }
+
   /**
    * Without this the switch in Android Settings just jumps back and looks broken. Pi Bot opens only
    * over Settings, where the person is standing: the service also connects when the phone starts.
@@ -526,7 +542,7 @@ class PibotAccessibilityService : AccessibilityService() {
       return blockedRefusal(current)
     }
     val touches = action == "tap" || action == "type" || action == "swipe" || action == "key"
-    if (touches && PhoneControlGuard.isPowerScreen(current.appId, current.windowTitle, lastWindowClass)) {
+    if (touches && isPowerPage(current)) {
       return resultMap(
         "refused",
         "Blocked on device: accessibility, device-admin and install-permission settings are off limits to Bots.",
