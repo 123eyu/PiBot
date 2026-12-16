@@ -47,8 +47,8 @@ export function CustomAgentDialog({
   const [domains, setDomains] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [custom, setCustom] = useState<CustomAgent>();
-  const [builtIn, setBuiltIn] = useState<{ id: KnownAgentId; program: string }>();
-  const match = agentCommandMatch(command, platform);
+  const [builtIn, setBuiltIn] = useState<{ id: KnownAgentId; program?: string }>();
+  const match = agentCommandMatch(command, platform, lines(args));
   const issue = customAgentCommandIssue(command.trim(), lines(args), platform);
   if (builtIn)
     return (
@@ -183,7 +183,12 @@ export function CustomAgentDialog({
               <Button
                 variant={issue === "requiresBuiltinAdapter" ? "primary" : "secondary"}
                 onClick={() => {
-                  if (match.builtin) setBuiltIn({ id: match.builtin.id, program: command.trim() });
+                  // A package runner is not the agent's own program; let setup find the real one.
+                  if (match.builtin)
+                    setBuiltIn({
+                      id: match.builtin.id,
+                      ...(match.viaRunner ? {} : { program: command.trim() }),
+                    });
                 }}
               >
                 {t("externalAgents.custom.useBuiltin", { name: match.builtin.name })}
