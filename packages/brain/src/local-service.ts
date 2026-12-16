@@ -353,6 +353,30 @@ export class LocalService {
     }
   }
 
+  private isolationAnnouncement: Promise<void> | undefined;
+  /** After a page was shown with "check unfinished", sends the real answer once the check ends. */
+  private announceIsolationWhenChecked() {
+    if (this.shutdown.signal.aborted || this.isolationAnnouncement) return;
+    this.isolationAnnouncement = (async () => {
+      try {
+        await abortable(
+          Promise.allSettled([this.target.isolationStatus(), this.wslIsolation?.startupChecked()]),
+          this.shutdown.signal,
+        );
+        const value = await this.permissions.get();
+        // Still unfinished: saying so again would only make open pages ask in a loop.
+        if (
+          value.isolation.reason !== "isolation_check_unfinished" &&
+          !this.shutdown.signal.aborted
+        )
+          this.deps.peer.emit("permissions.changed", value);
+      } catch {
+        // Stopping, or the check itself failed: the next permissions read reports it.
+      } finally {
+        this.isolationAnnouncement = undefined;
+      }
+    })();
+  }
   targetFor(location?: { target: string }): ExecutionTarget {
     return !location ||
       location.target === "local" ||
@@ -528,21 +552,25 @@ export class LocalService {
     this.permissions = new PermissionService(
       deps.db,
       async () => {
-        const signal = AbortSignal.any([
-          this.shutdown.signal,
-          AbortSignal.timeout(deps.platform === "win32" ? 45_000 : 20_000),
-        ]);
-        const viewed = isolationView(
-          await abortable(this.target.isolationStatus(signal), this.shutdown.signal),
-        );
-        if (
-          !viewed.available &&
-          deps.platform === "win32" &&
-          (await this.wslIsolation?.isActiveForIsolation(signal))
-        ) {
-          return { available: true, reason: "wsl_isolated" };
+        // Shorter than the 30 s a window waits for an answer: a slow first check then shows the page
+        // with "check unfinished" instead of failing to load it.
+        const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(20_000)]);
+        try {
+          const viewed = isolationView(
+            await abortable(this.target.isolationStatus(signal), signal),
+          );
+          if (
+            !viewed.available &&
+            deps.platform === "win32" &&
+            (await this.wslIsolation?.isActiveForIsolation(signal))
+          ) {
+            return { available: true, reason: "wsl_isolated" };
+          }
+          return viewed;
+        } catch (error) {
+          if (signal.aborted) this.announceIsolationWhenChecked();
+          throw error;
         }
-        return viewed;
       },
       (value) => deps.peer.emit("permissions.changed", value),
       (fields, scope) =>

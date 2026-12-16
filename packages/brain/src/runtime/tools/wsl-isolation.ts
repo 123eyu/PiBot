@@ -109,6 +109,11 @@ export class WslIsolation {
     if (this.local.deps.platform !== "win32") return false;
     if (this.lastStatus && !this.busy) return this.lastStatus.active;
     try {
+      // Join startup's check instead of running the same slow Windows queries a second time.
+      if (this.bootProbe) {
+        await abortable(this.bootProbe, signal);
+        if (this.lastStatus && !this.busy) return this.lastStatus.active;
+      }
       const current = await this.status(AbortSignal.any([signal, this.signal(20_000)]));
       return current.active;
     } catch {
@@ -193,6 +198,11 @@ export class WslIsolation {
       };
     }
     return { phase: update.phase };
+  }
+
+  /** Resolves once startup's check has ended, however it ended. */
+  async startupChecked() {
+    await this.bootProbe;
   }
 
   start() {
