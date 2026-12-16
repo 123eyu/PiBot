@@ -3,8 +3,8 @@ import type { AppInfo, InstalledApp } from "../core/types.ts";
 
 /**
  * Cua's Linux list mixes two kinds of rows: installed desktop entries (their .desktop id in
- * `bundleId`, the Exec command in `launchPath`, never marked running) and one row per process, with
- * the kernel's 15-character process name and nothing else. Kernel threads are among them, and a
+ * `bundleId`, the Exec command in `launchPath`, and the process when it recognised one) and one row
+ * per other process, with the kernel's 15-character process name and nothing else. Kernel threads are among them, and a
  * name such as `kworker/R-rcu_gp` is no valid app ID, which used to lose the whole list.
  */
 type Row = Pick<CuaAppInfo, "name" | "pid" | "running" | "active" | "bundleId" | "launchPath">;
@@ -54,6 +54,9 @@ export function linuxRunningApps(rows: readonly Row[], windowPids: ReadonlySet<n
   }
   return rows.flatMap((row) => {
     if (!row.running || row.pid <= 0) return [];
+    const own = desktopId(row);
+    if (own && validId(own))
+      return [{ id: own, name: row.name || own, pid: row.pid, active: row.active }];
     const app = byProgram.get(row.name.slice(0, PROCESS_NAME_MAX));
     if (app) return [{ ...app, pid: row.pid, active: row.active }];
     if (!windowPids.has(row.pid) || !validId(row.name)) return [];
