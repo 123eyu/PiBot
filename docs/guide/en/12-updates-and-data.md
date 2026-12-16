@@ -18,9 +18,12 @@ To check yourself: your avatar › **Check for updates**.
 
 When a new version is available:
 
-1. The dialog shows the new version and what it changes.
+1. The dialog shows the new version; **Release notes** lists what it changes.
 2. Click **Update** to download. Updates download only what changed; you can **Cancel download**.
-3. When the download finishes, choose **Restart now** (closes Pi Bot and the background service, installs, and reopens) or **Later** (installs automatically the next time you quit Pi Bot).
+3. When the download finishes, choose one:
+   - **Restart and update**: closes Pi Bot and the background service, installs, and reopens. If Bots are still working, you're asked first: **Wait and restart**, **Restart now** or **Keep the current version**.
+   - **Install when I quit**: doesn't interrupt what's running.
+   - **Skip this version**: no more reminders for this version.
 
 Per platform:
 
@@ -30,7 +33,7 @@ Per platform:
 | Windows | Supported; installs in place, with a small "Updating Pi Bot…" window on screen until the new version opens |
 | Linux | Only the AppImage updates in-app; download other formats from the website |
 
-If an update fails, retry, or click **Open download** to get the installer from the website and install over the current version; your data is kept.
+If an update fails, Pi Bot says why. Retry, or download the installer from the website and install over the current version; your data is kept. If the new version's signature can't be verified, Pi Bot stops the update; click **Download installer**.
 
 **Going back one version**: your data is migrated automatically when you upgrade. From 0.1.3 on, each version keeps a data format the previous version can still open, so if a new version gives you trouble you can download the previous one from [GitHub Releases](https://github.com/pibotspace/PiBot/releases) and install it over the top. You can go back one version only; 0.1.3 cannot go back to 0.1.2, and 0.2.1 cannot go back to 0.2.0.
 
@@ -50,12 +53,10 @@ To bring in settings from other AI tools, use **Bring over from other AI tools**
 
 ## Clear caches and old records
 
-Settings › General › Data & storage:
+Settings › Data & network › **Data & storage**. It also shows how much space your data uses and opens the data folder.
 
-![General settings](../images/en/settings-general-2.png)
-
-- **Clear interface cache**: removes locally saved sidebar and recent message previews, and pauses saving until next launch.
-- **Clean up old run records**: removes run events, result files, session files and execution records older than the chosen number of days. Chats stay; audit records still follow the 90-day policy.
+- **Clear startup preview cache**: removes only the sidebar and recent-message preview used at the next start; no chats are deleted.
+- **Clean up old task records & temp files**: enter a number of days, see the estimate, then clean up. Chats stay and activity records are still kept for 90 days; file changes made by the removed tasks can no longer be undone.
 
 Each Bot's command log retention (days and size cap) is set in its profile panel (see [2 · Bots and roles](02-bots-and-roles.md#profile)).
 
@@ -79,6 +80,6 @@ Your avatar › **About Pi Bot** shows the version, the pi engine version, and t
 
 ![About Pi Bot](../images/en/about.png)
 
-Settings › General also has language, appearance, startup at sign-in, the tray icon, the network proxy and the background command time limit. Under Language & appearance, **Language packs** › **Manage language packs** adds interface languages besides 中文 and English (see [8 · Connections](08-connections.md#language-packs)):
+Settings › General also has language, appearance, startup at sign-in, quick ask, the Live Island and more. **More languages** adds interface languages besides 中文 and English (see [8 · Connections](08-connections.md#language-packs)). The network proxy and the background command time limit are in Settings › Data & network:
 
 ![General settings](../images/en/settings-general-1.png)
