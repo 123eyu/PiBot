@@ -76,6 +76,11 @@ overrides:
   '@earendil-works/pi-coding-agent>minimatch': 11.0.10
   # react-native-markdown-display@7.0.2 is the latest release (unmaintained); markdown-it@14.3.3 fixes all 5 markdown-it advisories and pulls linkify-it@^5.0.2 (fixing both linkify-it high advisories).
   'react-native-markdown-display>markdown-it': 14.3.3
+  # Dev-only: wrangler@4.151.3 pins miniflare@5.20261019.1-beta; upgrading wrangler would pull a new workerd outside allowBuilds.
+  'miniflare>undici': 7.30.5
+  'miniflare>ws': 8.23.0
+  # Dev-only: app-builder-lib (even latest 26.18.0) pins semver ~7.7.3 (GHSA-rfgr-cjwv-66j6).
+  'app-builder-lib>semver': 7.8.6
 allowBuilds:
   'esbuild@0.25.12 || 0.28.2': true
   # Published JS/WASM is used directly; Windows packaging uses NSIS, not Squirrel.
