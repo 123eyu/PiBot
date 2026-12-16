@@ -3,6 +3,7 @@ import { join, win32 } from "node:path";
 import type { BrainRedactor } from "@pibot/brain/kit";
 import {
   type AgentBridgeEndpoint,
+  type AliasFileSystem,
   type ConnectorServerStream,
   startExternalAgent,
 } from "@pibot/execution";
@@ -31,6 +32,8 @@ export interface LaunchDeps {
   tempDir: string;
   /** Packaged resources (ripgrep, seccomp helper); absent when running from the workspace. */
   resourcesDir?: string;
+  /** Physical file access for link scans: Electron's own shows `.asar` files as folders. */
+  aliasFileSystem?: AliasFileSystem;
   proxy?: () => NetworkProxy | undefined;
   redactor: BrainRedactor;
   /** Pi Bot's MCP bridge endpoint, once listening; the sandbox lets the agent reach it. */
@@ -243,6 +246,7 @@ export async function launchAgent(
       ...(deps.proxy?.() ? { parentProxy: deps.proxy()?.url } : {}),
       tempDir: deps.tempDir,
       ...(deps.resourcesDir ? { resourcesDir: deps.resourcesDir } : {}),
+      ...(deps.aliasFileSystem ? { aliasFileSystem: deps.aliasFileSystem } : {}),
       ...(bridge && input.isolation === "sandbox" ? { bridge } : {}),
     },
     tempDir: deps.tempDir,

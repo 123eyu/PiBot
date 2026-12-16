@@ -1,7 +1,7 @@
 import { lstat, opendir, realpath } from "node:fs/promises";
 import { win32 } from "node:path";
 import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
-import { ExecError, type RunCommandOptions } from "../core/types.ts";
+import { type AliasFileSystem, ExecError, type RunCommandOptions } from "../core/types.ts";
 import { windowsPathName, windowsWithin } from "../core/windows-paths.ts";
 import { verifyCommandAliases } from "../sandbox/workspace.ts";
 import { wslAppDataPathAllowed, wslPath } from "./paths.ts";
@@ -104,6 +104,8 @@ export async function wslCommandManifest(
   cwd: string,
   policy: { dataDir: string; botHome: string; privateRoots: string[]; privateReads: string[] },
   signal: AbortSignal,
+  /** Physical file access: Electron's own shows `.asar` files as folders with changing identities. */
+  filesystem?: AliasFileSystem,
 ): Promise<WslManifest> {
   const declared = input.rootIdentities ?? [];
   const write = input.writeRoots;
@@ -165,10 +167,10 @@ export async function wslCommandManifest(
     mounted,
     [...denied, ...git, ...hidden],
     signal,
-    undefined,
+    filesystem,
     true,
   );
-  const secret = await privateLinkNames(aliases, policy.privateReads, signal);
+  const secret = await privateLinkNames(aliases, policy.privateReads, signal, filesystem);
   const secrets = new Set(secret);
   const linked = hardLinkMounts(
     aliases.filter((path) => !secrets.has(path)),

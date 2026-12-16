@@ -1,7 +1,7 @@
 import { lstat, opendir, readdir } from "node:fs/promises";
 import { win32 } from "node:path";
 import { fileIdentityKey } from "../core/file-identity.ts";
-import { ExecError } from "../core/types.ts";
+import { type AliasFileSystem, ExecError } from "../core/types.ts";
 import { windowsPathName } from "../core/windows-paths.ts";
 
 /** Repositories whose metadata gets its own mounts; the ones after that stay read-only whole. */
@@ -179,11 +179,12 @@ export async function privateLinkNames(
   aliases: readonly string[],
   privatePaths: readonly string[],
   signal: AbortSignal,
+  files: Pick<AliasFileSystem, "lstat"> = { lstat },
 ): Promise<string[]> {
   if (!aliases.length) return [];
   const identities = new Set<string>();
   const note = async (path: string) => {
-    const info = await lstat(path, { bigint: true }).catch((error: unknown) => {
+    const info = await files.lstat(path, { bigint: true }).catch((error: unknown) => {
       if (missing(error)) return undefined;
       throw error;
     });
@@ -210,7 +211,7 @@ export async function privateLinkNames(
   for (let start = 0; start < aliases.length; start += BATCH) {
     signal.throwIfAborted();
     const batch = aliases.slice(start, start + BATCH);
-    const stats = await Promise.all(batch.map((path) => lstat(path, { bigint: true })));
+    const stats = await Promise.all(batch.map((path) => files.lstat(path, { bigint: true })));
     for (const [index, info] of stats.entries())
       if (identities.has(fileIdentityKey(info))) found.push(batch[index] as string);
   }

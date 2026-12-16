@@ -17,7 +17,7 @@ import {
   samePathSpelling,
   within,
 } from "../core/paths.ts";
-import { ExecError } from "../core/types.ts";
+import { type AliasFileSystem, ExecError } from "../core/types.ts";
 import { gitDefaultWriteDenies, gitMetadataWriteDenies } from "../git/git-init-sandbox.ts";
 import { linuxGitWriteDenies } from "../git/git-protected-paths.ts";
 import { bundledNodePath, childNodeRuntime, unpackedPath } from "../runtime/child-node.ts";
@@ -130,6 +130,8 @@ export interface ExternalAgentSandboxInput {
   tempDir: string;
   /** Packaged resources (ripgrep, seccomp helper); absent when running from the workspace. */
   resourcesDir?: string;
+  /** Physical file access for the hard-link scan; Node's own unless the host differs. */
+  aliasFileSystem?: AliasFileSystem;
   /**
    * Pi Bot's own MCP bridge, the one Pi Bot endpoint the agent may reach. macOS:
    * exactly this unix socket (connect only; its name stays unwritable). Linux: exactly
@@ -389,7 +391,13 @@ export async function externalAgentSandboxConfig(
         !dataRoots.some((root) => within(root, path)));
     writeDenies.push(...(await linuxGitWriteDenies({ roots, permitsRead, signal: input.signal })));
     writeDenies.push(
-      ...(await verifyCommandAliases(roots, writeDenies, input.signal, undefined, true)),
+      ...(await verifyCommandAliases(
+        roots,
+        writeDenies,
+        input.signal,
+        input.aliasFileSystem,
+        true,
+      )),
     );
   }
   input.signal.throwIfAborted();
