@@ -17,7 +17,6 @@ import {
   AttachmentProgress,
   RetryAttachmentDrafts,
 } from "../composer/Attachments.tsx";
-import { ComposerTools } from "../composer/ComposerTools.tsx";
 import { shouldSend } from "../composer/input.ts";
 import { ModeSwitch } from "../composer/ModeSwitch.tsx";
 import { NextReplyField } from "../composer/NextReplySuggestion.tsx";
@@ -462,7 +461,7 @@ export function renderChatComposer(
               }
             />
           )}
-          <ComposerTools openRequest={screen.folderRequest}>
+          <>
             <div className={styles.composerFolder}>
               {folderControl}
               {isDraft && screen.folderModel && (
@@ -470,7 +469,7 @@ export function renderChatComposer(
               )}
             </div>
             <div className={styles.composerModel}>{modelControl}</div>
-          </ComposerTools>
+          </>
           <YoloBadgeHost className={styles.composerYolo} />
           <div className={styles.composerActions} data-composer-actions>
             {state.appendUncertain ? (
@@ -521,8 +520,9 @@ export function renderChatComposer(
                           ? "media.steerUnsupported"
                           : "chat.additionHint.steer",
                       )
-                    : t("chat.send")
+                    : t("chat.inputHint")
                 }
+                aria-describedby="chat-input-hint"
                 disabled={
                   state.loading ||
                   sendingBlocked ||
@@ -607,7 +607,7 @@ export function renderChatComposer(
             </Button>
           </div>
         )}
-      <div className={styles.hint} id="chat-input-hint">
+      <div className={styles.inputHint} id="chat-input-hint">
         {t("chat.inputHint")}
       </div>
     </div>

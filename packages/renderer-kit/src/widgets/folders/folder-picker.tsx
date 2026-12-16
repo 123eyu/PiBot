@@ -254,8 +254,10 @@ export function FolderPicker({
         onClick={() => (open ? close(true) : setOpen(true))}
       >
         <Icon name={model.primary.id === "home" ? "home" : "folder"} size={13} />
-        <span className={styles.triggerText}>{label}</span>
-        <Icon name="chevron" size={13} className={styles.chevron} />
+        <span className={styles.triggerText} data-folder-trigger-text>
+          {label}
+        </span>
+        <Icon name="chevron" size={13} className={styles.chevron} data-folder-trigger-chevron />
       </button>
       {open &&
         position &&

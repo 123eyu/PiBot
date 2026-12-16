@@ -159,6 +159,7 @@ export function GroupComposer({
     };
   };
   const id = useId();
+  const inputHintId = `${id}-input-hint`;
   const [text, setText] = useComposerDraft(
     controller.peer,
     groupDraftKey(
@@ -596,7 +597,7 @@ export function GroupComposer({
               readOnly={disabled || attachments.reading}
               value={text}
               placeholder={nextReply.text ? "" : composerPlaceholder}
-              aria-describedby={nextReply.id}
+              aria-describedby={[inputHintId, nextReply.id].filter(Boolean).join(" ")}
               aria-label={composerPlaceholder}
               aria-autocomplete="list"
               aria-controls={
@@ -715,6 +716,8 @@ export function GroupComposer({
                   variant="primary"
                   className={chatStyles.composerButton}
                   label={t("group.send")}
+                  title={t("chat.inputHint")}
+                  aria-describedby={inputHintId}
                   disabled={
                     disabled || attachments.reading || (!text.trim() && !attachments.drafts.length)
                   }
@@ -752,7 +755,9 @@ export function GroupComposer({
           </div>
         </form>
       </div>
-      <span className={chatStyles.hint}>{t("chat.inputHint")}</span>
+      <span className={chatStyles.inputHint} id={inputHintId}>
+        {t("chat.inputHint")}
+      </span>
     </section>
   );
 }
