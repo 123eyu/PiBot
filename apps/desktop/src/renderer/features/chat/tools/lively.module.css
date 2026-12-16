@@ -284,6 +284,11 @@
   gap: 6px;
   margin-bottom: 8px;
 }
+/* The first block sat right under the header's line. */
+.plainSummary:first-child,
+.untrustedBanner:first-child {
+  margin-top: 10px;
+}
 .plainChips {
   display: flex;
   flex-wrap: wrap;

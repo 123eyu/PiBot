@@ -551,16 +551,15 @@ function StandardApprovalCard({
     approval.facts.some(
       (fact) => fact.kind === "warning" && /delete|remove_workplace_root/.test(fact.value),
     ) || approval.explanation?.some((step) => /delete|remove_workplace_root/.test(step.code));
+  // The summary already names what the command touches; only the delete warning adds to it.
   const commandLead =
     approval.command &&
     (("lead" in text && text.lead) ||
-      t(
-        deleteRisk
-          ? "approval.commandDeleteLead"
-          : writes.length
-            ? "approval.commandWriteLead"
-            : "approval.commandLead",
-      ));
+      (deleteRisk
+        ? t("approval.commandDeleteLead")
+        : approval.plainSummary?.targetLabel
+          ? undefined
+          : t(writes.length ? "approval.commandWriteLead" : "approval.commandLead")));
   const sandboxService = isServiceApproval(approval);
   const serviceTarget = approval.facts.findLast((fact) => fact.kind === "network")?.value;
   const systemService = (approval.explanation ?? []).some(
