@@ -8,7 +8,7 @@ import type { HandedOffInfo } from "./PersonalTodoHandOff.tsx";
 import { PersonalTodoRow, type TodoWithOrigin } from "./PersonalTodoRow.tsx";
 import { dayKey } from "./personal-todo-calendar-date.ts";
 import { parseQuickTodo } from "./personal-todo-quick-parse.ts";
-import { clearTodoRepeat } from "./personal-todo-repeat.ts";
+import { clearTodoRepeat, nextRepeatDueAt, readTodoRepeat } from "./personal-todo-repeat.ts";
 
 type Rows = MethodResults["personalTodos.list"];
 const PAGE = 50;
@@ -200,6 +200,50 @@ export function PersonalTodoList({
     [flushDelete, t, undoShortcut],
   );
 
+  // A repeating to-do asks which occurrences go: the whole series cannot be brought back.
+  const [repeatDelete, setRepeatDelete] = useState<TodoWithOrigin | null>(null);
+  const repeatAction = useAction();
+  const requestDelete = useCallback(
+    (todo: TodoWithOrigin) => {
+      if (todo.status === "open" && readTodoRepeat(todo.id) !== "none") setRepeatDelete(todo);
+      else handleDeleteWithUndo(todo);
+    },
+    [handleDeleteWithUndo],
+  );
+  // Each occurrence is the same row moved forward on completion, so skipping one moves it on.
+  const skipOccurrence = (todo: TodoWithOrigin) => {
+    if (!peer) return;
+    void repeatAction.run(async (signal) => {
+      await peer.call(
+        "personalTodos.update",
+        {
+          id: todo.id,
+          title: todo.title,
+          dueAt: nextRepeatDueAt(todo.dueAt, readTodoRepeat(todo.id)),
+          color: todo.color ?? "apricot",
+          sticker: todo.sticker ?? null,
+          endAt: null,
+        },
+        { signal, timeoutMs: 15_000 },
+      );
+      setRepeatDelete(null);
+      refresh((n) => n + 1);
+    });
+  };
+  const deleteSeries = (todo: TodoWithOrigin) => {
+    if (!peer) return;
+    void repeatAction.run(async (signal) => {
+      await peer.call(
+        "personalTodos.delete",
+        { id: todo.id, confirmed: true },
+        { signal, timeoutMs: 15_000 },
+      );
+      clearTodoRepeat(todo.id);
+      setRepeatDelete(null);
+      refresh((n) => n + 1);
+    });
+  };
+
   const handleUndo = useCallback(() => {
     const active = pendingDeleteRef.current;
     if (!active) return;
@@ -349,7 +393,7 @@ export function PersonalTodoList({
           selected={selected}
           select={select}
           created={reload}
-          onDeleteWithUndo={handleDeleteWithUndo}
+          onDeleteWithUndo={requestDelete}
           hiddenId={hiddenId}
         />
       ) : (
@@ -412,7 +456,7 @@ export function PersonalTodoList({
                   onStartEdit={() => setEditingId(todo.id)}
                   onStopEdit={() => setEditingId(undefined)}
                   onChanged={reload}
-                  onDelete={handleDeleteWithUndo}
+                  onDelete={requestDelete}
                   onHandedOff={(todoId, info) =>
                     setHandedOffById((old) => ({ ...old, [todoId]: info }))
                   }
@@ -460,7 +504,7 @@ export function PersonalTodoList({
                       onStartEdit={() => setEditingId(todo.id)}
                       onStopEdit={() => setEditingId(undefined)}
                       onChanged={reload}
-                      onDelete={handleDeleteWithUndo}
+                      onDelete={requestDelete}
                       onHandedOff={(todoId, info) =>
                         setHandedOffById((old) => ({ ...old, [todoId]: info }))
                       }
@@ -485,6 +529,40 @@ export function PersonalTodoList({
         </>
       )}
 
+      {repeatDelete && (
+        <fieldset className={styles.repeatDelete} aria-label={t("personalTodos.delete")}>
+          <p>{t("personalTodos.repeatDeleteTitle", { title: repeatDelete.title })}</p>
+          {repeatAction.error && (
+            <p role="alert" className={styles.repeatDeleteError}>
+              {t(repeatAction.error)}
+            </p>
+          )}
+          <div className={styles.repeatDeleteActions}>
+            <Button
+              variant="ghost"
+              disabled={repeatAction.busy}
+              onClick={() => setRepeatDelete(null)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={repeatAction.busy}
+              onClick={() => skipOccurrence(repeatDelete)}
+            >
+              {t("personalTodos.deleteThisOne")}
+            </Button>
+            <Button
+              variant="primary"
+              className={styles.repeatDeleteAll}
+              loading={repeatAction.busy}
+              onClick={() => deleteSeries(repeatDelete)}
+            >
+              {t("personalTodos.deleteAllFuture")}
+            </Button>
+          </div>
+        </fieldset>
+      )}
       {pendingDelete && (
         <div className={styles.undoToast} role="status" aria-live="polite">
           <span className={styles.undoToastText}>
