@@ -114,7 +114,7 @@ Ordinary actions can be remembered. Dangerous actions can't be, and need Face ID
 
 ### SMS verification codes
 
-Turn on **SMS verification codes** under **Devices › Capabilities**. When a Bot signing in to a site then needs a code:
+Turn on **SMS verification codes** under **Devices › Phone data this computer can read** (in the **Capabilities and data** section). When a Bot signing in to a site then needs a code:
 
 - **Android**: the system normally asks whether to hand over that one message. The Bot gets only the code and the sender's last four digits.
 - **iPhone**: apps aren't allowed to read messages. Follow the steps under **Set up the Shortcut** to have Apple's Shortcuts app hand only the code to Pi Bot, or simply type the code yourself.
@@ -140,8 +140,13 @@ Off by default. Once it's on, you can ask a Bot in chat to do things on your pho
 
 ### Android
 
-1. On the phone: under **Devices › Capabilities**, turn on **Let Bots operate this phone**, tap **Open Accessibility settings** and turn on Pi Bot there.
+1. On the phone: under **Devices › Phone data this computer can read**, turn on **Let Bots operate this phone**, tap **Open Accessibility settings** and turn on Pi Bot there.
+
+   ![Phone data and Let Bots operate this phone on Android](../images/en/android-capabilities-guide.png)
+
 2. On the computer: in Settings › Remote access › **Bots operating phones**, turn on the switch for this phone, read the explanation and click **Allow**.
+
+   ![Bots operating phones in desktop Remote access settings](../images/en/settings-phone-control.png)
 
 Both sides must be on. **Allow screenshots** is optional and attaches a picture of the current screen to approval cards; Bots can work without it.
 
@@ -171,6 +176,8 @@ The text a Bot sees on the screen, and any screenshots you allowed, go to that B
 ## When the computer is offline: the phone replies
 
 When the computer is off, asleep or without network, the phone shows that it is offline and when it was last seen, and quietly reconnects in the background, switching back automatically when the computer returns. Messages say who is replying: **The computer replies**, **The resident host replies** or **The phone's model replies**.
+
+![When the computer is offline, Chats shows the offline banner and keeps the last synced Bots.](../images/en/android-offline-chats-guide.png)
 
 If you turned on offline replies for this phone on the computer, private chats with Bots are answered by the phone while the computer is offline: it calls the model directly with that Bot's persona from the computer and selected memories, using only the phone's capabilities. To set it up on the computer:
 

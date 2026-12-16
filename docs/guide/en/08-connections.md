@@ -1,11 +1,11 @@
-# 8 · Connections: apps, plugins, skills and knowledge
+# 8 · Connections: apps, MCP, skills and knowledge
 
-The **Connections** page in the sidebar manages the outside capabilities your Bots can use, in four groups:
+The **Connections** page (bottom left of the sidebar) manages the outside capabilities your Bots can use, in four tabs:
 
-- **Apps**: the local calendar, local contacts, Douyin and so on, plus MCP servers you add. MCP is a common interface that lets AI use outside tools.
-- **Plugins**: packages that bring MCP servers and skills together.
+- **Apps**: the local calendar, local contacts, Douyin, Image Inspiration Library and so on.
+- **MCP**: MCP servers (Model Context Protocol) that add outside tools.
 - **Skills**: written step-by-step methods a Bot follows when they fit the task.
-- **Knowledge**: an Obsidian vault or Notion, read only by default.
+- **Knowledge**: a local document folder, an Obsidian vault or Notion, read only by default.
 
 On this page:
 
@@ -50,7 +50,7 @@ Click **Add** at the top right:
 - **Import an app package from a folder**: choose a folder or zip.
 - **Import from link**: paste a GitHub repository or zip link.
 - **Write a skill**: write the steps and choose who uses it.
-- **Notion**, **Obsidian vault**: add a knowledge source.
+- **Local document folder**, **Notion**, **Obsidian vault**: add a knowledge source.
 
 ## MCP
 
@@ -90,8 +90,8 @@ The list shows each skill's description and where it came from (Built in, From a
 ## Write a skill
 
 1. **Add** › **Write a skill**.
-2. In `SKILL.md`, put `name` (the skill name) and `description` (when to use it; the Bot decides from this) between the two `---` lines, and the steps below. Values that change each time are written as `{parameter}`; defaults go in `pibot-params` under `metadata`.
-3. Optionally add scripts or material with **New file**, **Upload file** or **Upload folder**.
+2. Fill in **Skill name**, **When to use it (one sentence)** and **Steps** (values that change each time can be written as `{parameter}` and configured under **Optional inputs**). Open **View source (advanced)** if you want to edit the raw `SKILL.md` frontmatter directly.
+3. Optionally attach scripts or material with **Upload file** or **Upload folder**.
 4. Choose Bots under **Who can use it** (you can leave it empty and give it to Bots later from the skill details).
 5. Click **Save**.
 
@@ -181,7 +181,7 @@ For safety, wording about approvals, permissions and keys is never replaced: it 
 
 **Ask Pi instead**: you can tell Pi "switch the interface to Japanese", "import this language pack" (with the file), "remove the Japanese pack" or "make a Korean language pack". Switching between languages that are already imported happens right away. Importing, removing and making a pack each show a card you confirm yourself. To make a pack, Pi translates the English text in batches with the current model; the card shows how many lines, the model, and the estimated tokens and time first, and Pi asks again before importing the finished pack. If you ask for a language that isn't imported yet, Pi says so: import its pack first, or have Pi make one.
 
-> Screenshot to be added: the More languages panel with an imported language.
+![More languages panel in Settings › General](../images/en/more-languages.png)
 
 ## Mail
 

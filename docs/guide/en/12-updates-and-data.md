@@ -55,6 +55,8 @@ To bring in settings from other AI tools, use **Bring over from other AI tools**
 
 Settings › Data & network › **Data & storage**. It also shows how much space your data uses and opens the data folder.
 
+![Data & network settings](../images/en/settings-data-network.png)
+
 - **Clear startup preview cache**: removes only the sidebar and recent-message preview used at the next start; no chats are deleted.
 - **Clean up old task records & temp files**: enter a number of days, see the estimate, then clean up. Chats stay and activity records are still kept for 90 days; file changes made by the removed tasks can no longer be undone.
 

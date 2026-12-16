@@ -15,7 +15,7 @@ On this page:
 
 1. Click "+" at the top of the sidebar › **New group chat** (⌘2 / Ctrl+2).
 2. Pick a **group template**, or choose members yourself:
-   - Templates: Content & Growth, Lean Dev Team, Product Team, Research Group, Study Group; each card says what it is for. Lean Dev Team and Research Group come with the installer; the others are downloaded from the role library the first time you use them (this needs an internet connection). You preview a template first; **Create group and Bots** then creates its Bots (with the default model and role permissions) and the group, reusing any Bot you already have from the same role. The coordinator posts a welcome message.
+   - Templates: Content desk, Lean Dev Team, One-Person Company, Research Group (and additional templates from the role library); each card says what it is for. Lean Dev Team and Research Group come with the installer; others are downloaded from the role library the first time you use them (this needs an internet connection). You preview a template first; **Create group and Bots** then creates its Bots (with the default model and role permissions) and the group, reusing any Bot you already have from the same role. The coordinator posts a welcome message.
    - Your own: choose at least 2 Bots; there is no upper limit (more members means one message can involve more Bots and use more). Image Bots can be members; the coordinator must be a text Bot.
 3. Enter the **Group name** and choose the **Coordinator**. You can also write the **First task (optional)**, which is sent once the group is ready.
 4. Click **Create group chat**.

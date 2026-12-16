@@ -81,13 +81,15 @@
 
 ### 技能
 
-![技能与记忆](../images/zh/bot-skills-memory.png)
+![技能](../images/zh/bot-skills-memory.png)
 
 - **技能**：这个 Bot 能用的技能和开关。在聊天里说一声就会用；停用的技能不会出现在它的提示里。「添加」可以给它加技能。
 - **常用计划**：群里一次全部步骤都通过的计划，可以在完成消息上「保存为常用计划」，之后直接运行。
 - **能用的连接**：它能用的应用和 MCP。
 
 ### 记忆（资料面板）
+
+![Bot 记忆标签](../images/zh/bot-memory.png)
 
 这个 Bot 的记忆分两部分：「每次都带上」的每次对话都会用到，「聊到才调出」的在聊到相关内容时才带上。可以在两者之间移动。记忆有哪几种、怎么增加，见下面的[记忆](#记忆)。
 
@@ -141,6 +143,8 @@ Bot 记一条记忆时会自己选放在哪种里：关于你本人的放进用�
 电脑上已经装好的编程助手可以作为 Bot 加入 Pi Bot，和其他 Bot 一起私聊、进群、做例行任务。支持的有 Codex、Claude Agent、Cursor、OpenCode、Antigravity、GitHub Copilot、Kimi Code、Qwen Code、Cline 和 DeepSeek Harness（开发预览）。
 
 ### 添加
+
+![新建 Bot 里的「外部 Agent」列表](../images/zh/external-agents.png)
 
 新建 Bot 时选「外部 Agent」，Pi Bot 会列出这台电脑上已经装好的（只看程序路径和版本，不读它们的账号和对话）。点一个，按「把 … 加为 Bot」的说明创建。Codex 和 Claude Agent 第一次要下载一个小的适配程序，下载前会写明大小。
 
