@@ -515,7 +515,9 @@ export function AuditLog({
                       {range !== "all" && (
                         <Button
                           variant="secondary"
-                          onClick={() => setRange(range === "7" ? "30" : range === "30" ? "90" : "all")}
+                          onClick={() =>
+                            setRange(range === "7" ? "30" : range === "30" ? "90" : "all")
+                          }
                         >
                           {t("activity.widenRange")}
                         </Button>

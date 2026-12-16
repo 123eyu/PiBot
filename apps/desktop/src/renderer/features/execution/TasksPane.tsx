@@ -281,7 +281,10 @@ export function TasksPane({
       {workspace.conversationId && (
         <>
           {topicHasRun && (
-            <TopicReceipt key={workspace.conversationId} conversationId={workspace.conversationId} />
+            <TopicReceipt
+              key={workspace.conversationId}
+              conversationId={workspace.conversationId}
+            />
           )}
           {workspace.topics.map((topic) => (
             <ExecutionArchive

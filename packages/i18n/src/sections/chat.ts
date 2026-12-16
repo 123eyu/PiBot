@@ -645,7 +645,8 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "attachments.dropLimits.one": "Up to {count} file, {mb} MB",
   "attachments.dropCount": "{count} files, within the count",
   "attachments.dropCount.one": "1 file",
-  "attachments.dropTooMany": "{count} files dragged; up to {max} at a time, so {extra} will stay out",
+  "attachments.dropTooMany":
+    "{count} files dragged; up to {max} at a time, so {extra} will stay out",
   "attachments.readProgress": "Reading {name}",
   "attachments.pending": "Pending attachments",
   "attachments.remove": "Remove {name}",

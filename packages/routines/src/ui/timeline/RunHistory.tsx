@@ -49,10 +49,7 @@ function localIsoDate(value: string): string {
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
-function formatCompactDuration(
-  ms: number,
-  t: ReturnType<typeof useSettings>["t"],
-): string | null {
+function formatCompactDuration(ms: number, t: ReturnType<typeof useSettings>["t"]): string | null {
   const sec = Math.floor(ms / 1000);
   if (sec <= 0) return null;
   if (sec < 60) return t("routines.duration.seconds", { seconds: sec });

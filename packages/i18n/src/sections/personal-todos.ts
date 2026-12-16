@@ -185,7 +185,8 @@ export const personalTodosEn: Record<keyof typeof personalTodosZh, string> = {
   "personalTodos.noTime": "Any time",
   "personalTodos.doneButton": "Done",
   "personalTodos.deleteShort": "Delete",
-  "personalTodos.repeatDeleteTitle": "“{title}” repeats. Which do you want to delete? Deleting all future ones cannot be undone.",
+  "personalTodos.repeatDeleteTitle":
+    "“{title}” repeats. Which do you want to delete? Deleting all future ones cannot be undone.",
   "personalTodos.deleteThisOne": "Only this one",
   "personalTodos.deleteAllFuture": "All future ones",
   "personalTodos.editShort": "Edit",

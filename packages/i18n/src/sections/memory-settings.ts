@@ -429,8 +429,7 @@ export const memorySettingsEn = {
   "memorySettings.active": "Active",
   "memorySettings.archived": "Archived",
   "memorySettings.reference": "When relevant",
-  "memorySettings.referenceHint":
-    "Not sent every time; brought up when a chat touches on it.",
+  "memorySettings.referenceHint": "Not sent every time; brought up when a chat touches on it.",
   "memorySettings.referenceCount": "When relevant {count}",
   "memorySettings.residentCount": "Every chat {count}",
   "memorySettings.makeResident": "Keep in every chat",
