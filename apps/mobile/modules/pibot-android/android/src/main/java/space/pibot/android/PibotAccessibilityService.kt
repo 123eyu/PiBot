@@ -14,7 +14,9 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -24,7 +26,7 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * Android Accessibility Service for Pi Bot phone control.
  *
- * - Stays enabled while any paired computer has "Accessibility actions" on (Android cannot turn it
+ * - Stays enabled while any paired computer has "Let Bots operate this phone" on (Android cannot turn it
  *   on programmatically); idle it observes nothing (`eventTypes = 0`, no overlay). Turning the
  *   last switch off calls `disableSelf()`.
  * - While operating: shows the floating banner with a one-tap Stop (`PhoneControlOverlay`) and
@@ -134,8 +136,10 @@ class PibotAccessibilityService : AccessibilityService() {
     /** Opens an approval card in Pi Bot from the background; false when it could not. */
     fun showApproval(url: String): Boolean = instance?.openApproval(url) == true
 
-    fun disableSelfNow() {
+    /** `hint` tells the person who just turned the service on why it goes off again. */
+    fun disableSelfNow(hint: String? = null, page: String? = null) {
       val service = instance ?: return
+      if (!hint.isNullOrBlank()) service.explainOff(hint, page)
       service.cancelCurrent.set(true)
       service.endOperating()
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -374,6 +378,40 @@ class PibotAccessibilityService : AccessibilityService() {
     }
   }
 
+  private fun isPowerPage(screen: ScreenSnapshot): Boolean {
+    if (PhoneControlGuard.isPowerScreen(screen.appId, screen.windowTitle, lastWindowClass)) return true
+    if (!PhoneControlGuard.isSettingsApp(screen.appId ?: return false)) return false
+    val services = try {
+      (getSystemService(ACCESSIBILITY_SERVICE) as? AccessibilityManager)
+        ?.installedAccessibilityServiceList.orEmpty()
+        .mapNotNull { it.resolveInfo?.loadLabel(packageManager)?.toString()?.trim()?.lowercase() }
+        .filterTo(HashSet()) { it.length >= 2 }
+    } catch (_: RuntimeException) {
+      // The names are an extra check; the page titles above still apply.
+      emptySet<String>()
+    }
+    return PhoneControlGuard.isAccessibilityServicePage(screen, services)
+  }
+
+  /**
+   * Without this the switch in Android Settings just jumps back and looks broken. Pi Bot opens only
+   * over Settings, where the person is standing: the service also connects when the phone starts.
+   */
+  private fun explainOff(hint: String, page: String?) {
+    Toast.makeText(applicationContext, hint, Toast.LENGTH_LONG).show()
+    val front = PhoneScreenReader.foregroundPackage(this) ?: return
+    if (page == null || !PhoneControlGuard.isSettingsApp(front)) return
+    try {
+      startActivity(
+        Intent(Intent.ACTION_VIEW, Uri.parse("pibot-mobile:///$page"))
+          .setPackage(packageName)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+      )
+    } catch (_: RuntimeException) {
+      // The message alone still says what to do.
+    }
+  }
+
   /**
    * After an approval brought Pi Bot to the front, the app the Bot was operating comes back
    * before its next step, so the step lands where it was judged.
@@ -504,7 +542,7 @@ class PibotAccessibilityService : AccessibilityService() {
       return blockedRefusal(current)
     }
     val touches = action == "tap" || action == "type" || action == "swipe" || action == "key"
-    if (touches && PhoneControlGuard.isPowerScreen(current.appId, current.windowTitle, lastWindowClass)) {
+    if (touches && isPowerPage(current)) {
       return resultMap(
         "refused",
         "Blocked on device: accessibility, device-admin and install-permission settings are off limits to Bots.",

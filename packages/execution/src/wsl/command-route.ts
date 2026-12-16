@@ -33,6 +33,12 @@ const aliases =
 const windowsReferences =
   /(?:\.(?:exe|bat|cmd|ps1)(?=$|[\s;&|)"'])|(?:^|[\s;&|("'=])(?:chcp|diskcomp|diskcopy|format|mode|more|tree)\.com(?=$|[\s;&|)"'])|\b[a-z]:[\\/]|\\\\[^\s]|%[a-z_]+%|\$env:|(?<!:)\/\/[a-z0-9_.-]+\/)/i;
 
+const HOST_FACTS_MS = 10_000;
+type HostFacts = {
+  local: Awaited<ReturnType<typeof localWslDrives>>;
+  registration: Awaited<ReturnType<typeof findRegistration>>;
+};
+
 /** A negative match never authorizes native execution. Linux isolation still blocks interop. */
 export function needsNativeWindowsCommand(command: string) {
   return aliases.test(command) || windowsReferences.test(command);
@@ -98,6 +104,26 @@ export function wslCommandProvider(
   }
   const host = wslHost(systemRoot, runWslProcess);
   const selection = win32.join(paths.state, wslSelectionName);
+  let facts: (HostFacts & { choice: string; at: number }) | undefined;
+  // Each fact costs a PowerShell start, and a command is bound twice: for its permission decision
+  // and again before it runs. Reading both at once and reusing them between those two removes most
+  // of the wait; a card left open for longer than this reads them again.
+  const hostFacts = async (
+    choice: z.infer<typeof WslChoiceSchema>,
+    signal: AbortSignal,
+  ): Promise<HostFacts> => {
+    const key = JSON.stringify(choice);
+    if (facts?.choice === key && performance.now() - facts.at < HOST_FACTS_MS) return facts;
+    const [local, registration] = await Promise.all([
+      localWslDrives(host, signal),
+      choice.kind === "managed"
+        ? managedRegistration(host, paths, signal).then((managed) => managed.registration)
+        : findRegistration(host, choice, signal),
+    ]);
+    const read = { choice: key, at: performance.now(), local, registration };
+    if (registration) facts = read;
+    return read;
+  };
   return async (scope: WslCommandScope, signal: AbortSignal, preflight = false) => {
     if (needsNativeWindowsCommand(scope.command)) return undefined;
     try {
@@ -118,12 +144,8 @@ export function wslCommandProvider(
       )) {
         if (match[1]) drives.add(match[1].toUpperCase());
       }
-      const local = await localWslDrives(host, signal);
+      const { local, registration } = await hostFacts(choice, signal);
       if ([...drives].some((drive) => !local.has(drive))) return undefined;
-      const registration =
-        choice.kind === "managed"
-          ? (await managedRegistration(host, paths, signal)).registration
-          : await findRegistration(host, choice, signal);
       if (registration?.version !== 2) return undefined;
       const cached = await cachedSelfTest(paths, registration, options.appVersion, scope.workspace);
       // Only policy preflight may create evidence. Dispatch rechecks the approved binding verbatim.

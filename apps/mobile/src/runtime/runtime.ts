@@ -600,10 +600,10 @@ export class MobileRuntime {
   }
   /**
    * One Android Accessibility service serves every paired computer: it stays on while any of
-   * them has "Accessibility actions" on, and is turned off when none has (also when the person
+   * them has "Let Bots operate this phone" on, and is turned off when none has (also when the person
    * enabled it in Android Settings without turning a switch on).
    */
-  async syncAccessibilityService() {
+  async syncAccessibilityService(justEnabled = false) {
     const pc = this.phone.phoneControl;
     if (this.phone.platform !== "android" || !pc || this.disposed) return;
     const devices = await this.storage.computers();
@@ -612,7 +612,9 @@ export class MobileRuntime {
     const status = await pc.status();
     if (!status.accessibilityEnabled) return;
     if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
-    await pc.disableAccessibilityService();
+    await pc.disableAccessibilityService(
+      justEnabled ? { page: devices.length ? "phone-data" : "" } : undefined,
+    );
   }
   /** `serviceStarted`: the push handler already started the short service; this run owns it. */
   wake(id: string, signal: AbortSignal, serviceStarted = false) {
@@ -999,7 +1001,7 @@ export class MobileRuntime {
     );
     this.offServiceConnected ??= this.phone.phoneControl?.onServiceConnected(() => {
       this.reportPhoneDataNow();
-      void this.syncAccessibilityService().catch(() => {
+      void this.syncAccessibilityService(true).catch(() => {
         // Retried on the next foreground or switch change.
       });
     });

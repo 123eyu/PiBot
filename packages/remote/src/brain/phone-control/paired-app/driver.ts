@@ -30,7 +30,7 @@ const OFFLINE_DETAIL =
 const APP_UNSUPPORTED_DETAIL =
   "This phone build does not support phone control. Update Pi Bot on the Android phone (sideload build). / 这台手机的当前版本不支持 Bot 操作手机，请更新安卓手机上的 Pi Bot。";
 const SWITCH_OFF_DETAIL =
-  "The phone's local switch for Accessibility actions is off. Ask the user to turn it on in Pi Bot on the phone (Devices → Phone data). / 手机本地的「让 Bot 操作这台手机」开关未打开，请用户在手机 Pi Bot 的 设备 › 手机数据 里开启。";
+  "The phone's own switch “Let Bots operate this phone” is off. Ask the user to turn it on in Pi Bot on the phone (Devices → Phone data). / 手机本地的「让 Bot 操作这台手机」开关未打开，请用户在手机 Pi Bot 的 设备 › 手机数据 里开启。";
 const ACCESSIBILITY_OFF_DETAIL =
   "Pi Bot's Accessibility service is not enabled on this Android phone. Ask the user to enable it in Android Accessibility settings. / 这台安卓手机还没有在系统无障碍设置里开启 Pi Bot，请用户先在安卓无障碍设置里开启。";
 const UNCERTAIN_DETAIL =
