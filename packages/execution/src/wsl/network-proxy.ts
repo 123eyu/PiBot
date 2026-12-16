@@ -280,6 +280,8 @@ export type WslProxyTransport =
 
 const transportCache = new Map<string, { at: number; transport: WslProxyTransport }>();
 const TRANSPORT_CACHE_MS = 60_000;
+/** The stdio bridge depends on no address or firewall rule, so a network change cannot break it. */
+const BRIDGE_CACHE_MS = 15 * 60_000;
 const HELPER_READY = "pibot-socat-ready";
 const HELPER_MISSING_EXIT = 43;
 
@@ -359,7 +361,8 @@ export async function probeWslProxyTransport(
 ): Promise<WslProxyTransport> {
   const key = registration.id.toLowerCase();
   const cached = transportCache.get(key);
-  if (cached && Date.now() - cached.at < TRANSPORT_CACHE_MS) {
+  const bridged = cached?.transport.available && cached.transport.mode === "hvsocket";
+  if (cached && Date.now() - cached.at < (bridged ? BRIDGE_CACHE_MS : TRANSPORT_CACHE_MS)) {
     return cached.transport;
   }
 
