@@ -152,6 +152,15 @@
   font-size: var(--font-size-secondary);
   color: var(--text2);
 }
+.rowLabel > .rowHint {
+  display: block;
+  overflow: hidden;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .modelRows {
   display: flex;
   flex-direction: column;

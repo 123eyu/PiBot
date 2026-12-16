@@ -24,7 +24,6 @@ import { ImageModelFields } from "./ImageModelFields.tsx";
 import { useImageCatalog } from "./image-catalog.ts";
 import { ProfileReview } from "./ProfileReview.tsx";
 import type { BotUpdate } from "./use-bot-editor.ts";
-import { useModelLocation } from "./use-model-location.ts";
 import { VideoModelFields } from "./VideoModelFields.tsx";
 import { useVideoCatalog } from "./video-catalog.ts";
 
@@ -45,7 +44,6 @@ export function ProfileDetails({
   personaSection?: string;
 }) {
   const t = useT();
-  const location = useModelLocation(bot.modelProvider, catalog.providers);
   const { openSettings } = useNavigation();
   const [advanced, setAdvanced] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -263,18 +261,14 @@ export function ProfileDetails({
       ) : (
         <section id={modelSection} tabIndex={-1} className={styles.modelRows}>
           <h2 className={styles.profileSectionTitle}>{t("panel.chooseModel")}</h2>
-          <p className={styles.note}>
-            {t(
-              location.local === true
-                ? "agentWork.local"
-                : location.local === false
-                  ? "agentWork.remote"
-                  : "agentWork.locationUnknown",
-            )}
-          </p>
           <div className={styles.row}>
             <IconTile icon="key" tone="violet" size="lg" />
-            <span className={styles.rowLabel}>{t("workspace.model")}</span>
+            <span className={styles.rowLabel}>
+              {t("workspace.model")}
+              <small className={styles.rowHint} title={t("panel.modelHint")}>
+                {t("panel.modelHint")}
+              </small>
+            </span>
             <Combobox
               {...text}
               variant="pill"
@@ -299,7 +293,12 @@ export function ProfileDetails({
           {videoField}
           <div className={styles.row}>
             <IconTile icon="bolt" tone="amber" size="lg" />
-            <span className={styles.rowLabel}>{t("workspace.thinking")}</span>
+            <span className={styles.rowLabel}>
+              {t("workspace.thinking")}
+              <small className={styles.rowHint} title={t("panel.thinkingHint")}>
+                {t("panel.thinkingHint")}
+              </small>
+            </span>
             {levels.length > 4 ? (
               <Combobox
                 {...text}

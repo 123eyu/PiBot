@@ -63,18 +63,28 @@ export function VideoModelFields({
       }}
     />
   );
+  const unconfigured = !value && !models.length && !loading && !error;
   return (
     <>
       {row ? (
+        // The profile shows images and video as one row: images are always picked automatically,
+        // and the card's single "Models & keys" link is where either gets set up.
         <div className={styles.row}>
           <IconTile icon="camera" tone="violet" size="lg" />
-          <span className={styles.rowLabel}>{label}</span>
-          {picker}
+          <span className={styles.rowLabel}>
+            {t("panel.imageAndVideo")}
+            <small className={styles.rowHint}>
+              {unconfigured
+                ? `${t("panel.mediaAutomatic")} · ${t("panel.mediaUnconfigured")}`
+                : t("panel.mediaAutomatic")}
+            </small>
+          </span>
+          {!unconfigured && picker}
         </div>
       ) : (
         picker
       )}
-      {!models.length && !loading && !error && (
+      {!row && !models.length && !loading && !error && (
         <p className={styles.note}>
           {t("video.noModels")}{" "}
           <button type="button" className={styles.link} onClick={() => openSettings("models")}>
