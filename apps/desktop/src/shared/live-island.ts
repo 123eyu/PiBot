@@ -13,6 +13,8 @@ import { z } from "zod";
 export const LIVE_ISLAND_STATE = "pibot-island:state";
 export const LIVE_ISLAND_READY = "pibot-island:ready";
 export const LIVE_ISLAND_ACTION = "pibot-island:action";
+/** The largest window the page may ask for. */
+export const ISLAND_MAX_SIZE = { width: 1200, height: 520 };
 
 const line = z.string().min(1).max(400);
 export const IslandAvatarSchema = z.strictObject({
@@ -182,8 +184,8 @@ export const IslandActionSchema = z.discriminatedUnion("kind", [
   // The pill's laid-out size, so the window covers only the pill and not the screen around it.
   z.strictObject({
     kind: z.literal("size"),
-    width: z.number().int().min(1).max(1200),
-    height: z.number().int().min(1).max(520),
+    width: z.number().int().min(1).max(ISLAND_MAX_SIZE.width),
+    height: z.number().int().min(1).max(ISLAND_MAX_SIZE.height),
   }),
   z.strictObject({
     kind: z.literal("drag"),
