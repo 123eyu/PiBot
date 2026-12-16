@@ -30,6 +30,15 @@ function vector(grid: Value[][]): Value[] {
   return grid.length === 1 ? (grid[0] ?? []) : grid.map((row) => row[0] ?? null);
 }
 
+/**
+ * The values a match picks from. Looking along a row picks a column of the result, which Excel
+ * spills downwards when the result has several rows; the formula's own cell shows its first value.
+ */
+function resultVector(lookup: Value[][], result: Value[][]): Value[] {
+  const top = result[0] ?? [];
+  return lookup.length === 1 && top.length > 1 ? top : vector(result);
+}
+
 export const lookupFunctions: Record<string, FormulaFunction> = {
   VLOOKUP: (args) => {
     const target = scalar(args[0] ?? null);
@@ -134,7 +143,7 @@ export const lookupFunctions: Record<string, FormulaFunction> = {
     if (isFault(searchMode)) return searchMode;
     const reverse = searchMode === -1;
     const items = vector(lookup);
-    const outputs = vector(result);
+    const outputs = resultVector(lookup, result);
     if (mode === 0 || mode === 2) {
       const matches = (value: Value) =>
         mode === 2 ? wildcardMatch(value, target) : same(value, target);
