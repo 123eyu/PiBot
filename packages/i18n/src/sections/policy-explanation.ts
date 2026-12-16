@@ -242,6 +242,8 @@ export const policyExplanationZh = {
   "policy.reason.computer_grant_required": "操作电脑需要选择应用和本次授权范围",
   "policy.reason.computer_permission_missing":
     "操作电脑还没授权：请到「设置 › 操作电脑」，按提示在系统设置里打开「辅助功能」和「屏幕录制」；如果系统设置里 Pi Bot 已经是打开的（更新后系统可能还记着旧版的授权），请在列表里选中它点「−」移除，再点「+」加回来",
+  "policy.reason.computer_wayland_session":
+    "当前桌面会话是 Wayland，Pi Bot 在这里看不到也操作不了其他应用。注销后在登录界面选 X11 会话（Ubuntu 上叫「Ubuntu on Xorg」）就可以使用",
   "policy.reason.computer_browser_extension_first":
     "这个浏览器装了 Pi Bot 插件，先改用插件操作网页，不用操作电脑",
   "policy.reason.routine_preauth": "这次操作匹配当前任务的预授权",
@@ -685,6 +687,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.computer_grant_required": "Computer use requires choosing apps and the run scope",
   "policy.reason.computer_permission_missing":
     "Computer use is not permitted yet: open Settings › Computer use and turn on Accessibility and Screen Recording in System Settings as prompted; if Pi Bot is already on there (after an update, macOS may still remember the old version's permission), select it in the list, click − to remove it, then click + to add it back",
+  "policy.reason.computer_wayland_session":
+    "This desktop session is Wayland, where Pi Bot can't see or operate other apps. Log out and choose an X11 session on the login screen (“Ubuntu on Xorg” on Ubuntu) to use it",
   "policy.reason.computer_browser_extension_first":
     "This browser has the Pi Bot extension, so the page is handled through the extension first instead of computer use",
   "policy.reason.routine_preauth": "This operation matches the routine's preauthorization",

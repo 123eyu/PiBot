@@ -91,13 +91,12 @@ export const computerUseZh = {
   "computerUse.permissionStatus.not_required": "不需要",
   "computerUse.permissions.title": "系统授权",
   "computerUse.permissions.noteWin32": "Windows 不需要额外授权；以管理员身份运行的窗口不能操作。",
-  "computerUse.permissions.noteLinux":
-    "X11 不需要额外授权；Wayland 下截图每次会话要确认一次，按坐标点击受限。",
+  "computerUse.permissions.noteLinux": "X11 会话不需要额外授权；Wayland 会话暂不支持操作电脑。",
   "computerUse.permissions.none": "这台电脑不需要额外的系统授权。",
   "computerUse.unavailable.unsupported_platform": "这台电脑的系统暂不支持操作电脑。",
   "computerUse.unavailable.non_interactive_session": "当前会话没有桌面，不能操作电脑。",
   "computerUse.unavailable.wayland_limited":
-    "Wayland 下只能有限地操作电脑：截图要确认，按坐标点击受限。",
+    "当前桌面会话是 Wayland，Bot 在这里看不到也操作不了其他应用。注销后在登录界面选 X11 会话（Ubuntu 上叫「Ubuntu on Xorg」）就可以使用。",
   "computerUse.unavailable.driver_missing": "操作电脑的组件没有装好，请重新安装 Pi Bot。",
   "computerUse.unavailable.helper_unavailable": "读取应用列表所需的系统组件暂时无法启动。",
   "computerUse.unavailable.permission_missing": "请在系统设置中开启辅助功能和屏幕录制权限。",
@@ -341,14 +340,14 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.permissions.noteWin32":
     "Windows needs no extra permission. Windows running as administrator can't be controlled.",
   "computerUse.permissions.noteLinux":
-    "X11 needs no extra permission. On Wayland, screenshots are confirmed once per session and position clicks are limited.",
+    "An X11 session needs no extra permission. Computer use isn't supported in a Wayland session yet.",
   "computerUse.permissions.none": "This computer needs no extra system permission.",
   "computerUse.unavailable.unsupported_platform":
     "Computer control isn't supported on this system yet.",
   "computerUse.unavailable.non_interactive_session":
     "This session has no desktop, so the computer can't be controlled.",
   "computerUse.unavailable.wayland_limited":
-    "Limited on Wayland: screenshots need confirmation and position clicks are restricted.",
+    "This desktop session is Wayland, where Bots can't see or operate other apps. Log out and choose an X11 session on the login screen (“Ubuntu on Xorg” on Ubuntu) to use it.",
   "computerUse.unavailable.driver_missing":
     "The computer control component is missing. Reinstall Pi Bot.",
   "computerUse.unavailable.permission_missing":

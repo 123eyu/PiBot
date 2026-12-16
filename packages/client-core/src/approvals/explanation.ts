@@ -179,6 +179,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   computer_run_grant: "policy.reason.computer_run_grant",
   computer_grant_required: "policy.reason.computer_grant_required",
   computer_permission_missing: "policy.reason.computer_permission_missing",
+  computer_wayland_session: "policy.reason.computer_wayland_session",
   computer_browser_extension_first: "policy.reason.computer_browser_extension_first",
   routine_preauth: "policy.reason.routine_preauth",
   routine_preauth_eligible: "policy.reason.routine_preauth_eligible",

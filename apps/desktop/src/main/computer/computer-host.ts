@@ -11,6 +11,7 @@ import {
   type ScreenAccess,
   type SessionState,
   scrubDriverText,
+  waylandSession,
 } from "@pibot/computer";
 import { windowsProgramFiles } from "@pibot/execution";
 import type { Logger } from "@pibot/observability";
@@ -218,6 +219,7 @@ export function createComputerHost(options: {
       connect: macOwner?.connect,
       ...(platform === "win32" ? { windowsProgramFiles: windowsProgramFiles(process.env) } : {}),
       ...(winAppList ? { windowsAppList: winAppList } : {}),
+      ...(platform === "linux" ? { wayland: waylandSession(process.env) } : {}),
     });
     platformDriver = driver;
     service = createComputerService({

@@ -117,7 +117,7 @@ This step asks whether Bots may use apps on this computer. On macOS, turn on:
 
 After you turn them on in System Settings, come back; the page checks by itself. If it doesn't change, click **How to fix**. Screen Recording takes effect after Pi Bot reopens once: click **Reopen now** and you return to this step.
 
-If you don't need computer use, click **Not now**; you can turn it on later in Settings › Computer use. The **Automation** permission, which lets Bots script System Events and Finder, is there too. Windows needs no extra permission; Linux needs none on X11, and on Wayland screenshots are confirmed once per session.
+If you don't need computer use, click **Not now**; you can turn it on later in Settings › Computer use. The **Automation** permission, which lets Bots script System Events and Finder, is there too. Windows needs no extra permission; Linux needs none in an X11 session; computer use isn't supported in a Wayland session yet.
 
 ### 5. Start chatting
 
