@@ -825,7 +825,7 @@ export function BrowserPane({
               {t(error, { name: botName })}
             </p>
           )}
-          {/* The overlay's pill carries Take over / Let it continue: never the same button twice. */}
+          {/* The overlay's pill carries Take control / Hand back: never the same button twice. */}
           {(open || sleeping) && !teaching && !(agent && overlayState) && (
             <div className={styles.footRow}>
               <span className={styles.spacer} />
