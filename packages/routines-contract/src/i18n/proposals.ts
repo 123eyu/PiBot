@@ -16,7 +16,7 @@ export const routineProposalsZh = {
   "routineProposal.build": "建好",
   "routineProposal.save": "确认修改",
   "routineProposal.decline": "不用了",
-  "routineProposal.accepted": "你已确认，任务已保存，确认回复已排队。",
+  "routineProposal.accepted": "已保存，Bot 接下来会回你一句。",
   "routineProposal.declined": "你已拒绝，没有建立或修改任务。",
   "routineProposal.expired": "此提案已过期，请让 Bot 根据当前任务重新提议。",
   "routineProposal.stale":
@@ -56,7 +56,7 @@ export const routineProposalsEn = {
   "routineProposal.build": "Create routine",
   "routineProposal.save": "Confirm changes",
   "routineProposal.decline": "No thanks",
-  "routineProposal.accepted": "Confirmed. The routine is saved and its acknowledgement is queued.",
+  "routineProposal.accepted": "Saved. The Bot will reply to you next.",
   "routineProposal.declined": "Declined. No task was created or updated.",
   "routineProposal.expired":
     "This proposal has expired. Ask the Bot to propose again using the current task.",

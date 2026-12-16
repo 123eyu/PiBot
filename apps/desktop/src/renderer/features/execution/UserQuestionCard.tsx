@@ -71,14 +71,20 @@ export function UserQuestionCard({
   );
   // The chat gets the lively card; the inbox keeps its own page look.
   const lively = (name: keyof typeof cards) => (inbox || compact ? "" : (cards[name] ?? ""));
-  if (dismissed || answered)
+  // A question the conversation moved past can no longer be answered: it closes as expired
+  // instead of leaving a live-looking card whose button only ever errors.
+  const expired =
+    error === "execution.questionChanged" || error === "execution.questionUnavailable";
+  if (dismissed || answered || expired)
     return (
       <section className={`${styles.questionCard} ${lively("answered")}`} role="status">
         <strong>{question.prompt}</strong>
         <p>
           {dismissed
             ? t("workspace.inboxDismissed")
-            : t("execution.questionAnswered", { answer: answered ?? "" })}
+            : expired
+              ? t("execution.questionExpired")
+              : t("execution.questionAnswered", { answer: answered ?? "" })}
         </p>
       </section>
     );

@@ -116,6 +116,7 @@ export const chatZh = {
   "errors.quota_exhausted":
     "当前模型服务的使用额度已用尽。请切换有可用额度的模型或账号，或等待额度恢复后继续。",
   "chat.changeModel": "更换模型",
+  "chat.continueOtherModel": "换个模型接着做",
   "chat.adjustModel": "调整模型或思考并接续",
   "errors.output_limit":
     "本次模型输出已达上限（包含思考），已自动续写 2 次仍超出，任务尚未完整交付。可让 Bot 分步做，或降低思考强度、更换模型后接续，已有成果会保留。",
@@ -476,6 +477,7 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "errors.quota_exhausted":
     "The current model service's usage quota is exhausted. Switch to a model or account with available quota, or continue after the quota resets.",
   "chat.changeModel": "Change model",
+  "chat.continueOtherModel": "Continue with another model",
   "chat.adjustModel": "Adjust model or thinking and continue",
   "errors.output_limit":
     "The model reached its output limit, including reasoning, even after 2 automatic continuations, so delivery is incomplete. Ask the Bot to work in smaller steps, lower thinking effort, or switch models to continue; existing work is preserved.",
