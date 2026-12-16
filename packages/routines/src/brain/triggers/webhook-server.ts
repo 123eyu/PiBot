@@ -8,6 +8,8 @@ import type { RoutineService } from "../service.ts";
 /** Preferred loopback port so webhook URLs stay stable across restarts; falls back to ephemeral port if busy. */
 const PREFERRED_PORT = 17890;
 const MAX_BODY_BYTES = 64 * 1024;
+/** A body over the limit is still read (and thrown away) up to here, so the sender gets its 413. */
+const MAX_DISCARDED_BYTES = 1024 * 1024;
 const MAX_PAYLOAD_CHARS = 4096;
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -52,14 +54,22 @@ function readBoundedBody(
     req.on("data", (chunk: Buffer) => {
       if (settled) return;
       bytes += chunk.length;
-      if (bytes > maxBytes) {
+      if (bytes <= maxBytes) {
+        chunks.push(chunk);
+        return;
+      }
+      chunks.length = 0;
+      // Closing the connection mid-upload would show the sender a broken connection, not the reason.
+      if (bytes > MAX_DISCARDED_BYTES) {
         req.destroy();
+        finish({ error: "payload_too_large" });
+      }
+    });
+    req.on("end", () => {
+      if (bytes > maxBytes) {
         finish({ error: "payload_too_large" });
         return;
       }
-      chunks.push(chunk);
-    });
-    req.on("end", () => {
       finish({ body: Buffer.concat(chunks).toString("utf8"), bytes });
     });
     req.on("error", () => {
