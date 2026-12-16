@@ -160,6 +160,9 @@ export function ModelStep({
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<{ action(): void }>();
   const [localModel, setLocalModel] = useState("");
+  // Saving a brand-new custom provider assigns a UUID while the form stays on the "new-custom"
+  // catalog slot so it does not remount and clear its "Connected" status.
+  const [createdCustomId, setCreatedCustomId] = useState<string>();
   const providers = current?.providers ?? [];
   const magpieDetected = magpie?.running === true;
   const allCatalog = providerCatalog(providers, t("setup.customLabel"), t("models.payAsYouGo"), t);
@@ -231,6 +234,8 @@ export function ModelStep({
             )
           : undefined;
 
+  const chosenProviderId = chosen?.id === "new-custom" ? createdCustomId : chosen?.id;
+
   const models = configuredTextModels(providers, current?.models ?? []).filter(
     (entry) =>
       (entry.provider !== MAGPIE_PROVIDER.id || magpieDetected || magpieSelected) &&
@@ -244,9 +249,11 @@ export function ModelStep({
               ? entry.provider === route.provider
               : mode === "chatgpt"
                 ? onPlan && entry.provider === CHATGPT_PLAN_PROVIDER
-                : chosen
-                  ? entry.provider === chosen.id
-                  : true),
+                : chosenProviderId
+                  ? entry.provider === chosenProviderId
+                  : chosen
+                    ? entry.provider === chosen.id
+                    : true),
   );
 
   const grouped = groupedProviderCatalog(catalog);
@@ -290,7 +297,11 @@ export function ModelStep({
   const fallbackFirst =
     !model &&
     models.length > 0 &&
-    (mode === "recommended" || mode === "chatgpt" || mode === "provider")
+    (mode === "recommended" ||
+      mode === "chatgpt" ||
+      mode === "provider" ||
+      mode === "magpie" ||
+      mode === "sponsor")
       ? JSON.stringify([models[0]?.provider, models[0]?.id])
       : "";
   const modelValue =
@@ -324,6 +335,7 @@ export function ModelStep({
     setDirty(false);
     setPending(undefined);
     setSelection(undefined);
+    setCreatedCustomId(undefined);
     setMode("recommended");
     setModel("");
   }, [directory.current]);
@@ -423,6 +435,7 @@ export function ModelStep({
     request(() => {
       setDirty(false);
       setSelection(undefined);
+      setCreatedCustomId(undefined);
       setModel("");
       setMode(next);
     });
@@ -543,9 +556,14 @@ export function ModelStep({
         ? t("welcome.model.proxyStatusSystem")
         : t("welcome.model.proxyStatusDirect");
 
+  const statusRenderedInline =
+    mode === "provider" ||
+    (mode === "magpie" && !!magpieProvider) ||
+    (mode === "sponsor" && !!chosen);
+
   return (
     <div className={styles.modelStep}>
-      <TaskStatus task={task} />
+      {!statusRenderedInline && <TaskStatus task={task} />}
       <TaskStatus task={confirmation} />
       {confirmation.error && (
         <div className={styles.inlineActions}>
@@ -703,8 +721,12 @@ export function ModelStep({
                     request(() => {
                       setDirty(false);
                       setModel("");
+                      setCreatedCustomId(undefined);
                       setSelection({ epoch, identity });
                     });
+                  }}
+                  onProviderSaved={(providerId) => {
+                    if (chosen?.id === "new-custom") setCreatedCustomId(providerId);
                   }}
                   selected={selected}
                   modelValue={modelValue}
@@ -726,6 +748,7 @@ export function ModelStep({
                     compact
                     hideTechnical
                   />
+                  <TaskStatus task={task} />
                   {modelPicker}
                 </div>
               )}
@@ -784,6 +807,7 @@ export function ModelStep({
                       hideTechnical
                       saved={modelPicker}
                     />
+                    <TaskStatus task={task} />
                   </div>
                 )}
               </div>

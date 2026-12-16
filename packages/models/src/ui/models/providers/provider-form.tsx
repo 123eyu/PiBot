@@ -44,6 +44,7 @@ export function ProviderForm({
   refresh,
   onDirtyChange,
   onConnectionChange,
+  onSaved,
   compact = false,
   hideTechnical = false,
   saved,
@@ -57,6 +58,7 @@ export function ProviderForm({
   refresh(): Promise<void>;
   onDirtyChange?(dirty: boolean): void;
   onConnectionChange?(identity: string, state: ConnectionState): void;
+  onSaved?(providerId: string): void;
   /**
    * Onboarding already names the provider (its route or provider picker) and shows the
    * task status, and a first run has nothing to manage yet; it keeps only the key path.
@@ -154,7 +156,6 @@ export function ProviderForm({
       aria-label={t("models.providerSettings")}
       className={compact ? styles.stack : `${styles.panel} ${styles.stack}`}
     >
-      {!compact && task.error && <TaskStatus task={task} />}
       {!compact && (
         <div className={detailStyles.providerHeading}>
           <span
@@ -223,7 +224,6 @@ export function ProviderForm({
               : t("models.keySaved", { hint: provider.keyHint })}
           </p>
         )}
-      {!compact && !task.error && <TaskStatus task={task} />}
       {provider.auth === "apiKey" ? (
         <>
           {provider.id === "openrouter" && (
@@ -348,6 +348,7 @@ export function ProviderForm({
           refresh={refresh}
           onDirtyChange={onDirtyChange}
           onConnectionChange={setConnection}
+          onSaved={onSaved}
         />
       ) : provider.available && provider.auth === "cloud" ? (
         <CloudProviderForm
@@ -363,6 +364,7 @@ export function ProviderForm({
           <p className={styles.note}>{t("models.cloudSoon")}</p>
         </>
       )}
+      {!compact && provider.auth !== "oauth" && <TaskStatus task={task} />}
       {!compact && provider.configured && provider.auth !== "oauth" && (
         <>
           {provider.auth === "apiKey" && (

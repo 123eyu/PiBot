@@ -1,6 +1,6 @@
 import { ProviderForm, ProviderRegion, type Task } from "@pibot/models/ui";
 import type { ModelInfo, Provider } from "@pibot/protocol";
-import { modelDisplayName, useComboboxText, useRpc, useT } from "@pibot/renderer-kit";
+import { modelDisplayName, TaskStatus, useComboboxText, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, Combobox, type ComboboxOption, Icon, OneLineText } from "@pibot/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { providerIdentity, requirePeer, saveKey, testProvider } from "../settings/operations.ts";
@@ -49,6 +49,7 @@ export interface QuickKeySetupProps {
   refresh(): Promise<{ providers: Provider[]; models: ModelInfo[] }>;
   onDirtyChange(dirty: boolean): void;
   onSelectProvider(identity: string): void;
+  onProviderSaved?(providerId: string): void;
   selected?: ModelInfo;
   modelValue: string;
   modelOptions: ComboboxOption[];
@@ -73,6 +74,7 @@ export function QuickKeySetup({
   refresh,
   onDirtyChange,
   onSelectProvider,
+  onProviderSaved,
   selected,
   modelValue,
   modelOptions,
@@ -241,18 +243,22 @@ export function QuickKeySetup({
             />
           )}
           {chosen && (
-            <ProviderForm
-              key={`${epoch}:${providerIdentity(chosen)}`}
-              provider={chosen}
-              task={task}
-              refresh={async () => {
-                await refresh();
-              }}
-              onDirtyChange={onDirtyChange}
-              compact
-              hideTechnical={chosen.auth === "apiKey"}
-              saved={chosen.auth === "apiKey" ? modelPicker : undefined}
-            />
+            <>
+              <ProviderForm
+                key={`${epoch}:${providerIdentity(chosen)}`}
+                provider={chosen}
+                task={task}
+                refresh={async () => {
+                  await refresh();
+                }}
+                onDirtyChange={onDirtyChange}
+                onSaved={onProviderSaved}
+                compact
+                hideTechnical={chosen.auth === "apiKey"}
+                saved={chosen.auth === "apiKey" ? modelPicker : undefined}
+              />
+              {chosen.auth !== "oauth" && <TaskStatus task={task} />}
+            </>
           )}
           {chosen && chosen.auth !== "apiKey" && (
             <>
@@ -438,6 +444,8 @@ export function QuickKeySetup({
             </div>
           </div>
         )}
+
+        <TaskStatus task={task} />
 
         {quickState.kind !== "invalid" && (
           <p className={styles.inlineSubNote}>
