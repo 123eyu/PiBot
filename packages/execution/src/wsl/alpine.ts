@@ -23,15 +23,25 @@ export const ALPINE_MIRRORS = [
 // https://dl-cdn.alpinelinux.org/alpine/v3.25/main/x86_64/ (also published for aarch64)
 const BUBBLEWRAP_PACKAGE = "bubblewrap=0.13.1-r1";
 const PROXY_PACKAGES = ["socat", "ca-certificates"] as const;
+/**
+ * What Bots reach for in ordinary work. The minimal image has none of them, so every such command
+ * failed with "not found". npm is published in the community repository.
+ */
+const TOOL_PACKAGES = ["python3", "nodejs", "npm", "git", "curl"] as const;
+const TOOL_PROGRAMS = ["python3", "node", "npm", "git", "curl"] as const;
+const TOOLS_TIMEOUT_SEC = 240;
 const ALPINE_ASSETS = {
   x64: {
     arch: "x86_64",
     size: 3715252,
+    /** Download size of every package added below with its dependencies (v3.25 index, 2026-12). */
+    packages: 46_985_185,
     sha256: "2ca566adec81d9e0002c2a50366c3a139236bfc9b5763165fd02809613bab568",
   },
   arm64: {
     arch: "aarch64",
     size: 4043683,
+    packages: 45_834_757,
     sha256: "d5b86450b26f7c28fd3a9384615e5b7054d1fb16addcabd8444478598dfb7672",
   },
 } as const;
@@ -58,6 +68,8 @@ export function wslAlpineRelease(arch: string) {
   return {
     version: ALPINE_VERSION,
     bytes: asset.size,
+    /** Everything setup downloads, for the note shown before it starts. */
+    setupBytes: asset.size + asset.packages,
     sha256: asset.sha256,
     url: `${ALPINE_MIRRORS[0]}${path}`,
     mirrors: ALPINE_MIRRORS.map((origin) => ({
@@ -232,7 +244,61 @@ export async function managedConfigured(
   const bwrap = await guestCommand(host, registration, ["/usr/bin/bwrap", "--version"], signal);
   if (bwrap.code !== 0 || bwrap.stdout.trim() !== "bubblewrap 0.13.1") return false;
   const socat = await guestCommand(host, registration, ["/usr/bin/socat", "-V"], signal);
-  return socat.code === 0;
+  return socat.code === 0 && (await toolsInstalled(host, registration, signal));
+}
+
+async function toolsInstalled(host: WslHost, registration: WslRegistration, signal: AbortSignal) {
+  const found = await guestCommand(
+    host,
+    registration,
+    [
+      "/bin/sh",
+      "-c",
+      'for tool in "$@"; do command -v "$tool" >/dev/null || exit 1; done',
+      "pibot-wsl",
+      ...TOOL_PROGRAMS,
+    ],
+    signal,
+  );
+  return found.code === 0;
+}
+
+/** Adds packages from the first mirror that delivers them all; signatures are checked by apk. */
+async function addPackages(
+  host: WslHost,
+  registration: WslRegistration,
+  signal: AbortSignal,
+  origins: readonly string[],
+  input: { repositories: readonly string[]; packages: readonly string[]; timeoutSec: number },
+) {
+  for (const origin of origins) {
+    if (signal.aborted) throw new WslError("wsl_cancelled");
+    const apk = await guestCommand(
+      host,
+      registration,
+      [
+        "/usr/bin/timeout",
+        "-k",
+        "5",
+        String(input.timeoutSec),
+        "/sbin/apk",
+        "--repositories-file",
+        "/dev/null",
+        ...input.repositories.flatMap((name) => [
+          "--repository",
+          `${origin}/alpine/${ALPINE_BRANCH}/${name}`,
+        ]),
+        "add",
+        "--no-cache",
+        ...input.packages,
+      ],
+      signal,
+      { root: true, timeout: (input.timeoutSec + 10) * 1000 },
+    );
+    if (apk.code === 0) return true;
+  }
+  if (signal.aborted) throw new WslError("wsl_cancelled");
+  return false;
 }
 
 export async function configureManaged(
@@ -260,39 +326,19 @@ export async function configureManaged(
     ? [preferredOrigin, ...ALPINE_MIRRORS.filter((origin) => origin !== preferredOrigin)]
     : [...ALPINE_MIRRORS];
 
-  let installed = false;
-  for (const origin of origins) {
-    if (signal.aborted) throw new WslError("wsl_cancelled");
-    const apk = await guestCommand(
-      host,
-      registration,
-      [
-        "/usr/bin/timeout",
-        "-k",
-        "5",
-        "90",
-        "/sbin/apk",
-        "--repositories-file",
-        "/dev/null",
-        "--repository",
-        `${origin}/alpine/${ALPINE_BRANCH}/main`,
-        "add",
-        "--no-cache",
-        BUBBLEWRAP_PACKAGE,
-        ...PROXY_PACKAGES,
-      ],
-      signal,
-      { root: true, timeout: 100_000 },
-    );
-    if (apk.code === 0) {
-      installed = true;
-      break;
-    }
-  }
-  if (!installed) {
-    if (signal.aborted) throw new WslError("wsl_cancelled");
-    throw new WslError("wsl_initialize_failed");
-  }
+  const isolation = await addPackages(host, registration, signal, origins, {
+    repositories: ["main"],
+    packages: [BUBBLEWRAP_PACKAGE, ...PROXY_PACKAGES],
+    timeoutSec: 90,
+  });
+  if (!isolation) throw new WslError("wsl_initialize_failed");
+  // A separate step, so a slow connection fails with its own reason and a retry keeps what is here.
+  const tools = await addPackages(host, registration, signal, origins, {
+    repositories: ["main", "community"],
+    packages: TOOL_PACKAGES,
+    timeoutSec: TOOLS_TIMEOUT_SEC,
+  });
+  if (!tools) throw new WslError("wsl_tools_failed");
 
   const terminated = await host.run(host.program, ["--terminate", registration.name], signal);
   if (terminated.code !== 0 || !(await managedConfigured(host, registration, signal)))

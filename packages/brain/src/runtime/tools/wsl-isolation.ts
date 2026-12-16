@@ -349,7 +349,7 @@ export class WslIsolation {
         if (release)
           this.download = {
             version: release.version,
-            bytes: release.bytes,
+            bytes: release.setupBytes,
             origin: "dl-cdn.alpinelinux.org",
           };
       } catch (error) {

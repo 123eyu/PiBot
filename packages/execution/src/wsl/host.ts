@@ -37,6 +37,7 @@ export type WslFailure =
   | "wsl_checksum_mismatch"
   | "wsl_import_failed"
   | "wsl_initialize_failed"
+  | "wsl_tools_failed"
   | "wsl_unregister_failed"
   | "wsl_path_unsupported";
 

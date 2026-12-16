@@ -20,7 +20,7 @@ export const wslIsolationZh = {
   "permissions.wsl.firstTitle": "给 Bot 的命令开启隔离？",
   "permissions.wsl.managedTitle": "使用 Pi Bot 自己的发行版",
   "permissions.wsl.download":
-    "从 {origin} 下载 Alpine {version}（约 {size} MB），校验后放进 Pi Bot 专用的发行版，并安装 bubblewrap。",
+    "从 {origin} 下载 Alpine {version}、隔离组件和常用工具（Python、Node、npm、Git、curl），共约 {size} MB，校验后放进 Pi Bot 专用的发行版。装好后约占 130 MB。",
   "permissions.wsl.turnOffWhere": "可以随时在「设置 → 权限」关闭隔离或更换发行版。",
   "permissions.wsl.consent": "启用隔离",
   "permissions.wsl.enableTitle": "开启 WSL，让命令可以隔离运行",
@@ -35,7 +35,7 @@ export const wslIsolationZh = {
   "permissions.wsl.progress.downloading": "正在下载隔离环境（{percent}%）…",
   "permissions.wsl.progress.downloadingMirror": "正在从 {mirror} 下载隔离环境（{percent}%）…",
   "permissions.wsl.progress.importing": "正在导入专用发行版到 WSL…",
-  "permissions.wsl.progress.configuring": "正在安装隔离组件（bubblewrap 与代理中继）…",
+  "permissions.wsl.progress.configuring": "正在安装隔离组件和常用工具，网络慢时要几分钟…",
   "permissions.wsl.progress.verifying": "正在进行隔离实测…",
   "permissions.wsl.progress.installing_native": "正在安装 Windows 原生沙箱（需要一次管理员确认）…",
   "permissions.wsl.progress.uninstalling_native":
@@ -86,6 +86,8 @@ export const wslIsolationZh = {
   "permissions.wsl.reason.wsl_checksum_mismatch": "下载的文件校验失败，请重试。",
   "permissions.wsl.reason.wsl_import_failed": "导入发行版失败，请重新检测。",
   "permissions.wsl.reason.wsl_initialize_failed": "准备发行版失败，请重新选择。",
+  "permissions.wsl.reason.wsl_tools_failed":
+    "常用工具没下载完，隔离还没开启。请检查网络后重试，已下载的部分会保留。",
   "permissions.wsl.reason.wsl_unregister_failed": "没能移除专用发行版，请重新检测。",
   "permissions.wsl.reason.wsl_path_unsupported": "数据目录或工作文件夹不在 WSL 可用的本地盘上。",
   "permissions.wsl.reason.wsl_install_denied": "Windows 管理员确认已取消。",
@@ -181,7 +183,7 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
   "permissions.wsl.firstTitle": "Isolate the Bot’s commands?",
   "permissions.wsl.managedTitle": "Use Pi Bot’s distribution",
   "permissions.wsl.download":
-    "Download Alpine {version} (about {size} MB) from {origin}. Pi Bot verifies it, imports a dedicated distribution, and installs bubblewrap.",
+    "Download Alpine {version}, the isolation packages and common tools (Python, Node, npm, Git, curl) from {origin}, about {size} MB in total. Pi Bot verifies them and keeps them in its own distribution, which takes about 130 MB.",
   "permissions.wsl.turnOffWhere":
     "You can turn isolation off or change distributions in Settings → Permissions.",
   "permissions.wsl.consent": "Turn on isolation",
@@ -201,7 +203,7 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
     "Downloading isolation environment from {mirror} ({percent}%)…",
   "permissions.wsl.progress.importing": "Importing dedicated distribution into WSL…",
   "permissions.wsl.progress.configuring":
-    "Installing isolation packages (bubblewrap and proxy relay)…",
+    "Installing isolation packages and common tools. This can take a few minutes on a slow connection…",
   "permissions.wsl.progress.verifying": "Running isolation self-tests…",
   "permissions.wsl.progress.installing_native":
     "Installing Windows native sandbox (one administrator confirmation)…",
@@ -263,6 +265,8 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
     "The distribution could not be imported. Check again.",
   "permissions.wsl.reason.wsl_initialize_failed":
     "Setup failed for this distribution. Select it again.",
+  "permissions.wsl.reason.wsl_tools_failed":
+    "The common tools did not finish downloading, so isolation is still off. Check your connection and try again. What was already downloaded is kept.",
   "permissions.wsl.reason.wsl_unregister_failed":
     "The managed distribution could not be removed. Check again.",
   "permissions.wsl.reason.wsl_path_unsupported":
