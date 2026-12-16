@@ -224,6 +224,16 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     state.metadataLoading ||
     state.metadataError ||
     !!state.appendUncertain;
+  const sendingWaits =
+    sendingBlocked &&
+    !topic.locked &&
+    !retryDraft.failed &&
+    !disconnected &&
+    !state.historyError &&
+    !state.pending &&
+    !state.stopping &&
+    !state.metadataError &&
+    !state.appendUncertain;
   const draftLocked =
     topic.locked ||
     disconnected ||
@@ -335,6 +345,7 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     workplaceName,
     toolPaths,
     sendingBlocked,
+    sendingWaits,
     draftLocked,
     model,
     activeModelOverride,

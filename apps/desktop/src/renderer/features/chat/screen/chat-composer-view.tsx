@@ -84,6 +84,7 @@ export function renderChatComposer(
     workplaceSettings,
     openSettings,
     send,
+    sendNow,
     nextReply,
     requestKey,
     compactRequested,
@@ -442,7 +443,7 @@ export function renderChatComposer(
               if (browseInputHistory(event, composing.current)) return;
               if (shouldSend(event.nativeEvent, composing.current)) {
                 event.preventDefault();
-                if (!sendingBlocked) void send(text, undefined, undefined, true);
+                sendNow();
               }
             }}
           />
