@@ -43,6 +43,7 @@ import {
 } from "../wsl/network-proxy.ts";
 import { wslAppDataPathAllowed, wslPath } from "../wsl/paths.ts";
 import { runWslProcess } from "../wsl/process.ts";
+import { gitMountArgs, wslGitMounts } from "../wsl/protected-mounts.ts";
 import { cachedSelfTest } from "../wsl/self-test.ts";
 import { readWslState, wslPaths } from "../wsl/state.ts";
 import type { ExternalAgentLaunch } from "./external-agent-process.ts";
@@ -589,7 +590,10 @@ export async function startWslExternalAgent(
     options.sandbox.allowances.readOnly,
     "readOnly",
   );
-  const gitDirs = await gitMetadataDirs(canonicalRoots, options.signal);
+  const gitMounts = await wslGitMounts(
+    await gitMetadataDirs(canonicalRoots, options.signal),
+    options.signal,
+  );
 
   let hostProxy: WslNetworkProxy | undefined;
   let proxyMode: "none" | "direct" | "hvsocket" = "none";
@@ -665,15 +669,12 @@ export async function startWslExternalAgent(
     }
   }
 
-  // Mount workspace write roots (R/W) and protect .git metadata (R/O).
+  // Mount workspace write roots (R/W); Git hooks and settings inside them stay read-only.
   for (const root of canonicalRoots) {
     const mapped = wslPath(root);
     bwrapArgs.push("--bind", mapped, mapped);
   }
-  for (const gitDir of gitDirs) {
-    const mapped = wslPath(gitDir);
-    bwrapArgs.push("--ro-bind", mapped, mapped);
-  }
+  bwrapArgs.push(...gitMountArgs(gitMounts, wslPath));
   for (const readRoot of guestReadRoots) {
     bwrapArgs.push("--ro-bind", readRoot, readRoot);
   }

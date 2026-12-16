@@ -5,6 +5,7 @@ import { ExecError, type RunCommandOptions } from "../core/types.ts";
 import { windowsPathName, windowsWithin } from "../core/windows-paths.ts";
 import { verifyCommandAliases } from "../sandbox/workspace.ts";
 import { wslAppDataPathAllowed, wslPath } from "./paths.ts";
+import { hardLinkMounts, privateLinkNames, wslGitMounts } from "./protected-mounts.ts";
 
 const within = (parent: string, child: string) =>
   windowsWithin(windowsPathName(parent, []), windowsPathName(child, []));
@@ -59,10 +60,14 @@ type FsManifest = Pick<
   NonNullable<SandboxRuntimeConfig["filesystem"]>,
   "allowRead" | "allowWrite" | "denyRead" | "denyWrite"
 >;
-type WslManifest = FsManifest & { hiddenDirectories: ReadonlySet<string> };
-type Mount = { path: string; access: "write" | "read" | "hide" };
+type WslManifest = FsManifest & {
+  hiddenDirectories: ReadonlySet<string>;
+  /** Guest paths that do not exist yet and must stay empty. */
+  emptyDirectories: readonly string[];
+};
+type Mount = { path: string; access: "write" | "read" | "hide" | "empty" };
 
-function literalMounts(manifest: FsManifest): Mount[] {
+function literalMounts(manifest: WslManifest): Mount[] {
   const byPath = new Map<string, Mount>();
   const append = (items: FsManifest["allowRead"], access: Mount["access"]) => {
     for (const item of items ?? []) {
@@ -76,6 +81,8 @@ function literalMounts(manifest: FsManifest): Mount[] {
   append(manifest.allowRead, "read");
   append(manifest.denyWrite, "read");
   append(manifest.denyRead, "hide");
+  for (const path of manifest.emptyDirectories)
+    byPath.set(path.toLowerCase(), { path, access: "empty" });
   return [...byPath.values()].sort((a, b) => a.path.length - b.path.length);
 }
 
@@ -161,14 +168,33 @@ export async function wslCommandManifest(
     undefined,
     true,
   );
-  if (aliases.length > 256) throw new ExecError("isolation_scan_limit");
+  const secret = await privateLinkNames(aliases, policy.privateReads, signal);
+  const secrets = new Set(secret);
+  const linked = hardLinkMounts(
+    aliases.filter((path) => !secrets.has(path)),
+    mounted,
+  );
+  // Only a repository the command may write in gets writable metadata.
+  const closed = [...denied, ...read, ...hidden];
+  const open = git.filter(
+    (path) =>
+      write.some((root) => within(root, path)) && !closed.some((root) => within(root, path)),
+  );
+  const repositories = await wslGitMounts(open, signal);
+  const opened = new Set(open);
   const literal = (path: string) => ({ path, literal: true as const });
   return {
     allowRead: [...read, ...grants].map(literal),
-    allowWrite: write.map(literal),
-    denyRead: [...hidden, ...aliases].map(literal),
+    allowWrite: [...write, ...repositories.writable].map(literal),
+    denyRead: [...hidden, ...secret].map(literal),
     hiddenDirectories,
-    denyWrite: [...denied, ...git].map(literal),
+    emptyDirectories: repositories.empty.map(wslPath),
+    denyWrite: [
+      ...denied,
+      ...git.filter((path) => !opened.has(path)),
+      ...repositories.readonly,
+      ...linked,
+    ].map(literal),
   };
 }
 
@@ -209,6 +235,7 @@ export function wslBubblewrapArgs(manifest: WslManifest, cwd: string, proxy?: { 
     if (access === "hide" && manifest.hiddenDirectories.has(path.toLowerCase()))
       args.push("--tmpfs", path);
     else if (access === "hide") args.push("--ro-bind", "/dev/null", path);
+    else if (access === "empty") args.push("--tmpfs", path, "--remount-ro", path);
     else args.push(access === "write" ? "--bind" : "--ro-bind", path, path);
   }
   args.push(
