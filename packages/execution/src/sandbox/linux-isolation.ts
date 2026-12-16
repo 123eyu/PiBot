@@ -24,6 +24,7 @@ export async function linuxIsolationFailure(probe: IsolationProbe) {
     if (
       settings.apparmor === 1 &&
       (stderr === "bwrap: namespace creation denied" ||
+        stderr === "bwrap: namespace without privileges" ||
         stderr === "apply-seccomp: unshare(CLONE_NEWUSER)" ||
         stderr?.startsWith("apply-seccomp: write /proc/self/"))
     )
