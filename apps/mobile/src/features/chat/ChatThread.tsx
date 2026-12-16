@@ -501,7 +501,15 @@ export function ChatThread({
           <ResultLine
             icon={approval.status === "allowed" ? "check" : "shield"}
             ok={approval.status === "allowed"}
-            text={`${name} · ${shared(approval.superseded ? "approval.superseded" : `approval.${approval.status}`)}`}
+            text={`${name} · ${
+              !approval.superseded &&
+              page.approvals.answeredHere.has(approval.id) &&
+              (approval.status === "allowed" || approval.status === "denied")
+                ? t(approval.status === "allowed" ? "receiptPhoneAllowed" : "receiptPhoneDenied")
+                : shared(
+                    approval.superseded ? "approval.superseded" : `approval.${approval.status}`,
+                  )
+            }`}
           />
         ) : (
           <>

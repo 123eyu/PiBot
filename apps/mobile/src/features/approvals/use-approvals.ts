@@ -12,6 +12,8 @@ import { confirmLocally } from "../../runtime/local-auth.ts";
 import { useAction } from "../../runtime/use-action.ts";
 import { STORED_APPROVALS, StoredApprovalsSchema, storeKeys } from "../../storage/phone-store.ts";
 
+/** Enough for every card a chat shows; older answers just read as plain results. */
+const ANSWERED_HERE = 200;
 /** No answer came back because the link went away, not because the computer refused. */
 function lostWithLink(error: unknown) {
   if (error instanceof RpcError)
@@ -88,6 +90,10 @@ export function useApprovalsState() {
   const [remember, setRemember] = useState<Record<string, boolean>>({});
   // Dispatch cards' "auto-approve this task" starts ticked (owner 2026-12-02); this holds the unticks.
   const [autoTaskOff, setAutoTaskOff] = useState<Record<string, boolean>>({});
+  // Cards this phone answered in this session, so their result line can say 「在手机上」. The
+  // computer's records do not say which device answered, so only this phone's own answers are
+  // marked; a restart forgets them and the line falls back to the plain result.
+  const [answeredHere, setAnsweredHere] = useState<ReadonlySet<string>>(() => new Set());
   const [unsent, setUnsent] = useState<{
     approval: Approval;
     decision: "allow" | "deny";
@@ -307,6 +313,8 @@ export function useApprovalsState() {
       }
       signal.throwIfAborted();
       show(itemsRef.current.filter((a) => a.id !== approval.id));
+      if (!result.superseded)
+        setAnsweredHere((current) => new Set([...current, approval.id].slice(-ANSWERED_HERE)));
       // The computer closed a paused card whose conversation moved on; nothing ran.
       return result.superseded ? ("superseded" as const) : decision;
     });
@@ -342,6 +350,8 @@ export function useApprovalsState() {
     setRemember,
     autoTaskOff,
     setAutoTaskOff,
+    /** Ids of cards answered on this phone in this session. */
+    answeredHere,
     /** The answer the link lost, shown on its card with a retry. */
     unsent,
     retryUnsent: () =>
