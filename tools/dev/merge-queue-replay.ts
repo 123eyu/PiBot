@@ -22,7 +22,7 @@ const AREAS: ReadonlyArray<readonly [RegExp, readonly string[]]> = [
   [/^apps\/desktop\//, ["smoke"]],
 ];
 
-function replayItems(catalog: readonly ReplayItem[], paths: string[]): string[] {
+function replayItems(catalog: readonly ReplayItem[], paths: string[]): ReplayItem[] {
   const tags = new Set<string>();
   const changed = new Set(paths);
   for (const path of paths) {
@@ -34,8 +34,7 @@ function replayItems(catalog: readonly ReplayItem[], paths: string[]): string[] 
   }
   return catalog
     .filter((item) => !item.interactive)
-    .filter((item) => changed.has(item.flow.modulePath) || item.tags.some((tag) => tags.has(tag)))
-    .map((item) => item.id);
+    .filter((item) => changed.has(item.flow.modulePath) || item.tags.some((tag) => tags.has(tag)));
 }
 
 function installDriverOverlay(sourceRoot: string, worktree: string) {
@@ -79,12 +78,23 @@ export async function replayChangedAreas(input: {
   const { REPLAY_CATALOG } = (await import(pathToFileURL(catalogPath).href)) as {
     REPLAY_CATALOG: readonly ReplayItem[];
   };
-  const items = replayItems(REPLAY_CATALOG, paths);
-  if (!items.length) {
+  const matching = replayItems(REPLAY_CATALOG, paths);
+  if (!matching.length) {
     report("Replay skipped (no automatic replay items match the changed areas).");
     return;
   }
   installDriverOverlay(sourceRoot, child.cwd);
+  // Items are passed on by id, and an id whose flow is missing fails the replay. Leave out the
+  // maintainer flows this machine does not have.
+  const items: string[] = [];
+  const missing: string[] = [];
+  for (const item of matching)
+    (existsSync(join(child.cwd, item.flow.modulePath)) ? items : missing).push(item.id);
+  if (missing.length) report(`Replay skips flows not in this checkout: ${missing.join(", ")}`);
+  if (!items.length) {
+    report("Replay skipped (no matching flow is in this checkout).");
+    return;
+  }
   report(`Replaying ${items.join(", ")}`);
   // Select by item ID after matching tags so deliberately interactive items stay out of the queue.
   return queuePnpm(

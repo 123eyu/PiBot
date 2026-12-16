@@ -90,6 +90,9 @@ Options:
   --json              Emit machine-readable JSON output.
   -h, --help          Show this help.
 
+Flows that are not in this checkout (maintainer flows) are skipped with one line naming them; asking
+for such a flow by id fails.
+
 Examples:
   pnpm acceptance:replay --list
   pnpm acceptance:replay --dry-run --only routines

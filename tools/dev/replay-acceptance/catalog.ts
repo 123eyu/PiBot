@@ -425,6 +425,27 @@ export function selectCatalogItems(
   return selected;
 }
 
+/**
+ * Drops items whose flow module is not in this checkout. Maintainer flows are missing from the
+ * public repository, so a tag or the default selection skips them; an item asked for by id stays
+ * and fails validation, because the caller expects that exact flow to run.
+ */
+export function withoutMissingFlows(
+  items: readonly ReplayItem[],
+  only: readonly string[],
+  repoRoot: string,
+): { available: ReplayItem[]; missing: ReplayItem[] } {
+  const named = new Set(only.map((token) => token.trim().toLowerCase()));
+  const available: ReplayItem[] = [];
+  const missing: ReplayItem[] = [];
+  for (const item of items) {
+    const skip =
+      !named.has(item.id.toLowerCase()) && !existsSync(resolve(repoRoot, item.flow.modulePath));
+    (skip ? missing : available).push(item);
+  }
+  return { available, missing };
+}
+
 export async function validateCatalogItems(
   items: readonly ReplayItem[],
   repoRoot: string,
