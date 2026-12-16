@@ -82,6 +82,8 @@
 
 ## Webhook：让别的程序触发，或把结果推出去
 
+![例行任务里的 Webhook 触发](../images/zh/routine-webhook.png)
+
 Webhook 是程序之间用网址互相通知的方式。两个方向互相独立，可以只用一个。
 
 **由别的程序触发**

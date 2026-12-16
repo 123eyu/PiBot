@@ -172,6 +172,8 @@ PowerShell、`.exe` 程序、后台命令和网络盘上的文件夹不在 WSL �
 
 ## 判断模型（Jev）
 
+![判断模型（Jev）设置](../images/zh/settings-judgment.png)
+
 Jev 是 TypeSafe 公司的一个小模型，不聊天，只回答「是不是、有多大可能」这类问题。Pi Bot 可以用它多检查一遍，或少弹几次确认。它**默认关闭**，要自己填 TypeSafe 的 API Key；关着、断网或超时的时候，Pi Bot 按原来的规则工作。
 
 1. 打开 设置 › 判断模型（Jev），填好 Key，点「保存密钥」。

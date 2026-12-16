@@ -168,7 +168,10 @@ Bots can run commands in the background, such as a local preview server. The cha
 ### Start, inspect, and stop a local preview
 
 1. Verify the working folder below the message box and switch to Execute. In a test project, ask: “Run a local preview in the background. Listen only on 127.0.0.1 and tell me the port.”
-2. On the approval card, verify the command, directory, and port. Choose Allow if they match the task.
+2. When **Commands inside the sandbox** is set to **Ask every time** (or on a system without a sandbox), verify the command, directory and port on the approval card and choose **Allow** if they match the task.
+
+![Confirming a background preview command](../images/en/background-approval.png)
+
 3. The green Running in background card appears. Use Open … in Bot browser to preview the detected port, or See output to inspect the logs.
 
 ![Running in background card with the preview port, output and stop controls](../images/en/background-command.png)
@@ -177,7 +180,7 @@ Bots can run commands in the background, such as a local preview server. The cha
 
 If the card shows a process without a port, check the output for a port conflict or missing runtime. Request a different port and review the new approval. The browser shortcut appears for detected loopback listeners started by the Bot.
 
-Background commands run for up to 2 hours by default (Settings › Data & network › Background commands › Total time limit), and also end when you stop them, delete the chat, archive the Bot or quit the app. They may only listen on this computer (127.0.0.1). Starting one always needs your approval.
+Background commands run for up to 2 hours by default (Settings › Data & network › Background commands › Total time limit), and also end when you stop them, delete the chat, archive the Bot or quit the app. They may only listen on this computer (127.0.0.1). Under the default sandbox setting (**Don't ask**), sandboxed background dev servers start without asking; when **Commands inside the sandbox** is set to ask or without a sandbox, starting one asks for your approval.
 
 ## Choose a browser
 

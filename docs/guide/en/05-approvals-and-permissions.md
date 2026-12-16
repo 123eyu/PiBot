@@ -172,6 +172,8 @@ The first time you turn on auto-approve mode on a Windows computer without isola
 
 ## Judgment model (Jev)
 
+![Judgment model (Jev) settings](../images/en/settings-judgment.png)
+
 Jev is a small model from the company TypeSafe. It doesn't chat; it answers questions such as "is this so, and how likely?". Pi Bot can use it for an extra check, or to ask you less often. It is **off by default** and needs your own TypeSafe API key. While it's off, offline or too slow, Pi Bot works by its usual rules.
 
 1. Open Settings › Judgment model (Jev), enter the key and click **Save key**.
