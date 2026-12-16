@@ -423,7 +423,7 @@ export const remoteEn = {
   "remote.phoneControl.noteCode.build_unsupported":
     "This phone's Pi Bot version cannot be operated",
   "remote.phoneControl.noteCode.switch_off":
-    "Turn on \u201cAccessibility actions\u201d in Pi Bot on the phone",
+    "Turn on \u201cLet Bots operate this phone\u201d in Pi Bot on the phone",
   "remote.phoneControl.noteCode.accessibility_off":
     "Turn on Pi Bot in the phone's Accessibility settings",
   "remote.phoneControl.noteCode.ios_unsupported": "The Pi Bot phone app cannot operate an iPhone",

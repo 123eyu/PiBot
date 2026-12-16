@@ -42,6 +42,7 @@ export const phoneDataZh = {
   phoneControlStoppedBanner: "已停止 Bot 操作手机",
   phoneControlPausedBanner: "已暂停，你可以先用手机",
   phoneControlContinue: "继续",
+  phoneControlSwitchFirst: "先在 Pi Bot 里打开「让 Bot 操作这台手机」，再来开这个开关",
   phoneControlCaptureTitle: "Pi Bot 截屏授权已开启",
   phoneControlCaptureBody: "用于 Bot 操作手机时在审批卡上附截图。点「停止」可立即收回。",
   phoneControlIosUnsupported:
@@ -128,6 +129,8 @@ export const phoneDataEn: Record<keyof typeof phoneDataZh, string> = {
   phoneControlStoppedBanner: "Bots stopped on this phone",
   phoneControlPausedBanner: "Paused while you use the phone",
   phoneControlContinue: "Continue",
+  phoneControlSwitchFirst:
+    "First turn on “Let Bots operate this phone” in Pi Bot, then come back to this switch",
   phoneControlCaptureTitle: "Pi Bot screen capture active",
   phoneControlCaptureBody: "Optional screenshots for approval cards. Tap Stop to revoke.",
   phoneControlIosUnsupported:

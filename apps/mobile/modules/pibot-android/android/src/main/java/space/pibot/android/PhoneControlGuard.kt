@@ -112,6 +112,8 @@ object PhoneControlGuard {
   )
   private val SETTINGS_PACKAGE = Regex("settings|securitycenter|permission", RegexOption.IGNORE_CASE)
 
+  fun isSettingsApp(pkg: String): Boolean = SETTINGS_PACKAGE.containsMatchIn(pkg)
+
   private val PAY_SCHEME_PATTERN = Regex(
     "^(?:(?:upi|alipays?|paypal|bitcoin|ethereum|wxpay|cashme|phonepe|paytmmp|tez):|weixin://wxpay)",
     RegexOption.IGNORE_CASE,

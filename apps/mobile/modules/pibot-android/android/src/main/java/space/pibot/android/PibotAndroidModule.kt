@@ -151,8 +151,8 @@ class PibotAndroidModule : Module() {
       val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       context.startActivity(intent)
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("disableAccessibilityService") {
-      PibotAccessibilityService.disableSelfNow()
+    AsyncFunction("disableAccessibilityService") { hint: String?, page: String? ->
+      PibotAccessibilityService.disableSelfNow(hint, page)
       PhoneScreenCapture.release(context)
       Unit
     }.runOnQueue(Queues.MAIN)

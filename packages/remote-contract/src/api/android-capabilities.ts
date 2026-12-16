@@ -11,7 +11,7 @@ export const ANDROID_PHONE_CAPABILITIES = [
     id: "phone.ui",
     version: 1,
     key: "ui",
-    name: { zh: "无障碍操作", en: "Accessibility actions" },
+    name: { zh: "让 Bot 操作这台手机", en: "Let Bots operate this phone" },
   },
   { id: "phone.shell", version: 1, key: "shell", name: { zh: "Shizuku", en: "Shizuku" } },
 ] as const;

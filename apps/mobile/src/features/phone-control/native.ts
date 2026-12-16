@@ -24,7 +24,11 @@ export interface PhoneControlStatus {
 export interface PhoneControlNative {
   status(signal?: AbortSignal): Promise<PhoneControlStatus>;
   openAccessibilitySettings(): Promise<void>;
-  disableAccessibilityService(): Promise<void>;
+  /**
+   * `explain`: the person just turned the service on in Android Settings; say why it goes off
+   * again and open this page of Pi Bot over Settings.
+   */
+  disableAccessibilityService(explain?: { page: string }): Promise<void>;
   requestScreenCapture(): Promise<boolean>;
   stopScreenCapture(): Promise<void>;
   /** `run` is the computer's opaque token for the Bot run; a Stop holds for that run. */
@@ -78,6 +82,7 @@ function bannerStrings(language: "zh" | "en") {
     stop: t("phoneControlStopButton"),
     paused: t("phoneControlPausedBanner"),
     resume: t("phoneControlContinue"),
+    switchFirst: t("phoneControlSwitchFirst"),
     captureTitle: t("phoneControlCaptureTitle"),
     captureBody: t("phoneControlCaptureBody"),
   };
@@ -170,8 +175,11 @@ export function createNativePhoneControl(
     async openAccessibilitySettings() {
       await openAccessibilitySettings?.();
     },
-    async disableAccessibilityService() {
-      await disableAccessibilityService?.();
+    async disableAccessibilityService(explain) {
+      await disableAccessibilityService?.(
+        explain ? bannerStrings(getLanguage()).switchFirst : null,
+        explain?.page ?? null,
+      );
     },
     async requestScreenCapture() {
       const copy = bannerStrings(getLanguage());

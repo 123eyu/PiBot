@@ -70,7 +70,7 @@ export interface PibotAndroidModule {
     operating: boolean;
   }>;
   openAccessibilitySettings?(): Promise<void>;
-  disableAccessibilityService?(): Promise<void>;
+  disableAccessibilityService?(hint: string | null, page: string | null): Promise<void>;
   requestScreenCapture?(
     title: string,
     body: string,
