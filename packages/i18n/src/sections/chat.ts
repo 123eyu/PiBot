@@ -163,7 +163,7 @@ export const chatZh = {
   "chat.additionHint.steer": "在当前步骤后的安全边界补充，不会瞬间打断或另开任务。",
   "chat.additionHint.followUp": "等当前回复和工具工作结束后，在同一任务中继续处理。",
   "chat.additionWaiting": "先处理审批；这条消息会在审批处理后作为新请求发送。",
-  "chat.runQueued": "{name} · 排队中",
+  "chat.runQueued": "{name} · 排在后面",
   "chat.additionState.queued": "等待送入当前任务",
   "chat.additionState.queuedFollowUp": "等待任务结束后处理",
   "chat.addition.switchToFollowUp": "改为等任务结束后",
@@ -535,7 +535,7 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
     "Handled in the same task after the current reply and tool work finish.",
   "chat.additionWaiting":
     "Handle the approval first; this message will be sent as a new request after it is resolved.",
-  "chat.runQueued": "{name} · Queued",
+  "chat.runQueued": "{name} · Up next",
   "chat.additionState.queued": "Waiting to enter the current task",
   "chat.additionState.queuedFollowUp": "Waiting until the current task ends",
   "chat.addition.switchToFollowUp": "Handle after the task instead",
