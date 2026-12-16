@@ -117,7 +117,7 @@ describe("welcome and settings static rendering", () => {
       expect(nav).toContain(t("settings.browser"));
       expect(nav).toContain(t("settings.general"));
       expect(nav).toContain(t("settings.models").replaceAll("&", "&amp;"));
-      expect(html).toContain(t("setup.close"));
+      expect(html).toContain(t("settings.back.chat"));
       // The proxy switch now lives in Data & Network.
       expect(html.match(/role="switch"/g)).toHaveLength(4);
     },
