@@ -345,8 +345,9 @@ async function installManaged(
     packages: [BUBBLEWRAP_PACKAGE, ...PROXY_PACKAGES],
     timeoutSec: 90,
   });
-  if (!isolation) throw new WslError("wsl_initialize_failed");
-  // A separate step, so a slow connection fails with its own reason and a retry keeps what is here.
+  // Nearly always the connection, so both downloads say so instead of "choose another distribution".
+  if (!isolation) throw new WslError("wsl_tools_failed");
+  // A separate step, so a retry after a slow connection keeps what is already here.
   const tools = await addPackages(host, registration, signal, origins, {
     repositories: ["main", "community"],
     packages: TOOL_PACKAGES,
