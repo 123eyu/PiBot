@@ -34,8 +34,24 @@ export const TRAY_POPOVER_PAGE_HTML = `<!doctype html><html><head><meta charset=
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font-sans);user-select:none;cursor:default;-webkit-font-smoothing:antialiased}
 #host{display:inline-flex;flex-direction:column;padding:${TOP_SHADOW_PAD}px 10px ${BOTTOM_SHADOW_PAD}px}
+#host[data-platform="darwin"]{padding:0}
 .popover{width:316px;padding:6px;border-radius:12px;background:var(--card);color:var(--text);
   border:1px solid var(--b2);box-shadow:var(--shadow-soft);display:flex;flex-direction:column;gap:1px}
+#host[data-platform="darwin"] .popover{
+  background:color-mix(in srgb,var(--card) 36%,transparent);
+  border:1px solid color-mix(in srgb,var(--glass-edge) 60%,transparent);
+  box-shadow:none;
+}
+[data-theme="dark"] #host[data-platform="darwin"] .popover{
+  background:color-mix(in srgb,var(--card) 42%,transparent);
+  border:1px solid color-mix(in srgb,var(--b2) 85%,transparent);
+}
+#host[data-platform="darwin"] .subpanel{
+  background:color-mix(in srgb,var(--tert) 62%,transparent);
+}
+#host[data-platform="darwin"] .divider{
+  background:color-mix(in srgb,var(--text) 11%,transparent);
+}
 #host[data-visible="true"][data-platform="darwin"] .popover{animation:popover-down var(--dur-quick) var(--ease-out) both}
 #host[data-visible="true"][data-platform="win32"] .popover{animation:popover-up var(--dur-quick) var(--ease-out) both}
 .section-header{padding:6px 10px 4px;font-size:var(--font-size-small);font-weight:500;line-height:1.3;
@@ -139,9 +155,10 @@ function positionPopover(
   const anchorX = validAnchor ? validAnchor.x + Math.round(validAnchor.width / 2) : cursor.x;
   const anchorTop = validAnchor ? validAnchor.y : cursor.y;
   const anchorBottom = validAnchor ? validAnchor.y + validAnchor.height : cursor.y;
+  const isMac = process.platform === "darwin";
   // Align popover's right side near the tray icon (matching Design 12), clamped cleanly inside workArea.
   const desiredX = validAnchor
-    ? validAnchor.x + validAnchor.width - width + 16
+    ? validAnchor.x + validAnchor.width - width + (isMac ? 6 : 16)
     : anchorX - Math.round(width / 2);
   const x = Math.round(
     Math.min(
@@ -153,8 +170,8 @@ function positionPopover(
   // Top bar (macOS menu bar / top panel) opens downward; bottom bar (Windows taskbar) opens upward.
   const inBottomHalf = anchorTop > area.y + area.height / 2;
   const desiredY = inBottomHalf
-    ? Math.min(anchorTop, area.y + area.height) - height + BOTTOM_SHADOW_PAD - 6
-    : Math.max(anchorBottom, area.y) - TOP_SHADOW_PAD + 4;
+    ? Math.min(anchorTop, area.y + area.height) - height + (isMac ? -6 : BOTTOM_SHADOW_PAD - 6)
+    : Math.max(anchorBottom, area.y) + (isMac ? 6 : -TOP_SHADOW_PAD + 4);
   const y = Math.round(
     Math.min(Math.max(desiredY, area.y), Math.max(area.y, area.y + area.height - height)),
   );
@@ -245,11 +262,24 @@ export function createTrayPopoverWindow(options: {
     session
       .fromPartition(PARTITION)
       .setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    const isMac = process.platform === "darwin";
     const created = new BrowserWindow({
       ...positionPopover(screen, anchor, size),
       show: false,
       frame: false,
-      transparent: true,
+      transparent: !isMac,
+      ...(isMac
+        ? {
+            type: "panel",
+            vibrancy: "menu",
+            visualEffectState: "active",
+            backgroundColor: "#00000000",
+            roundedCorners: true,
+            hasShadow: true,
+          }
+        : {
+            hasShadow: false,
+          }),
       resizable: false,
       minimizable: false,
       maximizable: false,
@@ -257,7 +287,6 @@ export function createTrayPopoverWindow(options: {
       skipTaskbar: true,
       focusable: true,
       alwaysOnTop: true,
-      hasShadow: false,
       webPreferences: {
         preload: join(options.outputDir, "..", "preload", "tray-popover.cjs"),
         partition: PARTITION,
