@@ -109,8 +109,9 @@ export function JudgmentSettings() {
               right={
                 <Switch
                   label={t(label)}
-                  value={settings[field]}
-                  disabled={disabled}
+                  // Nothing below the master switch works while it is off, so nothing looks on.
+                  value={settings[field] && (field === "enabled" || settings.enabled)}
+                  disabled={disabled || (field !== "enabled" && !settings.enabled)}
                   onValueChange={(value) => {
                     if (!value) {
                       update({ ...settings, [field]: false });
@@ -211,7 +212,7 @@ export function JudgmentSettings() {
                     right={
                       <Switch
                         label={row.label[lang]}
-                        value={settings.scenarios[row.id] ?? false}
+                        value={settings.enabled && (settings.scenarios[row.id] ?? false)}
                         disabled={
                           disabled ||
                           !settings.enabled ||
