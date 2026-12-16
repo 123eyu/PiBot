@@ -1,6 +1,16 @@
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import type { Plugin } from "esbuild";
 
-export function runnerResourcesPlugin(main: boolean): Plugin {
+/** What the sandbox runtime really exports, so a newly used function cannot be missing here. */
+function sandboxExports(repo: string): string[] {
+  const load = createRequire(join(repo, "packages", "execution", "package.json"));
+  return Object.keys(load("@anthropic-ai/sandbox-runtime") as object).filter(
+    (name) => name !== "default" && /^[A-Za-z_$][\w$]*$/.test(name),
+  );
+}
+
+export function runnerResourcesPlugin(repo: string, main: boolean): Plugin {
   return {
     name: "runner-resources",
     setup(api) {
@@ -23,7 +33,7 @@ export function runnerResourcesPlugin(main: boolean): Plugin {
             ? ["PeerConnection", "cleanup", "initLogger"]
             : args.path === "@napi-rs/keyring"
               ? ["AsyncEntry"]
-              : ["SandboxManager"];
+              : sandboxExports(repo);
         return {
           contents:
             'import {createRequire} from "node:module"; import {dirname,join} from "node:path"; const value=createRequire(join(dirname(process.execPath),"resources","package.json"))(' +

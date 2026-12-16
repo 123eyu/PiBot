@@ -39,7 +39,7 @@ export async function bundleRunner(
           ? 'import { createRequire as __pibotRequire, isBuiltin as __pibotBuiltin } from "node:module"; const __pibotNodeRequire = __pibotRequire(import.meta.url); const require = (id) => { if (!__pibotBuiltin(id)) throw new Error("runner_external_module_unavailable"); return __pibotNodeRequire(id); };'
           : 'const __pibotImportUrl = require("node:url").pathToFileURL(__filename).href;',
       },
-      plugins: [runnerResourcesPlugin(main)],
+      plugins: [runnerResourcesPlugin(repo, main)],
     });
     await copyBundleLicenses(repo, join(directory, "resources"), result.metafile);
   };
