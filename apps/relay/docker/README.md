@@ -19,5 +19,3 @@ docker compose -f relay-compose.yml up -d
 ## 许可
 
 中继运行时 `workerd` 使用 Apache-2.0；Caddy 使用 Apache-2.0；coturn 使用 BSD 许可。镜像构建不把构建工具链带入最终层；第三方完整许可文本随各发行包提供。
-
-Docker 构建、内网配对和 STUN 响应不能在 Codex 沙箱执行。Claude 应在沙箱外构建镜像，传到 `10.1.0.58`，使用 HTTPS `8443` 与 UDP `3478`，验证电脑测试实例和工作位置经自建中继配对、局域网直连，以及 STUN 有回应。
