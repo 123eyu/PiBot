@@ -10,7 +10,7 @@ import {
 import { replayChangedAreas } from "./merge-queue-replay.ts";
 import { fail, projectRoot } from "./process.ts";
 
-const DEV = "dev/0.2.3";
+const DEV = "dev/0.3.0";
 const DEV_REF = `refs/heads/${DEV}`;
 const HELP = `Usage: pnpm merge-queue <local-branch>... [--build <branch>=<path>]
 

@@ -181,10 +181,10 @@ Notification & Output Options:
 
 Examples:
   pnpm autotest --dry-run
-  pnpm autotest --base dev/0.2.3 --only routines
+  pnpm autotest --base dev/0.3.0 --only routines
   pnpm autotest --skip-build --build-path apps/desktop/dist/mac-arm64 --only smoke
-  pnpm autotest --watch --base dev/0.2.3 --interval 60 --notify
-  pnpm autotest --watch --base dev/0.2.3 --run-initial --state-file /tmp/pibot-watch.json
+  pnpm autotest --watch --base dev/0.3.0 --interval 60 --notify
+  pnpm autotest --watch --base dev/0.3.0 --run-initial --state-file /tmp/pibot-watch.json
 `;
 
 export function formatDryRunPlan(plan: AutotestPlan): string {
