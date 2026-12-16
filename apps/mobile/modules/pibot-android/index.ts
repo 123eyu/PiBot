@@ -64,6 +64,8 @@ export interface PibotAndroidModule {
   phoneControlStatus?(): Promise<{
     supported: boolean;
     accessibilityEnabled: boolean;
+    /** Android 11+ (API 30+): AccessibilityService.takeScreenshot needs no MediaProjection prompt. */
+    accessibilityScreenshot?: boolean;
     screenCaptureGranted: boolean;
     operating: boolean;
   }>;

@@ -133,14 +133,17 @@ class PibotAndroidModule : Module() {
       context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }.runOnQueue(Queues.MAIN)
 
-    // Phone control (Accessibility Service + explicit-consent MediaProjection screenshots).
+    // Phone control (Accessibility Service + Accessibility screenshots on Android 11+, MediaProjection on Android 10).
     AsyncFunction("phoneControlStatus") {
       val ctx = context
       val supported = isAccessibilityServiceDeclared(ctx)
+      val a11yShot = PhoneScreenCapture.supportsAccessibilityScreenshot()
+      val enabled = PibotAccessibilityService.isConnected()
       mapOf(
         "supported" to supported,
-        "accessibilityEnabled" to PibotAccessibilityService.isConnected(),
-        "screenCaptureGranted" to PhoneScreenCapture.hasConsent(),
+        "accessibilityEnabled" to enabled,
+        "accessibilityScreenshot" to a11yShot,
+        "screenCaptureGranted" to (if (a11yShot) enabled else PhoneScreenCapture.hasConsent()),
         "operating" to PibotAccessibilityService.isOperating(),
       )
     }
@@ -156,6 +159,10 @@ class PibotAndroidModule : Module() {
     AsyncFunction("requestScreenCapture") { title: String, body: String, stopLabel: String, promise: Promise ->
       if (!isAccessibilityServiceDeclared(context)) {
         promise.resolve(mapOf("granted" to false))
+        return@AsyncFunction
+      }
+      if (PhoneScreenCapture.supportsAccessibilityScreenshot()) {
+        promise.resolve(mapOf("granted" to PibotAccessibilityService.isConnected()))
         return@AsyncFunction
       }
       if (PhoneScreenCapture.hasConsent()) {

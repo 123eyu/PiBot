@@ -15,6 +15,8 @@ import { nativeWait } from "../../runtime/native-wait.ts";
 export interface PhoneControlStatus {
   supported: boolean;
   accessibilityEnabled: boolean;
+  /** Android 11+ (API 30+): Accessibility screenshots need no screen-recording prompt. */
+  accessibilityScreenshot: boolean;
   screenCaptureGranted: boolean;
   operating: boolean;
 }
@@ -160,6 +162,7 @@ export function createNativePhoneControl(
       return {
         supported: raw.supported === true,
         accessibilityEnabled: raw.accessibilityEnabled === true,
+        accessibilityScreenshot: raw.accessibilityScreenshot === true,
         screenCaptureGranted: raw.screenCaptureGranted === true,
         operating: raw.operating === true,
       };
@@ -179,6 +182,7 @@ export function createNativePhoneControl(
       await stopScreenCapture?.();
     },
     async screen(wantScreenshot, run, signal) {
+      signal.throwIfAborted();
       const copy = bannerStrings(getLanguage());
       void pauseLabels(copy);
       const raw = await runWithAbort(
@@ -191,6 +195,7 @@ export function createNativePhoneControl(
       return parsed.data;
     },
     async act(step, run, signal) {
+      signal.throwIfAborted();
       const copy = bannerStrings(getLanguage());
       void pauseLabels(copy);
       const timeoutMs = step.action === "wait" ? (step.timeoutMs ?? 10_000) + 10_000 : 20_000;
