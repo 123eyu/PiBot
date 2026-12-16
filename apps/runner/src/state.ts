@@ -1,11 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { constants } from "node:fs";
+import { type BigIntStats, constants } from "node:fs";
 import { link, lstat, open, rename, unlink } from "node:fs/promises";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import type { IsolationStatus } from "@pibot/execution";
 import { requireContainerVolume } from "@pibot/execution/container-volume";
 import { sameFile as sameEntity } from "@pibot/execution/file-identity";
+import { claimOwnerGone } from "@pibot/execution/process-identity";
 import { type ComputerStatus, ComputerStatusSchema } from "@pibot/protocol-base";
 import { parseIsolation } from "./isolation.ts";
 
@@ -21,7 +22,7 @@ export type RunningState = StateBase & {
   token: string;
 };
 type DrainIncompleteState = StateBase & { status: "drain_incomplete" };
-type State = RunningState | DrainIncompleteState;
+export type State = RunningState | DrainIncompleteState;
 
 type Lock = { version: 1; pid: number; startedAt: string; token: string; container?: true };
 
@@ -104,7 +105,7 @@ function parseLock(value: unknown): Lock {
   return value as Lock;
 }
 
-/** `status` and lock takeover must answer for the process that is actually running. */
+/** Fast liveness check for an already-verified runner PID; use `runnerOwnerAlive` on disk claims. */
 export function processAlive(pid: number) {
   try {
     process.kill(pid, 0);
@@ -112,6 +113,20 @@ export function processAlive(pid: number) {
   } catch (error) {
     return error instanceof Error && "code" in error && error.code === "EPERM";
   }
+}
+
+/**
+ * Whether the runner process recorded in a lock or state file is still running. Reuses
+ * `claimOwnerGone` so a PID reused after a crash or reboot is not mistaken for our runner;
+ * anything unknown still counts as running.
+ */
+export async function runnerOwnerAlive(
+  owner: { pid: number; startedAt: string },
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const gone = await claimOwnerGone(owner.pid, Date.parse(owner.startedAt), { signal });
+  signal?.throwIfAborted();
+  return !gone;
 }
 
 async function atomic(path: string, body: string) {
@@ -252,6 +267,24 @@ async function releaseMutationClaim(path: string, handle: Awaited<ReturnType<typ
   await unlink(path);
 }
 
+async function readLockWithIdentity(path: string): Promise<{ lock: Lock; identity: BigIntStats }> {
+  try {
+    const identity = await lstat(path, { bigint: true });
+    const lock = parseLock(await readJson(path, LOCK_MAX_BYTES));
+    return { lock, identity };
+  } catch {
+    throw new Error("runner_lock_invalid");
+  }
+}
+
+async function replaceLock(dataDir: string, path: string, ownerPath: string, staleToken: string) {
+  await unlink(path);
+  await unlink(join(dataDir, `runner.lock.owner-${staleToken}`)).catch((error) => {
+    if (!missing(error)) throw error;
+  });
+  await link(ownerPath, path);
+}
+
 export async function acquireRunnerLock(dataDir: string, container = false) {
   if (container) await requireContainerVolume(dataDir);
   const path = join(dataDir, "runner.lock");
@@ -276,6 +309,7 @@ export async function acquireRunnerLock(dataDir: string, container = false) {
   }
   let acquired = false;
   try {
+    let pending: { lock: Lock; identity: BigIntStats } | undefined;
     const claim = await acquireMutationClaim(claimPath, token, container);
     try {
       try {
@@ -285,27 +319,47 @@ export async function acquireRunnerLock(dataDir: string, container = false) {
         if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
       }
       if (!acquired) {
-        let existing: Lock;
-        try {
-          existing = parseLock(await readJson(path, LOCK_MAX_BYTES));
-        } catch {
-          throw new Error("runner_lock_invalid");
-        }
+        const existing = await readLockWithIdentity(path);
         // A verified volume flock excludes the old container even when a new process has its PID.
         // Legacy records can still be owned by the native runner, so keep the usual PID check.
-        const ownerGone = existing.container
-          ? container
-          : !processAlive(existing.pid) || (container && existing.pid === process.pid);
-        if (!ownerGone) throw new Error("runner_already_running");
-        await unlink(path);
-        await unlink(join(dataDir, `runner.lock.owner-${existing.token}`)).catch((error) => {
-          if (!missing(error)) throw error;
-        });
-        await link(ownerPath, path);
-        acquired = true;
+        if (existing.lock.container) {
+          if (!container) throw new Error("runner_already_running");
+          await replaceLock(dataDir, path, ownerPath, existing.lock.token);
+          acquired = true;
+        } else if (container && existing.lock.pid === process.pid) {
+          await replaceLock(dataDir, path, ownerPath, existing.lock.token);
+          acquired = true;
+        } else {
+          // Release the mutation guard before reading the OS process start time (slow on Windows).
+          pending = existing;
+        }
       }
     } finally {
       await releaseMutationClaim(claimPath, claim);
+    }
+    if (!acquired && pending) {
+      if (await runnerOwnerAlive(pending.lock)) throw new Error("runner_already_running");
+      const takeover = await acquireMutationClaim(claimPath, token, container);
+      try {
+        try {
+          await link(ownerPath, path);
+          acquired = true;
+        } catch (error) {
+          if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+        }
+        if (!acquired) {
+          const current = await readLockWithIdentity(path);
+          if (
+            !sameEntity(pending.identity, current.identity) ||
+            current.lock.token !== pending.lock.token
+          )
+            throw new Error("runner_already_running");
+          await replaceLock(dataDir, path, ownerPath, pending.lock.token);
+          acquired = true;
+        }
+      } finally {
+        await releaseMutationClaim(claimPath, takeover);
+      }
     }
     if (!acquired) throw new Error("runner_already_running");
   } catch (error) {
