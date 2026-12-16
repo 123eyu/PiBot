@@ -36,6 +36,8 @@ export class MemoryManagementRepo {
             .get(owner.ownerId)
     )
       throw new TypeError("memory_owner_unavailable");
+    // A Bot's own memory belongs to that Bot, also when the person writes it.
+    if (owner.scope === "bot") return owner.ownerId;
     const member =
       owner.scope === "group"
         ? this.db
