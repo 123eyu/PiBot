@@ -102,6 +102,16 @@ export function classifyWslFailure(
 }
 
 /**
+ * `wsl --system` needs a registered distribution. Without one, a working WSL answers with localized
+ * advice that also names `wsl.exe --install <Distro>`, so it must not be read as "WSL is off".
+ */
+function lacksDistribution(result: WslProcessResult): boolean {
+  return /wsl(?:\.exe)?\s+--list\s+--online\b|aka\.ms\/wslstore|WSL_E_DEFAULT_DISTRO_NOT_FOUND/i.test(
+    facts(result),
+  );
+}
+
+/**
  * Checks whether hardware virtualization is available on Windows.
  * Inside a Hyper-V / VBS / WSL2 root partition Windows masks VirtualizationFirmwareEnabled to False
  * while HypervisorPresent is True (and either VBS is active or the vmcompute service is installed).
@@ -178,15 +188,12 @@ async function listDistributions(host: WslHost, signal: AbortSignal) {
   }));
 }
 
-async function inboxReadiness(systemRoot: string, run: WslProcess, signal: AbortSignal) {
-  try {
-    if (!(await stat(win32.join(systemRoot, "System32", "lxss", "tools", "kernel"))).isFile())
-      return "wsl_kernel_missing";
-  } catch (error) {
-    // The Windows inbox client has no system distro, but stores its separately installed kernel here.
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "wsl_kernel_missing";
-    return "wsl_unavailable";
-  }
+/** Whether the virtual machine service WSL2 starts its VM with is installed and can be used. */
+async function vmPlatform(
+  systemRoot: string,
+  run: WslProcess,
+  signal: AbortSignal,
+): Promise<"ready" | "unavailable" | "unknown"> {
   const result = await run(
     windowsPowerShell(systemRoot),
     powerShellArgs(`
@@ -200,11 +207,22 @@ if (!$service -or $service.StartType -eq 'Disabled' -or
 `),
     signal,
   );
-  if (result.code !== 0) return "wsl_unavailable";
-  if (result.stdout.trim() === "ready") return undefined;
-  return result.stdout.trim() === "unavailable"
-    ? "wsl_virtualization_unavailable"
-    : "wsl_unavailable";
+  const outcome = result.code === 0 ? result.stdout.trim() : "";
+  return outcome === "ready" || outcome === "unavailable" ? outcome : "unknown";
+}
+
+async function inboxReadiness(systemRoot: string, run: WslProcess, signal: AbortSignal) {
+  try {
+    if (!(await stat(win32.join(systemRoot, "System32", "lxss", "tools", "kernel"))).isFile())
+      return "wsl_kernel_missing";
+  } catch (error) {
+    // The Windows inbox client has no system distro, but stores its separately installed kernel here.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "wsl_kernel_missing";
+    return "wsl_unavailable";
+  }
+  const platform = await vmPlatform(systemRoot, run, signal);
+  if (platform === "ready") return undefined;
+  return platform === "unavailable" ? "wsl_virtualization_unavailable" : "wsl_unavailable";
 }
 
 /** Check the WSL2 VM without booting a user's distro or changing the Windows default version. */
@@ -241,6 +259,19 @@ export async function detectWsl(
     const distributions = await listDistributions(wslHost(root, run), signal);
     if (probe.code !== 0 || probe.stdout.trim() !== "pibot-wsl-ready") {
       const failure = classifyWslFailure(probe);
+      if (
+        distributions.length === 0 &&
+        (!failure || failure === "wsl_feature_disabled") &&
+        lacksDistribution(probe)
+      ) {
+        // A fresh install right after the restart: Pi Bot brings its own distribution, and turning
+        // isolation on still runs the self-test, so only the VM platform has to be there.
+        if ((await probeVirtualization(root, run, signal)) === "unavailable")
+          return unavailable("wsl_virtualization_unavailable");
+        return (await vmPlatform(root, run, signal)) === "ready"
+          ? { available: true, status: "wsl_ready", distributions }
+          : unavailable("wsl_feature_disabled");
+      }
       if (failure) return unavailable(failure, distributions);
       const version = await run(program, ["--version"], signal);
       if (/^\s*[^:\r\n]+:\s*\d+\.\d+/m.test(version.stdout)) {
