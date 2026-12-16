@@ -1,8 +1,10 @@
 import { toolStatusKey } from "@pibot/client-core";
+import { toIntlLocale } from "@pibot/i18n";
 import type { Message } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useState } from "react";
+import { useSettings } from "../../app/settings.tsx";
 import { RunLogButton } from "../run-log/Viewer.tsx";
 import styles from "./execution.module.css";
 
@@ -14,12 +16,13 @@ const TIMELINE_TOOLS = 3;
  */
 function TimelineMessage({ message, botId }: { message: Message; botId: string }) {
   const t = useT();
+  const { language } = useSettings();
   const [open, setOpen] = useState(false);
   const [allTools, setAllTools] = useState(false);
   const tools = message.tools ?? [];
   const shown = allTools ? tools : tools.slice(0, TIMELINE_TOOLS);
   const long = (message.content?.length ?? 0) > 120 || (message.content ?? "").includes("\n");
-  const time = new Date(message.createdAt).toLocaleTimeString([], {
+  const time = new Date(message.createdAt).toLocaleTimeString(toIntlLocale(language), {
     hour: "2-digit",
     minute: "2-digit",
   });

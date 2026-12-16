@@ -10,6 +10,7 @@ import {
   runErrorText,
   silentWake,
 } from "@pibot/client-core";
+import { toIntlLocale } from "@pibot/i18n";
 import {
   type AgentTurnFacts,
   agentProviderKeyText,
@@ -23,7 +24,7 @@ import {
 } from "@pibot/protocol";
 import { type ComponentProps, memo, type ReactNode, useCallback, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useSharedText, useText } from "../../../runtime/context.tsx";
+import { useLanguage, useSharedText, useText } from "../../../runtime/context.tsx";
 import { radius, type } from "../../../theme/scale.ts";
 import { avatarColor, useColors, userBubble } from "../../../theme/use-theme.ts";
 import { type AvatarLook, type AvatarState, BotAvatar } from "../../../ui/avatar.tsx";
@@ -234,10 +235,13 @@ function MessageBody({
 }) {
   const colors = useColors(),
     t = useText(),
-    shared = useSharedText();
+    shared = useSharedText(),
+    language = useLanguage();
   if (silentWake(message)) return null;
   if (message.role === "user") {
-    const notice = routineNoticeText(message, shared, (iso) => new Date(iso).toLocaleString());
+    const notice = routineNoticeText(message, shared, (iso) =>
+      new Date(iso).toLocaleString(toIntlLocale(language)),
+    );
     if (notice)
       return (
         <Text
