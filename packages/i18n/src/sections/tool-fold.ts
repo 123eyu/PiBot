@@ -10,7 +10,6 @@ export const toolFoldZh = {
   "tool.fold.did": "做了 {count} 步",
   "tool.fold.did.one": "做了 {count} 步",
   "tool.fold.didFailed": "，{count} 步没成功",
-  "tool.fold.didFailed.one": "，{count} 步没成功",
 } as const;
 
 export const toolFoldEn: { [K in keyof typeof toolFoldZh]: string } = {
@@ -25,5 +24,4 @@ export const toolFoldEn: { [K in keyof typeof toolFoldZh]: string } = {
   "tool.fold.did": "Did {count} steps",
   "tool.fold.did.one": "Did {count} step",
   "tool.fold.didFailed": ", {count} didn't work",
-  "tool.fold.didFailed.one": ", {count} didn't work",
 };

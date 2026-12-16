@@ -178,7 +178,6 @@
     "desktop:receipt.chip.uncertain",
     "desktop:receipt.cost.partial",
     "desktop:receipt.cost.partialUnknown",
-    "desktop:receipt.cost.unknown",
     "desktop:receipt.groupExecution.ongoing",
     "desktop:receipt.groupExecution.plan",
     "desktop:receipt.outputs.more",

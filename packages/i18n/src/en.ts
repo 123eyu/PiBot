@@ -458,8 +458,7 @@ const common = {
   "startup.migrating": "Updating local data",
   "startup.migratingNote":
     "The first start after an update tidies up local data, so it takes longer than usual. Please don’t force-quit.",
-  "startup.slow":
-    "Slower than usual: {seconds} seconds so far and still going. Please don’t force-quit.",
+  "startup.slow": "Slower than usual ({seconds}s so far) and still going. Please don’t force-quit.",
   "startup.step.recovery": "recovering data",
   "startup.step.network": "preparing the network",
   "startup.step.capabilities": "preparing features",
