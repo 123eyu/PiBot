@@ -315,6 +315,7 @@ export class MobileSession {
     this.lastSeen = value.lastSeen;
   }
   private nativeClock = false;
+  private verifying = false;
   setNativeClock(active: boolean) {
     if (this.nativeClock === active) return;
     if (active) this.lastTick = Date.now();
@@ -436,8 +437,26 @@ export class MobileSession {
       ms: Date.now() - at,
     });
     if (events) return;
+    this.verify();
     this.resyncs++;
     this.publish({ ...this.state });
+  }
+  /**
+   * A request got no answer in time. One round trip tells a slow computer from a link that no
+   * longer carries what the phone sends; a link without an answer is replaced at once.
+   */
+  verify() {
+    if (this.state.status !== "online" || this.verifying) return;
+    const probe = this.connection?.probe?.(3000);
+    if (!probe) return;
+    this.verifying = true;
+    void probe
+      .catch(() => {
+        /* The transport retires its own dead path. */
+      })
+      .finally(() => {
+        this.verifying = false;
+      });
   }
   private clearReconnectTimers() {
     clearTimeout(this.hintTimer);
