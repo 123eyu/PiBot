@@ -152,6 +152,15 @@ export const RunReceipt = memo(function RunReceipt({
     ? receiptSections(data, t).filter((section) => !agent || section.id !== "cost")
     : [];
   if (open && agent) sections.push(agentReceiptSection(agent, t));
+  // A question with nothing under it is left out, like the empty sections themselves.
+  const questions = receiptQuestions.filter(
+    ({ key, sections: ids }) =>
+      ids.some((id) => sections.some((section) => section.id === id)) ||
+      (key === "receipt.question.asked" && approvalTrail.length > 0) ||
+      (key === "receipt.question.did" && !!steps) ||
+      key === "receipt.question.checked" ||
+      key === "receipt.question.cost",
+  );
   const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   const clearJump = () => {
     if (jumpHighlight) highlightedStep.current?.classList.remove(jumpHighlight);
@@ -442,7 +451,7 @@ export const RunReceipt = memo(function RunReceipt({
                 <p>{t("background.receiptTrigger", { id: data.backgroundCommandId ?? "" })}</p>
               )}
             </header>
-            {receiptQuestions.map(({ key, sections: ids }) => (
+            {questions.map(({ key, sections: ids }) => (
               <section key={key} className={styles.question}>
                 <h4>{t(key)}</h4>
                 {ids

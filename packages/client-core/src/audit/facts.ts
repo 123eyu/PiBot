@@ -97,6 +97,9 @@ export function auditTarget(detail: AuditDetail): string {
  * new content; the command text itself is never shown.
  */
 export function commandOperation(detail: AuditDetail, t: AuditT): string {
+  // Not a command: its target is the request's own id, which would read as a program name.
+  if (detail.reasonCode === "conversation_retry_from_message")
+    return t("activity.conversationRetry");
   const command = { ...detail, toolName: detail.toolName ?? "run_command" };
   if (command.toolName !== "run_command" || auditTarget(command)) return auditOperation(command, t);
   const folder = leaf(detail.cwd);
@@ -277,6 +280,7 @@ const reasonSentences: readonly (readonly [string, TranslationKey])[] = [
     "audit.reason.appIdentity",
   ],
   ["The permission check took too long (the computer is busy)", "audit.reason.policyTimeout"],
+  ["/ Stopped", "audit.reason.stopped"],
 ];
 function reasonSentenceKey(reason: string | undefined): TranslationKey | undefined {
   return reason ? reasonSentences.find(([text]) => reason.includes(text))?.[1] : undefined;

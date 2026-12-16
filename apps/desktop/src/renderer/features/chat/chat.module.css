@@ -750,6 +750,12 @@
 .assistant[data-continued] {
   margin-top: -10px;
 }
+/* A part that only ran steps has nothing to show once they moved into the turn's receipt. It takes
+   no line of its own: its avatar ends up beside the reply that follows it. */
+.assistant:not(.withSender, [data-selecting]):has(> .reply:empty, > .reply > :only-child:empty) {
+  height: 0;
+  margin-bottom: -8px;
+}
 .bubble {
   max-width: 100%;
   box-sizing: border-box;

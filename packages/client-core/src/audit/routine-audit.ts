@@ -102,6 +102,15 @@ export function routineAuditSummary(entry: AuditEntry, t: AuditT): string {
   return t(summaries[entry.kind]);
 }
 
+/** Why the local webhook address turned a request down, in the row's own result label. */
+const webhookRefusals: Record<string, TranslationKey> = {
+  cooldown: "audit.webhook.cooldown",
+  already_running: "audit.webhook.alreadyRunning",
+  payload_too_large: "audit.webhook.tooLarge",
+  request_timeout: "audit.webhook.timeout",
+  routine_inactive: "audit.webhook.inactive",
+  reauthorization_required: "audit.webhook.reauthorize",
+};
 export function routineAuditResult(
   entry: AuditEntry,
   t: AuditT,
@@ -164,7 +173,10 @@ export function routineAuditResult(
     case "routine.webhook.sent":
       return result("audit.result.recorded");
     case "routine.webhook.rejected":
-      return result("audit.result.paused", "warn");
+      return result(
+        webhookRefusals[entry.detail.reasonCode ?? ""] ?? "audit.webhook.refused",
+        "warn",
+      );
     case "routine.run.cancelled":
       return result("audit.result.stopped");
     default:
