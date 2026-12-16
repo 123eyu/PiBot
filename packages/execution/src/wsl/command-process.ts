@@ -388,7 +388,7 @@ export async function runWslCommand(input: {
         BWRAP_FAILURE.exec(startOutput)?.[0] ?? wslHostCode({ stdout: "", stderr: startOutput });
       throw new IsolationStartError("isolation_start_failed", {
         elapsedMs: Date.now() - spawnedAt,
-        exitCode: code,
+        ...(code === null ? {} : { exitCode: code }),
         ...(hostCode ? { hostCode } : {}),
       });
     }

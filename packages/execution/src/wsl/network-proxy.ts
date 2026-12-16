@@ -383,7 +383,11 @@ export async function probeWslProxyTransport(
   if (helper.code !== 0 || helper.stdout.trim() !== HELPER_READY) {
     const elapsedMs = Math.round(performance.now() - started);
     const hostCode = wslHostCode(helper);
-    const facts = { elapsedMs, exitCode: helper.code, ...(hostCode ? { hostCode } : {}) };
+    const facts = {
+      elapsedMs,
+      ...(helper.code === null ? {} : { exitCode: helper.code }),
+      ...(hostCode ? { hostCode } : {}),
+    };
     if (helper.code === HELPER_MISSING_EXIT) {
       const transport: WslProxyTransport = {
         available: false,

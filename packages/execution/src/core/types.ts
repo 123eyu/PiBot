@@ -42,7 +42,7 @@ export interface CommandDiagnostic {
   profileWriteRootKind?: ProfileWriteRootDiagnostic["kind"];
   reason?: ExecError["reason"];
   /** Exit status of the isolation's own launcher, never of the person's command. */
-  exitCode?: number | null;
+  exitCode?: number;
   /** A recognized launcher code (`Wsl/Service/…`, `bwrap: Can't bind mount`); never raw output. */
   hostCode?: string;
 }
@@ -523,7 +523,7 @@ export class ExecError extends Error {
 
 export interface IsolationStartFacts {
   elapsedMs?: number;
-  exitCode?: number | null;
+  exitCode?: number;
   hostCode?: string;
 }
 
