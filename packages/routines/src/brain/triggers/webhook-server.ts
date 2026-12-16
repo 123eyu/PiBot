@@ -99,6 +99,8 @@ export class RoutineWebhookServer {
   private boundPort: number | null = null;
   private starting: Promise<void> | null = null;
   private readonly lastFiredAt = new Map<string, number>();
+  /** Routines whose request is between the synchronous checks and the queued run. */
+  private readonly inFlight = new Set<string>();
 
   constructor(private readonly service: RoutineService) {}
 
@@ -250,19 +252,8 @@ export class RoutineWebhookServer {
       return;
     }
 
-    const bodyResult = await readBoundedBody(req, MAX_BODY_BYTES, REQUEST_TIMEOUT_MS);
-    if ("error" in bodyResult) {
-      this.service.audit("routine.webhook.rejected", routine, {
-        actor: "automatic",
-        reasonCode: bodyResult.error,
-      });
-      writeJson(res, bodyResult.error === "payload_too_large" ? 413 : 408, {
-        ok: false,
-        error: bodyResult.error,
-      });
-      return;
-    }
-
+    // Cooldown, overlap and the claim are checked synchronously before any await, so two requests
+    // arriving together cannot both pass and race into the one-active-run index (which answered 500).
     const now = Date.now();
     const cooldownMs = trigger.config.cooldownSec * 1000;
     const prev = this.lastFiredAt.get(trigger.id) ?? 0;
@@ -274,13 +265,39 @@ export class RoutineWebhookServer {
       writeJson(res, 429, { ok: false, error: "cooldown" });
       return;
     }
-
-    if (this.service.runs.hasActive(routine.id)) {
+    if (this.inFlight.has(routine.id) || this.service.runs.hasActive(routine.id)) {
       this.service.audit("routine.webhook.rejected", routine, {
         actor: "automatic",
         reasonCode: "already_running",
       });
       writeJson(res, 429, { ok: false, error: "already_running" });
+      return;
+    }
+    this.inFlight.add(routine.id);
+    try {
+      await this.accept(req, res, routine, trigger, now);
+    } finally {
+      this.inFlight.delete(routine.id);
+    }
+  }
+
+  private async accept(
+    req: IncomingMessage,
+    res: ServerResponse,
+    routine: Routine,
+    trigger: RoutineTrigger & { config: WebhookTrigger },
+    now: number,
+  ) {
+    const bodyResult = await readBoundedBody(req, MAX_BODY_BYTES, REQUEST_TIMEOUT_MS);
+    if ("error" in bodyResult) {
+      this.service.audit("routine.webhook.rejected", routine, {
+        actor: "automatic",
+        reasonCode: bodyResult.error,
+      });
+      writeJson(res, bodyResult.error === "payload_too_large" ? 413 : 408, {
+        ok: false,
+        error: bodyResult.error,
+      });
       return;
     }
 

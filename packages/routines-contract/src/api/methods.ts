@@ -464,6 +464,8 @@ export const RoutineMethods = {
     params: z.strictObject({
       delivery: RoutineWebhookDeliverySchema,
       routineName: z.string().trim().max(40).optional(),
+      /** The Bot the routine belongs to; the test send is audited under it. */
+      botId: IdSchema,
     }),
     result: z.strictObject({
       ok: z.boolean(),

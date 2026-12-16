@@ -140,6 +140,7 @@ function WebhookDeliveryOptions({
     try {
       const res = await peer.call("routines.webhookDelivery.test", {
         delivery: parsed.data,
+        botId: draft.botId,
         ...(draft.name.trim() ? { routineName: draft.name.trim() } : {}),
       });
       setTestResult(res);

@@ -264,6 +264,7 @@ export class RoutineService {
   }
   async testWebhookDelivery(
     delivery: NonNullable<Routine["webhookDelivery"]>,
+    botId: string,
     routineName?: string,
     signal?: AbortSignal,
   ) {
@@ -271,6 +272,7 @@ export class RoutineService {
       local: this.deps.local,
       redactor: this.deps.redactor,
       delivery,
+      botId,
       ...(routineName ? { routineName } : {}),
       extraEndpoints: this.webhookExtraEndpoints(),
       signal: signal ? AbortSignal.any([signal, this.lifetime.signal]) : this.signal(),
