@@ -29,7 +29,7 @@ import { AllowedDomains, CommandNetworkRows } from "./network-permissions.tsx";
 import { PathPermissions } from "./path-permissions.tsx";
 import permissionStyles from "./permissions.module.css";
 import { SandboxOutsideCommandsRow, StrictSandboxRow } from "./sandbox-escape.tsx";
-import { SandboxRemembered } from "./sandbox-remembered.tsx";
+import { RememberedPermissions } from "./sandbox-remembered.tsx";
 import { SshHosts } from "./ssh-hosts.tsx";
 import { UnisolatedYoloRow } from "./unisolated-yolo.tsx";
 import { usePermissions } from "./use-permissions.ts";
@@ -138,7 +138,7 @@ export function PermissionsSettings({
   if (sub === "permissions-remembered")
     return subPage(
       t("settings.permissions.sandboxRemembered"),
-      <SandboxRemembered disabled={disabled} />,
+      <RememberedPermissions disabled={disabled} sandbox={!windowsNative} />,
     );
   if (sub === "direct-runs")
     return subPage(
@@ -279,6 +279,7 @@ export function PermissionsSettings({
               key={openSectionKey}
               state={settings}
               scope="global"
+              commandsIsolated={data.isolation.available || windowsSandboxed}
               defaultOpenCategory={openSection}
               categoryNotes={commandNote ? { run_command: commandNote } : undefined}
               network={
@@ -292,12 +293,11 @@ export function PermissionsSettings({
             />
             <SettingsSection>
               <SavedAccountsRow open={() => setSub("passwords")} />
-              {!windowsNative && (
-                <SandboxRemembered
-                  disabled={disabled}
-                  open={() => setSub("permissions-remembered")}
-                />
-              )}
+              <RememberedPermissions
+                disabled={disabled}
+                sandbox={!windowsNative}
+                open={() => setSub("permissions-remembered")}
+              />
               <SettingsLinkRow
                 icon="shield"
                 tone="orange"

@@ -64,7 +64,9 @@ export const settingsPagesZh = {
   "settings.permissions.empty": "没有",
   "settings.permissions.isolated": "命令在隔离环境里运行",
   "settings.permissions.isolationMissing": "命令隔离不可用",
-  "settings.permissions.isolationDetails": "只能碰获准的工作文件夹和网站。受保护位置一律拒绝。",
+  "settings.permissions.isolationDetails":
+    "工作文件夹外的文件只能看，看的时候断网；要改会先问你。只能访问获准的网站，受保护的位置一律拒绝。",
+  "settings.permissions.overview": "现在的权限",
   "settings.permissions.isolationStatus": "已开启",
   "settings.permissions.sandboxRemembered": "记住的授权",
   "settings.browser.fallback":
@@ -164,6 +166,10 @@ export const settingsPagesZh = {
   "permissions.sandboxOutsideCount": "{list} · {count} 条",
   "permissions.sandboxOutsideCountOnly": "{count} 条",
   "permissions.sandboxOutsideNone": "还没有",
+  "permissions.rememberedInBot": "{name} 的资料里记住了 {count} 条",
+  "permissions.rememberedInBots": "{bots} 个 Bot 的资料里共记住了 {count} 条",
+  "permissions.rememberedByBot": "各个 Bot 记住的",
+  "permissions.rememberedCount": "{count} 条，打开它的权限页查看或撤回",
   "permissions.advancedSandbox": "严格安全隔离、直接运行清单、搜索路径、Docker、SSH",
   "ssh.summary": "已打开 {count} 台 · 不改你的 ~/.ssh/config",
   "network.short": "未保存地址时填入系统代理，只有开启后才生效。",
@@ -246,7 +252,8 @@ export const settingsPagesEn = {
   "settings.permissions.isolated": "Commands run in isolation",
   "settings.permissions.isolationMissing": "Command isolation is unavailable",
   "settings.permissions.isolationDetails":
-    "Only approved working folders and websites are accessible. Protected locations are blocked.",
+    "Files outside the work folders can only be read, with the network off; changing them asks you first. Only approved websites can be reached, and protected locations are always blocked.",
+  "settings.permissions.overview": "Current permissions",
   "settings.permissions.isolationStatus": "On",
   "settings.permissions.sandboxRemembered": "Remembered permissions",
   "settings.browser.fallback":
@@ -351,6 +358,10 @@ export const settingsPagesEn = {
   "permissions.sandboxOutsideCount": "{list} · {count} rules",
   "permissions.sandboxOutsideCountOnly": "{count} rules",
   "permissions.sandboxOutsideNone": "None yet",
+  "permissions.rememberedInBot": "{count} remembered in {name}’s profile",
+  "permissions.rememberedInBots": "{count} remembered across {bots} Bot profiles",
+  "permissions.rememberedByBot": "Remembered by each Bot",
+  "permissions.rememberedCount": "{count} remembered. Open its permissions to view or revoke",
   "permissions.advancedSandbox": "Strict isolation, direct-run commands, search paths, Docker, SSH",
   "ssh.summary": "{count} turned on · your ~/.ssh/config is never changed",
   "network.short":
