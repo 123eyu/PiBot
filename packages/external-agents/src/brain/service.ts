@@ -436,6 +436,10 @@ export class ExternalAgentsService {
     ));
   }
 
+  async detectCommand(command: string) {
+    return !!(await resolveCustomProgram({ command }, this.deps));
+  }
+
   private readonly versions: VersionCache;
   private lastDetection?: AgentDetection;
   private detecting?: Promise<AgentDetection>;
