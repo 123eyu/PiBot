@@ -73,6 +73,9 @@ export type AdditionTarget =
 export const AdditionContext = createContext<{
   activity?: { runId: string; phase: string };
   restore?(message: Message): void;
+  /** The direct chat's Bot and its composer: a closed card's next step is a message to it. */
+  botName?: string;
+  prefill?(text: string): void;
 }>({});
 
 function useElapsed(since: string, live: boolean) {

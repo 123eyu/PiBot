@@ -220,7 +220,10 @@ export function GroupWorkflowDecisionCard({
           },
           {
             action: "reassign" as const,
-            label: t("group.workflow.assignOther"),
+            // Once a member is picked the choice names them: 「换 小审 来做」.
+            label: labels.get(owner)
+              ? t("group.workflow.assignNamed", { name: labels.get(owner) ?? "" })
+              : t("group.workflow.assignOther"),
           },
         ]
       : []),

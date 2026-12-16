@@ -423,6 +423,8 @@ const common = {
   "startup.startingPhase": "正在启动…（{step}）",
   "startup.progress": "启动进度",
   "startup.migrating": "正在更新本机数据",
+  "startup.migratingNote": "升级后第一次打开要整理本机数据，会比平时慢一些，请不要强制退出。",
+  "startup.slow": "比平时慢一些，已经 {seconds} 秒，还在进行，请不要强制退出。",
   "startup.step.recovery": "恢复数据",
   "startup.step.network": "准备网络",
   "startup.step.capabilities": "准备功能",
@@ -455,9 +457,12 @@ const common = {
   "chat.activity.preparing": "正在准备 {tool} · 约 {characters} 字 · {seconds} 秒",
   "chat.activity.executing": "正在执行 {tool} · {seconds} 秒",
   "chat.activity.generatingImage": "正在生成图片 · {seconds} 秒",
-  "chat.stopped": "已停止，保留已生成的内容。",
-  "chat.stoppedEmpty": "已停止。",
-  "chat.stoppedPreserved": "保留了已生成的内容。",
+  "chat.stoppedByYou": "你停下了它，已生成的内容都在",
+  "chat.stoppedEmpty": "你停下了它",
+  "chat.continueWriting": "接着写",
+  "chat.continuingWriting": "正在接着写…",
+  "chat.continueWritingFailed": "没能接着写，可以换个模型再试。",
+  "chat.refreshCheck": "刷新看看",
   "chat.interrupted": "已中断 ·",
   "chat.resuming": "正在继续…",
   "chat.resumeFailed": "无法继续。请刷新后确认这次运行是否仍可恢复。",
@@ -604,6 +609,8 @@ const common = {
   "tray.quit": "退出",
   "tray.backgroundTitle": "Pi Bot 仍在后台运行",
   "tray.backgroundBody": "可以从托盘打开 Pi Bot。要完全退出，请使用托盘菜单中的「完全退出」。",
+  "tray.backgroundBodyLinux":
+    "可以从顶栏的 Pi Bot 图标打开它。看不到图标（GNOME 要装 AppIndicator 扩展）时，从应用列表再次打开 Pi Bot 就能回到窗口。",
 } as const;
 
 export const zhSections = {

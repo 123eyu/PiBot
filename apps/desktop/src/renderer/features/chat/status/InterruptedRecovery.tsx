@@ -21,8 +21,17 @@ export function InterruptedRecovery({ message, botId }: { message: Message; botI
   }, []);
   if (!interruptedMessage(message)) return null;
 
-  const resume = async () => {
-    if (!botId || !message.runId || locked.current || requested || error === "uncertain") return;
+  // Asking again is safe: the brain answers a repeated resume of the same run with that same run,
+  // so "refresh" both checks whether the first request landed and finishes it if it did not.
+  const resume = async (check = false) => {
+    if (
+      !botId ||
+      !message.runId ||
+      locked.current ||
+      requested ||
+      (error === "uncertain" && !check)
+    )
+      return;
     locked.current = true;
     setBusy(true);
     setError(undefined);
@@ -68,9 +77,19 @@ export function InterruptedRecovery({ message, botId }: { message: Message; botI
         </Button>
       </div>
       {error && (
-        <p className={`${styles.notice} ${styles.band}`} data-tone="danger" role="alert">
-          {t(error === "uncertain" ? "chat.resumeUncertain" : "chat.resumeFailed")}
-        </p>
+        <div className={`${styles.actions} ${styles.band}`} data-tone="danger">
+          <span className={styles.notice} role="alert">
+            {t(error === "uncertain" ? "chat.resumeUncertain" : "chat.resumeFailed")}
+          </span>
+          <Button
+            variant="ghost"
+            loading={busy}
+            disabled={!peer || !botId || !message.runId}
+            onClick={() => void resume(true)}
+          >
+            {t("chat.refreshCheck")}
+          </Button>
+        </div>
       )}
     </div>
   );

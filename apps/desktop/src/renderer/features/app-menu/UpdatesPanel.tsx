@@ -138,6 +138,9 @@ function UpdateStatus({
       break;
     case "error":
       message = t(`appMenu.update.error.${state.error ?? "network"}`);
+      // Say why the check failed and that a proxy may be the fix (its button is below).
+      if (!state.error || state.error === "network")
+        detail = t("appMenu.update.error.networkDetail");
       if (state.error === "signature") {
         detail = t("appMenu.update.signatureFailedDetail");
         primary = {

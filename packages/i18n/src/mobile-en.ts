@@ -937,6 +937,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   ranNowToast: "Started one run",
   readonlyFolder: "Read-only",
   receiptPhoneAllowed: "allowed on phone",
+  receiptPhoneDenied: "denied on phone",
   recommended: "Recommended",
   reconnect: "Reconnect",
   reconnecting: "Reconnecting…",

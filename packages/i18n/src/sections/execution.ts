@@ -37,7 +37,8 @@ export const executionZh = {
   "execution.questionRecommended": "推荐",
   "execution.questionCustom": "我有其他想法",
   "execution.questionPermissionNote": "选择只会回复此问题，不会修改权限或替代授权审批。",
-  "execution.questionContinue": "确认并继续",
+  "execution.questionContinue": "就这样，继续",
+  "execution.questionExpired": "已过期：之后对话有了新进展，这个问题不用再答了。",
   "execution.questionError": "提交遇到服务错误，已填内容保留。请检查连接和最新消息后重试。",
   "execution.questionChanged": "问题已有变化或之后已有新消息。请查看最新消息，并在会话中继续。",
   "execution.questionAlreadyAnswered": "此问题已经回复，请查看最新消息。",
@@ -127,7 +128,7 @@ export const executionZh = {
   "execution.stopTask": "停止",
   "execution.confirmStopTask": "停止这个子任务？",
   "execution.stopTaskConsequence": "子任务会结束。它已经交付的结果会保留。",
-  "execution.stopTaskFailed": "未能停止这个子任务。你可以再试一次。",
+  "execution.stopTaskFailed": "没停下来，再试一次。",
   "execution.stoppingHint": "正在停止，等它手上的命令结束…",
   "execution.verifySideEffects": "我看过了，可以继续",
   "execution.resumeTask": "继续",
@@ -218,7 +219,9 @@ export const executionEn: Record<keyof typeof executionZh, string> = {
   "execution.questionCustom": "I have another idea",
   "execution.questionPermissionNote":
     "Your choice replies to this question; it does not change permissions or replace an approval.",
-  "execution.questionContinue": "Confirm and continue",
+  "execution.questionContinue": "Go with this",
+  "execution.questionExpired":
+    "Expired: the conversation has moved on, so this no longer needs an answer.",
   "execution.questionError":
     "A service error prevented confirmation. Your input is retained. Check the connection and latest messages before retrying.",
   "execution.questionChanged":
@@ -328,7 +331,7 @@ export const executionEn: Record<keyof typeof executionZh, string> = {
   "execution.confirmStopTask": "Stop this subtask?",
   "execution.stopTaskConsequence":
     "The subtask will end. Results it already delivered will remain.",
-  "execution.stopTaskFailed": "The subtask could not be stopped. You can try again.",
+  "execution.stopTaskFailed": "It didn't stop. Try again.",
   "execution.stoppingHint": "Stopping; waiting for the current command to finish…",
   "execution.verifySideEffects": "I checked it; it can continue",
   "execution.resumeTask": "Continue",

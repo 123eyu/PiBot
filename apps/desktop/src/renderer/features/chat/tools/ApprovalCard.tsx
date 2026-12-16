@@ -26,8 +26,9 @@ import {
   useSettings,
 } from "@pibot/renderer-kit";
 import { ActionCard, Button, Chip, Combobox, Icon } from "@pibot/ui";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useWslIsolation } from "../../wsl-isolation/use-wsl-isolation.tsx";
+import { AdditionContext } from "../composer/SendOptions.tsx";
 import { ConnectorApprovalScope } from "./ConnectorApprovalScope.tsx";
 import { DraftCard } from "./DraftCard.tsx";
 import lively from "./lively.module.css";
@@ -44,8 +45,21 @@ type Result = NonNullable<ToolCallRecord["approval"]>;
 export function ApprovalResult({ result, botId }: { result: Result | Approval; botId?: string }) {
   const { t, language } = useSettings();
   const { openBotPermissions, openSettings } = useNavigation();
+  const { prefill, botName } = useContext(AdditionContext);
   const service = isServiceApproval(result);
   const directRun = result.explanation?.some((step) => step.code === "outside_sandbox_once");
+  const title = "title" in result ? result.title : undefined;
+  // A closed card is not a dead end: an out-of-date or expired step is asked for again in the
+  // composer (the person still presses send), since no run can take this card's answer any more.
+  const redo =
+    prefill && botName && (result.superseded || result.status === "expired")
+      ? {
+          label: result.superseded
+            ? t("approval.redoAction", { name: botName })
+            : t("approval.handleNow"),
+          text: title ? t("approval.redoPrompt", { title }) : t("approval.redoPromptPlain"),
+        }
+      : undefined;
   return (
     <div
       className={result.status === "allowed" ? styles.success : styles.result}
@@ -66,14 +80,19 @@ export function ApprovalResult({ result, botId }: { result: Result | Approval; b
         {...approvalExplanation(result, t)}
         collapsedTitle={t("approval.reviewDetails")}
       />
+      {redo && (
+        <Button variant="ghost" onClick={() => prefill?.(redo.text)}>
+          {redo.label}
+        </Button>
+      )}
       {result.remembered &&
         (directRun ? (
           <Button variant="ghost" onClick={() => openSettings("permissions", "direct-runs")}>
-            {t("approval.manageDirectRun")}
+            {t("approval.revokeHint")}
           </Button>
         ) : service ? (
           <Button variant="ghost" onClick={() => openSettings("permissions")}>
-            {t("approval.revokeServiceHint")}
+            {t("approval.revokeHint")}
           </Button>
         ) : (
           botId && (
@@ -585,7 +604,14 @@ function StandardApprovalCard({
       ? [
           {
             id: "remember",
-            text: t(canPreauthorize ? "approval.scope.routine" : "approval.scope.future"),
+            text: t(
+              canPreauthorize
+                ? "approval.scope.routine"
+                : approval.grantScope?.kind === "folder" ||
+                    approval.grantScope?.kind === "workplace"
+                  ? "approval.scope.folder"
+                  : "approval.scope.future",
+            ),
             run: () => resolve("allow", true),
           },
         ]
@@ -638,15 +664,6 @@ function StandardApprovalCard({
   const plainSummary = approval.plainSummary;
   const recommendDeny = !hasPreflight && plainSummary?.recommended === "deny";
   const collapseTechnical = !!plainSummary && !tokenCard && !modelOptions && !hasPreflight;
-  const folderGrant =
-    !paused &&
-    !approval.connectorConsent &&
-    !approval.searchDisclosure &&
-    canRemember &&
-    !canPreauthorize &&
-    (approval.grantScope?.kind === "folder" ||
-      approval.grantScope?.kind === "workplace" ||
-      approval.grantScope?.kind === "programs");
   const canQuickAllow =
     !hasPreflight &&
     !recommendDeny &&
@@ -657,46 +674,16 @@ function StandardApprovalCard({
     approval.risk !== "danger" &&
     !approval.connectorConsent &&
     !approval.searchDisclosure;
-  const quickAllowFolder =
-    canQuickAllow &&
-    !approval.taskWebRead &&
-    !approval.conversationWebDomain &&
-    outsideWrite &&
-    approval.canAddWritableFolder === true;
-  const quickAllow = !canQuickAllow
-    ? undefined
-    : approval.taskWebRead
+  // The middle button is only ever "allow this round"; a folder, task or website scope is one of
+  // the "don't ask again" choices instead, so the card never has two ways to remember.
+  const quickAllow =
+    canQuickAllow && canAllowRound
       ? {
-          label: t("approval.allowTaskWeb"),
+          label: t("approval.allowRound"),
           disabled: disabled || secretChanged || quoteChanged,
-          onClick: () => void resolve("allow", false, true),
+          onClick: () => void resolve("allow", false, false, false, true),
         }
-      : approval.conversationWebDomain
-        ? {
-            label: t("approval.allowConversation"),
-            disabled: disabled || secretChanged || quoteChanged,
-            onClick: () => void resolve("allow", false, true),
-          }
-        : quickAllowFolder
-          ? {
-              label: t("approval.addWritableFolder"),
-              loading: folder.picking,
-              disabled: !peer || busy || expired,
-              onClick: () => void folder.add(),
-            }
-          : canAllowRound
-            ? {
-                label: t("approval.allowRound"),
-                disabled: disabled || secretChanged || quoteChanged,
-                onClick: () => void resolve("allow", false, false, false, true),
-              }
-            : folderGrant
-              ? {
-                  label: t("approval.allowFolder"),
-                  disabled: disabled || secretChanged || quoteChanged,
-                  onClick: () => void resolve("allow", true),
-                }
-              : undefined;
+      : undefined;
   const roundOnlyScope = scope?.id === "round";
   const allowLabel = t(
     retain && roundOnlyScope
@@ -1157,7 +1144,7 @@ function StandardApprovalCard({
         {outsideWrite && (
           <div className={styles.context}>
             <p>{t("approval.outsideWriteFolderHint")}</p>
-            {!paused && approval.canAddWritableFolder && !quickAllowFolder && (
+            {!paused && approval.canAddWritableFolder && (
               <Button
                 variant="secondary"
                 disabled={!peer || busy || expired}

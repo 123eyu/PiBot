@@ -25,6 +25,8 @@ export const backgroundZh = {
   "background.jumpToLatest": "回到最新",
   "background.errorsOnly": "只看出错的行",
   "background.receiptWaiting": "等待后台命令",
+  "background.receiptRunning": "后台还在跑 {count} 条命令 · 跑完这一行会更新",
+  "background.receiptRunning.one": "后台还在跑 {count} 条命令 · 跑完这一行会更新",
   "background.taskWaiting": "任务在后台运行 · 结束后 Bot 继续",
   "background.receiptTrigger": "系统事件 · 后台命令 {id} 完成后接续",
   "background.systemEvent": "系统事件",
@@ -97,6 +99,10 @@ export const backgroundEn: { [K in keyof typeof backgroundZh]: string } = {
   "background.jumpToLatest": "Jump to latest",
   "background.errorsOnly": "Show error output only",
   "background.receiptWaiting": "Waiting for background command",
+  "background.receiptRunning":
+    "{count} commands still running in the background · this line updates when they finish",
+  "background.receiptRunning.one":
+    "{count} command still running in the background · this line updates when it finishes",
   "background.taskWaiting": "Task is running in background · Bot continues when finished",
   "background.receiptTrigger": "System event · continued after background command {id}",
   "background.systemEvent": "System event",

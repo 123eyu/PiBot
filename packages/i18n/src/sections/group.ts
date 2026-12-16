@@ -405,8 +405,9 @@ export const groupZh = {
     "计划的步骤已执行完。请核对以下人工项，然后一次确认；确认前计划不会标为已完成。",
   "group.workflow.confirmationHelp":
     "程序未能确认全部验收项。下游已暂停；请核对产物后确认通过，或选择重试、跳过、改派。",
-  "group.workflow.skip": "跳过",
-  "group.workflow.reassign": "改派",
+  "group.workflow.skip": "跳过这步",
+  "group.workflow.reassign": "换个 Bot 来做",
+  "group.workflow.assignNamed": "换 {name} 来做",
   "group.workflow.decisionError": "没有完成处置，请刷新后重试。",
   "group.workflow.stepActive": "已有执行在处理这一步。请在任务详情查看进度。",
   "group.workflow.workspaceChangedHelp": "无法确认上次的独立工作区。请核对任务工作目录，再接续。",
@@ -1065,8 +1066,9 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
     "The plan steps have finished executing. Review these human checks and confirm them together. The plan stays pending until you confirm.",
   "group.workflow.confirmationHelp":
     "Not all checks could be confirmed. Downstream steps are paused. Verify the outputs before accepting, or retry, skip, or reassign.",
-  "group.workflow.skip": "Skip",
-  "group.workflow.reassign": "Reassign",
+  "group.workflow.skip": "Skip this step",
+  "group.workflow.reassign": "Have another Bot do it",
+  "group.workflow.assignNamed": "Have {name} do it",
   "group.workflow.decisionError": "The decision was not saved. Refresh and try again.",
   "group.workflow.stepActive":
     "This step already has an active run. Open the task details to see its progress.",

@@ -659,7 +659,13 @@ export function GroupPlanProgressView({
                           loading={isResolving}
                           onClick={() => void resolveStep(step.stepId, "reassign", reassignTarget)}
                         >
-                          {t("group.workflow.confirmChoice")}
+                          {reassignTarget
+                            ? t("group.workflow.assignNamed", {
+                                name:
+                                  reassignChoices.find((bot) => bot.id === reassignTarget)?.name ??
+                                  "",
+                              })
+                            : t("group.workflow.confirmChoice")}
                         </Button>
                       </div>
                     )}

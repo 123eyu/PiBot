@@ -7,13 +7,9 @@ export const toolFoldZh = {
   "tool.fold.denied": "拒绝 {count} 项",
   "tool.fold.blocked": "程序拦截 {count} 项",
   "tool.fold.aborted": "中止 {count} 项",
-  "tool.fold.summaryShort": "{count} 步 · {types}",
-  "tool.fold.summaryShortOne": "{count} 步 · {types}",
-  "tool.fold.typeShort": "{tool} {count}",
-  "tool.fold.liveCompleted": "已完成 {count} 步 · 查看详情",
-  "tool.fold.liveCompleted.one": "已完成 {count} 步 · 查看详情",
-  "tool.fold.liveHide": "已完成 {count} 步 · 收起详情",
-  "tool.fold.liveHide.one": "已完成 {count} 步 · 收起详情",
+  "tool.fold.did": "做了 {count} 步",
+  "tool.fold.did.one": "做了 {count} 步",
+  "tool.fold.didFailed": "，{count} 步没成功",
 } as const;
 
 export const toolFoldEn: { [K in keyof typeof toolFoldZh]: string } = {
@@ -25,11 +21,7 @@ export const toolFoldEn: { [K in keyof typeof toolFoldZh]: string } = {
   "tool.fold.denied": "Denied: {count}",
   "tool.fold.blocked": "Blocked: {count}",
   "tool.fold.aborted": "Stopped: {count}",
-  "tool.fold.summaryShort": "{count} steps · {types}",
-  "tool.fold.summaryShortOne": "{count} step · {types}",
-  "tool.fold.typeShort": "{tool} ×{count}",
-  "tool.fold.liveCompleted": "Completed {count} steps · View details",
-  "tool.fold.liveCompleted.one": "Completed {count} step · View details",
-  "tool.fold.liveHide": "Completed {count} steps · Hide details",
-  "tool.fold.liveHide.one": "Completed {count} step · Hide details",
+  "tool.fold.did": "Did {count} steps",
+  "tool.fold.did.one": "Did {count} step",
+  "tool.fold.didFailed": ", {count} didn't work",
 };

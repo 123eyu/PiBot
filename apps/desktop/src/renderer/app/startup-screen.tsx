@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   type StartupLabelKey,
   type StartupLabelTables,
+  type StartupTranslate,
   startupTranslator,
 } from "../../shared/startup-labels.ts";
 import type { StartupSnapshot } from "../../shared/startup-snapshot.ts";
@@ -70,6 +71,8 @@ function StepDots({
     </span>
   );
 }
+/** Past this the page says startup is slower than usual and how long it has taken so far. */
+const SLOW_STARTUP_SECONDS = 10;
 /** The owner sends a phase with each progress beat; older owners send nothing, so this is null. */
 function useStartupPhase() {
   const [progress, setProgress] = useState({ phase: null as string | null, completed: -1 });
@@ -82,6 +85,38 @@ function useStartupPhase() {
     );
   }, []);
   return progress;
+}
+/**
+ * Why this start takes longer, in words the person can act on (mainly: don't force-quit). Only
+ * the elapsed time is known (no step reports a size or an end), so it never guesses how long is
+ * left. Its own component, so the per-second tick does not re-render the cached screen.
+ */
+function SlowNote({
+  phase,
+  t,
+  inline = false,
+}: {
+  phase: string | null;
+  t: StartupTranslate;
+  inline?: boolean;
+}) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = performance.now();
+    const timer = setInterval(
+      () => setSeconds(Math.floor((performance.now() - started) / 1000)),
+      1000,
+    );
+    return () => clearInterval(timer);
+  }, []);
+  const note =
+    phase === "migrations"
+      ? t("startup.migratingNote")
+      : seconds >= SLOW_STARTUP_SECONDS
+        ? t("startup.slow", { seconds })
+        : undefined;
+  if (!note) return null;
+  return inline ? <>{`${note} `}</> : <p>{note}</p>;
 }
 
 // The cached screen can mount twice (before and after the background answers); time it once.
@@ -134,7 +169,10 @@ export function CachedStartupScreen({
               : phase
                 ? t("startup.connectingPhase", { step: t(stepKey(phase)) })
                 : t("startup.connecting")}{" "}
-          <small>{t("startup.readonly")}</small>
+          <small>
+            {!connected && <SlowNote phase={phase} t={t} inline />}
+            {t("startup.readonly")}
+          </small>
         </span>
         <StepDots completed={completed} done={connected} t={t} />
       </div>
@@ -167,6 +205,7 @@ export function StartupPlaceholder({
                 ? t("startup.startingPhase", { step: t(stepKey(phase)) })
                 : t("brain.starting"))}
         </p>
+        {t && <SlowNote phase={phase} t={t} />}
         {t && <StepDots completed={completed} t={t} />}
       </div>
     </main>

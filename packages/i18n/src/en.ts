@@ -456,6 +456,9 @@ const common = {
   "startup.startingPhase": "Starting… ({step})",
   "startup.progress": "Startup progress",
   "startup.migrating": "Updating local data",
+  "startup.migratingNote":
+    "The first start after an update tidies up local data, so it takes longer than usual. Please don’t force-quit.",
+  "startup.slow": "Slower than usual ({seconds}s so far) and still going. Please don’t force-quit.",
   "startup.step.recovery": "recovering data",
   "startup.step.network": "preparing the network",
   "startup.step.capabilities": "preparing features",
@@ -491,9 +494,12 @@ const common = {
   "chat.activity.preparing": "Preparing {tool} · about {characters} chars · {seconds}s",
   "chat.activity.executing": "Running {tool} · {seconds}s",
   "chat.activity.generatingImage": "Generating image · {seconds}s",
-  "chat.stopped": "Stopped. The text generated so far has been kept.",
-  "chat.stoppedEmpty": "Stopped.",
-  "chat.stoppedPreserved": "The text generated so far has been kept.",
+  "chat.stoppedByYou": "You stopped it. Everything written so far is kept",
+  "chat.stoppedEmpty": "You stopped it",
+  "chat.continueWriting": "Keep writing",
+  "chat.continuingWriting": "Continuing…",
+  "chat.continueWritingFailed": "Couldn't continue. You can try another model.",
+  "chat.refreshCheck": "Refresh and check",
   "chat.interrupted": "Interrupted ·",
   "chat.resuming": "Continuing…",
   "chat.resumeFailed": "Couldn’t continue. Refresh and check whether this run is still available.",
@@ -660,6 +666,8 @@ const common = {
   "tray.backgroundTitle": "Pi Bot is still running in the background",
   "tray.backgroundBody":
     "Open Pi Bot from the tray. To exit completely, choose Quit completely from the tray menu.",
+  "tray.backgroundBodyLinux":
+    "Open Pi Bot from its top-bar icon. If you can't see the icon (GNOME needs the AppIndicator extension), open Pi Bot again from your app list to get the window back.",
 } as const;
 
 export const enSections = {
