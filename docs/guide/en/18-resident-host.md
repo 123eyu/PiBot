@@ -5,10 +5,10 @@ You do not need to keep a desktop computer awake to use Pi Bot. A resident host 
 | Part | Where it runs | What it does |
 |---|---|---|
 | Brain | NAS, Pi, or Linux server | Bots, models and keys, conversations, groups, routines, approvals and data |
-| Runner | Optional separate computer | Executes permitted tasks in its own working folders; see [Runners](10-runners.md) |
+| Work location | Optional separate computer or server | Executes permitted tasks in its own working folders; see [Work locations](10-runners.md) |
 | Phone | Pi Bot app | Chat, initial model setup, approvals, managing the host |
 
-A runner is not a brain: installing only the runner on a server does not create a team of Bots. A resident brain also has local execution, subject to its own permissions. Neither a desktop app nor a public web console needs to be running. There is no open web administration port.
+A work location is not a brain: installing only Pi Bot Runner on a server does not give you a team of Bots. A resident brain also has local execution, subject to its own permissions. Neither a desktop app nor a public web console needs to be running. There is no open web administration port.
 
 ## Deploy with one command (Docker)
 
@@ -49,7 +49,7 @@ Install the program files as root so the service user cannot modify them, then r
 1. Open Pi Bot on your phone, choose **Connect to your computer**, scan the QR or enter the pairing code printed in the terminal. Compare any confirmation codes shown by both devices.
 2. After pairing, follow **Set up this host** to choose the model provider, enter your API key, test the connection and select the default model. The brain stores its credentials on the host. See [Models and keys](09-models-and-keys.md).
 3. If you prefer a terminal, while the brain is running use `pibot brain setup --data <your-data-directory> --lang en`. The interactive wizard uses the same host setup operations, hides key input, tests the connection, lets you select a model, and prints a pairing QR/code. A non-interactive invocation only directs you to the phone.
-4. Manage devices, update model settings and approve jobs from the phone, or tap **Devices › This host › Add a runner** to confirm and generate a one-time runner pairing code. Pairing codes and logs containing them are private. On the host, use `pibot brain pair` for a phone code, `pibot brain pair --runner` for a runner code, and `pibot brain devices` / `pibot brain revoke <id-or-name>` to list or revoke devices using the same data directory.
+4. Manage devices, update model settings and approve jobs from the phone, or tap **Devices › This host › Add a work location** to confirm and generate a one-time work location pairing code. Pairing codes and logs containing them are private. On the host, use `pibot brain pair` for a phone code, `pibot brain pair --runner` for a work location code, and `pibot brain devices` / `pibot brain revoke <id-or-name>` to list or revoke devices using the same data directory.
 5. Check status: `pibot brain status --json` checks readiness (exits 0 when `ready: true`, meaning a model is configured and pairing is available); `pibot brain status --json --live` checks liveness (exits 0 whenever the brain answers on its control socket — Docker `HEALTHCHECK` uses `--live` so a fresh container remains healthy while waiting for model setup).
 
 ## Isolation, networking and feature limits
@@ -58,7 +58,7 @@ Command isolation uses bubblewrap on Linux, and Pi Bot also applies its own comm
 
 The brain needs outbound connectivity only; do not configure router port forwarding. Your phone reaches it over the normal remote connection (direct where possible, relay if needed).
 
-On a resident host the Bot browser runs headless. On first use it picks a Chromium already installed on the host; if there is none, it asks on your phone before downloading a pinned Chromium build and verifying its SHA-256 checksum. Operating the computer, desktop notifications, clipboard and desktop-only interface features are unsupported on the resident host. Use a separate supported computer for tasks that require them; an optional runner does not turn the NAS itself into a desktop.
+On a resident host the Bot browser runs headless. On first use it picks a Chromium already installed on the host; if there is none, it asks on your phone before downloading a pinned Chromium build and verifying its SHA-256 checksum. Operating the computer, desktop notifications, clipboard and desktop-only interface features are unsupported on the resident host. Use a separate supported computer for tasks that require them; an optional work location does not turn the NAS itself into a desktop.
 
 ## External agents
 

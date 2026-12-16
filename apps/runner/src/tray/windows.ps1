@@ -23,8 +23,8 @@ $paired = $false
 $connecting = $false
 $pair.Add_Click({
   if ($script:paired -and [System.Windows.Forms.MessageBox]::Show((L '更换已配对的电脑？' 'Replace the paired computer?'), 'Pi Bot Runner', 'YesNo', 'Question') -ne 'Yes') { return }
-  $dialog = New-Object Windows.Forms.Form; $dialog.Text = L '配对执行端' 'Pair runner'; $dialog.Width=500; $dialog.Height=235
-  $label = New-Object Windows.Forms.Label; $label.Text=L '在主电脑的「设置 › 设备 › 添加设备 › 另一台电脑 / 服务器」复制配对码，再粘贴到这里。' 'On your main computer, go to Settings › Devices › Add device › Another computer / server. Copy the code and paste it here.'; $label.SetBounds(15,15,450,45)
+  $dialog = New-Object Windows.Forms.Form; $dialog.Text = L '配对工作位置' 'Pair work location'; $dialog.Width=500; $dialog.Height=235
+  $label = New-Object Windows.Forms.Label; $label.Text=L '在主电脑的「设置 › 远程访问 › 添加设备 › 添加工作位置 › 其他设备」复制配对码，再粘贴到这里。' 'On your main computer, go to Settings › Remote access › Add device › Add work location › Other device. Copy the code and paste it here.'; $label.SetBounds(15,15,450,45)
   $inputCode = New-Object Windows.Forms.TextBox; $inputCode.SetBounds(15,62,450,25); $inputCode.MaxLength=1152
   $submit = New-Object Windows.Forms.Button; $submit.Text=L '配对' 'Pair'; $submit.SetBounds(370,102,90,30); $submit.DialogResult='OK'
   $cancel = New-Object Windows.Forms.Button; $cancel.Text=L '取消' 'Cancel'; $cancel.SetBounds(270,102,90,30); $cancel.DialogResult='Cancel'
@@ -38,7 +38,7 @@ $pair.Add_Click({
   } finally { $dialog.Dispose() }
 })
 $unpair.Add_Click({
-  if ([Windows.Forms.MessageBox]::Show((L '解除配对后，执行端会停止接收已配对设备的任务。要再次使用，请重新配对。' 'After unpairing, Pi Bot Runner stops accepting work from paired devices. Pair again to use it.'), (L '解除配对？' 'Unpair?'), 'YesNo', 'Question') -ne 'Yes') { return }
+  if ([Windows.Forms.MessageBox]::Show((L '解除配对后，这个工作位置会停止接收已配对设备的任务。要再次使用，请重新配对。' 'After unpairing, Pi Bot Runner stops accepting work from paired devices. Pair again to use it.'), (L '解除配对？' 'Unpair?'), 'YesNo', 'Question') -ne 'Yes') { return }
   [Console]::Out.WriteLine('unpair'); [Console]::Out.Flush()
 })
 $login.Add_Click({
@@ -58,7 +58,7 @@ $login.Add_Click({
     }
     $login.Checked = [IO.File]::Exists($startupLink)
   } catch {
-    $tray.ShowBalloonTip(5000, 'Pi Bot Runner', (L '没能更改登录时启动的设置。请从安装好的执行端再试一次。' 'Could not change start at sign-in. Try again from the installed Runner.'), 'Warning')
+    $tray.ShowBalloonTip(5000, 'Pi Bot Runner', (L '没能更改登录时启动的设置。请从安装好的 Pi Bot Runner 再试一次。' 'Could not change start at sign-in. Try again from the installed Pi Bot Runner.'), 'Warning')
   }
 })
 $logs.Add_Click({ [Console]::Out.WriteLine('logs'); [Console]::Out.Flush() })
@@ -121,7 +121,7 @@ $timer.Add_Tick({
   if ($v.PSObject.Properties.Name -contains 'pairing') {
     if ($v.pairing) {
       if ($null -eq $script:form -or $script:form.IsDisposed) {
-        $script:form = New-Object Windows.Forms.Form; $script:form.Text = L '配对执行端' 'Pair runner'; $script:form.Width=470; $script:form.Height=150
+        $script:form = New-Object Windows.Forms.Form; $script:form.Text = L '配对工作位置' 'Pair work location'; $script:form.Width=470; $script:form.Height=150
         $script:code = New-Object Windows.Forms.TextBox; $script:code.ReadOnly=$true; $script:code.Width=420; $script:code.Left=15; $script:code.Top=15
         $copy = New-Object Windows.Forms.Button; $copy.Text=L '复制' 'Copy'; $copy.Top=50; $copy.Left=15
         $copy.Add_Click({ [Windows.Forms.Clipboard]::SetText($script:code.Text) })

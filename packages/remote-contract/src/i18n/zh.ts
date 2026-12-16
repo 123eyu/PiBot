@@ -1,7 +1,7 @@
 export const remoteZh = {
   "remote.locations.title": "添加工作位置",
   "remote.locations.local": "这台电脑",
-  "remote.locations.localNote": "在聊天顶部选文件夹，就能在这台电脑上工作。",
+  "remote.locations.localNote": "在聊天的输入框下方选文件夹，就能在这台电脑上工作。",
   "remote.locations.wsl": "WSL",
   "remote.locations.ssh": "SSH 主机",
   "remote.locations.other": "其他设备",
@@ -63,9 +63,9 @@ export const remoteZh = {
   "remote.resident.addBot": "输入编号将已安装的外部 Agent 添加为 Bot（回车跳过）：",
   "remote.resident.installAdapter": "此 Agent 需要适配器。现在下载固定版本适配器？（y/N）：",
   "remote.resident.pair": "在手机扫描二维码或输入配对码（有效期至 {expires}）：",
-  "remote.resident.pairRunner": "在执行端使用此一次性配对码（有效期至 {expires}）：",
+  "remote.resident.pairRunner": "在要添加的工作位置上使用此一次性配对码（有效期至 {expires}）：",
   "remote.resident.pairRunnerHint":
-    '将其传给 PIBOT_RUNNER_PAIR_CODE，或在执行端运行 pibot runner pair "<配对码>"。',
+    '将其传给 PIBOT_RUNNER_PAIR_CODE，或在那台设备上运行 pibot runner pair "<配对码>"。',
   "remote.resident.generatedPassphrase":
     "请立即将加密口令保存到密码管理器。口令只显示一次；丢失后只能重新配对并重新填写密钥。请妥善保管这份日志。",
   "remote.resident.pairPrivate": "请勿分享配对码或含配对码的日志。",
@@ -128,10 +128,10 @@ export const remoteZh = {
   "remote.error.runnerPairStartFailed":
     "没能生成另一台电脑的配对码。请确认设备连接已开启，再试一次。",
   "remote.runner.role": "让 Bot 在另一台电脑或服务器上工作。",
-  "remote.runner.download": "在另一台设备上安装并打开 Pi Bot。",
+  "remote.runner.download": "在另一台设备上安装并打开 Pi Bot Runner。",
   "remote.runner.openTray":
-    "在 Mac 菜单栏或 Windows 任务栏的 另一台设备上的 Pi Bot 菜单中选择「配对…」。",
-  "remote.runner.pasteCode": "复制下面的配对码，再粘贴到另一台设备上的 Pi Bot。",
+    "在 Mac 菜单栏或 Windows 任务栏的 Pi Bot Runner 图标菜单里选「配对…」。",
+  "remote.runner.pasteCode": "复制下面的配对码，再粘贴到另一台设备上的 Pi Bot Runner。",
   "remote.runner.creating": "正在生成配对码…",
   "remote.privacyDetails": "隐私详情",
   "remote.disclosureDetails":
@@ -147,10 +147,11 @@ export const remoteZh = {
   "remote.runner.reconnecting": "工作位置正在重连",
   "remote.runner.drainFailed": "工作位置连接尚未安全关闭，正在重试清理",
   "remote.error.pairUnavailable": "设备连接还在准备中。请稍候，再试一次。",
-  "remote.error.pairFailed": "配对未完成。请保持另一台电脑上的 Pi Bot 开启，再用新的配对码试一次。",
+  "remote.error.pairFailed":
+    "配对未完成。请保持另一台电脑上的 Pi Bot Runner 开启，再用新的配对码试一次。",
   "remote.error.phonePairFailed": "没能生成手机配对码。请检查这台电脑能否上网，再试一次。",
   "remote.error.pairRelayMismatch":
-    "另一台电脑使用了不同的转发服务。请在这里生成配对码，再粘贴到另一台设备上的 Pi Bot。",
+    "另一台电脑使用了不同的转发服务。请在这里生成配对码，再粘贴到另一台设备上的 Pi Bot Runner。",
   "remote.error.pairInvalid": "配对码格式不正确。请重新复制工作位置显示的完整配对码。",
   "remote.error.revocationPending": "本机已拒绝此设备连接，中继撤销尚未完成。请重试撤销。",
   "remote.error.revocationPending.runner":
@@ -213,7 +214,7 @@ export const remoteZh = {
     "本机已拒绝此手机连接，中继凭证撤销尚未完成。可重试撤销，或选择「仍然移除」。",
   "remote.removeAnyway": "仍然移除",
   "remote.removeAnywayConfirm.runner":
-    "本机已拒绝另一台设备连接。移除后，本机会停止尝试通知它，并清除本机的配对信息。对方设备可能仍显示旧配对，可在另一台设备上的 Pi Bot 菜单中点「解除配对」。Linux 上可按设备设置指南解除配对。",
+    "本机已拒绝另一台设备连接。移除后，本机会停止尝试通知它，并清除本机的配对信息。对方设备可能仍显示旧配对，可在它的 Pi Bot Runner 菜单里点「解除配对…」。Linux 上可按设备设置指南解除配对。",
   "remote.removeAnywayConfirm.phone":
     "中继凭证撤销尚未完成。移除后将停止重试撤销、停用本机房间并删除本机配对凭据，保留审计记录。手机可能仍保留此配对，请在手机上解除配对。本机信任已撤销，它无法再连接此电脑。仍然移除？",
   "audit.actor.phone": "手机",

@@ -1,19 +1,19 @@
 export const policyExplanationZh = {
   "policy.reason.execution_check_failed": "执行检查失败",
-  "policy.reason.execution_busy": "执行端正忙",
-  "policy.reason.unsupported_platform": "当前执行目标不支持此操作",
-  "policy.reason.cleanup_unconfirmed": "执行端仍在确认上一条命令的清理结果",
-  "policy.reason.authorization_changed": "执行端授权或路径状态已变化",
+  "policy.reason.execution_busy": "工作位置正忙",
+  "policy.reason.unsupported_platform": "当前工作位置不支持此操作",
+  "policy.reason.cleanup_unconfirmed": "工作位置仍在确认上一条命令的清理结果",
+  "policy.reason.authorization_changed": "工作位置授权或路径状态已变化",
   "policy.reason.script_changed": "要运行的脚本在检查之后被改动了，命令没有执行",
   "policy.reason.interpreter_untrusted": "解释器指向可写文件夹或版本管理器替身程序，命令没有执行",
-  "policy.reason.process_monitor_failed": "执行端监控失败，操作可能已部分执行",
-  "policy.reason.path_canonicalization_failed": "执行端无法安全解析路径",
+  "policy.reason.process_monitor_failed": "工作位置监控失败，操作可能已部分执行",
+  "policy.reason.path_canonicalization_failed": "工作位置无法安全解析路径",
   "policy.reason.write_path_alias": "写入路径指向别名，未通过写入检查",
   "policy.reason.write_path_protected": "写入目标在受保护范围内",
   "policy.reason.write_path_hardlink": "写入目标还有其他硬链接",
   "policy.reason.write_path_outside_root": "写入目标不在获准的可写文件夹内",
   "policy.reason.workspace_root_alias": "工作文件夹的路径指向别名",
-  "policy.reason.workspace_identity_missing": "执行端没有可核验的工作文件夹标识",
+  "policy.reason.workspace_identity_missing": "工作位置没有可核验的工作文件夹标识",
   "policy.reason.workspace_identity_changed": "工作文件夹已改变或不是可核验的文件夹",
   "policy.reason.tool_not_loaded": "当前未加载此工具",
   "policy.reason.background_input_unavailable": "当前运行没有可写入的后台进程",
@@ -21,15 +21,15 @@ export const policyExplanationZh = {
   "policy.reason.cleanup_failed": "后台命令的清理尚未确认，已暂停新命令",
   "policy.reason.path_resolution_failed": "无法安全解析文件路径",
   "policy.reason.url_resolution_failed": "网址无效或不受支持",
-  "policy.reason.target_realpath_unavailable": "执行目标没有提供安全的路径解析能力",
+  "policy.reason.target_realpath_unavailable": "工作位置没有提供安全的路径解析能力",
   "policy.reason.authorization_execution_check_failed":
-    "授权所需的执行端检查未完成；本次工具调用未获授权",
+    "授权所需的工作位置检查未完成；本次工具调用未获授权",
   "policy.reason.execution_command_failed": "命令未完成；没有确认具体失败项",
-  "policy.reason.execution_outside_workplace": "执行端的工作文件夹或路径边界检查未通过",
-  "policy.reason.execution_file_sensitive": "执行端拒绝访问受保护的文件",
-  "policy.reason.execution_file_access_denied": "执行端文件权限检查未通过",
-  "policy.reason.execution_file_not_found": "执行端找不到检查所需的文件或目录",
-  "policy.reason.execution_isolation_unavailable": "执行端无法确认所需的命令隔离",
+  "policy.reason.execution_outside_workplace": "工作位置的工作文件夹或路径边界检查未通过",
+  "policy.reason.execution_file_sensitive": "工作位置拒绝访问受保护的文件",
+  "policy.reason.execution_file_access_denied": "工作位置文件权限检查未通过",
+  "policy.reason.execution_file_not_found": "工作位置找不到检查所需的文件或目录",
+  "policy.reason.execution_isolation_unavailable": "工作位置无法确认所需的命令隔离",
   "policy.reason.isolation_start_failed": "系统保护未能启动，命令没有运行，可以再试一次",
   "policy.reason.wsl_unresponsive": "WSL 还在启动或暂时没有响应，命令没有运行，等一会儿再试",
   "policy.reason.wsl_network_helper_missing":
@@ -38,9 +38,9 @@ export const policyExplanationZh = {
     "工作文件夹里的 .git（或其他受保护的位置）是一个链接，WSL 隔离没法保护它指向的内容，命令没有运行",
   "policy.reason.workspace_protected":
     "这个工作文件夹和受保护的位置（系统文件、登录信息或 Pi Bot 数据）重叠，命令没有运行。请换一个文件夹",
-  "policy.reason.execution_isolation_scan_limit": "执行端只读保护扫描达到上限",
-  "policy.reason.execution_authorization_changed": "执行端授权或路径状态已变化",
-  "policy.reason.execution_timeout": "执行端检查超时",
+  "policy.reason.execution_isolation_scan_limit": "工作位置只读保护扫描达到上限",
+  "policy.reason.execution_authorization_changed": "工作位置授权或路径状态已变化",
+  "policy.reason.execution_timeout": "工作位置检查超时",
   "policy.reason.process_snapshot_timeout": "读取进程快照超时",
   "policy.reason.process_snapshot_failed": "读取进程快照失败",
   "policy.reason.process_snapshot_limit": "进程快照超出扫描上限",
@@ -195,7 +195,7 @@ export const policyExplanationZh = {
   "policy.reason.outside_sandbox_unsupported":
     "这里不支持绕过安全隔离运行（远端、Docker、后台命令、只读参考文件夹或受控配方）",
   "policy.reason.runner_command_protection_unavailable":
-    "无法读取远端设备的命令保护信息，请确认连接并更新执行端后重试",
+    "无法读取这个工作位置的命令保护信息，请确认连接并更新它后重试",
   "policy.reason.acp_editor_terminal_unisolated":
     "命令由编辑器终端直接执行，Pi Bot 无法证明其系统隔离，需要单独确认",
   "policy.reason.isolation_unavailable": "系统隔离不可用，不能执行命令",
@@ -360,18 +360,18 @@ export const policyExplanationZh = {
 
 export const policyExplanationEn: Record<keyof typeof policyExplanationZh, string> = {
   "policy.reason.execution_check_failed": "An execution check failed",
-  "policy.reason.execution_busy": "The execution target is busy",
-  "policy.reason.unsupported_platform": "The execution target does not support this operation",
+  "policy.reason.execution_busy": "The work location is busy",
+  "policy.reason.unsupported_platform": "The work location does not support this operation",
   "policy.reason.cleanup_unconfirmed":
-    "The execution target is still confirming cleanup of the previous command",
-  "policy.reason.authorization_changed": "The execution target authorization or path state changed",
+    "The work location is still confirming cleanup of the previous command",
+  "policy.reason.authorization_changed": "The work location authorization or path state changed",
   "policy.reason.script_changed": "The script changed after it was checked; nothing ran",
   "policy.reason.interpreter_untrusted":
     "The interpreter resolves to a writable folder or a version-manager shim; nothing ran",
   "policy.reason.process_monitor_failed":
     "Monitoring failed on the execution target; the operation may have partially run",
   "policy.reason.path_canonicalization_failed":
-    "The execution target could not safely resolve the path",
+    "The work location could not safely resolve the path",
   "policy.reason.write_path_alias": "The write path is an alias and did not pass the write check",
   "policy.reason.write_path_protected": "The write target is in a protected location",
   "policy.reason.write_path_hardlink": "The write target has other hard links",
@@ -379,7 +379,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "The write target is outside the approved writable roots",
   "policy.reason.workspace_root_alias": "The workplace root path is an alias",
   "policy.reason.workspace_identity_missing":
-    "The execution target has no workplace identity to verify",
+    "The work location has no workplace identity to verify",
   "policy.reason.workspace_identity_changed":
     "The workplace changed or is not a verifiable directory",
   "policy.reason.tool_not_loaded": "This tool is not loaded",
@@ -390,20 +390,19 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "Background command cleanup is unconfirmed; new commands are paused",
   "policy.reason.path_resolution_failed": "The file path could not be safely resolved",
   "policy.reason.url_resolution_failed": "The website address is invalid or unsupported",
-  "policy.reason.target_realpath_unavailable": "The execution target cannot safely resolve paths",
+  "policy.reason.target_realpath_unavailable": "The work location cannot safely resolve paths",
   "policy.reason.authorization_execution_check_failed":
     "An execution check needed for authorization did not complete; this tool call was not authorized",
   "policy.reason.execution_command_failed":
     "The command did not complete; the exact cause was not confirmed",
   "policy.reason.execution_outside_workplace":
-    "The execution target rejected the workspace or path boundary",
-  "policy.reason.execution_file_sensitive":
-    "The execution target refused access to a protected file",
-  "policy.reason.execution_file_access_denied": "The execution target refused filesystem access",
+    "The work location rejected the workspace or path boundary",
+  "policy.reason.execution_file_sensitive": "The work location refused access to a protected file",
+  "policy.reason.execution_file_access_denied": "The work location refused filesystem access",
   "policy.reason.execution_file_not_found":
-    "The execution target could not find the file or directory needed for the check",
+    "The work location could not find the file or directory needed for the check",
   "policy.reason.execution_isolation_unavailable":
-    "The execution target could not confirm the required command isolation",
+    "The work location could not confirm the required command isolation",
   "policy.reason.isolation_start_failed":
     "System protection could not start, so the command did not run; try again",
   "policy.reason.wsl_unresponsive":
@@ -415,10 +414,10 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.workspace_protected":
     "This work folder overlaps a protected place (system files, sign-in data or Pi Bot's data), so the command did not run. Choose another folder",
   "policy.reason.execution_isolation_scan_limit":
-    "The execution target reached the read-only protection scan limit",
+    "The work location reached the read-only protection scan limit",
   "policy.reason.execution_authorization_changed":
-    "The execution target authorization or path state changed",
-  "policy.reason.execution_timeout": "The execution target check timed out",
+    "The work location authorization or path state changed",
+  "policy.reason.execution_timeout": "The work location check timed out",
   "policy.reason.process_snapshot_timeout": "Reading the process snapshot timed out",
   "policy.reason.process_snapshot_failed": "Reading the process snapshot failed",
   "policy.reason.process_snapshot_limit": "The process snapshot exceeded its scan limit",
@@ -629,7 +628,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.outside_sandbox_unsupported":
     "Running outside the sandbox is unavailable here (remote, Docker, background, read-only reference folders or a controlled recipe)",
   "policy.reason.runner_command_protection_unavailable":
-    "Command protection information is unavailable; check the connection and update the runner before retrying",
+    "Command protection information is unavailable; check the connection and update the work location before retrying",
   "policy.reason.acp_editor_terminal_unisolated":
     "The command runs directly in the editor terminal; Pi Bot cannot verify its system isolation, so separate consent is required",
   "policy.reason.isolation_unavailable": "Command isolation is unavailable; execution is refused",

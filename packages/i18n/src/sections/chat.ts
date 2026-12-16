@@ -239,13 +239,13 @@ export const chatZh = {
   "errors.topic_busy":
     "群里还有进行中的任务、后台命令或待处理的确认，暂时不能新开话题。先在原话题里处理或停止它们，再发送。",
   "errors.runner_offline":
-    "这个工作文件夹在执行端，而执行端现在离线；等它重新连接后重试，或把文件夹改到本机。",
+    "这个工作文件夹在另一个工作位置上，而它现在离线；等它重新连接后重试，或把文件夹改到本机。",
   "errors.runner_update_required":
-    "这个执行端版本太旧，不支持群并行任务的独立工作区。请更新执行端后重试；没有在共享目录里执行。",
+    "这个工作位置版本太旧，不支持群并行任务的独立工作区。请更新工作位置后重试；没有在共享目录里执行。",
   "errors.runner_revoked":
-    "这个执行端的配对已被撤销，不能再访问它的文件或运行命令；请在「连接」里重新配对。",
+    "这个工作位置的配对已被撤销，不能再访问它的文件或运行命令；请在「设置 › 远程访问」里重新配对。",
   "errors.runner_disconnected":
-    "执行端连接在执行过程中断开，这次操作的结果未知；请先确认执行端在线并检查文件当前状态，再决定是否重试。",
+    "工作位置连接在执行过程中断开，这次操作的结果未知；请先确认工作位置在线并检查文件当前状态，再决定是否重试。",
   "errors.workplace_mixed_locations":
     "一个工作区的主文件夹和只读参考必须在同一台设备上；请把这些文件夹改到同一台设备。",
   "errors.group_workspace_unavailable":
@@ -629,13 +629,13 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "errors.topic_busy":
     "The group still has a task, a background command or a pending confirmation running, so a new topic can't start yet. Finish or stop it in the current topic, then send.",
   "errors.runner_offline":
-    "This working folder is on an execution target that is offline. Wait for it to reconnect, or move the folder to this computer.",
+    "This working folder is on a work location that is offline. Wait for it to reconnect, or move the folder to this computer.",
   "errors.runner_update_required":
-    "This execution target is too old for parallel group tasks in separate workspaces. Update it and try again; nothing ran in the shared folder.",
+    "This work location is too old for parallel group tasks in separate workspaces. Update it and try again; nothing ran in the shared folder.",
   "errors.runner_revoked":
-    "This execution target was revoked, so its files and commands are unavailable. Pair it again in Connections.",
+    "This work location was unpaired, so its files and commands are unavailable. Pair it again in Settings › Remote access.",
   "errors.runner_disconnected":
-    "The execution target’s connection dropped mid-operation and the outcome is unknown. Check that it is online and inspect the files before retrying.",
+    "The work location’s connection dropped mid-operation and the outcome is unknown. Check that it is online and inspect the files before retrying.",
   "errors.workplace_mixed_locations":
     "A workspace’s primary and read-only folders must be on the same device. Move them to one device.",
   "chat.openWorkplace": "Open working folders",

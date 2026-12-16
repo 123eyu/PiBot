@@ -6,6 +6,7 @@ On this page:
 
 - [Choose a working folder](#choose-a-working-folder)
 - [Writable folders and read-only references](#writable-folders-and-read-only-references)
+- [Sensitive folders](#sensitive-folders)
 - [Deleted files go to the Trash](#deleted-files-go-to-the-trash)
 - [Automatic check commands](#automatic-check-commands)
 - [The changes panel](#the-changes-panel)
@@ -19,18 +20,18 @@ On this page:
 
 A new topic starts in the **Bot's own folder** (for groups, **The group's own folder**). To have the Bot work in your project:
 
-1. Click the folder name at the top of the chat (for example "Bot's own folder").
+1. Click the folder name below the message box (for example "Bot's own folder"). In a narrow window it is just a folder icon.
 2. In **Folders of this chat**, choose:
    - **Choose another folder…**: pick an existing folder as the main folder.
    - **New folder…**: create an empty folder.
    - **Recently used**: folders used before; switch back in one click, or **Add as read-only reference**.
-3. The folder name now shows at the top of the chat.
+3. The folder name now shows below the message box.
 
 ![Folder menu](../images/en/folder-menu.png)
 
 In a new topic you can change the folder any time before the first message. Folders belong to topics, so different topics of the same Bot can work in different projects.
 
-If you paired a runner (another computer or server), the menu also has **Choose a folder on a runner…**; see [10 · Runners](10-runners.md).
+If you added another work location (a computer, server, SSH host or WSL), the menu also has **Choose a folder on a work location…**; see [10 · Work locations](10-runners.md).
 
 ## Writable folders and read-only references
 
@@ -39,10 +40,16 @@ If you paired a runner (another computer or server), the menu also has **Choose 
 A topic can use several folders:
 
 - **Main folder**: read and write (still within your permissions).
-- **Add writable folder…**: another folder the Bot may write, for example when frontend and backend live in two repositories.
+- **Add writable folder…**: another folder the Bot may write, for example when frontend and backend live in two repositories. Up to 4 per topic.
 - **Add read-only reference…**: the Bot can read but not change it; good for material, designs or other projects.
 
 The main folder and read-only references must be on the same device.
+
+## Sensitive folders
+
+Commands that run in the sandbox can by default reach common package registries and code hosting sites without asking. If you don't want that for a project, **Mark as sensitive folder**: tasks in it ask first even for package registries. Other permissions stay the same.
+
+You can mark a folder in the folder menu below the message box, or in the list of used folders in a Bot's or group's profile. It then shows **Sensitive**. **Clear sensitive mark** goes back to the default.
 
 ## Deleted files go to the Trash
 
@@ -62,13 +69,13 @@ To restore a file:
 
 ## Automatic check commands
 
-The lower part of the folder menu is **Automatic check commands** (tests, type checks and so on; one per line, up to 3). The first time a Bot finishes changing code in a folder, it looks at the project files and proposes commands; they're saved once you confirm. After that the Bot runs them automatically after changing code; if they fail, the output goes back to the Bot to fix, and after a few rounds without passing it stops and asks you to look. The commands still go through the Run commands permission.
+After changing code, a Bot can run the folder's check commands (tests, type checks and so on; one per line, up to 3). Set them under **Automatic check commands** in the folder menu; under **Work habits** in the Bot's profile you can turn checks on or off and choose how many rounds it may fix failures. The first time a Bot finishes changing code in a folder, it looks at the project files and proposes commands; they're saved once you confirm. After that the Bot runs them automatically after changing code; if they fail, the output goes back to the Bot to fix, and after a few rounds without passing it stops and asks you to look. The commands still go through the Run commands permission.
 
 You can also click **Set commands** to write your own, or choose **Don't check this folder**. Commands are stored on the folder and shared by every chat and Bot working in it.
 
 ## The changes panel
 
-When a Bot changes files, the **Changes** button at the top of the chat shows a count. Click it to open the panel.
+When a Bot changes files, the **Changes** button at the top right of the chat shows a count. Click it to open the panel.
 
 ![Changes panel](../images/en/changes-panel.png)
 
@@ -82,6 +89,7 @@ In the diff you can:
 
 - **Comment**: click a line number, or hover a line and click "+"; Shift-click another line to select a range; the comment button at the top comments on the whole file. Comments are collected and sent to the Bot together.
 - **Discard block**: undo one block of changes.
+- **Restore**: for 8 seconds after you discard a file or block, you can bring it back.
 - **Expand**: show unchanged lines above, or **Show all**.
 
 ## Independent review by another Bot
@@ -131,7 +139,20 @@ Seeing all uncommitted changes, discarding and committing, and running several g
 
 ## Separate workspaces
 
-**Separate workspaces** at the top of the changes panel creates a separate workspace for a Git project, so the Bot can work there without touching the main project, and integrate the result back afterwards. Integration only takes committed work; uncommitted files in the main project or the workspace need handling first. On macOS, group development steps that run at the same time use separate workspaces automatically; on Windows and Linux, and without Git, they take turns in the group's folder instead (see [6 · Group chats](06-groups.md#tasks-panel-and-plans)).
+**Separate workspaces** at the top of the changes panel creates a separate workspace for a Git project, so the Bot can work there without touching the main project, and integrate the result back afterwards. Integration only takes committed work; uncommitted files in the main project or the workspace need handling first. You create these yourself; they contain committed files only, without installed dependencies.
+
+### Group steps at the same time
+
+When several steps of a group task can run at once, Pi Bot gives each member its own working copy. Each works separately, and the result is merged into the group folder after it passes its checks (see [6 · Group chats](06-groups.md#tasks-panel-and-plans)). This works on macOS, Windows and Linux without any setup, and includes changes you haven't committed.
+
+In these cases the steps take turns in the group folder instead. The result is the same, only slower:
+
+- There is no Git on the computer, or the command sandbox isn't available on macOS or Linux.
+- The folder is too large. On a disk that supports copy-on-write (APFS on macOS, Btrfs and similar on Linux, ReFS on Windows) the limit is 50,000 files and 2 GB; otherwise (for example NTFS, the usual Windows format) it is 5,000 files (15,000 in a Git project) and 200 MB. A Git project with nothing uncommitted has no such limit.
+- The project already has 8 separate workspaces.
+- The folder is on another work location and isn't a Git project with everything committed.
+
+On a disk that supports copy-on-write, installed dependencies (`node_modules`, `.venv`, `venv`) come along; otherwise members install them themselves. If two members change the same file and the changes can't be merged, both versions are kept and the coordinator sorts it out.
 
 ## Where deliverables go
 

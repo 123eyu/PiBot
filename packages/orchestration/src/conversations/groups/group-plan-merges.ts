@@ -365,12 +365,16 @@ function turnsReason(reason: string, zh: boolean) {
   switch (reason) {
     case "runner_update_required":
       return zh
-        ? "执行端需要更新才能建独立工作区"
-        : "the runner needs an update for own workspaces";
+        ? "工作位置需要更新才能建独立工作区"
+        : "the work location needs an update for own workspaces";
     case "runner_folder_not_git":
-      return zh ? "执行端上的文件夹不是 Git 仓库" : "the runner folder is not a Git repository";
+      return zh
+        ? "工作位置上的文件夹不是 Git 仓库"
+        : "the work location folder is not a Git repository";
     case "runner_folder_dirty":
-      return zh ? "执行端上的仓库有未提交的改动" : "the runner repository has uncommitted changes";
+      return zh
+        ? "工作位置上的仓库有未提交的改动"
+        : "the work location repository has uncommitted changes";
     case "managed_folder_too_large":
       return zh ? "文件夹太大，建不了独立工作区" : "the folder is too large for own workspaces";
     case "git_unavailable":

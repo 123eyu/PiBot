@@ -46,7 +46,7 @@ export const piManagerZh = {
   "policy.reason.dispatch_auto_approve_offer":
     "派活已设为总是允许；这次再问一次，让你选这类任务要不要自动批准。选完就记住，以后派活不再弹卡片",
   "approval.taskAutoApprove":
-    "这次任务自动批准（接手的 Bot 在这个任务里的操作不再逐个问你；提权、改 Pi Bot 自身数据等仍会拦下，可在任务话题标题栏随时关掉）",
+    "这次任务自动批准（接手的 Bot 在这个任务里的操作不再逐个问你；提权、改 Pi Bot 自身数据等仍会拦下，可以随时在这个任务的对话里关掉）",
   "approval.allow": "允许",
   "chat.fromPi": "来自 {name} · 你让 {name} 派的",
   "dispatch.title.working": "{target} 正在做 {pi} 派的任务",
@@ -132,7 +132,7 @@ export const piManagerEn = {
   "policy.reason.dispatch_auto_approve_offer":
     "Assigning work is set to always; this one card asks whether such tasks should be auto-approved. Your choice is remembered, and later assignments go without a card",
   "approval.taskAutoApprove":
-    "Auto-approve this task (the Bot that takes it won't ask you step by step in this task; raising privileges and changing Pi Bot's own data are still blocked; turn it off any time in the task topic's header)",
+    "Auto-approve this task (the Bot that takes it won't ask you step by step in this task; raising privileges and changing Pi Bot's own data are still blocked; turn it off any time in the task's chat)",
   "approval.allow": "Allow",
   "chat.fromPi": "From {name} · {name} sent it on your request",
   "dispatch.title.working": "{target} is working on the task from {pi}",

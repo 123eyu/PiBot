@@ -2,7 +2,7 @@
 
 > 部署中继需要 Pi Bot 的源代码（已在 [GitHub](https://github.com/pibotspace/PiBot) 开源）。这里记录从源码部署和验证的步骤。
 
-手机和执行端连电脑时，能直连就直连（局域网或打洞，见第 11 章）；直连不通时经**中继**转发。中继只转发端到端加密的数据，看不到聊天、文件和审批内容，也不保存消息。默认用官方中继 `wss://relay.pibot.space`。想完全用自己的服务，可以把中继部署到自己的 Cloudflare 账号上。
+手机和用配对码添加的工作位置连电脑时，能直连就直连（局域网或打洞，见第 11 章）；直连不通时经**中继**转发。中继只转发端到端加密的数据，看不到聊天、文件和审批内容，也不保存消息。默认用官方中继 `wss://relay.pibot.space`。想完全用自己的服务，可以把中继部署到自己的 Cloudflare 账号上。
 
 ## 中继能看到什么
 
@@ -64,11 +64,11 @@
 
 ## 让 Pi Bot 用自建中继
 
-电脑、手机、执行端三处必须用**同一个**中继。
+电脑、手机、用配对码添加的工作位置，三处必须用**同一个**中继。SSH 和 WSL 工作位置不用中继。
 
 1. **电脑**：设置 › 远程访问 ›「高级」，选「自建中继」，在「中继地址（wss://）」里填 `wss://relay.example.com`。地址必须是 `wss://`，不能带账号、密码、查询参数或片段。
 2. **手机**：中继地址在扫码配对时由电脑带给手机。换中继后，在电脑上重新「添加设备 › 手机（扫码）」，用手机重新扫码配对。
-3. **执行端**：电脑在「添加执行端」给码，粘贴到执行端即可。码里带自建中继，配对后自动记住。换中继后重新配对。
+3. **工作位置**：在电脑上「添加设备 › 添加工作位置 › 其他设备」拿到配对码，粘贴到那台机器的 Pi Bot Runner 即可。码里带自建中继，配对后自动记住。换中继后重新配对。
 
 ## 统计
 
@@ -91,4 +91,4 @@ pnpm dev        # 只监听 127.0.0.1
 
 ## 用 Docker 运行中继和 STUN
 
-如果不想使用 Cloudflare 账号，仓库提供了单镜像部署。在仓库根目录运行 `pnpm --filter @pibot/relay image`，然后编辑 `apps/relay/docker/docker-compose.yml`，用 `docker compose -f apps/relay/docker/docker-compose.yml up -d` 启动。镜像用 workerd、Caddy 和可选的 coturn 运行中继与 STUN，Durable Object 数据和 Caddy 证书都放在 `/data`，不写访问日志。公网用 `TLS_MODE=public` 和公网 `DOMAIN` 自动申请 Let's Encrypt 证书；内网用 `TLS_MODE=internal`，把日志打印的根证书安装到电脑和执行端；自有证书用 `TLS_MODE=certificate`、`TLS_CERT` 和 `TLS_KEY`。443 被占用时把 `HTTPS_PORT` 改成 8443，需要时调整 `STUN_PORT` 或设 `ENABLE_STUN=0`。手机暂时不能信任内网自签根证书，手机连接请使用公网模式。
+如果不想使用 Cloudflare 账号，仓库提供了单镜像部署。在仓库根目录运行 `pnpm --filter @pibot/relay image`，然后编辑 `apps/relay/docker/docker-compose.yml`，用 `docker compose -f apps/relay/docker/docker-compose.yml up -d` 启动。镜像用 workerd、Caddy 和可选的 coturn 运行中继与 STUN，Durable Object 数据和 Caddy 证书都放在 `/data`，不写访问日志。公网用 `TLS_MODE=public` 和公网 `DOMAIN` 自动申请 Let's Encrypt 证书；内网用 `TLS_MODE=internal`，把日志打印的根证书安装到电脑和工作位置；自有证书用 `TLS_MODE=certificate`、`TLS_CERT` 和 `TLS_KEY`。443 被占用时把 `HTTPS_PORT` 改成 8443，需要时调整 `STUN_PORT` 或设 `ENABLE_STUN=0`。手机暂时不能信任内网自签根证书，手机连接请使用公网模式。

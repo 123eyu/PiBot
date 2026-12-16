@@ -30,7 +30,7 @@ A session offers three settings (editors usually show them at the model picker):
 |---|---|
 | Model | The model this Bot uses. Same as switching it in the Bot's settings, so the Bot's other topics follow. |
 | Thinking | Choose from Off, Low, Medium, High, Extra high and Max. The editor lists the current model's supported levels and hides this setting when there is only one choice. |
-| Pi Bot default model | The app-wide default model (Settings › Models), used by every Bot without its own model. If the new model cannot use your preferred thinking level, Pi Bot uses the closest supported level. Switching back restores your preference. |
+| Pi Bot default model | The app-wide default model (Settings › Models & API keys), used by every Bot without its own model. If the new model cannot use your preferred thinking level, Pi Bot uses the closest supported level. Switching back restores your preference. |
 
 The lists only contain models of providers you have set up. Group sessions do not offer these settings (each member uses its own model).
 

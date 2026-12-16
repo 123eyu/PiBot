@@ -41,7 +41,7 @@ export async function writeRunnerAppInfo(contentsDir: string, version: string, e
   );
   for (const [language, description] of [
     ["en", "Pi Bot Runner performs computer actions you approve."],
-    ["zh-Hans", "Pi Bot 执行端只执行你批准的电脑操作。"],
+    ["zh-Hans", "Pi Bot Runner 只执行你批准的电脑操作。"],
   ]) {
     const localization = join(contentsDir, "Resources", `${language}.lproj`);
     await mkdir(localization, { recursive: true });

@@ -33,12 +33,18 @@ Data leaves this computer only in the cases you choose:
 | The search service | Search terms | When a Bot searches the web; you choose the service, and keyless services ask the first time |
 | Websites Bots visit | Ordinary web requests | When a Bot visits a site; allowed by default, and you can set Visit websites to Ask in permissions |
 | Connected services (such as Notion, MCP servers) | What a call to that service needs | After you connect them and give them to Bots; writes and outgoing sends are confirmed each time |
-| The relay | End-to-end encrypted data (the relay can't read it), IP address, connection times, frame sizes, presence | After you turn on **Allow paired devices to connect**, when phones and runners connect |
+| TypeSafe (judgment model, Jev) | The small amount each check needs, such as a message, a draft, or the kind of action and website domain | Off by default; only after you enter a key and turn on each check |
+| The webhook address you entered (Feishu, DingTalk, Slack and others) | A routine's name, result, reason and redacted summary | Off by default; only for routines you set it up for |
+| An external agent's provider (such as Anthropic or OpenAI) | What you send to that Bot and what it reads itself, sent by the agent directly | When you add an external agent Bot and give it work |
+| The relay | End-to-end encrypted data (the relay can't read it), IP address, connection times, frame sizes, presence | After you turn on **Allow paired devices to connect**, when phones and work locations added with a pairing code connect |
 | A STUN service (Auto: the faster of Cloudflare and Bilibili; or one of them, or your own) | Only a query for your public IP address; no data | When paired devices try to connect directly across networks, and when you press Test speed; can be set to Same network only |
 | roles.pibot.space | Requests for the role library and the packs you install; no identifier | When you check or install from the role library |
+| Download sites such as GitHub and Alpine Linux | Ordinary download requests without your content | After you install or agree to a download: work location files, the Linux system used for command isolation on Windows, skills and tools |
 | pibot.space | Only reads the latest version information; the request carries just the app version and platform, no identifier or usage data; the first automatic check each day adds one fixed marker used to count installs in use per day | When checking for updates (shortly after start, then every few hours) |
 
 With a ChatGPT plan, conversations go straight to OpenAI with no other server involved.
+
+Work locations added over SSH or WSL talk to this computer directly, without the relay. When a Bot uses your phone, the text it sees on the screen goes to that Bot's model as part of the conversation.
 
 The complete list, including skills, plugins, external agents and phone notifications, with how to turn each one off: [Outbound connections](../../privacy/en/outbound-connections.md).
 
@@ -58,10 +64,11 @@ Pi Bot collects no usage data and doesn't report crashes automatically. There ar
 ## Limits on what Bots can do
 
 - **Permission checks**: every tool a Bot calls goes through a permission check, with no way around it (see [5 · Approvals and permissions](05-approvals-and-permissions.md)).
-- **Work location**: by default Bots write only in working folders; writes elsewhere are confirmed each time, and read-only references can't be written.
-- **Command isolation**: on macOS and Linux, commands run in a sandbox and network access is limited by the Allowed websites list. Windows has no command sandbox. Verified read-only commands within your permissions can run without asking. Ordinary commands usually ask, unless you have consented to their automatic use in auto-approve mode topics.
+- **Working folders**: by default Bots write only in working folders; writes elsewhere are confirmed each time, read-only references can't be written, and sensitive folders that hold passwords and keys are off limits.
+- **Command isolation**: on macOS and Linux, commands run in a sandbox and network access is limited by the Allowed websites list. On Windows, commands can be isolated with WSL2 or the Windows native sandbox; with neither, Pi Bot shows **Not isolated** and Bots ask more often (see [Command isolation on Windows](05-approvals-and-permissions.md#command-isolation-on-windows)).
 - **The Bot's browser**: completely separate from your browser, with none of your sign-ins; by default it can't open this computer's or private network addresses.
 - **Computer use**: each task asks first; password managers, terminals and system security apps are always blocked; a global shortcut stops everything.
+- **Phone use**: off by default; banking, wallet, payment and password apps are always blocked, and sending, paying and deleting ask every time.
 - **Sending externally**: sending as you (for example an email) is confirmed every time.
 - **Untrusted content**: web pages, files and model output are treated as untrusted and never executed as instructions.
 
@@ -75,4 +82,4 @@ Pi Bot collects no usage data and doesn't report crashes automatically. There ar
 
 ## Fully offline use
 
-Choose a local model (such as Ollama) in the welcome flow or in Settings › Models & API keys, set **Visit websites** to **Never** and turn off **Commands run by bots can access the network** in Settings › Permissions; then conversations and files don't leave this computer.
+Choose a local model (such as Ollama) in the welcome flow or in Settings › Models & API keys, set **Visit websites** to **Never** and turn off **Network** in Settings › Permissions, and leave the judgment model and webhooks off; then conversations and files don't leave this computer.

@@ -444,7 +444,7 @@ export const routinesZh = {
   "routines.workspaceUnavailableFolders": "文件夹「{folders}」不可用，请打开任务重新选择",
   "routines.workspaceReferenceMissing":
     "参考文件夹「{folders}」已不存在，运行时已跳过；打开任务可以去掉它",
-  "routines.runnerUnavailable": "执行端不在线，任务暂时无法运行",
+  "routines.runnerUnavailable": "工作位置不在线，任务暂时无法运行",
   "routines.today": "今天的时间轴",
   "routines.tasks": "任务 · {count}",
   "routines.section.what": "做什么",

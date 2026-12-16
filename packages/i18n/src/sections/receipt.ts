@@ -251,14 +251,14 @@ export const receiptZh = {
   "receipt.origin.phone": "手机",
   "receipt.origin.editor_acp": "编辑器",
   "receipt.origin.routine": "例行任务",
-  "receipt.origin.runner": "执行端",
+  "receipt.origin.runner": "工作位置",
   "receipt.origin.bot": "Bot 派发",
   "receipt.origin.webhook": "Webhook",
   "receipt.origin.channel": "通讯软件",
   "receipt.origin.system": "系统自动",
-  "receipt.runnerDevice": "执行设备",
-  "receipt.runnerDevice.on": "在执行端「{name}」上运行",
-  "receipt.runnerDevice.onUnnamed": "在执行端运行",
+  "receipt.runnerDevice": "工作位置",
+  "receipt.runnerDevice.on": "在工作位置「{name}」上运行",
+  "receipt.runnerDevice.onUnnamed": "在工作位置上运行",
 } as const;
 
 export const receiptEn = {
@@ -525,12 +525,12 @@ export const receiptEn = {
   "receipt.origin.phone": "Phone",
   "receipt.origin.editor_acp": "Editor",
   "receipt.origin.routine": "Routine",
-  "receipt.origin.runner": "Runner",
+  "receipt.origin.runner": "Work location",
   "receipt.origin.bot": "Bot dispatch",
   "receipt.origin.webhook": "Webhook",
   "receipt.origin.channel": "Messaging app",
   "receipt.origin.system": "System",
   "receipt.runnerDevice": "Ran on",
   "receipt.runnerDevice.on": "Ran on {name}",
-  "receipt.runnerDevice.onUnnamed": "Ran on a runner",
+  "receipt.runnerDevice.onUnnamed": "Ran on a work location",
 } as const;

@@ -2,7 +2,7 @@
 
 > Deploying your own relay requires the Pi Bot source code (open source on [GitHub](https://github.com/pibotspace/PiBot)). The steps below cover deployment and verification from source.
 
-When the phone or a runner connects to your computer, they connect directly whenever they can (over the LAN or through NAT, see chapter 11); when a direct connection is not possible, traffic goes through the **relay**. The relay only forwards end-to-end encrypted data: it cannot see chats, files or approvals, and it stores no messages. The official relay `wss://relay.pibot.space` is the default. To use only your own infrastructure, deploy the relay to your own Cloudflare account.
+When the phone, or a work location added with a pairing code, connects to your computer, they connect directly whenever they can (over the LAN or through NAT, see chapter 11); when a direct connection is not possible, traffic goes through the **relay**. The relay only forwards end-to-end encrypted data: it cannot see chats, files or approvals, and it stores no messages. The official relay `wss://relay.pibot.space` is the default. To use only your own infrastructure, deploy the relay to your own Cloudflare account.
 
 ## What the relay can see
 
@@ -64,11 +64,11 @@ Open `https://relay.example.com/room/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
 ## Point Pi Bot at your relay
 
-The computer, the phone and every runner must use the **same** relay.
+The computer, the phone and every work location added with a pairing code must use the **same** relay. SSH and WSL work locations don't use a relay.
 
 1. **Computer**: Settings › Remote access › Advanced, choose **Self-hosted relay** and enter `wss://relay.example.com` under **Relay address (wss://)**. It must be `wss://`, without a user name, password, query or fragment.
 2. **Phone**: the computer hands the relay address to the phone when pairing by QR code. After changing the relay, pair the phone again: on the computer use Add device › Phone (scan), then scan with the phone.
-3. **Runners**: copy the code from Add runner on the computer and paste it on the runner. It includes the custom relay, saved after pairing. Pair again after changing the relay.
+3. **Work locations**: get a pairing code on the computer from Add device › Add work location › Other device, and paste it into Pi Bot Runner on that machine. It includes the custom relay, saved after pairing. Pair again after changing the relay.
 
 ## Statistics
 
@@ -91,4 +91,4 @@ The local address is `ws://127.0.0.1:<port>` and is for development only; real u
 
 ## Run the relay and STUN with Docker
 
-If you do not want a Cloudflare account, the repository includes a single-image deployment. From the repository root, run `pnpm --filter @pibot/relay image`, then edit `apps/relay/docker/docker-compose.yml` and start it with `docker compose -f apps/relay/docker/docker-compose.yml up -d`. The image runs the relay with workerd, Caddy and optional coturn; it stores Durable Object data and Caddy certificates below `/data`, and does not write access logs. Set `TLS_MODE=public` with a public `DOMAIN` for automatic Let's Encrypt certificates, `TLS_MODE=internal` for a private network (install the printed root certificate on the computer and runner), or `TLS_MODE=certificate` with `TLS_CERT` and `TLS_KEY`. Set `HTTPS_PORT=8443` when port 443 is already occupied, and set `STUN_PORT` or `ENABLE_STUN=0` as needed. The phone cannot currently trust a private self-signed root, so use the public mode for phone connections.
+If you do not want a Cloudflare account, the repository includes a single-image deployment. From the repository root, run `pnpm --filter @pibot/relay image`, then edit `apps/relay/docker/docker-compose.yml` and start it with `docker compose -f apps/relay/docker/docker-compose.yml up -d`. The image runs the relay with workerd, Caddy and optional coturn; it stores Durable Object data and Caddy certificates below `/data`, and does not write access logs. Set `TLS_MODE=public` with a public `DOMAIN` for automatic Let's Encrypt certificates, `TLS_MODE=internal` for a private network (install the printed root certificate on the computer and the work location), or `TLS_MODE=certificate` with `TLS_CERT` and `TLS_KEY`. Set `HTTPS_PORT=8443` when port 443 is already occupied, and set `STUN_PORT` or `ENABLE_STUN=0` as needed. The phone cannot currently trust a private self-signed root, so use the public mode for phone connections.

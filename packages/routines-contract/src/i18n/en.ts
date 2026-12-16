@@ -486,7 +486,7 @@ export const routinesEn = {
     'Folder "{folders}" is unavailable. Open the task to select it again.',
   "routines.workspaceReferenceMissing":
     'Reference folder "{folders}" no longer exists and is skipped when the task runs; open the task to remove it.',
-  "routines.runnerUnavailable": "The execution target is offline; the task can't run right now.",
+  "routines.runnerUnavailable": "The work location is offline; the task can't run right now.",
   "routines.today": "Today's timeline",
   "routines.tasks": "Tasks · {count}",
   "routines.section.what": "What it does",

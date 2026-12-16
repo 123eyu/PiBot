@@ -5,7 +5,7 @@ cat <<'MESSAGE'
 Pi Bot Runner 已安装到 /opt/pibot-runner （/usr/bin/pibot）。
 Pi Bot Runner installed to /opt/pibot-runner (/usr/bin/pibot).
 
-启用执行端（systemd 用户单元，没有替你启用）/ enable the per-user service:
+启用工作位置程序（systemd 用户单元，没有替你启用）/ enable the per-user service:
   systemctl --user daemon-reload
   systemctl --user enable --now pibot-runner.service
 状态 / status:
@@ -32,7 +32,7 @@ restrict=/proc/sys/kernel/apparmor_restrict_unprivileged_userns
 if [ -r "$restrict" ] && [ "$(cat "$restrict")" = "1" ]; then
   cat <<'MESSAGE'
 
-本机启用了 AppArmor 的非特权用户命名空间限制。启动执行端后，
+本机启用了 AppArmor 的非特权用户命名空间限制。启动工作位置程序后，
 运行 pibot runner status 查看实际隔离探测的结果和失败时的处理方法。
 
 AppArmor restricts unprivileged user namespaces on this host. After starting the
