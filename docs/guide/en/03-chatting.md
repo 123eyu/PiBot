@@ -95,7 +95,7 @@ On desktop, load the inline player from a video or audio attachment. The player 
 
 ## Work receipts
 
-Every run ends with a **Work receipt** row showing commands, approvals, time and cost. Click **Details** to expand it:
+Every run ends with a **Work receipt** row showing commands, approvals, time and cost. To hide it, turn off **Show work details** in **Settings → General**; failures, budget limits and work outside the sandbox still show. Click **Details** to expand it:
 
 ![Work receipt](../images/en/work-receipt.png)
 

@@ -144,6 +144,7 @@ export function registerAppRpc(ctx: StartupContext) {
     ctx.opts.platform === "linux"
       ? { platform: ctx.opts.platform }
       : {}),
+    ...(ctx.settings.get().showRunReceipts === false ? { showRunReceipts: false as const } : {}),
   }));
   ctx.handle("app.dependencies", async () => {
     try {

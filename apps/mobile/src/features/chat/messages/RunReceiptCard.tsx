@@ -2,6 +2,7 @@ import {
   groupExecutionText,
   type ReceiptTone,
   receiptAttention,
+  receiptMustShow,
   receiptSections,
   receiptSummaryChips,
   runOriginLine,
@@ -10,7 +11,7 @@ import { GroupExecutionReceiptSchema, type Message, type RunReceipt } from "@pib
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useSharedText, useText } from "../../../runtime/context.tsx";
+import { useMobileSelector, useSharedText, useText } from "../../../runtime/context.tsx";
 import { monoFont, useColors } from "../../../theme/use-theme.ts";
 import { Button, ListCard } from "../../../ui/controls.tsx";
 import { Icon } from "../../../ui/icons.tsx";
@@ -133,9 +134,15 @@ export function RunReceiptCard({
     t = useSharedText();
   const [open, setOpen] = useState(false);
   const data = useRunReceipt(runId);
+  const hidden = useMobileSelector(
+    (state) =>
+      state.desktop?.computerId === state.selectedId && state.desktop?.showRunReceipts === false,
+  );
   if (!data || data.outcome === "running" || (messageId && data.messageId !== messageId))
     return null;
   if (!embedded && messageId && isQuietReceipt(data)) return null;
+  // A task's own page passes no message and keeps its receipt.
+  if (messageId && hidden && !receiptMustShow(data)) return null;
 
   const chips = receiptSummaryChips(data, t).filter((chip) => !(embedded && chip.id === "files"));
   const readParts = [

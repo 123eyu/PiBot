@@ -89,6 +89,8 @@ export const SettingsSchema = z.strictObject({
   openAtLogin: z.boolean(),
   showTrayIcon: z.boolean(),
   showInboxBadge: z.boolean().optional(),
+  /** Off hides the work-receipt row under replies that went fine; anything to look at still shows. */
+  showRunReceipts: z.boolean().optional(),
   closeToTrayHintShown: z.boolean(),
   /** Prefer the user's connected browser over the isolated Bot browser. */
   browserExtensionPreference: z.enum(["user", "bot"]).optional(),

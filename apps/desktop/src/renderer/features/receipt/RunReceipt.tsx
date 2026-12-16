@@ -3,6 +3,7 @@ import {
   type ReceiptRow,
   type ReceiptSection,
   receiptBudgetRaise,
+  receiptMustShow,
   receiptSections,
   runOriginLine,
 } from "@pibot/client-core";
@@ -62,7 +63,7 @@ export const RunReceipt = memo(function RunReceipt({
   const changes = useChangesLink();
   const execution = useExecution();
   const openMemory = useOpenMemory();
-  const { t, language } = useSettings();
+  const { t, language, settings } = useSettings();
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const detail = useRef<HTMLDivElement>(null);
@@ -102,6 +103,17 @@ export const RunReceipt = memo(function RunReceipt({
       </div>
     ) : null;
   if (!ready) return null;
+  // Only the row under a chat reply can be turned off; a task's own page always has its receipt,
+  // and so does a reply someone opened from Activity to see one step.
+  if (
+    messageId &&
+    settings?.showRunReceipts === false &&
+    !focusSteps &&
+    !background.pending &&
+    agent?.isolation !== "unisolated" &&
+    !receiptMustShow(data)
+  )
+    return null;
   const highlight = receiptHighlight(data, t);
   const away = data.runnerDevice || data.origin?.kind !== "desktop" || data.source !== "chat";
   const origin =

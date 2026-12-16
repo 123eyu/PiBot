@@ -86,6 +86,8 @@ export const AppAboutSchema = z.strictObject({
   phoneCompat: z.number().int().min(0).max(1_000_000),
   phonePreflightSelection: z.literal(true).optional(),
   platform: z.enum(["darwin", "win32", "linux"]).optional(),
+  /** The computer's "Show work details" choice; sent only when it is off. */
+  showRunReceipts: z.literal(false).optional(),
 });
 export const AppProfileMethods = {
   /** Version handshake and desktop OS for the phone's permission explanations. */

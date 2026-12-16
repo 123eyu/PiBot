@@ -422,6 +422,7 @@ export class MobileRuntime {
         level: answer.phoneCompat,
         preflightSelection: answer.phonePreflightSelection,
         platform: answer.platform,
+        showRunReceipts: answer.showRunReceipts,
       };
     } catch {
       if (current.signal.aborted) return;

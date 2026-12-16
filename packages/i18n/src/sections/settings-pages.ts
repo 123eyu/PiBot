@@ -32,6 +32,9 @@ export const settingsPagesZh = {
   "settings.tray.note.linux":
     "关掉窗口后 Pi Bot 继续在后台运行，在顶栏图标的菜单里选「完全退出」即可退出。GNOME 要装 AppIndicator 扩展才看得到这个图标；没装时，从应用列表再次打开 Pi Bot 就能回到窗口。",
   "settings.textScale": "整个软件一起放大缩小，也可以按 {shortcuts}。",
+  "settings.runReceipts": "显示工作明细",
+  "settings.runReceiptsNote":
+    "回复下方的用时、步骤和花费。关闭后，出错、超预算等情况仍会显示。手机下次连接时同步。",
   "settings.proxy.expand": "代理地址和测试连接",
   "settings.networkGroup": "网络",
   "settings.backgroundCustom": "自定义分钟数",
@@ -209,6 +212,9 @@ export const settingsPagesEn = {
   "settings.tray.note.linux":
     "Pi Bot keeps running when the window closes. Choose Quit completely from its top-bar icon menu to exit. On GNOME the icon only shows with the AppIndicator extension; without it, open Pi Bot again from your app list to get the window back.",
   "settings.textScale": "Changes the size of the whole app. Shortcuts: {shortcuts}.",
+  "settings.runReceipts": "Show work details",
+  "settings.runReceiptsNote":
+    "Time, steps and cost under each reply. When off, failures, budget limits and work outside the sandbox still show. Your phone follows the next time it connects.",
   "settings.proxy.expand": "Proxy address and connection test",
   "settings.networkGroup": "Network",
   "settings.backgroundCustom": "Custom minutes",

@@ -185,6 +185,21 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
           />
         </SettingsRow>
         <SettingsRow
+          id="settings-run-receipts"
+          icon="audit"
+          tone="teal"
+          label={t("settings.runReceipts")}
+          note={t("settings.runReceiptsNote")}
+        >
+          {feedback("receipts")}
+          <Switch
+            label={t("settings.runReceipts")}
+            checked={settings?.showRunReceipts !== false}
+            disabled={disabled}
+            onCheckedChange={(showRunReceipts) => change("receipts", { showRunReceipts })}
+          />
+        </SettingsRow>
+        <SettingsRow
           icon="inbox"
           tone="amber"
           label={t("globalNotice.badge")}

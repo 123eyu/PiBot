@@ -21,6 +21,13 @@ const rows: SettingsSearchResult[] = [
   ["general", "theme.label", "settings.themeNote", undefined, "settings-theme"],
   ["general", "language.label", "language.note", undefined, "settings-language"],
   ["general", "chatFont.label", "settings.chatFontNote", undefined, "settings-text-size"],
+  [
+    "general",
+    "settings.runReceipts",
+    "settings.runReceiptsNote",
+    undefined,
+    "settings-run-receipts",
+  ],
   ["general", "settings.languageMore", "languagePacks.note", "language-packs"],
   [
     "general",

@@ -95,6 +95,25 @@ export function receiptAttention(r: RunReceipt) {
     (r.uncertain?.total ?? 0)
   );
 }
+/**
+ * What a receipt always says under its reply, even with "Show work details" off: a reply that
+ * failed or stopped, spending, work outside the sandbox, unchecked results and safety notices.
+ */
+export function receiptMustShow(r: RunReceipt) {
+  const { approvals } = r;
+  return (
+    r.outcome !== "done" ||
+    !!r.budgetRaise ||
+    !!r.actions.outsideSandbox ||
+    receiptAttention(r) > 0 ||
+    (!!r.delivery && r.delivery.status !== "passed") ||
+    (r.groupExecution?.kind === "plan" && !!r.groupExecution.acceptanceRelaxed) ||
+    !!approvals.sandboxUpgradeNotice ||
+    !!approvals.nonCowWorkspace ||
+    !!approvals.userReferenced ||
+    !!approvals.jevAutoAllowed?.count
+  );
+}
 export function formatUsd(value: number) {
   if (value > 0 && value < 0.01) return "<$0.01";
   return `$${value.toFixed(2)}`;

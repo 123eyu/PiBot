@@ -81,6 +81,8 @@ const OPTIONAL_KEYS = [
   "yoloUnisolatedCommandsAt",
   "piDispatchAutoApprove",
   "sandboxCommandUpgradeNoticed",
+  "showInboxBadge",
+  "showRunReceipts",
 ] as const;
 
 /**
