@@ -45,7 +45,7 @@ npx expo run:ios
 ```
 
 Or open `ios/PiBot.xcworkspace` in Xcode and press Run. The simulator has no camera, so pair by
-pasting the code instead: on the computer, Settings › Devices › Add device › Phone (scan) › copy
+pasting the code instead: on the computer, Settings › Remote access › Add device › Phone (scan) › copy
 the pairing code. The simulator cannot receive push notifications. Drag pictures
 into the simulator's Photos to test sharing photos with the computer.
 
@@ -92,4 +92,4 @@ For a build closer to a release (JavaScript bundled into the app, no Metro serve
 | "Developer Mode required" | Settings › Privacy & Security › Developer Mode › On, then restart. |
 | Bundle identifier unavailable | Change it in the local Xcode project's Signing & Capabilities only. |
 | App opens to a red error screen about Metro | A Debug build needs the Metro server: run `npx expo start` in `apps/mobile`, or switch the scheme to Release. |
-| The phone can't find the computer | Allow Local Network for Pi Bot in Settings › Privacy & Security › Local Network, and make sure "Allow paired devices to connect" is on in the desktop app's Settings › Devices. |
+| The phone can't find the computer | Allow Local Network for Pi Bot in Settings › Privacy & Security › Local Network, and make sure "Allow paired devices to connect" is on in the desktop app's Settings › Remote access. |

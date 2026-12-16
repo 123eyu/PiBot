@@ -1,7 +1,7 @@
 export const remoteEn = {
   "remote.locations.title": "Add work location",
   "remote.locations.local": "This computer",
-  "remote.locations.localNote": "Choose a folder at the top of a chat to work on this computer.",
+  "remote.locations.localNote": "Choose a folder below the message box to work on this computer.",
   "remote.locations.wsl": "WSL",
   "remote.locations.ssh": "SSH host",
   "remote.locations.other": "Other device",
@@ -139,11 +139,11 @@ export const remoteEn = {
   "remote.error.runnerPairStartFailed":
     "Could not create a code for the other computer. Check that device connections are on, then try again.",
   "remote.runner.role": "Let your Bots work on another computer or server.",
-  "remote.runner.download":
-    "Download, install and open Pi Bot on the other device on the other computer.",
+  "remote.runner.download": "Download, install and open Pi Bot Runner on the other device.",
   "remote.runner.openTray":
-    "On Mac or Windows, choose Pair… from the Pi Bot on the other device menu in the menu bar or taskbar.",
-  "remote.runner.pasteCode": "Copy the code below and paste it into Pi Bot on the other device.",
+    "On Mac or Windows, choose Pair… from the Pi Bot Runner icon in the menu bar or taskbar.",
+  "remote.runner.pasteCode":
+    "Copy the code below and paste it into Pi Bot Runner on the other device.",
   "remote.runner.creating": "Creating a pairing code…",
   "remote.privacyDetails": "Privacy details",
   "remote.disclosureDetails":
@@ -163,11 +163,11 @@ export const remoteEn = {
   "remote.error.pairUnavailable":
     "Device connections are still getting ready. Wait a moment, then try again.",
   "remote.error.pairFailed":
-    "Pairing did not finish. Keep the other computer’s Pi Bot on the other device open and try a fresh code.",
+    "Pairing did not finish. Keep Pi Bot Runner open on the other computer and try a fresh code.",
   "remote.error.phonePairFailed":
     "Could not create a phone pairing code. Check that this computer can reach the internet, then try again.",
   "remote.error.pairRelayMismatch":
-    "The other computer is using a different connection service. Generate a code here and paste it into Pi Bot on the other device.",
+    "The other computer is using a different connection service. Generate a code here and paste it into Pi Bot Runner on the other device.",
   "remote.error.pairInvalid":
     "Invalid pairing code. Copy the complete code displayed by the work location again.",
   "remote.error.revocationPending":
@@ -236,7 +236,7 @@ export const remoteEn = {
     "This phone is blocked locally. Relay credential revocation is incomplete. Retry revoking it or choose Remove anyway.",
   "remote.removeAnyway": "Remove anyway",
   "remote.removeAnywayConfirm.runner":
-    "This computer has already blocked the other device. Removing it stops further attempts to tell it and clears this computer’s pairing details. The other device may still show the old pairing. On that device, choose Unpair in the Pi Bot menu. On Linux, follow the unpairing steps in the device’s setup guide.",
+    "This computer has already blocked the other device. Removing it stops further attempts to tell it and clears this computer’s pairing details. The other device may still show the old pairing. On that device, choose Unpair… in the Pi Bot Runner menu. On Linux, follow the unpairing steps in the device’s setup guide.",
   "remote.removeAnywayConfirm.phone":
     "Relay credential revocation is incomplete. This stops revocation retries, retires the local room, and deletes local pairing credentials. Audit records are kept. The phone may still keep this pairing; unpair on the phone to clear it. Desktop trust is already revoked, so it can no longer connect to this computer. Remove anyway?",
   "audit.actor.phone": "Phone",

@@ -2,7 +2,7 @@
 // line, and the Bot's read-only "used folders" list.
 export const foldersZh = {
   "folders.open": "打开",
-  "folders.groupUsedNote": "文件夹属于各个话题，在聊天顶部选择。这里列出这个群用过的文件夹。",
+  "folders.groupUsedNote": "文件夹属于各个话题，在输入框下方选择。这里列出这个群用过的文件夹。",
   "folders.home": "Bot 自己的文件夹",
   "folders.trigger": "文件夹：{name}，点击修改",
   "folders.more": "{name} +{count}",
@@ -45,7 +45,7 @@ export const foldersZh = {
   "folders.groupHome": "群自己的文件夹",
   "folders.usedTitle": "用过的文件夹",
   "folders.botUsedTitle": "它用过的文件夹",
-  "folders.usedNote": "每个对话的文件夹可以在聊天顶部选择。",
+  "folders.usedNote": "每个对话的文件夹可以在输入框下方选择。",
   "folders.usedEmpty": "还没有用过文件夹。",
   "folders.lastUsed": "最近使用 {time}",
   "folders.inTopics": "在 {count} 个话题里用：{titles}",
@@ -57,7 +57,7 @@ export const foldersZh = {
   "folders.forgetHint": "还有 {count} 个话题 / 任务在用，移除记录不影响它们。",
   "folders.forgotten": "已移除记录；仍有 {count} 个话题 / 任务照常使用这个文件夹。",
   "folders.usedError": "无法读取用过的文件夹。",
-  "folders.changeInHeader": "在聊天顶部的文件夹选择器里添加或修改。",
+  "folders.changeInHeader": "在输入框下方的文件夹选择器里添加或修改。",
   "folders.sensitive": "标为敏感文件夹",
   "folders.sensitiveActive": "敏感文件夹",
   "folders.sensitiveMarker": "敏感",
@@ -71,7 +71,7 @@ export const foldersZh = {
 export const foldersEn = {
   "folders.open": "Open",
   "folders.groupUsedNote":
-    "Folders belong to topics and are selected in the chat header. This lists the folders this group has used.",
+    "Folders belong to topics and are chosen below the message box. This lists the folders this group has used.",
   "folders.home": "Bot’s own folder",
   "folders.trigger": "Folder: {name}. Click to change",
   "folders.more": "{name} +{count}",
@@ -118,7 +118,7 @@ export const foldersEn = {
   "folders.usedTitle": "Used folders",
   "folders.botUsedTitle": "Folders this Bot has used",
   "folders.usedNote":
-    "Folders belong to each chat and are chosen at the top of the chat. This lists the folders this Bot has used.",
+    "Folders belong to each chat and are chosen below the message box. This lists the folders this Bot has used.",
   "folders.usedEmpty": "No folders used yet.",
   "folders.lastUsed": "Last used {time}",
   "folders.inTopics": "Used in {count} topics: {titles}",
@@ -132,7 +132,7 @@ export const foldersEn = {
   "folders.forgotten":
     "Record removed; {count} topics / routines keep using this folder as before.",
   "folders.usedError": "Could not load the used folders.",
-  "folders.changeInHeader": "Add or change folders with the folder picker at the top of the chat.",
+  "folders.changeInHeader": "Add or change folders with the folder picker below the message box.",
   "folders.sensitive": "Mark as sensitive folder",
   "folders.sensitiveActive": "Sensitive folder",
   "folders.sensitiveMarker": "Sensitive",

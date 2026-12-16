@@ -49,8 +49,8 @@ ObjC.registerSubclass({
         }
         const prompt = $.NSAlert.alloc.init;
         prompt.messageText = l(
-          "在主电脑的「设置 › 设备 › 添加设备 › 另一台电脑 / 服务器」复制配对码，再粘贴到这里。",
-          "On your main computer, go to Settings › Devices › Add device › Another computer / server. Copy the pairing code and paste it here.",
+          "在主电脑的「设置 › 远程访问 › 添加设备 › 添加工作位置 › 其他设备」复制配对码，再粘贴到这里。",
+          "On your main computer, go to Settings › Remote access › Add device › Add work location › Other device. Copy the pairing code and paste it here.",
         );
         const input = $.NSTextField.alloc.initWithFrame($.NSMakeRect(0, 0, 420, 26));
         prompt.accessoryView = input;
