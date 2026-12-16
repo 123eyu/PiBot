@@ -258,7 +258,7 @@ export function AuditLog({
       <header className={styles.header}>
         <div>
           <PageHeading icon="audit" tone="teal" ref={heading} tabIndex={-1}>
-            {t("audit.title")}
+            {t("workspace.auditShort")}
           </PageHeading>
           <span className={styles.lead}>
             {t(groupId ? "activity.groupScope" : "activity.note")}

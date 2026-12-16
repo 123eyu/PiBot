@@ -16,7 +16,7 @@ export const yoloZh = {
     "符合规则的命令可以使用分配给该 Bot 的访问令牌，无需再次询问。操作电脑时，截图可能会发给所选的模型服务。",
   "yolo.skips": "会自动允许",
   "yolo.skipsList":
-    "访问网站、提交网页表单、批准首次使用搜索服务\n操作电脑（含截图点击和前台操作）\n允许自动批准的对外发送（设为每次发送都确认的 Bot 仍会询问）\n使用唯一保存的账号登录网站，或用 Bot 指定且能唯一匹配的账号登录",
+    "访问网站、提交网页表单、批准首次使用搜索服务\n操作电脑（包括要用一下你的鼠标和键盘的时候）\n允许自动批准的对外发送（设为每次发送都确认的 Bot 仍会询问）\n使用唯一保存的账号登录网站，或用 Bot 指定且能唯一匹配的账号登录",
   "yolo.keeps": "仍会确认或拦下",
   "yolo.keepsList":
     "危险操作、以你的身份发送仍需逐次确认\n文件工具和受安全隔离的命令仍限制写入工作文件夹之外的位置，并保护只读参考文件夹\n网页工具和受安全隔离的命令仍限制访问未授权的本机或局域网地址\n付费生成视频仍需逐次确认。付费生成图片仍需确认，除非已允许这个模型免确认\n第一次给另一个 Bot 发消息或读它的聊天仍会询问，除非你已对这两个 Bot 选过「一直允许」\n管理员提权操作、你设为「不允许」的权限和禁用的应用仍会被拦下",
@@ -86,7 +86,7 @@ export const yoloEn = {
     "Eligible commands can use access tokens assigned to the Bot without another prompt. When a Bot operates the computer, screenshots may be sent to the selected model provider.",
   "yolo.skips": "Allowed without asking",
   "yolo.skipsList":
-    "Visiting websites, submitting forms, and approving first use of search\nOperating the computer (including screenshot clicks and foreground actions)\nEligible outgoing Bot messages (Bots set to confirm every send still ask)\nSigning in with the only saved account or when the Bot names an account that matches exactly one saved account",
+    "Visiting websites, submitting forms, and approving first use of search\nOperating the computer (including when it needs your mouse and keyboard)\nEligible outgoing Bot messages (Bots set to confirm every send still ask)\nSigning in with the only saved account or when the Bot names an account that matches exactly one saved account",
   "yolo.keeps": "Still asks or blocks",
   "yolo.keepsList":
     "Dangerous actions and sending as you still ask each time\nFile tools and commands with safety isolation still restrict writes outside working folders and protect read-only reference folders\nWeb tools and commands with safety isolation still restrict access to unauthorized local network addresses\nPaid video generation asks each time. Paid image generation still asks unless you allowed this model without confirmation\nMessaging another Bot or reading its chats still asks, unless you chose Always allow for those two Bots\nAdministrator elevation, permissions set to Never, and blocked apps stay blocked",
