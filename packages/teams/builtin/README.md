@@ -1,6 +1,6 @@
 # 内置角色、技能、群聊模板与职业
 
-随应用打包、离线可用的**只读**内容：只有一小组入门角色和群。完整的官方角色库（全部角色和群聊模板）在独立仓库 [pibot-roles](https://github.com/w01fb0ss/pibot-roles)，经 roles.pibot.space 签名发布，应用里点「安装」时下载。这里每个角色和群必须与 pibot-roles 中的同名目录逐字节相同；`professions.json` 和 `history.json` 两边也相同（职业推荐可以指向只在 pibot-roles 里的角色和群，应用会从角色库安装）。代码只读取这里的文件，运行时不修改它们；用户基于内置内容建出的 Bot 是独立副本，改过的 Bot 不随这里更新。
+随应用打包、离线可用的**只读**内容：只有一小组入门角色和群。完整的官方角色库（全部角色和群聊模板）在独立仓库 [pibot-roles](https://github.com/pibotspace/pibot-roles)，经 roles.pibot.space 签名发布，应用里点「安装」时下载。这里每个角色和群必须与 pibot-roles 中的同名目录逐字节相同；`professions.json` 和 `history.json` 两边也相同（职业推荐可以指向只在 pibot-roles 里的角色和群，应用会从角色库安装）。代码只读取这里的文件，运行时不修改它们；用户基于内置内容建出的 Bot 是独立副本，改过的 Bot 不随这里更新。
 
 ## 目录
 

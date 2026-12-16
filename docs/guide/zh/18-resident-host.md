@@ -14,7 +14,7 @@
 
 需要出站网络、64 位 x86 或 ARM Linux 服务器/NAS，以及持久化存储。树莓派请使用 64 位系统（推荐至少 4 GB 内存），数据放 SSD，不放 SD 卡。Docker 镜像计划在之后的版本提供，目前请按下面的步骤安装。
 
-从 [GitHub Releases](https://github.com/w01fb0ss/PiBot/releases) 下载与 `uname -m` 对应的常驻 Linux 压缩包（`x86_64` 对应 x64，`aarch64` 对应 arm64），使用支持 glibc 的 64 位 Linux 和较新的内核。包自带 Node 和运行依赖，无需另行安装 Node。
+从 [GitHub Releases](https://github.com/pibotspace/PiBot/releases) 下载与 `uname -m` 对应的常驻 Linux 压缩包（`x86_64` 对应 x64，`aarch64` 对应 arm64），使用支持 glibc 的 64 位 Linux 和较新的内核。包自带 Node 和运行依赖，无需另行安装 Node。
 
 对于 Debian 系统（包括 64 位 Raspberry Pi OS），安装系统依赖并解压（将 VERSION、ARCH 换成实际版本号及架构）：
 

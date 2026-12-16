@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   refresh:
-    if: github.repository == 'w01fb0ss/PiBot' && github.ref == 'refs/heads/main'
+    if: github.repository == 'pibotspace/PiBot' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

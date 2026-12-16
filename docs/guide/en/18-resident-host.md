@@ -14,7 +14,7 @@ A runner is not a brain: installing only the runner on a server does not create 
 
 You need outbound Internet access, a 64-bit x86 or ARM Linux server/NAS, and persistent storage. Use a 64-bit OS on Raspberry Pi (4 GB RAM recommended), with the data on SSD rather than SD card. A Docker image is planned for a later version; for now, install as described below.
 
-Choose the resident Linux tarball from [GitHub Releases](https://github.com/w01fb0ss/PiBot/releases), with the architecture matching `uname -m` (`x86_64` = x64, `aarch64` = arm64). Use a 64-bit Linux system with glibc and a supported modern kernel. The package includes Node and its dependencies; no separate Node installation is needed.
+Choose the resident Linux tarball from [GitHub Releases](https://github.com/pibotspace/PiBot/releases), with the architecture matching `uname -m` (`x86_64` = x64, `aarch64` = arm64). Use a 64-bit Linux system with glibc and a supported modern kernel. The package includes Node and its dependencies; no separate Node installation is needed.
 
 On Debian-based systems (including Raspberry Pi OS 64-bit), install the system dependencies and extract the archive (replace VERSION and ARCH):
 

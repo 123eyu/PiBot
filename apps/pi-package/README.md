@@ -58,7 +58,7 @@ Then type `/pibot` in pi:
 ![A group plan with steps, owners and progress](https://pibot.space/assets/shots/plan-en-light.jpg)
 
 Pi Bot runs on macOS 13 or later, Windows 10 / 11 and 64-bit Linux, with an optional Android app.
-Download: <https://pibot.space> · Source: <https://github.com/w01fb0ss/PiBot>
+Download: <https://pibot.space> · Source: <https://github.com/pibotspace/PiBot>
 
 ## Privacy
 
@@ -72,4 +72,4 @@ dependencies; all of it is in `extensions/index.ts` and `install.mjs`.
 
 ## License
 
-Apache-2.0. Source: `apps/pi-package` in the [Pi Bot repository](https://github.com/w01fb0ss/PiBot).
+Apache-2.0. Source: `apps/pi-package` in the [Pi Bot repository](https://github.com/pibotspace/PiBot).

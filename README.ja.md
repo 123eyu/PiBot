@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-  <a href="https://github.com/w01fb0ss/PiBot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/w01fb0ss/PiBot?include_prereleases"></a>
+  <a href="https://github.com/pibotspace/PiBot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/pibotspace/PiBot?include_prereleases"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-lightgrey">
   <a href="https://pibot.space"><img alt="Website" src="https://img.shields.io/badge/website-pibot.space-8b5cf6"></a>
   <a href="https://pibot.space/en/guides/"><img alt="Docs" src="https://img.shields.io/badge/docs-pibot.space%2Fen%2Fguides-0ea5e9"></a>
@@ -48,7 +48,7 @@ One API key, every model.
 - **ファイルはより安全に、実行はよりスムーズに:** Bot が削除したファイルはシステムのゴミ箱に移るので、あとから元に戻せます。ルーティンは許可済みのアクセストークンを再利用し、長い会話の整理では何番目のパートを処理中かが表示され、グループ計画の完了した手順には納品したファイルが並びます。
 - **その他:** 古い Office ファイル (`.doc`/`.xls`/`.ppt`/`.rtf`) を Windows を含む 3 つのプラットフォームすべてで読めるようになり、Windows では更新中に「Updating Pi Bot…」のウィンドウが表示されます。Bot が求める直前に届いた SMS 認証コードも取りこぼしません。Web サイトの Mac インストーラーは Apple の公証 (notarization) 済みになり、Windows のパス、OpenCode、スケジュール、フォルダー監視に関するコミュニティの修正も含まれます。
 
-[すべてのリリース](https://github.com/w01fb0ss/PiBot/releases) ·
+[すべてのリリース](https://github.com/pibotspace/PiBot/releases) ·
 [Web サイトのリリースノート (英語)](https://pibot.space/en/releases/)
 
 ## できること
@@ -82,7 +82,7 @@ Pi Bot は macOS 13 Ventura 以降、Windows 10 / 11、64 ビット Linux で動
 必要なもの: [`.nvmrc`](.nvmrc) に記載の Node と pnpm 12。
 
 ```sh
-git clone https://github.com/w01fb0ss/PiBot.git
+git clone https://github.com/pibotspace/PiBot.git
 cd PiBot
 nvm use
 pnpm install
@@ -107,7 +107,7 @@ pnpm dev        # start the desktop app in development
 | `apps/relay` | スマートフォンとランナーの接続用リレー (Cloudflare Worker) |
 | `apps/runner`, `apps/cli` | ヘッドレスランナーとコマンドラインのエントリーポイント |
 | `apps/plugins` | 同梱プラグイン (MCP とスキルのいずれかまたは両方) |
-| `packages/teams/builtin` | オフラインで使うために同梱されたロールとグループ。完全なロールライブラリは [pibot-roles](https://github.com/w01fb0ss/pibot-roles) にあります |
+| `packages/teams/builtin` | オフラインで使うために同梱されたロールとグループ。完全なロールライブラリは [pibot-roles](https://github.com/pibotspace/pibot-roles) にあります |
 | `packages/*` | 頭脳とその機能 (5 つのレイヤー)。[AGENTS.md](AGENTS.md) を参照してください |
 | `docs/guide`, `docs/privacy` | ユーザーガイドと外部接続に関する説明 |
 | `tests`, `tools` | エンドツーエンドのテストスイート、フェイクモデル、開発ツール |
@@ -124,11 +124,11 @@ Issue とプルリクエストを歓迎します。まず [CONTRIBUTING.md](CONT
 
 ## Star 履歴
 
-<a href="https://www.star-history.com/#w01fb0ss/PiBot&Date">
+<a href="https://www.star-history.com/#pibotspace/PiBot&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date" />
   </picture>
 </a>
 

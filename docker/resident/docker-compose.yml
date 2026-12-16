@@ -1,6 +1,6 @@
 services:
   brain:
-    image: ghcr.io/w01fb0ss/pibot:latest
+    image: ghcr.io/pibotspace/pibot:latest
     restart: unless-stopped
     init: true
     stop_grace_period: 2m

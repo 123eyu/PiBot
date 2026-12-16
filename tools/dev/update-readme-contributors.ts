@@ -27,7 +27,7 @@ function fetchContributors(): unknown {
         "github.com",
         "--paginate",
         "--slurp",
-        "repos/w01fb0ss/PiBot/contributors?per_page=100",
+        "repos/pibotspace/PiBot/contributors?per_page=100",
       ],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60_000 },
     );

@@ -1,6 +1,6 @@
 services:
   runner:
-    image: ghcr.io/w01fb0ss/pibot:latest
+    image: ghcr.io/pibotspace/pibot:latest
     command: runner
     restart: unless-stopped
     init: true

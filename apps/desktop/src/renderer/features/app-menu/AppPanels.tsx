@@ -110,7 +110,7 @@ export function FeedbackPanel() {
   const t = useT(),
     { peer } = useRpc();
   // The public repository; the person can still point feedback at a fork.
-  const [repository, setRepository] = useState("w01fb0ss/PiBot");
+  const [repository, setRepository] = useState("pibotspace/PiBot");
   const [title, setTitle] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [text, setText] = useState(""),

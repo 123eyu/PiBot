@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-  <a href="https://github.com/w01fb0ss/PiBot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/w01fb0ss/PiBot?include_prereleases"></a>
+  <a href="https://github.com/pibotspace/PiBot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/pibotspace/PiBot?include_prereleases"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-lightgrey">
   <a href="https://pibot.space"><img alt="Website" src="https://img.shields.io/badge/website-pibot.space-8b5cf6"></a>
   <a href="https://pibot.space/cn/guides/"><img alt="文档" src="https://img.shields.io/badge/docs-pibot.space%2Fcn%2Fguides-0ea5e9"></a>
@@ -76,7 +76,7 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 **v0.1.0**，第一个公开 Beta：导入 ChatGPT、Claude、Gemini 的导出记录，或 Claude Code、Codex、Cursor、OpenCode、Antigravity
 的会话；Pi 把任务派给 Bot 和群；灵动岛和 Pi Bot 浏览器扩展；生图、生视频和媒体工作台。
 
-[全部版本](https://github.com/w01fb0ss/PiBot/releases) · [官网更新说明](https://pibot.space/cn/releases/)
+[全部版本](https://github.com/pibotspace/PiBot/releases) · [官网更新说明](https://pibot.space/cn/releases/)
 
 ## 能做什么
 
@@ -110,7 +110,7 @@ Pi Bot 支持 macOS 13 Ventura 及以上、Windows 10 / 11 和 64 位 Linux。�
 需要 [`.nvmrc`](.nvmrc) 里的 Node 版本和 pnpm 12。
 
 ```sh
-git clone https://github.com/w01fb0ss/PiBot.git
+git clone https://github.com/pibotspace/PiBot.git
 cd PiBot
 nvm use
 pnpm install
@@ -135,7 +135,7 @@ pnpm dev        # 开发模式启动桌面应用
 | `apps/relay` | 手机和执行端连接用的中继（Cloudflare Worker） |
 | `apps/runner`、`apps/cli` | 无界面执行端和命令行入口 |
 | `apps/plugins` | 内置插件（MCP 和 / 或技能） |
-| `packages/teams/builtin` | 随应用打包、离线可用的角色和群；完整角色库在 [pibot-roles](https://github.com/w01fb0ss/pibot-roles) |
+| `packages/teams/builtin` | 随应用打包、离线可用的角色和群；完整角色库在 [pibot-roles](https://github.com/pibotspace/pibot-roles) |
 | `packages/*` | 大脑和各项能力，分五层，见 [AGENTS.md](AGENTS.md) |
 | `docs/guide`、`docs/privacy` | 使用指南和对外连接说明 |
 | `tests`、`tools` | 端到端验收、假模型和开发工具 |
@@ -158,11 +158,11 @@ agent 内核是 [pi](https://github.com/earendil-works/pi)，作为锁定版本�
 
 ## Star 趋势
 
-<a href="https://www.star-history.com/#w01fb0ss/PiBot&Date">
+<a href="https://www.star-history.com/#pibotspace/PiBot&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date" />
   </picture>
 </a>
 

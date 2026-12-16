@@ -13,9 +13,9 @@
   "homepage": "https://pibot.space",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/w01fb0ss/PiBot.git"
+    "url": "git+https://github.com/pibotspace/PiBot.git"
   },
-  "bugs": "https://github.com/w01fb0ss/PiBot/issues",
+  "bugs": "https://github.com/pibotspace/PiBot/issues",
   "type": "module",
   "files": [
     "extensions/index.ts",

@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-  <a href="https://github.com/w01fb0ss/PiBot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/w01fb0ss/PiBot?include_prereleases"></a>
+  <a href="https://github.com/pibotspace/PiBot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/pibotspace/PiBot?include_prereleases"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-lightgrey">
   <a href="https://pibot.space"><img alt="Website" src="https://img.shields.io/badge/website-pibot.space-8b5cf6"></a>
   <a href="https://pibot.space/en/guides/"><img alt="Docs" src="https://img.shields.io/badge/docs-pibot.space%2Fen%2Fguides-0ea5e9"></a>
@@ -48,7 +48,7 @@ One API key, every model.
 - **Daha güvenli dosyalar, daha akıcı çalışmalar:** Botların sildiği dosyalar sistem Çöp Kutusu'na / Geri Dönüşüm Kutusu'na taşınır, böylece geri alabilirsiniz; rutinler izin verdiğiniz erişim belirteçlerini yeniden kullanır; uzun sohbetler hangi bölümün düzenlendiğini gösterir; grup planında biten her adım teslim ettiği dosyaları listeler.
 - **Daha fazlası:** eski Office dosyaları (`.doc`/`.xls`/`.ppt`/`.rtf`) Windows dahil üç platformda da okunur; Windows'ta güncelleme sırasında "Updating Pi Bot…" penceresi görünür; Bot sormadan hemen önce gelen SMS kodları artık kaçmaz; web sitesindeki Mac yükleyicileri Apple tarafından onaylanmıştır (notarized); Windows yolları, OpenCode, zamanlamalar ve klasör izleme için topluluk düzeltmeleri.
 
-[Tüm sürümler](https://github.com/w01fb0ss/PiBot/releases) ·
+[Tüm sürümler](https://github.com/pibotspace/PiBot/releases) ·
 [Web sitesindeki sürüm notları (İngilizce)](https://pibot.space/en/releases/)
 
 ## Neler yapar
@@ -82,7 +82,7 @@ Tüm yükleyiciler bu depodan GitHub Actions ile derlenir ve doğrulama için `S
 Gereksinimler: [`.nvmrc`](.nvmrc) dosyasındaki Node sürümü ve pnpm 12.
 
 ```sh
-git clone https://github.com/w01fb0ss/PiBot.git
+git clone https://github.com/pibotspace/PiBot.git
 cd PiBot
 nvm use
 pnpm install
@@ -107,7 +107,7 @@ Geliştirme verilerini kurulu bir Pi Bot'tan ayrı tutmak için `PIBOT_DATA_DIR`
 | `apps/relay` | Telefon ve yürütücü bağlantıları için aktarıcı (Cloudflare Worker) |
 | `apps/runner`, `apps/cli` | Başsız (headless) yürütücü ve komut satırı girişi |
 | `apps/plugins` | Dahili eklentiler (MCP ve/veya beceriler) |
-| `packages/teams/builtin` | Çevrimdışı kullanım için dahil edilen roller ve gruplar; tam rol kütüphanesi [pibot-roles](https://github.com/w01fb0ss/pibot-roles) deposundadır |
+| `packages/teams/builtin` | Çevrimdışı kullanım için dahil edilen roller ve gruplar; tam rol kütüphanesi [pibot-roles](https://github.com/pibotspace/pibot-roles) deposundadır |
 | `packages/*` | Beş katman halinde beyin ve yetenekleri; bkz. [AGENTS.md](AGENTS.md) |
 | `docs/guide`, `docs/privacy` | Kullanıcı kılavuzu ve giden bağlantı notları |
 | `tests`, `tools` | Uçtan uca test paketleri, sahte model ve geliştirme araçları |
@@ -124,11 +124,11 @@ Sorun bildirimleri (issue) ve çekme istekleri (pull request) memnuniyetle karş
 
 ## Yıldız Geçmişi
 
-<a href="https://www.star-history.com/#w01fb0ss/PiBot&Date">
+<a href="https://www.star-history.com/#pibotspace/PiBot&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date" />
   </picture>
 </a>
 
