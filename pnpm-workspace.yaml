@@ -74,6 +74,8 @@ overrides:
   # @earendil-works/pi-coding-agent stays pinned at 1.10.0; patch bumps fix GHSA-rfgr-cjwv-66j6 and GHSA-3924-r96c-gp9w.
   '@earendil-works/pi-coding-agent>semver': 7.8.6
   '@earendil-works/pi-coding-agent>minimatch': 11.0.10
+  # react-native-markdown-display@7.0.2 is the latest release (unmaintained); markdown-it@14.3.3 fixes all 5 markdown-it advisories and pulls linkify-it@^5.0.2 (fixing both linkify-it high advisories).
+  'react-native-markdown-display>markdown-it': 14.3.3
 allowBuilds:
   'esbuild@0.25.12 || 0.28.2': true
   # Published JS/WASM is used directly; Windows packaging uses NSIS, not Squirrel.
