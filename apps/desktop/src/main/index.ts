@@ -9,6 +9,7 @@ import { bundleIdentity, pruneCompileCache } from "../shared/bundle-identity.ts"
 import { guardConsoleStreams } from "../shared/console-guard.ts";
 import { captureIslandOpens } from "./island/island-open-inbox.ts";
 import { hasPriorPreNotarizedData } from "./updates/mac-signing-probe.ts";
+import { backgroundOzonePlatform } from "./window/linux-background-display.ts";
 import { linuxPasswordStore } from "./window/linux-password-store.ts";
 import { captureProviderLinks } from "./window/provider-link-inbox.ts";
 
@@ -105,6 +106,11 @@ if (process.argv.includes("--sandbox-doctor")) {
   const passwordStore =
     process.platform === "linux" ? linuxPasswordStore(originalEnv, process.argv) : undefined;
   if (passwordStore) app.commandLine.appendSwitch("password-store", passwordStore);
+  const ozone =
+    process.platform === "linux" && background
+      ? backgroundOzonePlatform(originalEnv, process.argv)
+      : undefined;
+  if (ozone) app.commandLine.appendSwitch("ozone-platform", ozone);
   if (background && embedded) app.exit(1);
   else {
     const requested = resolveDataDir({
