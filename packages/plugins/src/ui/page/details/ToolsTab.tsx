@@ -1,3 +1,4 @@
+import { toIntlLocale } from "@pibot/i18n";
 import type { Connector, ConnectorTool } from "@pibot/plugins-contract/full";
 import {
   type Peer,
@@ -60,7 +61,7 @@ export function ToolsTab({
   saveMode(mode: Connector["confirmationMode"]): void;
   save(patch: ToolPatch): void;
 }) {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const [expanded, setExpanded] = useState(false);
   const items = tools.value?.items ?? [];
   const labels = useToolLabels(product, items);
@@ -279,7 +280,7 @@ export function ToolsTab({
               icon="check"
               tone="green"
               label={labels.title({ tool: grant.tool })}
-              note={`${grant.targetName} · ${new Date(grant.createdAt).toLocaleString()}`}
+              note={`${grant.targetName} · ${new Date(grant.createdAt).toLocaleString(toIntlLocale(language))}`}
             >
               <button
                 type="button"

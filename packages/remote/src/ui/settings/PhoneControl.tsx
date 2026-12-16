@@ -1,3 +1,4 @@
+import { toIntlLocale } from "@pibot/i18n";
 import type { PhoneControlSet, PhoneControlView } from "@pibot/remote-contract";
 import {
   SettingsLine,
@@ -5,7 +6,7 @@ import {
   SettingsSection,
   useRpc,
   useRpcEvent,
-  useT,
+  useSettings,
 } from "@pibot/renderer-kit";
 import { Button, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useState } from "react";
@@ -17,7 +18,7 @@ import styles from "./remote.module.css";
  * A minimal first version for review; the layout follows the rest of the devices page.
  */
 export function PhoneControlSettings({ onPairPhone }: { onPairPhone(): void }) {
-  const t = useT();
+  const { t, language } = useSettings();
   const { peer } = useRpc();
   const [view, setView] = useState<PhoneControlView>();
   const [failed, setFailed] = useState(false);
@@ -150,7 +151,7 @@ export function PhoneControlSettings({ onPairPhone }: { onPairPhone(): void }) {
               ...(phone.lastUsedAt
                 ? [
                     t("remote.phoneControl.lastUsed", {
-                      time: new Date(phone.lastUsedAt).toLocaleString(),
+                      time: new Date(phone.lastUsedAt).toLocaleString(toIntlLocale(language)),
                     }),
                   ]
                 : []),

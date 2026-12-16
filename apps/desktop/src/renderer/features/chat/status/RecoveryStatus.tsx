@@ -1,5 +1,6 @@
+import { toIntlLocale } from "@pibot/i18n";
 import type { Bot, ChatRecovery, Message } from "@pibot/protocol";
-import { useRpc, useT } from "@pibot/renderer-kit";
+import { useRpc, useSettings } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useChangesLink } from "@pibot/workspaces/ui";
 import { useEffect, useState } from "react";
@@ -19,7 +20,7 @@ export function RecoveryStatus({
   close(): void;
   busy: boolean;
 }) {
-  const t = useT(),
+  const { t, language } = useSettings(),
     { peer } = useRpc(),
     changes = useChangesLink();
   const [value, setValue] = useState<ChatRecovery>();
@@ -79,7 +80,9 @@ export function RecoveryStatus({
               <p>
                 {value.session.checkpoint
                   ? t("recovery.checkpoint", {
-                      time: new Date(value.session.checkpoint.createdAt).toLocaleString(),
+                      time: new Date(value.session.checkpoint.createdAt).toLocaleString(
+                        toIntlLocale(language),
+                      ),
                       tokens: value.session.checkpoint.tokensBefore,
                     })
                   : t("recovery.noCheckpoint")}

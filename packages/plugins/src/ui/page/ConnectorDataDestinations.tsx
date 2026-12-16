@@ -1,3 +1,4 @@
+import { toIntlLocale } from "@pibot/i18n";
 import type { Peer } from "@pibot/renderer-kit";
 import {
   SettingsLine,
@@ -53,7 +54,9 @@ export function ConnectorDataDestinations({
               .map((category) => t(`connectors.dataCategory.${category}`))
               .join(separator),
             item.lastAt
-              ? t("connectors.lastUsed", { time: new Date(item.lastAt).toLocaleString() })
+              ? t("connectors.lastUsed", {
+                  time: new Date(item.lastAt).toLocaleString(toIntlLocale(language)),
+                })
               : t("connectors.neverUsed"),
           ]
             .filter(Boolean)

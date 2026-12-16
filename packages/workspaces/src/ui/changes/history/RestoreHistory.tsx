@@ -1,4 +1,5 @@
-import { useT } from "@pibot/renderer-kit";
+import { toIntlLocale } from "@pibot/i18n";
+import { useSettings, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import type { FileCheckpoint, FileRestore } from "@pibot/workspaces-contract/full";
 import styles from "../worktrees/managed-resources.module.css";
@@ -38,7 +39,7 @@ export function RestoreHistory({
   disabled: boolean;
   act(kind: "recover" | "resume", receipt: FileRestore): void;
 }) {
-  const t = useT();
+  const { t, language } = useSettings();
   const names = new Map(
     checkpoint?.items.map((item) => [item.id, item.path.split(/[\\/]/u).at(-1)]),
   );
@@ -47,7 +48,7 @@ export function RestoreHistory({
       {!receipts.length && <p className={styles.hint}>{t("checkpoint.noRestores")}</p>}
       {receipts.map((receipt) => (
         <article className={styles.item} key={receipt.id}>
-          <time>{new Date(receipt.createdAt).toLocaleString()}</time>
+          <time>{new Date(receipt.createdAt).toLocaleString(toIntlLocale(language))}</time>
           <span>{t(restoreStatus(receipt))}</span>
           <p className={styles.path}>
             {receipt.items

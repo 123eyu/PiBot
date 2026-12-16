@@ -1,5 +1,12 @@
+import { toIntlLocale } from "@pibot/i18n";
 import type { Peer } from "@pibot/renderer-kit";
-import { SettingsLine, SettingsRow, SettingsSection, useRpcEvent, useT } from "@pibot/renderer-kit";
+import {
+  SettingsLine,
+  SettingsRow,
+  SettingsSection,
+  useRpcEvent,
+  useSettings,
+} from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useCallback } from "react";
 import { useConnectorAction, useConnectorPage } from "../shell/remote.ts";
@@ -13,7 +20,7 @@ export function DirectToolGrants({
   /** The tool's name for people, as 能做什么 shows it. */
   toolLabel?(tool: string): string;
 }) {
-  const t = useT();
+  const { t, language } = useSettings();
   const load = useCallback(
     async (peer: Peer, signal: AbortSignal, cursor?: string) => {
       const items = await peer.call(
@@ -54,7 +61,7 @@ export function DirectToolGrants({
           label={grant.scope.kind === "connector_tool" ? toolLabel(grant.scope.tool) : ""}
           note={`${
             name ?? t(grant.groupId ? "connectors.unavailableGroup" : "connectors.unavailableBot")
-          } · ${new Date(grant.createdAt).toLocaleString()}`}
+          } · ${new Date(grant.createdAt).toLocaleString(toIntlLocale(language))}`}
         >
           <Button
             variant="ghost"
