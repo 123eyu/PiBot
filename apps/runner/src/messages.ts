@@ -9,6 +9,10 @@ export const runnerMessages = {
     zh: "无法识别命令或参数。运行 pibot runner --help 查看用法。",
     en: "The command or an option was not recognized. Run pibot runner --help.",
   },
+  linux_only_command: {
+    zh: "这个命令只能在 Linux 上用。在 Mac 和 Windows 上，请直接打开 Pi Bot Runner，它会留在菜单栏或任务栏里。",
+    en: "This command is only for Linux. On Mac and Windows, open Pi Bot Runner and it stays in the menu bar or tray.",
+  },
   runner_already_running: {
     zh: "工作位置程序已经在运行。请查看任务栏或菜单栏，或运行 pibot runner status。",
     en: "Pi Bot Runner is already running. Check the tray, or run pibot runner status.",

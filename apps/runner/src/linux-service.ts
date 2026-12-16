@@ -38,7 +38,7 @@ export async function configureLinuxService(options: {
   signal: AbortSignal;
 }) {
   options.signal.throwIfAborted();
-  if (process.platform !== "linux") throw new Error("unsupported_platform");
+  if (process.platform !== "linux") throw new Error("linux_only_command");
   const configured = process.env.XDG_CONFIG_HOME;
   const root = configured && isAbsolute(configured) ? configured : join(homedir(), ".config");
   const directory = join(root, "systemd", "user");
