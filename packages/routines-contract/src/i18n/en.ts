@@ -697,10 +697,10 @@ export const routinesEn = {
   "routines.detail.editSettings": "Edit settings",
   "routines.detail.tryAgain": "Try again",
   "routines.detail.statusSwitches":
-    "Background {state} · {on} on · {off} off · Pauses while asleep",
+    "Background: {state} · {on} on · {off} off · Pauses while asleep",
   "routines.detail.localSchedule": "{time} local time",
-  "routines.detail.statusLine": "Background {state} · {count} routines · Pauses while asleep",
-  "routines.detail.statusLine.one": "Background {state} · {count} routine · Pauses while asleep",
+  "routines.detail.statusLine": "Background: {state} · {count} routines · Pauses while asleep",
+  "routines.detail.statusLine.one": "Background: {state} · {count} routine · Pauses while asleep",
   "routines.detail.subtitle":
     "Run Bots on a schedule or when something changes while your computer is on",
   "routines.templates.hint":
