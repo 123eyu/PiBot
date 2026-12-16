@@ -252,7 +252,7 @@ export function GlobalStatus({
                 <Button
                   variant="ghost"
                   onClick={() => {
-                    const url = new URL("https://github.com/w01fb0ss/PiBot/issues/new");
+                    const url = new URL("https://github.com/pibotspace/PiBot/issues/new");
                     url.searchParams.set("title", t("globalNotice.failed"));
                     url.searchParams.set("body", t("globalNotice.failedNote"));
                     window.open(url.href, "_blank", "noopener,noreferrer");

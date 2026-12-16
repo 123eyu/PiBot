@@ -41,7 +41,7 @@ docker run -d --name pibot-runner --init --restart unless-stopped --stop-timeout
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
   --security-opt systempaths=unconfined --security-opt no-new-privileges --cap-drop ALL \
   -v runner-data:/data -v runner-secret:/run/secrets/pibot \
-  -e PIBOT_RUNNER_PAIR_CODE "${PIBOT_IMAGE:-ghcr.io/w01fb0ss/pibot:latest}" runner
+  -e PIBOT_RUNNER_PAIR_CODE "${PIBOT_IMAGE:-ghcr.io/pibotspace/pibot:latest}" runner
 ```
 
 For Compose, use the [runner Compose file](../../../docker/resident/docker-compose.runner.yml). The runner needs its own data and secret volumes. Reuse them and omit the pairing code when recreating the container. Run `docker exec pibot-runner pibot runner status --json` to check its connection. If command isolation cannot start, check the container logs and use the security options above.

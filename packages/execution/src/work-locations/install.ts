@@ -172,7 +172,7 @@ export class WorkLocationAssets {
     const stage = await mkdtemp(join(cache, ".fetch-"));
     try {
       const partial = join(stage, "archive");
-      const url = `https://github.com/w01fb0ss/PiBot/releases/download/v${asset.release}/PiBot-Work-Location-${asset.release}-${asset.target}-${asset.sha256}.tar.gz`;
+      const url = `https://github.com/pibotspace/PiBot/releases/download/v${asset.release}/PiBot-Work-Location-${asset.release}-${asset.target}-${asset.sha256}.tar.gz`;
       await withPublicDownload(
         {
           url,

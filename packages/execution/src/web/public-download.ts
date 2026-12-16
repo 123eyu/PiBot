@@ -75,7 +75,7 @@ export async function withPublicDownload<T>(
       uvRelease ||
       (options.workLocationRelease === true &&
         url.hostname === "github.com" &&
-        /^\/w01fb0ss\/PiBot\/releases\/download\/v\d+\.\d+\.\d+(?:-rc\.\d+)?\/PiBot-Work-Location-\d+\.\d+\.\d+(?:-rc\.\d+)?-(?:darwin|linux)-(?:x64|arm64)-[a-f0-9]{64}\.tar\.gz$/i.test(
+        /^\/pibotspace\/PiBot\/releases\/download\/v\d+\.\d+\.\d+(?:-rc\.\d+)?\/PiBot-Work-Location-\d+\.\d+\.\d+(?:-rc\.\d+)?-(?:darwin|linux)-(?:x64|arm64)-[a-f0-9]{64}\.tar\.gz$/i.test(
           url.pathname,
         ));
     for (let hop = 0; hop <= 5; hop++) {

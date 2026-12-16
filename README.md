@@ -15,7 +15,7 @@ agent kernel.
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
-  <a href="https://github.com/w01fb0ss/PiBot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/w01fb0ss/PiBot?include_prereleases"></a>
+  <a href="https://github.com/pibotspace/PiBot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/pibotspace/PiBot?include_prereleases"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-lightgrey">
   <a href="https://pibot.space"><img alt="Website" src="https://img.shields.io/badge/website-pibot.space-8b5cf6"></a>
   <a href="https://pibot.space/en/guides/"><img alt="Docs" src="https://img.shields.io/badge/docs-pibot.space%2Fen%2Fguides-0ea5e9"></a>
@@ -115,7 +115,7 @@ One API key, every model.
 Codex, Cursor, OpenCode and Antigravity sessions; Pi assigns work to Bots and groups; the Live
 Island and the Pi Bot Browser extension; images, video and the Media Desk.
 
-[All releases](https://github.com/w01fb0ss/PiBot/releases) ·
+[All releases](https://github.com/pibotspace/PiBot/releases) ·
 [Release notes on the website](https://pibot.space/en/releases/)
 
 ## What it does
@@ -169,7 +169,7 @@ Every installer is built from this repository by GitHub Actions, with `SHA256SUM
 Requirements: Node from [`.nvmrc`](.nvmrc) and pnpm 12.
 
 ```sh
-git clone https://github.com/w01fb0ss/PiBot.git
+git clone https://github.com/pibotspace/PiBot.git
 cd PiBot
 nvm use
 pnpm install
@@ -194,7 +194,7 @@ Set `PIBOT_DATA_DIR` to keep development data apart from an installed Pi Bot. Ot
 | `apps/relay` | The relay for phone and runner connections (Cloudflare Worker) |
 | `apps/runner`, `apps/cli` | The headless runner and command-line entry |
 | `apps/plugins` | Bundled plugins (MCP and/or skills) |
-| `packages/teams/builtin` | The roles and groups bundled for offline use; the full role library is [pibot-roles](https://github.com/w01fb0ss/pibot-roles) |
+| `packages/teams/builtin` | The roles and groups bundled for offline use; the full role library is [pibot-roles](https://github.com/pibotspace/pibot-roles) |
 | `packages/*` | The brain and its capabilities, in five layers; see [AGENTS.md](AGENTS.md) |
 | `docs/guide`, `docs/privacy` | User guide and outbound-connection notes |
 | `tests`, `tools` | End-to-end suites, the fake model and development tools |
@@ -219,7 +219,7 @@ in [AGENTS.md](AGENTS.md) first; report security problems as described in
 ## Contributors
 
 Thank you to everyone who has contributed to Pi Bot. See the
-[contribution activity](https://github.com/w01fb0ss/PiBot/graphs/contributors) on GitHub.
+[contribution activity](https://github.com/pibotspace/PiBot/graphs/contributors) on GitHub.
 
 <!-- CONTRIBUTORS:START -->
 <table>
@@ -245,11 +245,11 @@ Thank you to everyone who has contributed to Pi Bot. See the
 
 ## Star History
 
-<a href="https://www.star-history.com/#w01fb0ss/PiBot&Date">
+<a href="https://www.star-history.com/#pibotspace/PiBot&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=w01fb0ss/PiBot&type=Date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=pibotspace/PiBot&type=Date" />
   </picture>
 </a>
 

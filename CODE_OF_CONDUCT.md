@@ -12,7 +12,7 @@ acceptable.
 ## Reporting
 
 Report unacceptable behaviour to the maintainers through GitHub: open an issue at
-https://github.com/w01fb0ss/PiBot/issues, or, for anything that should stay private, use the
+https://github.com/pibotspace/PiBot/issues, or, for anything that should stay private, use the
 repository's **Security** tab (**Report a vulnerability**) and say it is a conduct report. Reports are
 handled privately; the maintainers decide on the response following the Contributor Covenant's
 enforcement guidelines.

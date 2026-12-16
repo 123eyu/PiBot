@@ -4,7 +4,7 @@ import { windowsBackgroundSecurityScript } from "./windows-background-security.t
 // The owner check runs on Windows only, but the script is a pure string builder, so its
 // listener query is pinned here without PowerShell: on some Windows builds the OS reports a
 // listening socket with a wrong or empty TCP state, and a `State = 2` predicate matched 0 rows
-// even though the socket was listening (w01fb0ss/PiBot#15).
+// even though the socket was listening (pibotspace/PiBot#15).
 describe("windowsBackgroundSecurityScript owner check", () => {
   const ownerScript = () =>
     windowsBackgroundSecurityScript({

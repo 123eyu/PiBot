@@ -19,7 +19,7 @@ docker run -d --name pibot-brain --init --restart unless-stopped --stop-timeout 
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
   --security-opt systempaths=unconfined --security-opt no-new-privileges --cap-drop ALL \
   -v brain-data:/data -v brain-secret:/run/secrets/pibot \
-  "${PIBOT_IMAGE:-ghcr.io/w01fb0ss/pibot:latest}"
+  "${PIBOT_IMAGE:-ghcr.io/pibotspace/pibot:latest}"
 ```
 
 You can also use the [brain Compose file](../../../docker/resident/docker-compose.yml) with `docker compose up -d`. Both examples leave the container unprivileged. `systempaths=unconfined` allows bubblewrap to mount a new `/proc` inside its own sandbox. Startup stops with instructions if the kernel or container configuration still prevents isolation. The data directory inside the container is `/data`. For a bind mount, use a private directory owned by UID/GID 10001 with mode 0700.
@@ -30,7 +30,7 @@ Open `docker logs -f pibot-brain` privately to pair your phone. On the first suc
 
 You need outbound Internet access, a 64-bit x86 or ARM Linux server/NAS, and persistent storage. Use a 64-bit OS on Raspberry Pi (4 GB RAM recommended), with the data on SSD rather than SD card.
 
-Choose the resident Linux tarball from [GitHub Releases](https://github.com/w01fb0ss/PiBot/releases), with the architecture matching `uname -m` (`x86_64` = x64, `aarch64` = arm64). Use a 64-bit Linux system with glibc and a supported modern kernel. The package includes Node and its dependencies; no separate Node installation is needed.
+Choose the resident Linux tarball from [GitHub Releases](https://github.com/pibotspace/PiBot/releases), with the architecture matching `uname -m` (`x86_64` = x64, `aarch64` = arm64). Use a 64-bit Linux system with glibc and a supported modern kernel. The package includes Node and its dependencies; no separate Node installation is needed.
 
 On Debian-based systems (including Raspberry Pi OS 64-bit), install the system dependencies and extract the archive (replace VERSION and ARCH):
 

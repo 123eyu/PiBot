@@ -41,7 +41,7 @@ docker run -d --name pibot-runner --init --restart unless-stopped --stop-timeout
   --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
   --security-opt systempaths=unconfined --security-opt no-new-privileges --cap-drop ALL \
   -v runner-data:/data -v runner-secret:/run/secrets/pibot \
-  -e PIBOT_RUNNER_PAIR_CODE "${PIBOT_IMAGE:-ghcr.io/w01fb0ss/pibot:latest}" runner
+  -e PIBOT_RUNNER_PAIR_CODE "${PIBOT_IMAGE:-ghcr.io/pibotspace/pibot:latest}" runner
 ```
 
 也可以使用[执行端 Compose 文件](../../../docker/resident/docker-compose.runner.yml)。执行端需要独立的数据卷和口令卷。重建容器时请保留这两个卷，并省略配对码。运行 `docker exec pibot-runner pibot runner status --json` 查看连接状态。若命令隔离无法启动，请查看容器日志并使用上面的安全选项。

@@ -18,6 +18,6 @@ PRIVATE BY DESIGN
 • Model requests go only to the providers you set up on your computer, with your own keys.
 
 OPEN SOURCE
-Pi Bot is open source under the Apache-2.0 license: github.com/w01fb0ss/PiBot
+Pi Bot is open source under the Apache-2.0 license: github.com/pibotspace/PiBot
 
 Get the desktop app and the user guide at pibot.space.

@@ -18,6 +18,6 @@ iPhone 和 iPad 上的 Pi Bot 是免费桌面应用 Pi Bot（macOS、Windows、L
 • 模型请求只发给你在电脑上设置的服务商，用的是你自己的密钥。
 
 开源
-Pi Bot 以 Apache-2.0 许可证开源：github.com/w01fb0ss/PiBot
+Pi Bot 以 Apache-2.0 许可证开源：github.com/pibotspace/PiBot
 
 桌面应用和使用指南见 pibot.space。
