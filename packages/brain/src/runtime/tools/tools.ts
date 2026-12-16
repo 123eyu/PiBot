@@ -1064,6 +1064,8 @@ export function blockedReason(reason: string, category?: PolicyRequest["category
       "这里不能写工作位置之外（远端设备或编辑器终端）；请用户自己执行或关联文件夹 / Writes outside the workplace are unavailable here (remote device or editor terminal); ask the user to perform this action or associate the folder",
     sensitive_path:
       "这个位置不能读取：它是受保护的凭据或 AI 配置位置（密钥、浏览器配置、命令历史等）。要连接主机请运行 ssh 别名，其他情况请用户自己处理 / This location cannot be read: it is a protected credential or AI-configuration location (keys, browser profiles, shell history). To reach a host, run the ssh alias; otherwise ask the user to handle it",
+    use_private_temp:
+      '沙箱里公用的临时文件夹（/tmp、/var/tmp）不能写，命令没有运行，也不需要问用户。把临时文件改写到 $TMPDIR 下（例如 "$TMPDIR/log.txt"），重新运行即可 / The shared temp folder (/tmp, /var/tmp) is closed in the sandbox. The command did not run and nobody needs to be asked: write temporary files under $TMPDIR instead (for example "$TMPDIR/log.txt") and run it again',
     protected_path:
       "受保护的位置不能写：根目录、主目录本身、系统目录、Pi Bot 数据目录和凭据位置（如 ~/.ssh）始终拒绝，审批也不能放开。请缩小到具体的子文件夹，或请用户自己处理 / Protected location: the filesystem root, the home folder itself, system folders, Pi Bot's data folder and credential stores (such as ~/.ssh) are always refused, even with approval. Narrow it to a specific subfolder or ask the user to do it",
     git_entry_compound:

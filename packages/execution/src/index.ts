@@ -235,6 +235,7 @@ export {
   connectorNetworkSite,
 } from "./sandbox/connector-network.ts";
 export { type IsolationRemedy, linuxIsolationRemedy } from "./sandbox/isolation-remedy.ts";
+export { personalReadRoots } from "./sandbox/personal-paths.ts";
 export { PROCESS_LIST_RULE } from "./sandbox/process-inspection.ts";
 export {
   readonlyWorkspaceCommands,
@@ -242,6 +243,7 @@ export {
   unisolatedWorktreeCommands,
 } from "./sandbox/readonly-workspace.ts";
 export { isSharedTempItem } from "./sandbox/sandbox-block.ts";
+export { OFFLINE_READ_RULE, PERSONAL_READ_RULE } from "./sandbox/sandbox-violations.ts";
 export { sensitiveReadBoundary } from "./sandbox/sensitive-paths.ts";
 export { rememberableSystemService } from "./sandbox/system-services.ts";
 export {

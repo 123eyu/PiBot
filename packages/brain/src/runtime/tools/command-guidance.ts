@@ -1,6 +1,8 @@
 import { basename } from "node:path";
 import {
   isSharedTempItem,
+  OFFLINE_READ_RULE,
+  PERSONAL_READ_RULE,
   PROCESS_LIST_RULE,
   rememberableSystemService,
   type SandboxBlock,
@@ -58,6 +60,13 @@ const CREDENTIAL_TAIL =
 const SYSTEM_TEMP_ADVICE =
   "系统临时文件夹（/tmp、/private/tmp、/var/folders/…/T）本身和里面别的 pibot-* 文件夹在沙箱里都不能直接读写，也不要把其中的文件写进 writePaths；只有 $TMPDIR 里面可以写（它以 / 结尾，后面直接接文件名或再加一个 / 都在里面）。有的程序不管 TMPDIR 直接在 /tmp 建临时文件或 socket（如 Chromium / Electron 的 SingletonSocket、macOS 的 diff 读管道或 <(…)）：可改用普通文件时先写到 $TMPDIR 下；无法避开时走沙箱外确认运行一次。 / The system temp folder itself (/tmp, /private/tmp, /var/folders/…/T) and the other pibot-* folders in it cannot be accessed directly in the sandbox; do not list files there in writePaths. Only the inside of $TMPDIR is writable (it ends in /, so a file name right after it, or after one more /, is inside). Some programs ignore TMPDIR and create temp files or sockets under /tmp (such as Chromium/Electron SingletonSocket or macOS diff reading a pipe or <(…)): write to $TMPDIR when possible, or confirm one run outside the sandbox when the program cannot avoid it.";
 
+/** A script that reaches a personal folder on its own finds it hidden; naming the path opens it. */
+const PERSONAL_READ_ADVICE =
+  "文稿、桌面、下载、图片、云盘等个人文件夹默认对沙箱里的命令隐藏。需要读其中的文件时，把完整路径写进命令本身（例如作为脚本的参数），就会只读打开这一处，不用问用户；这条命令同时不能联网，要联网的步骤另开一条。 / Personal folders (Documents, Desktop, Downloads, Pictures, cloud drives) are hidden from sandboxed commands. To read a file there, put its full path in the command line itself, for example as an argument to the script: that one path opens read-only without asking the user. The same command then has no network, so do the network step in a separate command.";
+
+const OFFLINE_READ_ADVICE =
+  "这条命令被有意断网：它打开了工作文件夹外的文件，或者这段对话刚读过外面的文件和别人写的内容。不要请用户放行网站；把联网的步骤写成单独一条、命令里带上网址，需要时会请用户确认一次。 / This command was run without a network on purpose: it opened files outside the working folders, or this conversation has just read such files and content written by others. Do not ask the user to allow a website; put the network step in its own command with the address in it, and the user is asked once if needed.";
+
 /** Electron / Chromium abort with SIGTRAP when Seatbelt denies mach-register. */
 const MACH_REGISTER_ADVICE =
   "macOS 命令沙箱不允许注册系统进程间通信端口（mach-register / MachPortRendezvousServer，Electron、Chromium、Remotion 启动时需要），因此进程会异常退出（如 SIGTRAP）；不能通过放行单项系统服务解决。 / The macOS command sandbox does not allow registering Mach IPC ports (mach-register / MachPortRendezvousServer, required by Electron, Chromium, and Remotion at startup), so the process aborts (for example with SIGTRAP); a single-service grant cannot unblock this.";
@@ -109,30 +118,35 @@ export function sandboxBlockGuidance(
     });
   const machRegister = block.items.some((item) => item.rule === "mach_register");
   const websiteCard = block.items.some((item) => item.networkDomain);
+  const offline = block.items.some((item) => item.rule === OFFLINE_READ_RULE);
   const windowsTls = block.items.some((item) => item.rule === "tls_schannel");
   const advice = block.kinds.flatMap((kind) =>
     kind === "outside_workplace_write"
       ? [OUTSIDE_WRITE_GUIDANCE]
-      : // Only macOS can open one loopback port; elsewhere the command runs outside.
-        kind === "local_service" && !outsideSandbox
-        ? [
-            "当前权限或执行位置不提供本机服务放行；如实告诉用户，不要原样反复重试。 / Current permissions or execution location do not offer local-service access; tell the user plainly instead of retrying unchanged.",
-          ]
-        : kind === "local_service" && platform !== "darwin"
-          ? [LOCAL_SERVICE_ELSEWHERE]
-          : kind === "system_service" && serviceCard
-            ? [SYSTEM_SERVICE_RETRY]
-            : kind === "system_service" && machRegister
-              ? [MACH_REGISTER_ADVICE]
-              : kind === "network" && windowsTls
-                ? [
-                    "Windows 原生沙箱限制导致这个工具的系统 HTTPS/TLS 握手失败：用 run_command 的 outsideSandbox: true 重跑同一条命令（同一工作目录），会请用户确认在沙箱外运行这一条（并可记住）。 / Windows native sandbox restrictions prevented this tool's system HTTPS/TLS handshake: rerun the same command in the same folder with run_command outsideSandbox: true to ask the user to run this tool outside the sandbox (and optionally remember it).",
-                  ]
-                : kind === "network" && websiteCard
-                  ? [WEBSITE_RETRY]
-                  : (BLOCK_ADVICE[kind] ?? []),
+      : kind === "network" && offline
+        ? [OFFLINE_READ_ADVICE]
+        : // Only macOS can open one loopback port; elsewhere the command runs outside.
+          kind === "local_service" && !outsideSandbox
+          ? [
+              "当前权限或执行位置不提供本机服务放行；如实告诉用户，不要原样反复重试。 / Current permissions or execution location do not offer local-service access; tell the user plainly instead of retrying unchanged.",
+            ]
+          : kind === "local_service" && platform !== "darwin"
+            ? [LOCAL_SERVICE_ELSEWHERE]
+            : kind === "system_service" && serviceCard
+              ? [SYSTEM_SERVICE_RETRY]
+              : kind === "system_service" && machRegister
+                ? [MACH_REGISTER_ADVICE]
+                : kind === "network" && windowsTls
+                  ? [
+                      "Windows 原生沙箱限制导致这个工具的系统 HTTPS/TLS 握手失败：用 run_command 的 outsideSandbox: true 重跑同一条命令（同一工作目录），会请用户确认在沙箱外运行这一条（并可记住）。 / Windows native sandbox restrictions prevented this tool's system HTTPS/TLS handshake: rerun the same command in the same folder with run_command outsideSandbox: true to ask the user to run this tool outside the sandbox (and optionally remember it).",
+                    ]
+                  : kind === "network" && websiteCard
+                    ? [WEBSITE_RETRY]
+                    : (BLOCK_ADVICE[kind] ?? []),
   );
   if (block.items.some(isSharedTempItem)) advice.push(SYSTEM_TEMP_ADVICE);
+  if (block.items.some((item) => item.rule === PERSONAL_READ_RULE))
+    advice.push(PERSONAL_READ_ADVICE);
   if (block.items.some((item) => item.rule === PROCESS_LIST_RULE))
     advice.push(processListAdvice(platform));
   if (
@@ -154,7 +168,11 @@ export function sandboxBlockGuidance(
       (kind) =>
         kind === "local_service" || kind === "other" || (kind === "system_service" && serviceCard),
     );
+  const splitOnly = block.items.every(
+    (item) => item.rule === OFFLINE_READ_RULE || item.rule === PERSONAL_READ_RULE,
+  );
   const tail =
+    splitOnly ||
     (websiteCard && block.kinds.every((kind) => kind === "network" || kind === "other")) ||
     (localOnly && (block.kinds.includes("local_service") || serviceCard))
       ? ""

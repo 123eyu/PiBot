@@ -226,6 +226,8 @@ export const RunReceiptSchema = z.strictObject({
       .optional(),
     /** Commands allowed automatically inside a verified sandbox (undoable). */
     sandboxContained: count.optional(),
+    /** Steps that read outside the working folders without a card (read-only, commands offline). */
+    outsideReads: count.optional(),
     /** Present when sandbox-contained commands in this run executed inside the Windows native sandbox. */
     windowsSandbox: z.literal(true).optional(),
     /** Shown once after upgrading when sandboxed commands first run without asking. */

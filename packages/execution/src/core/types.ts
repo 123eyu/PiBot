@@ -138,6 +138,11 @@ export interface RunCommandOptions {
     role?: "primary" | "readonly" | "writable";
   }[];
   denyWriteRoots?: string[];
+  /**
+   * Canonical files or folders outside the work folders that policy opened read-only for this one
+   * call. Local only: never a model argument and never accepted from a runner's wire input.
+   */
+  readGrants?: readonly string[];
   command: string;
   cwd: string;
   dataDir: string;

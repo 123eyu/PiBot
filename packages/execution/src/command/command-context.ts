@@ -25,6 +25,7 @@ import { commandLogRoot, prepareCommandHome, verifyBotHomeLayout } from "./comma
 import type { createCommandTemps } from "./command-temp.ts";
 import { commandEnvironment, userTerminalEnvironment } from "./environment.ts";
 import { preparePackageManagerEnvironment } from "./package-manager-environment.ts";
+import { ignoreSandboxPlaceholders } from "./sandbox-git-ignore.ts";
 import { mergeSecretEnv } from "./secret-env.ts";
 import {
   SKILL_NODE_DOMAINS,
@@ -141,7 +142,8 @@ export function invalidBoundary(input: Input, id: string) {
     (input.skillGroupId !== undefined && !UUID.test(input.skillGroupId)) ||
     (input.homeDir !== undefined && !isAbsolute(input.homeDir)) ||
     input.writeRoots.some((root) => !isAbsolute(root)) ||
-    input.denyWriteRoots?.some((root) => !isAbsolute(root))
+    input.denyWriteRoots?.some((root) => !isAbsolute(root)) ||
+    input.readGrants?.some((path) => !isAbsolute(path))
   );
 }
 export async function commandIsolation(
@@ -392,6 +394,11 @@ export async function commandResources(
   );
   if (commandHome) {
     env.GIT_CONFIG_GLOBAL = join(commandHome, ".gitconfig");
+    // The sandbox mounts the parts of a repository separately; Git would stop at the first edge.
+    if (options.platform === "linux") {
+      env.GIT_DISCOVERY_ACROSS_FILESYSTEM = "1";
+      await ignoreSandboxPlaceholders(env, cwd, temp);
+    }
     if (options.platform === "win32") {
       env.APPDATA = join(commandHome, "AppData", "Roaming");
       env.LOCALAPPDATA = join(commandHome, "AppData", "Local");

@@ -132,6 +132,14 @@ export {
   memoryWritePolicy,
 } from "./core/memory-write.ts";
 export {
+  isLocalServiceHost,
+  OUTSIDE_FILE_READ_REASON,
+  OUTSIDE_READ_NETWORK_REASON,
+  OUTSIDE_READ_OFFLINE_REASON,
+  OUTSIDE_SHARE_REASON,
+  USE_PRIVATE_TEMP_REASON,
+} from "./core/outside-read-reasons.ts";
+export {
   automaticOutsidePatterns,
   automaticOutsideShape,
   fixedOutsideCommand,

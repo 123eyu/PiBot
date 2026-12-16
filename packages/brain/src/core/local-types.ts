@@ -80,6 +80,13 @@ export interface ToolRunContext {
   authorizedPerson?: boolean;
   /** Shared, monotonic runtime evidence, never accepted from model arguments. */
   untrustedContent?: { seen: boolean; source?: string };
+  /** Personal folders of this computer, resolved once per run. */
+  personalReadRoots?: Promise<readonly string[]>;
+  /** What the conversation had read outside its folders when each pending call was first judged. */
+  outsideSnapshots?: Map<
+    string,
+    { paths: readonly string[]; external: boolean; approved: boolean }
+  >;
   /** In-memory level-2 needs approved on this task's preflight card; expires when the run ends. */
   taskPreflightGrants?: Array<{
     kind: "domain" | "folder" | "outside_program";

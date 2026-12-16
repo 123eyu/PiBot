@@ -20,6 +20,7 @@ import {
   windowsNativeDenyWritePaths,
 } from "../win-native/paths.ts";
 import { SrtWinStageError } from "../win-native/stage.ts";
+import { personalReadBoundary } from "./personal-paths.ts";
 import { profileRoot } from "./profile-paths.ts";
 import {
   type BotReadContext,
@@ -177,6 +178,7 @@ export function createSandboxConfig(options: ExecOptions) {
     commandTempDir?: string,
     readonlyReferences = false,
     readRoots: readonly string[] = [],
+    personal?: { grants?: readonly string[]; pathEntries?: readonly string[] },
   ) {
     const { rg, helper } = await dependencies();
     let srtWin: string | undefined;
@@ -232,6 +234,21 @@ export function createSandboxConfig(options: ExecOptions) {
     if (options.protectedRoots?.length) {
       reads.denyRead.push(...options.protectedRoots);
     }
+    // The native Windows sandbox runs as another account, which cannot read these folders anyway.
+    const hidden =
+      personal && options.platform !== "win32"
+        ? await personalReadBoundary({
+            platform: options.platform,
+            homes: [options.systemHome, homedir()],
+            env: options.env,
+            roots: [...canonical, ...readRoots],
+            pathEntries: personal.pathEntries,
+            // A protected location named in a command stays closed: a grant never reopens it.
+            grants: personal.grants?.filter(
+              (path) => !reads.denyRead.some((deny) => within(deny, path) || within(path, deny)),
+            ),
+          })
+        : { denyRead: [], allowRead: [] };
     // Selected projects remain readable in OS temp even when a query receives no write roots.
     const temporary = await commandTempBoundary(
       temp,
@@ -326,6 +343,7 @@ export function createSandboxConfig(options: ExecOptions) {
         }).map((path) => ({ path, literal: true as const }))
       : [
           ...reads.denyRead.map((path) => ({ path, literal: true })),
+          ...hidden.denyRead.map((path) => ({ path, literal: true })),
           ...reads.denyReadGlobs,
           ...temporary.denyRead,
         ];
@@ -376,7 +394,10 @@ export function createSandboxConfig(options: ExecOptions) {
         denyRead: rawDenyRead,
         allowRead: isWinNative
           ? winAllowRead.map((path) => ({ path, literal: true }))
-          : [...reads.allowRead.map((path) => ({ path, literal: true })), ...temporary.allowRead],
+          : [
+              ...[...reads.allowRead, ...hidden.allowRead].map((path) => ({ path, literal: true })),
+              ...temporary.allowRead,
+            ],
         allowWrite: effectiveRoots.map((path) => ({ path, literal: true })),
         denyWrite: rawDenyWrite,
       },

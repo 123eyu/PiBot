@@ -344,6 +344,17 @@ export interface EvaluationInput {
   userReferencedBackedUp?: boolean;
   /** Set once this run has read untrusted web, email, or external content (redacted source label only). */
   afterUntrustedContent?: { source?: string };
+  /**
+   * Set by brain only where named outside reads may run without a card: this computer, the
+   * default sandbox tier, not a guest or an external agent. `earlier` is what this conversation
+   * already read; `external` means content written by others (web, mail, messages, connections).
+   */
+  outsideReads?: {
+    personalRoots: readonly string[];
+    /** A tool that only reads: uploads, sends and deletes share the category but still ask. */
+    readTool?: boolean;
+    earlier?: { paths: readonly string[]; external: boolean; approved: boolean };
+  };
   /** In-memory level-2 needs approved on this task's preflight card; expires when the task ends. */
   taskPreflightGrants?: readonly {
     kind: "domain" | "folder" | "outside_program";
@@ -508,6 +519,8 @@ export interface PolicyResult {
    */
   outsideWrites?: string[];
   outsideWriteRoots?: string[];
+  /** Named outside paths this call opens read-only in the sandbox (or a file tool reads). */
+  outsideReads?: string[];
   /** Every outside write is a path remembered for this folder and program. */
   outsideWritesRemembered?: boolean;
   /**

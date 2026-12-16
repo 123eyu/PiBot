@@ -58,6 +58,7 @@ async function isolatedBackground(s: Startup) {
       denyWriteRoots: [...denied, ...aliases],
       readonlyReferences: input.rootIdentities?.some((root) => root.role === "readonly"),
       readRoots: input.rootIdentities?.map((root) => root.canonicalPath),
+      personal: { grants: input.readGrants, pathEntries: input.pathEntries },
     },
   );
   s.state.stage = "dispatch";

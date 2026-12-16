@@ -91,6 +91,62 @@ export const DANGEROUS_RULES: readonly DangerRule[] = [
       program === "killall" && !args.some((arg) => !arg.startsWith("-")),
   },
 ];
+/** `rm -rf *`: the analysis drops an unquoted glob operand, so this one is read from the text. */
+const WIPE_GLOB = /(?:^|[\s;&|(])rm\s+(?:-\S+\s+)*(?:\.\/)?(?:\*|\.\[!\.\]\*)(?=\s|$|[;&|)])/;
+export function wipesWorkFolder(
+  command: string,
+  analysis: CommandAnalysis,
+  roots: readonly string[],
+  platform: Platform,
+) {
+  return (
+    WIPE_GLOB.test(command) &&
+    /\srm\s+-\S*[rR]|^rm\s+-\S*[rR]|--recursive/.test(command) &&
+    analysis.writes.some((path) =>
+      roots.some(
+        (root) => containsPath(root, path, platform) && containsPath(path, root, platform),
+      ),
+    )
+  );
+}
+
+const WINDOWS_WHOLE_FOLDER =
+  /^["']?(?:\.?[\\/]?\*(?:\.\*)?|\.[\\/]?|\$pwd(?:\.path)?(?:[\\/]\*)?|%cd%(?:[\\/]\*)?)["']?$/i;
+/**
+ * The native Windows sandbox keeps a command out of other folders, but it can still turn the
+ * computer off or empty the work folder it was given.
+ */
+export function windowsSandboxDangers(analysis: CommandAnalysis): string[] {
+  const reasons = new Set<string>();
+  for (const [index, entry] of analysis.commands.entries()) {
+    const shell = /^(?:.*[\\/])?cmd(?:\.exe)?$/i.test(entry.program);
+    const start = shell ? entry.args.findIndex((arg) => /^\/c$/i.test(arg)) + 1 : 0;
+    const program = (shell && start ? (entry.args[start] ?? "") : entry.program)
+      .split(/[\\/]/)
+      .at(-1)
+      ?.replace(/\.exe$/i, "")
+      .toLowerCase();
+    const args = shell && start ? entry.args.slice(start + 1) : entry.args;
+    if (program === "restart-computer" || program === "stop-computer") reasons.add("shutdown");
+    if (program === "shutdown" && !args.some((arg) => /^[/-](?:a|\?)$/i.test(arg)))
+      reasons.add("shutdown");
+    if (
+      !/^(?:remove-item|ri|rm|rmdir|rd|del|erase)$/.test(program ?? "") ||
+      !args.some((arg) => /^(?:-r(?:e(?:c(?:u(?:r(?:se?)?)?)?)?)?|-rf|-fr|\/s)$/i.test(arg))
+    )
+      continue;
+    const operands = args.filter((arg) => !/^[-/]/.test(arg));
+    const previous = analysis.commands[index - 1];
+    const everything =
+      !operands.length &&
+      !!previous &&
+      /^(?:get-childitem|gci|ls|dir)$/i.test(previous.program) &&
+      previous.args.every((arg) => /^-force$/i.test(arg));
+    if (everything || operands.some((operand) => WINDOWS_WHOLE_FOLDER.test(operand)))
+      reasons.add("remove_workplace_root");
+  }
+  return [...reasons];
+}
 export function dangerousReasons(
   analysis: CommandAnalysis,
   roots: string[],

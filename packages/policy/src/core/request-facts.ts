@@ -11,7 +11,7 @@ import {
   localServiceTarget,
   type PermissionsSettings,
 } from "@pibot/protocol-base";
-import { dangerousReasons } from "../commands/dangerous.ts";
+import { dangerousReasons, windowsSandboxDangers, wipesWorkFolder } from "../commands/dangerous.ts";
 import { curlFollowsRedirects } from "../commands/options/curl-options.ts";
 import { detectPublishCommand } from "../commands/publish-commands.ts";
 import { type ScriptInputs, type ScriptSource, skillTokenScript } from "../commands/scripts.ts";
@@ -58,10 +58,18 @@ import { gitInlineExecutableUse } from "./git-inline-execution.ts";
 import { prepareGitKnownFileFacts } from "./git-known-file-policy.ts";
 import { prepareHostSshPolicy } from "./host-ssh-policy.ts";
 import { effectiveLevel } from "./levels.ts";
+import { openableReads, outsideReadApplies, sharedTempPath } from "./outside-read.ts";
+import { USE_PRIVATE_TEMP_REASON } from "./outside-read-reasons.ts";
 import { judgeOutsideWrites } from "./outside-write.ts";
 import { isVerifiedSandbox } from "./sandbox-level1.ts";
 import { scriptPreauthScope } from "./script-consent.ts";
-import type { CommandAnalysis, EvaluationInput, PathContext, PolicyResult } from "./types.ts";
+import type {
+  CommandAnalysis,
+  EvaluationInput,
+  PathContext,
+  PolicyResult,
+  ResolvedPath,
+} from "./types.ts";
 import { proveWindowsReadOnly } from "./windows-command-approval.ts";
 import { canSubstituteWindowsPwd } from "./windows-command-exceptions.ts";
 import { prepareWindowsCommandScan } from "./windows-command-scan.ts";
@@ -292,6 +300,11 @@ export async function prepareRequestFacts(
       }
       const analysis = analyzeWindowsSandboxedCommand(request.command, false);
       result.analysis = analysis;
+      for (const code of windowsSandboxDangers(analysis)) {
+        result.risk = "danger";
+        result.facts.push({ kind: "warning", value: code, risk: "danger" });
+        trace.step("danger", code, "info");
+      }
       result.reason = "permission_ask";
       return { result, incomplete: false };
     }
@@ -943,8 +956,18 @@ async function commandFacts(
   const writes = await resolveCommandPaths(analysis.writes, context, facts, "write");
   analysis.reads = reads.map((path) => path.path);
   analysis.writes = [...new Set(writes.map((path) => path.path))];
+  const readApplies = outsideReadApplies(input);
+  // Every sandboxed command already has a private temp folder. On Linux it stands in
+  // place of /tmp itself; on macOS the Bot is told its name instead of the person being asked.
+  const sharedTemp = (path: ResolvedPath) =>
+    readApplies && !path.root && sharedTempPath(path.path, context.platform);
+  if (context.platform === "darwin" && writes.some(sharedTemp))
+    return {
+      result: deny(result, USE_PRIVATE_TEMP_REASON, trace),
+      incomplete: analysis.incomplete,
+    };
   const refused = await judgeOutsideWrites(
-    writes.filter((path) => !path.root),
+    writes.filter((path) => !path.root && !sharedTemp(path)),
     "command",
     input,
     context,
@@ -1015,6 +1038,11 @@ async function commandFacts(
       deny(result, "domain_not_allowed", trace);
   }
   const rawDangers = dangerousReasons(analysis, context.roots, context.platform);
+  if (
+    !rawDangers.includes("remove_workplace_root") &&
+    wipesWorkFolder(command, analysis, context.roots, context.platform)
+  )
+    rawDangers.push("remove_workplace_root");
   // Inside a verified sandbox (mode "allow"), piped download-and-execute stays level 1 unless
   // run outside the sandbox; outside the sandbox it keeps its level-3 danger warning.
   const sandboxContainedDownloadExec =
@@ -1053,7 +1081,21 @@ async function commandFacts(
   const protectedRoots = outsideRiskPaths.length
     ? await input.protectedWriteRoots?.(context.signal)
     : undefined;
-  if (
+  if (readApplies) {
+    // Protected places are hidden by the sandbox whatever the person answers, so naming one is
+    // not a question; a write there was already refused above.
+    const opened = openableReads(
+      reads.filter(
+        (path) =>
+          !path.root &&
+          !commandReadRoots.some((entry) => containsPath(entry, path.path, context.platform)),
+      ),
+      input,
+      protectedRoots ?? [],
+      context.platform,
+    );
+    if (opened.length) result.outsideReads = opened;
+  } else if (
     outsideRiskPaths.some((path) =>
       protectedRoots?.some((root) => containsPath(root, path, context.platform)),
     )

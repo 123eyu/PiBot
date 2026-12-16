@@ -69,6 +69,7 @@ import {
 import { ConnectorInputTranslations } from "./runtime/tools/connectors/input-translation.ts";
 import { ToolJournal } from "./runtime/tools/journal/journal.ts";
 import { LocalRun } from "./runtime/tools/local-run.ts";
+import { OutsideAccessRegistry } from "./runtime/tools/outside-access.ts";
 import type { SkillsPort } from "./runtime/tools/skills/port.ts";
 import { createToolDefinitions } from "./runtime/tools/tools.ts";
 import { WebsiteRetries } from "./runtime/tools/website-retry.ts";
@@ -225,6 +226,8 @@ export class LocalService {
   connectors?: import("./runtime/tools/connectors/port.ts").ConnectorsPort;
   readonly runCleanup: ExecutionCleanupPort;
   private readonly runContexts = new Map<string, ToolRunContext>();
+  /** Outside files each conversation has read; memory only. */
+  readonly outsideAccess = new OutsideAccessRegistry();
   private readonly managedConfigurationSignals = new WeakMap<ToolRunContext, AbortSignal>();
   readonly execution: ExecutionPort;
   readonly budgets: BudgetService;

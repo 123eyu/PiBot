@@ -118,6 +118,7 @@ import { gitHookFingerprint, prepareRunGitHook } from "./git-hook-prepare.ts";
 import { gitKnownFileAdapter, prepareWriteGitConfiguration } from "./git-known-file-prepare.ts";
 import { hostSshFingerprint, prepareRunHostSsh } from "./host-ssh-prepare.ts";
 import { memoryApprovalFacts, memorySafetySnapshot, memoryWriteFacts } from "./memory-safety.ts";
+import { outsideReadInput } from "./outside-access.ts";
 import { outsideSandboxFacts } from "./outside-sandbox.ts";
 import { protectedWriteRoots } from "./outside-write-protection.ts";
 import { preparePatch } from "./patch-prepare.ts";
@@ -212,6 +213,7 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
     // What a person opens for this one call must be exactly what they saw.
     result.outsideWrites,
     result.outsideWriteRoots,
+    result.outsideReads,
     roots,
     cwd,
     prepared.home,
@@ -859,7 +861,15 @@ async function prepareToolCurrent(
   const afterUntrustedContent = context.untrustedContent?.seen
     ? { source: context.untrustedContent.source }
     : undefined;
+  const outsideReads = await outsideReadInput(local, context, call.id, {
+    tool: input.tool,
+    remote,
+    guest,
+    commandMode: settings.sandboxCommandMode,
+  });
+  signal.throwIfAborted();
   const policyInput = {
+    ...(outsideReads ? { outsideReads } : {}),
     ...(wslBinding ? { wslCommand: true as const } : {}),
     ...(commandIsolationKind ? { isolation: commandIsolationKind } : {}),
     ...(sensitiveFolder ? { sensitiveFolder: true } : {}),

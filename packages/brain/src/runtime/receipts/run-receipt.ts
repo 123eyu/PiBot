@@ -214,6 +214,9 @@ export class RunReceiptService {
         ...(autoApprovalReasons.sandboxContained
           ? { sandboxContained: autoApprovalReasons.sandboxContained }
           : {}),
+        ...(autoApprovalReasons.outsideReads
+          ? { outsideReads: autoApprovalReasons.outsideReads }
+          : {}),
         ...(auditRows.some(
           (row) => row.kind === "exec.finished" && row.detail.isolationBackend === "srt_win",
         )

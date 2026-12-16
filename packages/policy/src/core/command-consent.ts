@@ -6,6 +6,7 @@ import {
 import { isNetworkProgram } from "../targets/private-network.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { effectiveLevel } from "./levels.ts";
+import { isLocalServiceHost } from "./outside-read-reasons.ts";
 import { isVerifiedSandbox, USER_GLOBAL_REGISTRY_REASON } from "./sandbox-level1.ts";
 import type { CommandAnalysis, EvaluationInput, PolicyResult } from "./types.ts";
 
@@ -101,7 +102,15 @@ export function commandConfirmation(input: EvaluationInput, result: PolicyResult
       .map((grant) => (grant.scope.kind === "domain" ? grant.scope.domain : ""))
       .filter(Boolean),
   );
-  const nonTelemetryDomains = analysis.domains.filter((domain) => !isTelemetryHost(domain));
+  // A local port is not a website: the sandbox refuses it or offers its own one-port card.
+  const localPort = (domain: string) =>
+    !!input.outsideReads &&
+    isVerifiedSandbox(input.isolation) &&
+    request.outsideSandbox !== true &&
+    isLocalServiceHost(domain);
+  const nonTelemetryDomains = analysis.domains.filter(
+    (domain) => !isTelemetryHost(domain) && !localPort(domain),
+  );
   const unknownGlobalRegistry = nonTelemetryDomains
     .map((domain) =>
       input.userGlobalRegistries?.find(

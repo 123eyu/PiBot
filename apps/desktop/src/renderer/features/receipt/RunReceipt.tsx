@@ -368,6 +368,7 @@ export const RunReceipt = memo(function RunReceipt({
         </div>
       )}
       {(data.approvals.sandboxContained ||
+        data.approvals.outsideReads ||
         data.approvals.sandboxUpgradeNotice ||
         data.approvals.nonCowWorkspace ||
         data.approvals.userReferenced ||
@@ -383,6 +384,11 @@ export const RunReceipt = memo(function RunReceipt({
                   count: data.approvals.sandboxContained,
                 },
               )}
+            </p>
+          )}
+          {!!data.approvals.outsideReads && (
+            <p className={styles.calmNote}>
+              {t("receipt.approvals.outsideReads", { count: data.approvals.outsideReads })}
             </p>
           )}
           {data.approvals.sandboxUpgradeNotice && (

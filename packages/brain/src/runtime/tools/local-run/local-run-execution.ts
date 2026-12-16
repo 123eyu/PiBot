@@ -26,6 +26,7 @@ import { executeTool } from "../local-execute.ts";
 import { authorizationSnapshot, toolFingerprint as fingerprint } from "../local-prepare.ts";
 import type { LocalRunOperations } from "../local-run.ts";
 import { memorySafetySnapshot, memoryWriteFacts } from "../memory-safety.ts";
+import { noteOutsideAccess } from "../outside-access.ts";
 import { policyWebsiteGuidance } from "../policy-website-notices.ts";
 import { openPrivateTargets } from "../private-network.ts";
 import { revealIntentReason } from "../reveal-intent.ts";
@@ -285,6 +286,8 @@ export async function executeStep(
       if (count > REPEAT_READ_LIMIT)
         state.result = { ...state.result, text: `${state.result.text}\n${repeatReadHint(count)}` };
     }
+    if (journalled.executed || !state.result.isError)
+      noteOutsideAccess(this.local, this.context, prepared);
     if (
       readsUntrustedContent(prepared) &&
       (state.result.untrustedContent ||

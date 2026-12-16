@@ -332,6 +332,22 @@ export function parseInput(input: EvaluationInput, platform: Platform): Evaluati
       : z
           .strictObject({ source: z.string().min(1).max(200).optional() })
           .parse(input.afterUntrustedContent);
+  const outsideReads =
+    input.outsideReads === undefined
+      ? undefined
+      : z
+          .strictObject({
+            personalRoots: z.array(z.string().refine(isAbsolute)).max(64),
+            readTool: z.boolean().optional(),
+            earlier: z
+              .strictObject({
+                paths: z.array(z.string().min(1).max(4096)).max(64),
+                external: z.boolean(),
+                approved: z.boolean(),
+              })
+              .optional(),
+          })
+          .parse(input.outsideReads);
   const taskPreflightGrants =
     input.taskPreflightGrants === undefined
       ? undefined
@@ -353,6 +369,7 @@ export function parseInput(input: EvaluationInput, platform: Platform): Evaluati
     userGlobalRegistries,
     afterUntrustedContent,
     taskPreflightGrants,
+    outsideReads,
     gitConfiguration,
     gitHook,
     hostSsh,

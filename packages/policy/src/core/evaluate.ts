@@ -10,6 +10,7 @@ import { intrinsicDecision } from "./intrinsic-decisions.ts";
 import { jev } from "./jev.ts";
 import { effectiveLevel } from "./levels.ts";
 import { memoryWritePolicy } from "./memory-write.ts";
+import { applyOutsideReads, applyShareGate } from "./outside-read-consent.ts";
 import { phoneControlPolicy } from "./phone-control.ts";
 import { piManagerPolicy } from "./pi-manager.ts";
 import { preparePolicyFacts } from "./prepare-facts.ts";
@@ -137,6 +138,8 @@ function judge(
       analyze,
       trace,
     );
+    const guarded = (value: PolicyResult) =>
+      applyShareGate(input, applyOutsideReads(input, value, platform, trace), trace);
     const result = finish(input, effectiveOptions, prepared, trace);
     if (input.request.category === "run_command" && result.decision !== "deny") {
       const cmdLevel = effectiveLevel(
@@ -195,7 +198,7 @@ function judge(
         result.canRemember = false;
         delete result.grantScope;
         delete result.scriptScope;
-        return trace.result(result, "boundary");
+        return guarded(trace.result(result, "boundary"));
       }
       if (verifiedSandbox && cmdLevel !== "never" && containedBase && modePermits) {
         signal.throwIfAborted();
@@ -205,7 +208,7 @@ function judge(
         result.canRemember = false;
         delete result.grantScope;
         delete result.scriptScope;
-        return trace.result(result, "boundary");
+        return guarded(trace.result(result, "boundary"));
       }
       if (
         cmdLevel === "always" &&
@@ -222,10 +225,10 @@ function judge(
         result.canRemember = false;
         delete result.grantScope;
         delete result.scriptScope;
-        return trace.result(result, "boundary");
+        return guarded(trace.result(result, "boundary"));
       }
     }
     signal.throwIfAborted();
-    return result;
+    return guarded(result);
   };
 }

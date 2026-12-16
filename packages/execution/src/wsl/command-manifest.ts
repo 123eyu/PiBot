@@ -91,7 +91,7 @@ async function rootIdentity(path: string) {
 
 /** The same literal read/write/deny manifest used by Linux, with a synthetic root filesystem. */
 export async function wslCommandManifest(
-  input: Pick<RunCommandOptions, "rootIdentities" | "denyWriteRoots" | "writeRoots">,
+  input: Pick<RunCommandOptions, "rootIdentities" | "denyWriteRoots" | "writeRoots" | "readGrants">,
   cwd: string,
   policy: { dataDir: string; botHome: string; privateRoots: string[]; privateReads: string[] },
   signal: AbortSignal,
@@ -118,6 +118,22 @@ export async function wslCommandManifest(
   );
   if (write.some((root) => denied.some((path) => within(path, root))))
     throw new ExecError("isolation_unavailable");
+  // Nothing outside the work folders exists in the guest, so a path policy opened for this call has
+  // to be mounted. One that overlaps a protected tree is left out and simply stays invisible.
+  const grants: string[] = [];
+  for (const path of input.readGrants ?? []) {
+    signal.throwIfAborted();
+    if (
+      !wslAppDataPathAllowed(policy.dataDir, path, policy.botHome) ||
+      [...policy.privateRoots, ...policy.privateReads].some(
+        (entry) => within(path, entry) || within(entry, path),
+      )
+    )
+      continue;
+    const info = await lstat(path).catch(() => undefined);
+    if (!info || info.isSymbolicLink() || !(info.isFile() || info.isDirectory())) continue;
+    grants.push(path);
+  }
   const git = await gitMetadata(mounted, signal);
   const hiddenDirectories = new Set<string>();
   const hidden = new Set<string>();
@@ -143,7 +159,7 @@ export async function wslCommandManifest(
   if (aliases.length > 256) throw new ExecError("isolation_scan_limit");
   const literal = (path: string) => ({ path, literal: true as const });
   return {
-    allowRead: read.map(literal),
+    allowRead: [...read, ...grants].map(literal),
     allowWrite: write.map(literal),
     denyRead: [...hidden, ...aliases].map(literal),
     hiddenDirectories,

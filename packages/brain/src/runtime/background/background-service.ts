@@ -442,6 +442,11 @@ export class BackgroundService {
               .map((host) => (host.includes(":") ? `[${host}]` : host))
           : [];
       const local = prepared.boundary?.location?.target === "local";
+      // A job that was given outside files keeps the network limit its verdict set.
+      const backgroundDomains = (
+        (prepared.result.outsideReads && prepared.result.commandNetwork) ||
+        prepared.settings.network
+      ).domains;
       const skillToolIds = local
         ? await this.local.skills
             ?.toolIds?.(context.botId, runPermissionScope(this.local, context), input.signal)
@@ -471,9 +476,13 @@ export class BackgroundService {
         jobId: id,
         runId: context.runId,
         toolCallId: prepared.call.id,
+        ...(!input.allowUnisolated && prepared.result.outsideReads?.length
+          ? { readGrants: prepared.result.outsideReads }
+          : {}),
         network: {
           ...prepared.settings.network,
-          domains: [...new Set([...prepared.settings.network.domains, ...privateNetworkHosts])],
+          ...(prepared.result.outsideReads && prepared.result.commandNetwork),
+          domains: [...new Set([...backgroundDomains, ...privateNetworkHosts])],
         },
         privateNetworkHosts,
         ...(!input.allowUnisolated ? { silentDenyDomains: TELEMETRY_DENY_HOSTS } : {}),

@@ -216,6 +216,7 @@ export function classifySandboxBlock(input: {
       if (strong || !input.succeeded) push(item);
   }
   if (input.succeeded) return items.length ? { kinds: kindsOf(items), items } : undefined;
+  const hiddenReads = literalPaths(input.config.filesystem?.denyRead).map(canonical);
   for (const candidate of input.candidates) {
     // `~` in output is the Bot's own HOME, not a path this call can attribute reliably.
     if (candidate.startsWith("~/")) continue;
@@ -243,6 +244,14 @@ export function classifySandboxBlock(input: {
       input.profileCwd,
       tempRoots,
     );
+    // The sandbox's own report already said this was a read. Calling it an outside write as well
+    // sent the Bot to ask for write access to a file it only wanted to look at.
+    if (
+      item?.kind === "outside_workplace_write" &&
+      input.violations?.length &&
+      hiddenReads.some((root) => within(root, path))
+    )
+      continue;
     if (item) push(item);
   }
   // Path-less signals come from fixed patterns of a command that failed inside the sandbox.

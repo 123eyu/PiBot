@@ -179,6 +179,7 @@ async function phaseConfig(e: Execution, roots: string[], phase?: Phase) {
       denyWriteRoots: [...denied, ...aliases, ...(input.hostSsh ? [input.hostSsh.home] : [])],
       readonlyReferences: input.rootIdentities?.some((r) => r.role === "readonly"),
       readRoots: input.rootIdentities?.map((root) => root.canonicalPath),
+      personal: { grants: input.readGrants, pathEntries: input.pathEntries },
     },
   );
   if (input.hostSsh) {

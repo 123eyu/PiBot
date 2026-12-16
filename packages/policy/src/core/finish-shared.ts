@@ -27,6 +27,7 @@ import { deny } from "./deny.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { gitEntryDecision } from "./git-entry-policy.ts";
 import { effectiveLevel } from "./levels.ts";
+import { OUTSIDE_FILE_READ_REASON } from "./outside-read-reasons.ts";
 import {
   fixedOutsideCommand,
   LOCAL_SERVICE_REASON,
@@ -48,6 +49,7 @@ export interface FinishPorts {
   matchesGrant: typeof import("../grants/grants.ts").matchesGrant;
   containsPath: typeof import("../paths/paths.ts").containsPath;
   publicReadDomain: typeof import("../targets/web.ts").publicReadDomain;
+  readsQuietly: typeof import("./outside-read.ts").readsQuietly;
   serviceDecision: typeof import("./finish-service-decisions.ts").serviceDecision;
   isProjectScopedDocker: typeof import("../commands/docker-safety.ts").isProjectScopedDocker;
 }
@@ -622,6 +624,17 @@ export function finishShared(
       result.facts.push({ kind: "warning", value: USER_GLOBAL_REGISTRY_REASON });
       return trace.result(result, "boundary");
     }
+    const site = result.analysis?.domains.length === 1 ? result.analysis.domains[0] : undefined;
+    if (commandConsent === "command_network_confirmation" && input.outsideReads && site) {
+      // One named site: answer for that site, now or from now on, instead of for the internet.
+      confirmCommand(result, commandConsent, trace);
+      const network = commandNetwork(input);
+      result.commandNetwork = { ...network, domains: [...new Set([...network.domains, site])] };
+      result.domain = site;
+      result.canRemember = true;
+      result.grantScope = { kind: "domain", domain: site };
+      return result;
+    }
     return confirmCommand(result, commandConsent, trace);
   }
   if (result.reason === WINDOWS_FILE_READ_CONFIRMATION) return trace.result(result, "boundary");
@@ -777,6 +790,21 @@ export function finishShared(
     result.canRemember = false;
     delete result.grantScope;
     return trace.result(result, "level");
+  }
+  if (
+    outside &&
+    level === "ask" &&
+    (category === "read_file" || category === "list_dir") &&
+    result.path?.exists &&
+    ports.readsQuietly(input, category, result.path.path, options.platform)
+  ) {
+    // The file tools cannot send anything, and protected places were refused before this.
+    result.decision = "allow";
+    result.reason = OUTSIDE_FILE_READ_REASON;
+    result.outsideReads = [result.path.path];
+    result.canRemember = false;
+    delete result.grantScope;
+    return trace.result(result, "boundary");
   }
   result.decision = level === "always" ? "allow" : "ask";
   result.reason = level === "always" ? "permission_always" : "permission_ask";

@@ -5,6 +5,7 @@ import { publicReadDomain } from "../targets/web.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { serviceDecision } from "./finish-service-decisions.ts";
 import { finishShared } from "./finish-shared.ts";
+import { readsQuietly } from "./outside-read.ts";
 import { privateCommandDecision } from "./private-command.ts";
 import type { RequestFacts } from "./request-facts.ts";
 import type { EvaluationInput, PolicyOptions } from "./types.ts";
@@ -21,6 +22,7 @@ export function finish(
       matchesGrant,
       containsPath,
       publicReadDomain,
+      readsQuietly,
       serviceDecision,
       isProjectScopedDocker,
     }),

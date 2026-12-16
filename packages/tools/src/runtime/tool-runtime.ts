@@ -56,6 +56,8 @@ export interface PreparedToolView {
     };
     outsideWrites?: string[];
     outsideWriteRoots?: string[];
+    /** Outside paths this call opens read-only in the sandbox. */
+    outsideReads?: string[];
   };
   boundary?: WorkspaceSnapshot;
   patchPaths?: string[];

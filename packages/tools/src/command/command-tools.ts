@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import {
   dockerFailureHint,
   ExecError,
+  OFFLINE_READ_RULE,
+  type SandboxBlock,
   SECRET_OUTPUT_WITHHELD,
   unisolatedWorktreeCommands,
 } from "@pibot/execution";
@@ -200,6 +202,9 @@ export async function executeRunCommand(
         : {}),
       rootIdentities: prepared.boundary?.roots,
       denyWriteRoots: prepared.boundary?.denyWriteRoots,
+      ...(!outsideSandbox && !prepared.docker && prepared.result.outsideReads?.length
+        ? { readGrants: prepared.result.outsideReads }
+        : {}),
       cwd: prepared.cwd,
       dataDir: runtime.dataDir,
       botHome: prepared.home,
@@ -273,6 +278,8 @@ export async function executeRunCommand(
         : {}),
     })
     .finally(() => foreground?.dispose());
+  if (result.sandboxBlock && !outsideSandbox)
+    result.sandboxBlock = offlineBlock(result.sandboxBlock, prepared.result.commandNetwork);
   if (
     (outsideSandbox ||
       prepared.result.reason === "local_service_once" ||
@@ -633,6 +640,22 @@ export { backgroundText };
  * (network-target.ts); the run's allowed local-network hosts are added for this command only,
  * never to the stored network settings.
  */
+/** This command was run without a network on purpose, so no site card may offer to open one. */
+function offlineBlock(
+  block: SandboxBlock,
+  network: { allowAll: boolean; domains: string[] } | undefined,
+): SandboxBlock {
+  if (!network || network.allowAll || network.domains.length) return block;
+  return {
+    ...block,
+    items: block.items.map((item) =>
+      item.kind === "network"
+        ? { kind: item.kind, rule: OFFLINE_READ_RULE, target: item.target }
+        : item,
+    ),
+  };
+}
+
 function withPrivateHosts(
   network: { allowAll: boolean; domains: string[] },
   hosts: readonly string[],

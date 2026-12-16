@@ -236,6 +236,8 @@ export function createSandboxProfiles(
         denyWriteRoots?: string[];
         readonlyReferences?: boolean;
         readRoots?: string[];
+        /** Present for agent commands: hide personal folders except what this call was given. */
+        personal?: { grants?: readonly string[]; pathEntries?: readonly string[] };
         hookSnapshot?: GitHookSnapshot;
       },
     ) {
@@ -281,6 +283,7 @@ export function createSandboxProfiles(
         settings.tempDir,
         settings.readonlyReferences === true,
         settings.readRoots,
+        settings.personal,
       );
       if (settings.dockerSocket) {
         if (

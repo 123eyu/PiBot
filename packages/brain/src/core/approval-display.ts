@@ -193,6 +193,26 @@ const warnings: Record<string, [string, string]> = {
     "命令在安全隔离沙箱内运行，改动可撤回",
     "Runs inside the safety sandbox with reversible changes",
   ],
+  outside_read_offline: [
+    "只读查看了命令里写明的工作文件夹外的文件，这条命令不能联网",
+    "Reads a file outside the working folders that the command names; this command has no network",
+  ],
+  outside_file_read: [
+    "只读查看了工作文件夹外的文件，没有改动",
+    "Reads a file outside the working folders without changing it",
+  ],
+  outside_read_network_confirmation: [
+    "这条命令既要看你的个人文件夹，又要联网，可能把里面的内容发出去",
+    "This command reads a personal folder and also uses the network, so its contents could be sent out",
+  ],
+  outside_share_confirmation: [
+    "这段对话看过工作文件夹外的文件，也看过网页或别人写的内容。这一步要联网，可能把这些文件的内容带出去；同意后，这段对话里这几个文件夹不再问",
+    "This conversation has read files outside the working folders and also content written by others. This step uses the network and could carry those files out; once allowed, it won't ask again for these folders in this conversation",
+  ],
+  use_private_temp: [
+    "沙箱里不能写公用的临时文件夹，Bot 会改用自己的临时文件夹",
+    "The shared temp folder is closed in the sandbox; the Bot will use its own temp folder",
+  ],
   user_referenced: [
     "你点名的文件或文件夹，仅本次任务有效",
     "File or folder you named, for this task only",

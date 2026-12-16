@@ -476,6 +476,14 @@ export function receiptSections(
     ...count("receipt.approvals.denied", r.approvals.denied, "danger"),
     ...count("receipt.approvals.unanswered", r.approvals.unanswered, "warn"),
     ...count("receipt.approvals.automatic", r.approvals.automatic),
+    ...(r.approvals.outsideReads
+      ? [
+          {
+            label: "",
+            value: t("receipt.approvals.outsideReads", { count: r.approvals.outsideReads }),
+          },
+        ]
+      : []),
   ];
   const actions: Row[] = [];
   if (r.actions.commands)

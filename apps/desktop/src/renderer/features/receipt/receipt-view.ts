@@ -47,6 +47,7 @@ export function quietReceipt(receipt: RunReceipt) {
       approvals.automatic ||
       approvals.jevAutoAllowed?.count ||
       approvals.sandboxContained ||
+      approvals.outsideReads ||
       approvals.sandboxUpgradeNotice ||
       approvals.nonCowWorkspace ||
       approvals.userReferenced ||

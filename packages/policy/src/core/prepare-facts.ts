@@ -3,6 +3,7 @@ import type { ScriptInputs } from "../commands/scripts.ts";
 import { decisionFileSystem } from "../paths/paths.ts";
 import { PolicyTargetError } from "./errors.ts";
 import type { PolicyTrace } from "./explain.ts";
+import { outsideReadApplies, sharedTempPath } from "./outside-read.ts";
 import { prepareRequestFacts, type RequestFacts } from "./request-facts.ts";
 import type { CommandAnalysis, EvaluationInput, PathContext, PolicyOptions } from "./types.ts";
 
@@ -73,8 +74,12 @@ export async function preparePolicyFacts(
               /^\/mnt\/([a-z])(?:\/|$)/i,
               (_prefix, drive: string) => `${drive.toUpperCase()}:/`,
             );
-          result.reads = result.reads.map(hostPath);
-          result.writes = result.writes.map(hostPath);
+          // The guest's own /tmp is private to this command: it is neither a Windows path nor a
+          // place anything else reads, so there is nothing to ask about.
+          const guestTemp = (path: string) =>
+            outsideReadApplies(input) && sharedTempPath(path, "linux");
+          result.reads = result.reads.filter((path) => !guestTemp(path)).map(hostPath);
+          result.writes = result.writes.filter((path) => !guestTemp(path)).map(hostPath);
         }
         return result;
       },

@@ -139,6 +139,14 @@ export const policyExplanationZh = {
   "policy.reason.sandbox_command_confirmation": "你设置了在沙箱里运行这类命令前先问你",
   "policy.reason.sandboxed_command": "命令在安全隔离环境内运行，仅开放常用软件源网络和已有写入范围",
   "policy.reason.sandbox_contained": "命令在安全隔离沙箱内运行，改动可撤回，无需逐条确认",
+  "policy.reason.outside_read_offline":
+    "只读查看了命令里写明的工作文件夹外的文件，这条命令不能联网",
+  "policy.reason.outside_file_read": "只读查看了工作文件夹外的文件，没有改动",
+  "policy.reason.outside_read_network_confirmation":
+    "这条命令既要看你的个人文件夹，又要联网，可能把里面的内容发出去",
+  "policy.reason.outside_share_confirmation":
+    "这段对话看过工作文件夹外的文件，也看过网页或别人写的内容。这一步要联网，可能把这些文件的内容带出去；同意后，这段对话里这几个文件夹不再问",
+  "policy.reason.use_private_temp": "沙箱里不能写公用的临时文件夹，Bot 会改用自己的临时文件夹",
   "policy.reason.publish_command_confirmation":
     "这是一条对外发布、推送或上传命令，无法撤回，每次都需要你确认",
   "policy.reason.account_cli_read_confirmation":
@@ -542,6 +550,15 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "The command runs in isolation with package-repository access and existing write boundaries",
   "policy.reason.sandbox_contained":
     "Command runs inside the safety sandbox with undoable changes; no confirmation needed",
+  "policy.reason.outside_read_offline":
+    "Reads a file outside the working folders that the command names; this command has no network",
+  "policy.reason.outside_file_read": "Reads a file outside the working folders without changing it",
+  "policy.reason.outside_read_network_confirmation":
+    "This command reads a personal folder and also uses the network, so its contents could be sent out",
+  "policy.reason.outside_share_confirmation":
+    "This conversation has read files outside the working folders and also content written by others. This step uses the network and could carry those files out; once allowed, it won't ask again for these folders in this conversation",
+  "policy.reason.use_private_temp":
+    "The shared temp folder is closed in the sandbox; the Bot will use its own temp folder",
   "policy.reason.publish_command_confirmation":
     "This command publishes, pushes, or uploads externally and cannot be undone; always asks",
   "policy.reason.account_cli_read_confirmation":
