@@ -365,6 +365,11 @@ export function renderChatHistory(screen: ChatScreenModel) {
       screen.setText((current) => (current ? `${current}\n${message.content}` : message.content));
       if (message.attachments?.length) screen.retryDraft.add(message.attachments);
     },
+    ...(state.bot ? { botName: state.bot.name } : {}),
+    prefill: (text: string) => {
+      screen.editText(text);
+      screen.textarea.current?.focus();
+    },
   };
   return (
     <SandboxNoticesProvider notices={notices.all} approvals={activity.state.approvals}>

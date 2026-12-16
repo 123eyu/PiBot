@@ -266,6 +266,7 @@ export const permissionsZh = {
   "approval.rememberScope": "记住的范围",
   "approval.scope.routine": "这个例行任务",
   "approval.scope.future": "记住下方说明的权限",
+  "approval.scope.folder": "这个文件夹",
   "approval.scope.command": "这个工作区里的这条命令",
   "approval.scope.tokens": "这些令牌：{names}",
   "approval.scope.round": "这一轮",
@@ -282,7 +283,6 @@ export const permissionsZh = {
   "approval.dangerReview": "危险操作，请仔细检查。",
   "approval.deny": "拒绝",
   "approval.allowOnce": "允许",
-  "approval.allowFolder": "这个文件夹都放行",
   "approval.allowRound": "这一轮都允许",
   "approval.windowsConsentAgree": "同意并直接运行",
   "approval.windowsConsentTitle": "在这台电脑上直接运行普通命令？",
@@ -301,7 +301,6 @@ export const permissionsZh = {
   "approval.sandboxRememberHint":
     "「一直允许」：{scope}。可在「设置 › 权限 › 隔离环境里记住的授权」撤销。",
   "approval.routineRememberHint": "{scope}。可以随时在这项例行任务的「权限」里撤回。",
-  "approval.revokeServiceHint": "前往设置撤销服务授权",
   "approval.systemServiceDetails": "查看系统服务标识",
   "approval.rememberPrograms":
     "以后在整个工作文件夹（含所有子文件夹）运行同一组程序 {programs} 不再询问",
@@ -371,7 +370,11 @@ export const permissionsZh = {
   "approval.cancelled": "已停止，审批取消",
   "approval.expired": "审批已过期",
   "approval.superseded": "这一步已经过时：之后对话里有了新进展。需要的话让 Bot 重新做这一步。",
-  "approval.revokeHint": "可在设置里撤销",
+  "approval.revokeHint": "撤回以后不用问",
+  "approval.redoAction": "让 {name} 重做",
+  "approval.handleNow": "现在处理",
+  "approval.redoPrompt": "刚才「{title}」这一步没做成，请重新做一次。",
+  "approval.redoPromptPlain": "刚才等我确认的那一步没做成，请重新做一次。",
   "facts.program": "程序",
   "facts.read": "读取",
   "facts.write": "写入",
@@ -437,7 +440,6 @@ export const permissionsZh = {
   "facts.value.outside_sandbox":
     "命令会以你的身份直接运行，可以读写你能访问的文件并联网。安全隔离不会限制文件和网络访问。",
   "approval.directRunRemember": "直接运行并记住",
-  "approval.manageDirectRun": "管理已保存的直接运行授权",
   "approval.directRunLegacy":
     "这台电脑上的旧版 Pi Bot 可能自动记住本次直接运行的权限。更新电脑上的 Pi Bot 后，你可以单独选择是否记住。",
   "approval.directRunRememberHint":
@@ -1077,6 +1079,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.rememberScope": "Permission scope",
   "approval.scope.routine": "This routine",
   "approval.scope.future": "The permission described below",
+  "approval.scope.folder": "This folder",
   "approval.scope.command": "This command in this workspace",
   "approval.scope.tokens": "These tokens: {names}",
   "approval.scope.round": "This run",
@@ -1093,7 +1096,6 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.dangerReview": "Dangerous operation. Review carefully.",
   "approval.deny": "Deny",
   "approval.allowOnce": "Allow",
-  "approval.allowFolder": "Always allow in this folder",
   "approval.allowRound": "Allow for this round",
   "approval.windowsConsentAgree": "Agree and run directly",
   "approval.windowsConsentTitle": "Run ordinary commands directly on this computer?",
@@ -1114,7 +1116,6 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "Always allow: {scope}. Revoke under Settings › Permissions › Remembered isolation permissions.",
   "approval.routineRememberHint":
     "{scope}. You can revoke it any time under this routine's Permissions.",
-  "approval.revokeServiceHint": "Revoke service access in Settings",
   "approval.systemServiceDetails": "Show system service identifier",
   "approval.rememberPrograms":
     "Don’t ask again for the same programs ({programs}) in the working folders, including all subfolders",
@@ -1192,7 +1193,12 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.expired": "Approval expired",
   "approval.superseded":
     "This step is out of date: the conversation has moved on since. Ask the Bot to do it again if you still need it.",
-  "approval.revokeHint": "Revoke in Settings",
+  "approval.revokeHint": "Undo “don't ask again”",
+  "approval.redoAction": "Ask {name} to redo it",
+  "approval.handleNow": "Handle it now",
+  "approval.redoPrompt": "The step “{title}” didn't go through. Please do it again.",
+  "approval.redoPromptPlain":
+    "The step that was waiting for me didn't go through. Please do it again.",
   "facts.program": "Programs",
   "facts.read": "Reads",
   "facts.write": "Writes",
@@ -1262,7 +1268,6 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "facts.value.outside_sandbox":
     "The command runs directly with your permissions. It can read and write files you can access and use the network, without file or network isolation.",
   "approval.directRunRemember": "Run and remember",
-  "approval.manageDirectRun": "Manage saved direct-run permissions",
   "approval.directRunLegacy":
     "The older Pi Bot on this computer may automatically remember this direct-run permission. Update Pi Bot on the computer to choose whether to remember it.",
   "approval.directRunRememberHint":
