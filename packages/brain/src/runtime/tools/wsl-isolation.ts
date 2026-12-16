@@ -34,6 +34,7 @@ export class WslIsolation {
   private readonly runtime: ReturnType<typeof createWslRuntime>;
   private readonly native: ReturnType<typeof createWinNativeRuntime>;
   private offerHandled = false;
+  private offerDeferred = false;
   private offerWaiter?: { settled: Promise<void>; finish(): void };
   private busy = false;
   private progress?: WslProgress;
@@ -207,7 +208,8 @@ export class WslIsolation {
   }
 
   async offerForCommand(runId: string, signal: AbortSignal) {
-    if (this.offerHandled || this.local.deps.interactiveAttached?.() !== true) return;
+    if (this.offerHandled || this.offerDeferred || this.local.deps.interactiveAttached?.() !== true)
+      return;
     // Remote callers cannot answer the first-use card on this desktop.
     if (new RunsRepo(this.local.deps.db).get(runId)?.origin !== "desktop") return;
     if (this.offerWaiter) return this.waitForDecision(signal);
@@ -246,7 +248,9 @@ export class WslIsolation {
       signal.throwIfAborted();
       this.local.shutdown.signal.throwIfAborted();
       if (!wait.aborted) throw error;
-      // A deferred setup cannot stop the native approval route indefinitely.
+      // A deferred setup cannot stop the native approval route indefinitely: the card stays
+      // available, but only the first unanswered command waits for it, not every later one.
+      this.offerDeferred = true;
     }
   }
 
