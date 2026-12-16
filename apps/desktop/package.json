@@ -138,7 +138,7 @@
     "@silurus/ooxml": "0.89.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "electron": "44.9.1",
+    "electron": "44.7.0",
     "electron-builder": "26.15.3",
     "electron-vite": "5.0.0",
     "monaco-editor": "0.58.0",
