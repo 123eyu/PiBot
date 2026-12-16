@@ -1180,6 +1180,7 @@ const methodCases = {
         allowLocal: false,
       },
       routineName: "日报",
+      botId: routine.botId,
     },
     result: { ok: true, httpStatus: 200, errorCode: null, durationMs: 42 },
     badParams: { delivery: { url: "ftp://example.com" } },

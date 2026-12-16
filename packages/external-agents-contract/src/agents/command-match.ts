@@ -21,8 +21,16 @@ export function agentProgramName(program: string) {
     .toLowerCase();
 }
 
-export function agentCommandMatch(program: string, platform?: string) {
+export function agentCommandMatch(program: string, platform?: string, args?: readonly string[]) {
   const name = agentProgramName(program);
+  // `npx @openai/codex` and similar name the built-in agent through the runner's arguments.
+  const viaRunner = args ? rawAdapterCliAgent(name, args) : undefined;
+  if (viaRunner)
+    return {
+      builtin: AGENTS.find((agent) => agent.id === viaRunner),
+      preset: undefined,
+      viaRunner: true,
+    };
   const builtin = AGENTS.find(
     (agent) =>
       agent.commands.includes(name) ||
@@ -31,7 +39,7 @@ export function agentCommandMatch(program: string, platform?: string) {
   const preset =
     AGENT_PRESET_IDS.find((id) => presetCommand(id, platform) === name) ??
     (Object.hasOwn(presetAliases, name) ? presetAliases[name] : undefined);
-  return { builtin, preset };
+  return { builtin, preset, viaRunner: false };
 }
 
 export function customAgentCommandIssue(
@@ -45,11 +53,47 @@ export function customAgentCommandIssue(
   // Codex and Claude Code CLIs do not speak ACP directly; spawning them as raw custom agents
   // fails with "stdin is not a terminal" or rejected flags instead of using Pi Bot's ACP adapter.
   if (name === "codex" || name === "claude") return "requiresBuiltinAdapter";
+  if (rawAdapterCliAgent(name, args)) return "requiresBuiltinAdapter";
   if (name === "cline" || name === "gemini") {
     const separator = args.indexOf("--");
     const flags = separator < 0 ? args : args.slice(0, separator);
     if (!flags.includes("--acp") && !(name === "gemini" && flags.includes("--experimental-acp")))
       return "needsAcpFlag";
+  }
+  return undefined;
+}
+
+// Package runners and node can start the same raw CLIs; only the exact Codex / Claude Code
+// packages are matched so their ACP adapters (codex-acp, claude-agent-acp) stay allowed.
+const rawCliPackages: Readonly<Record<string, KnownAgentId>> = {
+  codex: "codex",
+  "@openai/codex": "codex",
+  claude: "claude",
+  "@anthropic-ai/claude-code": "claude",
+};
+const packageRunners = new Set(["npx", "pnpx", "bunx"]);
+const runnerSubcommands = new Set(["dlx", "x", "exec"]);
+
+function packageName(spec: string) {
+  const at = spec.lastIndexOf("@");
+  return (at > 0 ? spec.slice(0, at) : spec).toLowerCase();
+}
+
+function rawCliPackage(spec: string): KnownAgentId | undefined {
+  const name = packageName(spec);
+  return Object.hasOwn(rawCliPackages, name) ? rawCliPackages[name] : undefined;
+}
+
+function rawAdapterCliAgent(name: string, args: readonly string[]): KnownAgentId | undefined {
+  const operands = args.filter((arg) => !arg.startsWith("-"));
+  if (packageRunners.has(name)) return rawCliPackage(operands[0] ?? "");
+  const [sub, spec] = operands;
+  if ((name === "pnpm" || name === "bun" || name === "yarn") && sub && runnerSubcommands.has(sub))
+    return rawCliPackage(spec ?? "");
+  if (name === "node" || name === "bun") {
+    const script = (operands[0] ?? "").replaceAll("\\", "/").toLowerCase();
+    if (script.includes("/@anthropic-ai/claude-code/")) return "claude";
+    if (script.includes("/@openai/codex/") || /(?:^|\/)codex\.js$/.test(script)) return "codex";
   }
   return undefined;
 }

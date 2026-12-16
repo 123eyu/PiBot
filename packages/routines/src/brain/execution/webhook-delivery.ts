@@ -253,36 +253,64 @@ export async function deliverRoutineWebhook(params: {
     signal: params.signal,
   });
 
-  let domain = "";
-  try {
-    domain = bareHost(new URL(delivery.url)).slice(0, 253);
-  } catch {
-    // URL already rejected above; omit domain.
-  }
-  new AuditRepo(params.local.deps.db, params.redactor).append({
+  appendDeliveryAudit(params.local, params.redactor, {
     botId: params.routine.botId,
     runId: params.run.runId,
-    kind: "routine.webhook.sent",
+    routineId: params.routine.id,
+    routineRunId: params.run.id,
     summary: result.ok ? "Routine webhook delivered" : "Routine webhook delivery failed",
+    actor: "automatic",
+    delivery,
+    result,
+  });
+  return result;
+}
+
+function appendDeliveryAudit(
+  local: LocalService,
+  redactor: BrainRedactor,
+  entry: {
+    botId: string;
+    runId: string | null;
+    routineId?: string;
+    routineRunId?: string;
+    summary: string;
+    actor: "automatic" | "user";
+    delivery: RoutineWebhookDelivery;
+    result: WebhookDeliveryResult;
+  },
+) {
+  let domain = "";
+  try {
+    domain = bareHost(new URL(entry.delivery.url)).slice(0, 253);
+  } catch {
+    // An unparsable URL was already rejected before sending; the entry simply omits the domain.
+  }
+  const { result } = entry;
+  new AuditRepo(local.deps.db, redactor).append({
+    botId: entry.botId,
+    runId: entry.runId,
+    kind: "routine.webhook.sent",
+    summary: entry.summary,
     detail: {
-      routineId: params.routine.id,
-      routineRunId: params.run.id,
+      ...(entry.routineId ? { routineId: entry.routineId } : {}),
+      ...(entry.routineRunId ? { routineRunId: entry.routineRunId } : {}),
       source: "routine",
-      actor: "automatic",
+      actor: entry.actor,
       ...(domain ? { domain } : {}),
-      webhookFormat: delivery.format,
+      webhookFormat: entry.delivery.format,
       ...(result.httpStatus !== null ? { httpStatus: result.httpStatus } : {}),
       ...(result.errorCode ? { reasonCode: result.errorCode } : {}),
       durationMs: result.durationMs,
     },
   });
-  return result;
 }
 
 export async function testRoutineWebhookDelivery(params: {
   local: LocalService;
   redactor: BrainRedactor;
   delivery: RoutineWebhookDelivery;
+  botId: string;
   routineName?: string;
   extraEndpoints: readonly { host: string; port: number }[];
   signal: AbortSignal;
@@ -302,7 +330,7 @@ export async function testRoutineWebhookDelivery(params: {
     finishedAt: new Date().toISOString(),
   });
   const endpoints = [...params.local.pibotServiceEndpoints(), ...params.extraEndpoints];
-  return postWebhook({
+  const result = await postWebhook({
     delivery: params.delivery,
     payload,
     event: "routine.webhook.test",
@@ -310,4 +338,14 @@ export async function testRoutineWebhookDelivery(params: {
     pibotEndpoints: endpoints,
     signal: params.signal,
   });
+  // A test send still leaves this computer, so it is audited like a real delivery.
+  appendDeliveryAudit(params.local, params.redactor, {
+    botId: params.botId,
+    runId: null,
+    summary: result.ok ? "Routine webhook test delivered" : "Routine webhook test failed",
+    actor: "user",
+    delivery: params.delivery,
+    result,
+  });
+  return result;
 }

@@ -93,7 +93,20 @@ export async function resumeApproval(
       );
       if (!topicBusy) {
         const unrecoverable = await isUnrecoverablePause(service, run);
-        if (unrecoverable || decision === "deny") {
+        // A deny needs no execution, so an expected resume failure (no model, key refused) may
+        // still close the card; a programming error is surfaced instead of being absorbed here.
+        if (unrecoverable || (decision === "deny" && error instanceof RpcError)) {
+          service.deps.logger.warn(
+            JSON.stringify({
+              module: "approvals",
+              event: "approval_resume_settled",
+              botId: approval.botId,
+              runId: run.id,
+              decision,
+              unrecoverable,
+              errorCode: error instanceof RpcError ? error.code : "internal",
+            }),
+          );
           return settleOutOfDate(service, id, decision);
         }
       }

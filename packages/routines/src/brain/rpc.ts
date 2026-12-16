@@ -290,7 +290,7 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
     await s.webhooks.sync();
     return s.webhooks.info();
   });
-  handle("routines.webhookDelivery.test", ({ delivery, routineName }, { signal }) =>
-    s.testWebhookDelivery(delivery, routineName, signal),
+  handle("routines.webhookDelivery.test", ({ delivery, routineName, botId }, { signal }) =>
+    s.testWebhookDelivery(delivery, botId, routineName, signal),
   );
 }
