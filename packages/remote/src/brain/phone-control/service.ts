@@ -17,6 +17,9 @@ const LIST_TIMEOUT_MS = 5_000;
 /** A run that touched a phone this recently is still "operating" it when the person says stop. */
 const OPERATING_MS = 10 * 60_000;
 const STOPPED_RUNS_MAX = 200;
+const SHOWN_MAX = 100;
+/** Steps of one run follow each other closely; a longer gap means the phone is free. */
+const BUSY_MS = 30_000;
 
 export type PhoneChoice =
   | { phone: ControlledPhone; driver: PhoneControlDriver }
@@ -34,6 +37,8 @@ export type PhoneChoice =
 export class PhoneControlService {
   private readonly drivers = new Map<string, PhoneControlDriver>();
   private readonly screens = new Map<string, { screen: PhoneScreen; at: number }>();
+  /** What each conversation was last shown of a phone: its element numbers mean that read. */
+  private readonly shown = new Map<string, PhoneScreen>();
   /** phone id → run id → when that run last called a phone tool on it. */
   private readonly operating = new Map<string, Map<string, number>>();
   /** Runs the person stopped from a phone; their later phone calls are refused. Oldest first. */
@@ -68,6 +73,29 @@ export class PhoneControlService {
     for (const [id, at] of runs) if (now - at >= OPERATING_MS) runs.delete(id);
     runs.set(runId, now);
     this.operating.set(phone, runs);
+  }
+
+  /** Another run in the middle of operating this phone: two at once would mix up their steps. */
+  busyWith(phone: string, runId: string) {
+    const now = Date.now();
+    for (const [id, at] of this.operating.get(phone) ?? [])
+      if (id !== runId && now - at < BUSY_MS && !this.stoppedRuns.has(id)) return true;
+    return false;
+  }
+
+  /** The Bot is about to read this screen's element numbers. */
+  show(phone: string, conversation: string, screen: PhoneScreen) {
+    const key = `${phone}\0${conversation}`;
+    this.shown.delete(key);
+    this.shown.set(key, screen);
+    if (this.shown.size > SHOWN_MAX) {
+      const oldest = this.shown.keys().next().value;
+      if (oldest !== undefined) this.shown.delete(oldest);
+    }
+  }
+
+  lastShown(phone: string, conversation: string) {
+    return this.shown.get(`${phone}\0${conversation}`);
   }
 
   /** Why the person stopped this run from a phone, when they did. */

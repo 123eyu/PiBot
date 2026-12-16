@@ -254,6 +254,63 @@ export function isSecretField(element: PhoneElement): boolean {
   );
 }
 
+const TEXT_FIELD = /field|input|edit|textbox|textarea|combobox|search/i;
+/** Only a real text field takes text. Aiming "type" at a button would press it instead. */
+export function isTextField(element: PhoneElement): boolean {
+  return (
+    (TEXT_FIELD.test(element.role) && !/button/i.test(element.role)) ||
+    element.states.some((state) => /^(?:editable|password)$/i.test(state))
+  );
+}
+
+/** How far an element may drift between two reads and still count as the same one. */
+export const PHONE_MOVED_PX = 48;
+const apart = (a: PhoneElement, b: PhoneElement) =>
+  a.at && b.at ? Math.hypot(a.at.x - b.at.x, a.at.y - b.at.y) : Number.POSITIVE_INFINITY;
+
+/**
+ * The element a Bot was shown, found again on a newer read: numbers are handed out afresh every
+ * time, so the old number may now belong to something else. The same words and kind win wherever
+ * they moved; an element with no words has only its place to go by.
+ */
+export function followPhoneElement(
+  shown: PhoneElement,
+  screen: PhoneScreen,
+): PhoneElement | undefined {
+  const same = screen.elements.filter(
+    (item) => item.role === shown.role && item.text === shown.text,
+  );
+  const near = same
+    .filter((item) => apart(item, shown) <= PHONE_MOVED_PX)
+    .sort((a, b) => apart(a, shown) - apart(b, shown));
+  if (near[0]) return near[0];
+  return shown.text && same.length === 1 ? same[0] : undefined;
+}
+
+/** A target written as an element number: `12`, or "12", "#12", "[12]" from flat schemas. */
+export function phoneTargetNumber(target: number | string): number | undefined {
+  if (typeof target === "number") return target;
+  const match = /^(?:#|\[)?(\d+)\]?$/.exec(target.trim());
+  return match ? Number(match[1]) : undefined;
+}
+
+const PASSIVE_ROLES = new Set(["text", "view", "image", "other", "statictext"]);
+const actionable = (item: PhoneElement) =>
+  !PASSIVE_ROLES.has(item.role.toLowerCase()) ||
+  item.states.some((state) => /^(?:long_)?clickable$/i.test(state));
+
+/** A row and the label inside it carry the same words: one thing to the person, so one match. */
+function single(candidates: readonly PhoneElement[]): PhoneElement | undefined {
+  if (candidates.length < 2) return candidates[0];
+  const usable = candidates.filter(actionable);
+  if (usable.length === 1) return usable[0];
+  const group = usable.length ? usable : candidates;
+  const first = group[0];
+  return first && group.every((item) => apart(item, first) <= PHONE_MOVED_PX)
+    ? group.at(-1)
+    : undefined;
+}
+
 const isLink = (value: string) => /^[a-z][a-z0-9+.-]*:/i.test(value);
 
 /**
@@ -263,23 +320,21 @@ const isLink = (value: string) => /^[a-z][a-z0-9+.-]*:/i.test(value);
 export function resolvePhoneTarget(
   screen: PhoneScreen,
   target: number | string,
+  /** A later step names what it sees: "5" is then a key labelled 5, never element number 5. */
+  byText = false,
 ): { element: PhoneElement } | { missing: true } | { ambiguous: PhoneElement[] } {
-  if (typeof target === "number") {
-    const element = screen.elements.find((item) => item.id === target);
-    return element ? { element } : { missing: true };
-  }
-  // Flat model-facing schemas pass element numbers as strings ("1", "#1", "[1]").
-  const idMatch = /^(?:#|\[)?(\d+)\]?$/.exec(target.trim());
-  if (idMatch) {
-    const byId = screen.elements.find((item) => item.id === Number(idMatch[1]));
-    if (byId) return { element: byId };
-  }
+  const number = byText ? undefined : phoneTargetNumber(target);
+  const byNumber =
+    number === undefined ? undefined : screen.elements.find((item) => item.id === number);
+  if (byNumber) return { element: byNumber };
+  if (typeof target === "number") return { missing: true };
   const wanted = normal(target);
   const exact = screen.elements.filter((item) => normal(item.text) === wanted);
   const near = exact.length
     ? exact
     : screen.elements.filter((item) => item.text && normal(item.text).includes(wanted));
-  if (near.length === 1 && near[0]) return { element: near[0] };
+  const only = single(near);
+  if (only) return { element: only };
   return near.length ? { ambiguous: near.slice(0, 8) } : { missing: true };
 }
 
@@ -311,6 +366,42 @@ export function phoneStepBlock(
   return undefined;
 }
 
+/**
+ * "3000人付款", "1.2万+已购买", "500+ sold": how many people did it, on a list item. A count needs
+ * its unit, and an amount never counts as one: "¥99 支付" is a pay button.
+ */
+const COUNT_LABEL =
+  /(?<![¥￥$€£₹\d.,]\s*)\d[\d.,]*\s*(?:(?:[万千kw]\+?|\+)\s*(?:人|次|位)?|人|次|位)\s*(?:已)?(?:付款|支付|购买|下单|预订|预约|订阅|转发|sold|bought)/gi;
+/** Longer than this is a whole list item read as one label; tapping it opens the item. */
+const BUTTON_LABEL_MAX = 40;
+/**
+ * Whether tapping this label commits to something. In a long label only its first or last words
+ * name the action (a bar ends in its button); paying asks wherever the word stands.
+ */
+function commits(label: string, keyword: string, risk: PhoneRisk) {
+  const text = normal(label).replace(COUNT_LABEL, " ").trim();
+  if (!mentions(text, keyword)) return false;
+  if (risk === "pay" || text.length <= BUTTON_LABEL_MAX) return true;
+  const reach = keyword.length + 6;
+  return mentions(text.slice(0, reach), keyword) || mentions(text.slice(-reach), keyword);
+}
+
+/** This many labelled rows make a menu, where one row naming "Accessibility" is only a link. */
+const MENU_ROWS = 8;
+/** A page that hands out power: by its heading, or by any mention unless the page is a menu. */
+function powerPage(screen: PhoneScreen) {
+  const named = screen.elements.filter((item) => item.text);
+  const rows = named.filter(actionable);
+  const heading = [...named]
+    .filter((item) => item.at)
+    .sort((a, b) => (a.at?.y ?? 0) - (b.at?.y ?? 0))
+    .slice(0, 3);
+  const judged = rows.length >= MENU_ROWS && heading.length ? heading : named;
+  return [...(judged === named ? screen.texts : []), ...judged.map((item) => item.text)].some(
+    (text) => POWER_SETTINGS.test(text),
+  );
+}
+
 /** The kinds of commitment a step makes; any of them needs the person's confirmation. */
 export function phoneStepRisks(
   step: PhoneAction,
@@ -332,7 +423,7 @@ export function phoneStepRisks(
   }
   if (step.action === "tap" && label) {
     for (const [risk, list] of Object.entries(KEYWORDS) as [PhoneRisk, readonly string[]][])
-      if (list.some((keyword) => mentions(label, keyword))) risks.add(risk);
+      if (list.some((keyword) => commits(label, keyword, risk))) risks.add(risk);
     if (app && STORE_APPS.includes(app) && STORE_INSTALL.some((word) => mentions(label, word)))
       risks.add("install");
     if (element?.role === "link" && !inSettings) risks.add("link");
@@ -341,11 +432,7 @@ export function phoneStepRisks(
     const toggle = !!element && TOGGLE_ROLES.has(element.role.toLowerCase());
     // On a screen about accessibility services or device admin every tap asks: their buttons
     // ("Use", "Activate this admin app") vary by vendor and give a Bot lasting power.
-    const powerScreen =
-      !!screen &&
-      [...screen.texts, ...screen.elements.map((item) => item.text)].some((text) =>
-        POWER_SETTINGS.test(text),
-      );
+    const powerScreen = !!screen && powerPage(screen);
     if (
       (step.action === "tap" &&
         (toggle ||
@@ -353,7 +440,7 @@ export function phoneStepRisks(
           POWER_SETTINGS.test(label) ||
           powerScreen)) ||
       (step.action === "swipe" && toggle) ||
-      step.action === "type"
+      (step.action === "type" && !(element && SEARCH.test(element.text)))
     )
       risks.add("settings");
   }

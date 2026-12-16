@@ -32,7 +32,8 @@ export function PhoneControlBanner() {
       void runtime.pausePhoneControlForApproval(event.id, openCard).then((opened) => {
         // Only high-risk commitment approvals (send/pay/delete/...) pull the approval screen to
         // the front; ordinary per-round approvals stay non-intrusive on the phone.
-        if (openCard && !opened) router.push(`/approval/${event.id}`);
+        // With someone at the computer the card stays there.
+        if (opened === "failed") router.push(`/approval/${event.id}`);
       });
     });
   }, [mobile.peer, runtime, router]);

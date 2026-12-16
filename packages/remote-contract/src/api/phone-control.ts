@@ -412,4 +412,14 @@ export const PhoneControlMethods = {
     params: z.strictObject({ reason: PhoneControlStopReasonSchema }),
     result: z.strictObject({ ok: z.literal(true) }),
   },
+  // Phone session → desktop: the person is using the phone (the run waits), or let it go on.
+  "remote.phoneControl.paused": {
+    params: z.strictObject({ paused: z.boolean() }),
+    result: z.strictObject({ ok: z.literal(true) }),
+  },
+  // Phone session → desktop: whether a card can stay on the computer instead of taking over the phone.
+  "remote.phoneControl.presence": {
+    params: z.union([z.undefined(), z.strictObject({})]),
+    result: z.strictObject({ atComputer: z.boolean() }),
+  },
 } as const;

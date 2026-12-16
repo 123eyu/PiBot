@@ -1,9 +1,10 @@
-import type {
-  ControlledPhone,
-  PhoneAction,
-  PhoneElement,
-  PhoneRisk,
-  PhoneScreen,
+import {
+  type ControlledPhone,
+  isProtectedPhoneApp,
+  type PhoneAction,
+  type PhoneElement,
+  type PhoneRisk,
+  type PhoneScreen,
 } from "@pibot/remote-contract";
 import { remoteEn, remoteZh } from "@pibot/remote-contract/i18n";
 
@@ -81,6 +82,16 @@ export function risksLabel(language: Language, risks: readonly PhoneRisk[]) {
 
 const quote = (text: string) => JSON.stringify(text);
 
+/** Not a finance app: say what is in front, or the Bot leaves a question only the person can answer. */
+function protectedText(screen: PhoneScreen) {
+  const id = screen.app.id?.toLowerCase() ?? "";
+  if (id.endsWith("permissioncontroller"))
+    return "The phone is asking for a permission. Only the user may answer it: ask them to choose on the phone, then read the screen again. Do not go home. / 手机弹出了权限请求，只能由用户自己选：请用户在手机上选择后再读屏幕，不要回到主屏幕。";
+  if (id.endsWith("packageinstaller"))
+    return "The app installer is in front. Only the user may install or remove apps: ask them to finish it on the phone, then read the screen again. / 前台是安装器，安装或卸载只能由用户自己完成：请用户在手机上处理后再读屏幕。";
+  return "Pi Bot itself is in front, and Bots do not act in it. Open the app you need with open_app. / 前台是 Pi Bot 自己，Bot 不在里面操作：用 open_app 打开需要的 App。";
+}
+
 /** The screen as text for the model: one line per element, then loose text. */
 export function screenText(screen: PhoneScreen, phone: ControlledPhone) {
   const head = [
@@ -91,6 +102,7 @@ export function screenText(screen: PhoneScreen, phone: ControlledPhone) {
     ...(screen.size ? [`${screen.size.width}x${screen.size.height}`] : []),
     ...(screen.locked ? ["locked"] : []),
   ].join(" · ");
+  if (screen.blocked && isProtectedPhoneApp(screen.app)) return `${head}\n${protectedText(screen)}`;
   if (screen.blocked)
     return `${head}\nThe app in front is a banking, wallet, payment or password app. Pi Bot hides it from Bots and will not act in it: go home, or ask the user to do this part themselves. / 前台是银行、钱包、支付或密码类 App：Pi Bot 对 Bot 隐藏它，也不会在里面操作。请回到主屏幕，或请用户自己完成这一步。`;
   const lines = screen.elements.map(
@@ -105,6 +117,11 @@ export function screenText(screen: PhoneScreen, phone: ControlledPhone) {
         ]
       : []),
     ...lines,
+    ...(!screen.locked && !lines.length
+      ? [
+          "This screen exposes no controls to read (a game, a drawing or video surface, or a page still loading). Wait a moment and read it again; if it stays empty, tell the user this screen cannot be operated. / 这个界面没有可读取的控件（游戏、画布、视频，或页面还在加载）：稍等再读一次，仍然为空就如实告诉用户这个界面操作不了。",
+        ]
+      : []),
     ...(screen.texts.length
       ? ["other text:", ...screen.texts.map((text) => `- ${quote(text)}`)]
       : []),

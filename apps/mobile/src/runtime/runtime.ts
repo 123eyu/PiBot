@@ -108,6 +108,8 @@ export interface MobileSnapshot extends SessionState {
 }
 const KEEP_CONNECTED_KEY = "app:keepConnected";
 const STOPPED_BANNER_MS = 2 * 60_000;
+/** A little longer than the phone lets a pause last (PibotAccessibilityService). */
+const PAUSE_LINK_MS = 11 * 60_000;
 /** Chats whose topic and messages are read into memory at start (the top of the chat list). */
 const WARM_CHATS = 8;
 // Proposal 5: 已送达 stays until the thread's history carries the message (the thread hides it
@@ -464,7 +466,9 @@ export class MobileRuntime {
       },
       log: (entry) => appendPhoneDataLog(this.storage.data, computer.id, entry),
     });
+    void this.sendPause();
     const offStopped = this.phone.phoneControl?.onStopped((reason) => {
+      this.phonePause = undefined;
       this.patch({ phoneControlActive: false });
       this.showStopped(reason !== "disabled");
       void connection
@@ -482,7 +486,7 @@ export class MobileRuntime {
         return await dataHandler(method as PhoneDataMethod, params, requestSignal);
       } finally {
         this.wakeReads--;
-        if (this.wakeUntil) this.wakeUntil = Date.now() + 60_000;
+        if (this.wakeUntil) this.wakeUntil = Math.max(this.wakeUntil, Date.now() + 60_000);
       }
     });
     void this.reportPhoneData(computer.id, connection, signal);
@@ -494,6 +498,57 @@ export class MobileRuntime {
       control.dispose();
       void this.phone.phoneControl?.stop("done").catch(() => undefined);
     };
+  }
+  /** The last pause or Continue the computer has not confirmed yet, or a pause still on. */
+  private phonePause?: boolean;
+  private offPhonePaused?: () => void;
+  /**
+   * The person took the phone in hand, or handed it back. While they use it the link stays up, or
+   * their Continue could not reach the waiting Bot.
+   */
+  private phoneControlPaused(paused: boolean) {
+    this.phonePause = paused;
+    if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
+    if (paused && this.linkService) {
+      this.wakeUntil = Math.max(this.wakeUntil, Date.now() + PAUSE_LINK_MS);
+      this.syncService();
+    }
+    void this.sendPause();
+  }
+  /** Also sent by each new connection: the link may have dropped while the person used the phone. */
+  private async sendPause() {
+    const paused = this.phonePause;
+    if (paused === undefined) return;
+    let current: ReturnType<MobileSession["current"]>;
+    try {
+      current = this.session.current();
+    } catch {
+      return; // Offline: the next connection sends it.
+    }
+    const within = () => AbortSignal.any([current.signal, AbortSignal.timeout(5_000)]);
+    try {
+      await current.connection.notifyPhoneControlPaused?.(paused, within());
+      if (!paused && this.phonePause === false) this.phonePause = undefined;
+    } catch {
+      if (!paused || current.signal.aborted) return;
+      // An older computer cannot wait: it gets the stop it knows.
+      await current.connection.notifyPhoneControlStopped?.("user_touch", within()).catch(() => {
+        // The next call meets the phone's own latch.
+      });
+    }
+  }
+  /** Whether the person is at the computer; unknown (offline, older computer) counts as no. */
+  private async personAtComputer() {
+    try {
+      const { connection, signal } = this.session.current();
+      return (
+        (await connection.personAtComputer?.(
+          AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
+        )) === true
+      );
+    } catch {
+      return false;
+    }
   }
   /** Immediately stops any active Bot phone control and notifies the paired computer. */
   async stopPhoneControl(reason: PhoneControlStopReason = "user_stop") {
@@ -531,14 +586,17 @@ export class MobileRuntime {
    * A phone-control approval arrived while a Bot operates this phone: hide the operating banner
    * and, when `openCard` is true (high-risk commitment approvals), bring the card to the front.
    * Ordinary per-round approvals only pause the operating banner so desktop-initiated runs do not
-   * hijack the phone screen. True when the native side opened the card.
+   * hijack the phone screen. Someone at the computer answers there, so the phone stays as it is.
+   * Says whether the card opened, or why not.
    */
   async pausePhoneControlForApproval(approvalId: string, openCard = true) {
     if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
     const pc = this.phone.phoneControl;
     await pc?.stop("approval_pending").catch(() => undefined);
-    if (!openCard || this.foreground || !pc) return false;
-    return pc.showApproval(approvalId);
+    if (!openCard) return "not_needed" as const;
+    if (await this.personAtComputer()) return "at_computer" as const;
+    if (this.foreground || !pc) return "failed" as const;
+    return (await pc.showApproval(approvalId)) ? ("opened" as const) : ("failed" as const);
   }
   /**
    * One Android Accessibility service serves every paired computer: it stays on while any of
@@ -905,6 +963,9 @@ export class MobileRuntime {
       ready: true,
       keepConnected: !!this.linkService && keepConnected === true,
     });
+    this.offPhonePaused ??= this.phone.phoneControl?.onPaused((paused) =>
+      this.phoneControlPaused(paused),
+    );
     this.offServiceConnected ??= this.phone.phoneControl?.onServiceConnected(() => {
       void this.syncAccessibilityService().catch(() => {
         // Retried on the next foreground or switch change.
@@ -1556,6 +1617,8 @@ export class MobileRuntime {
     this.offServiceTick = undefined;
     this.offServiceConnected?.();
     this.offServiceConnected = undefined;
+    this.offPhonePaused?.();
+    this.offPhonePaused = undefined;
     clearTimeout(this.stoppedTimer);
     clearTimeout(this.backgroundTimer);
     this.cancelPair();

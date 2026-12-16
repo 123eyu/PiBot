@@ -44,6 +44,8 @@ export interface PhoneControlNative {
    */
   showApproval(id: string): Promise<boolean>;
   onStopped(listener: (reason: PhoneControlStopReason) => void): () => void;
+  /** The person touched the screen (true: the Bot waits) or tapped Continue on the bar (false). */
+  onPaused(listener: (paused: boolean) => void): () => void;
   /** The Android Accessibility service connected (the person may have enabled it in Settings). */
   onServiceConnected(listener: () => void): () => void;
 }
@@ -72,6 +74,8 @@ function bannerStrings(language: "zh" | "en") {
   return {
     banner: t("phoneControlOperatingBanner"),
     stop: t("phoneControlStopButton"),
+    paused: t("phoneControlPausedBanner"),
+    resume: t("phoneControlContinue"),
     captureTitle: t("phoneControlCaptureTitle"),
     captureBody: t("phoneControlCaptureBody"),
   };
@@ -105,7 +109,11 @@ export function createNativePhoneControl(
     stopScreenCapture,
     resumePhoneControl,
     phoneControlShowApproval,
+    setPhoneControlPauseLabels,
   } = native;
+  // Set with every call, so the bar follows a language change.
+  const pauseLabels = (copy: ReturnType<typeof bannerStrings>) =>
+    setPhoneControlPauseLabels?.(copy.paused, copy.resume).catch(() => undefined);
 
   let inflight: Promise<void> | undefined;
 
@@ -172,6 +180,7 @@ export function createNativePhoneControl(
     },
     async screen(wantScreenshot, run, signal) {
       const copy = bannerStrings(getLanguage());
+      void pauseLabels(copy);
       const raw = await runWithAbort(
         phoneControlScreen(wantScreenshot, run ?? "", copy.banner, copy.stop),
         signal,
@@ -183,6 +192,7 @@ export function createNativePhoneControl(
     },
     async act(step, run, signal) {
       const copy = bannerStrings(getLanguage());
+      void pauseLabels(copy);
       const timeoutMs = step.action === "wait" ? (step.timeoutMs ?? 10_000) + 10_000 : 20_000;
       const raw = await runWithAbort(
         phoneControlAct(JSON.stringify(step), run ?? "", copy.banner, copy.stop),
@@ -221,6 +231,12 @@ export function createNativePhoneControl(
             : "user_stop";
         listener(reason);
       });
+      return () => sub.remove();
+    },
+    onPaused(listener) {
+      const sub = native.addListener("phoneControlPaused", (payload) =>
+        listener(payload?.paused === true),
+      );
       return () => sub.remove();
     },
     onServiceConnected(listener) {

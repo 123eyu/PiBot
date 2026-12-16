@@ -337,6 +337,20 @@ export function portConnection(input: {
         { signal: signal(requestSignal), timeoutMs: 5_000 },
       );
     },
+    async notifyPhoneControlPaused(paused, requestSignal) {
+      await metadata.call(
+        "remote.phoneControl.paused",
+        { paused },
+        { signal: signal(requestSignal), timeoutMs: 5_000 },
+      );
+    },
+    async personAtComputer(requestSignal) {
+      const result = await metadata.call("remote.phoneControl.presence", undefined, {
+        signal: signal(requestSignal),
+        timeoutMs: 3_000,
+      });
+      return result.atComputer;
+    },
     onInteractive(listener) {
       interactiveListeners.add(listener);
       return () => interactiveListeners.delete(listener);

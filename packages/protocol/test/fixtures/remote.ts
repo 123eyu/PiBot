@@ -294,6 +294,18 @@ export const remoteMethodCases = {
     badParams: { reason: "other" },
     badResult: {},
   },
+  "remote.phoneControl.paused": {
+    params: { paused: true },
+    result: { ok: true },
+    badParams: { paused: "yes" },
+    badResult: {},
+  },
+  "remote.phoneControl.presence": {
+    params: undefined,
+    result: { atComputer: true },
+    badParams: { extra: 1 },
+    badResult: {},
+  },
   "remote.offline.manifest": {
     params: { keys: [] as never[] },
     result: { version: "0123456789abcdef", keys: [] as never[] },

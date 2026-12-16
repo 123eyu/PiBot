@@ -1,5 +1,6 @@
 import {
   hideBlockedApp,
+  isTextField,
   type PhoneAction,
   type PhoneActWireResult,
   type PhoneControlDeviceMethod,
@@ -146,6 +147,8 @@ export function phoneControlHandler(deps: PhoneControlServeDeps) {
         ? lastScreen?.elements.find((item) => item.id === step.target)
         : undefined;
     const block = phoneStepBlock(step, asScreen, targetEl);
+    if (step.action === "type" && targetEl && !isTextField(targetEl))
+      return "Blocked on device: that element is not a text field; typing there would press it.";
     if (block === "secret_field")
       return "Blocked on device: Bots never type into password, PIN or verification-code fields.";
     if (block === "unsafe_link") return "Blocked on device: unsafe link scheme.";

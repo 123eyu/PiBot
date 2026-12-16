@@ -445,7 +445,7 @@ export const remoteEn = {
     "You can operate the iPhone screen when a phone connection tool is installed on your computer. Fixed actions through Shortcuts are coming.",
   "remote.phoneControl.confirmTitle": "Let Bots operate \u201c{name}\u201d?",
   "remote.phoneControl.confirmBody":
-    "What they can do: see the phone's current screen (notifications and dialogs included), tap, type, swipe, go back and open apps.\nAlways asked first: sending, paying, deleting, ordering, calling, installing, opening links that leave the app and changing settings.\nNever touched: banking, wallet, payment and password-manager apps, and password or code fields.\nHow to stop: stop the round in Pi Bot; you can also press Stop on the phone or touch the phone to take over.\nWhere to undo: Settings \u2192 Remote access \u2192 Bots operating phones, turn this switch off.",
+    "What they can do: see the phone's current screen (notifications and dialogs included), tap, type, swipe, go back and open apps.\nAlways asked first: sending, paying, deleting, ordering, calling, installing, opening links that leave the app and changing settings.\nNever touched: banking, wallet, payment and password-manager apps, and password or code fields.\nHow to stop: stop the round in Pi Bot; you can also press Stop on the phone or touch the phone to pause it until you tap Continue.\nWhere to undo: Settings \u2192 Remote access \u2192 Bots operating phones, turn this switch off.",
   "remote.phoneControl.confirmAllow": "Allow",
   "remote.phoneControl.cancel": "Cancel",
   "remote.phoneControl.card.screen":

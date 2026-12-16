@@ -3,6 +3,8 @@ import type { PolicyRequest } from "@pibot/policy";
 import { normalizePhoneInput } from "@pibot/protocol-base";
 import {
   type ControlledPhone,
+  followPhoneElement,
+  isTextField,
   type PhoneAction,
   type PhoneBlock,
   PhoneControlError,
@@ -13,6 +15,7 @@ import {
   phoneActionProblem,
   phoneStepBlock,
   phoneStepRisks,
+  phoneTargetNumber,
   phoneTools,
   resolvePhoneTarget,
 } from "@pibot/remote-contract";
@@ -104,10 +107,16 @@ const view = (element: PhoneElement) => ({
   ...(element.at ? { at: element.at } : {}),
 });
 
+/** Aiming "type" at a button would press it, past the confirmation a tap on it needs. */
+export const NOT_A_FIELD =
+  'that element is not a text field. Tap it first, read the screen again, then type into the field (or type without a target into the focused one); to press a button use "tap" / 这不是输入框：先点它，再读屏幕，然后在真正的输入框里输入；要按按钮请用 tap';
+
 /** Judges steps against a screen; the first is exact, later ones only foresee what they can. */
 export function judge(
   steps: readonly PhoneAction[],
   screen: PhoneScreen,
+  /** The read whose element numbers the Bot was given, when there was one. */
+  shown?: PhoneScreen,
 ):
   | { steps: JudgedStep[]; risks: PhoneRisk[] }
   | { block: PhoneBlock; index: number }
@@ -117,14 +126,29 @@ export function judge(
     const problem = phoneActionProblem(step);
     if (problem) return { problem, index };
     // Element numbers belong to the screen they were read from; after a step they may mean another.
+    const number = step.target === undefined ? undefined : phoneTargetNumber(step.target);
     if (index > 0 && typeof step.target === "number" && step.action !== "wait")
       return { problem: "steps after the first must name their target by its visible text", index };
     // Later steps act on screens nobody has seen yet: they are foreseen from their own words
     // (a text target, a link) and judged exactly right before they run.
-    const found =
+    let found =
       step.target !== undefined && index === 0
         ? resolvePhoneTarget(screen, step.target)
         : undefined;
+    // The number is from the read the Bot was shown; on this newer one it may be another thing.
+    const meant =
+      index === 0 && number !== undefined
+        ? shown?.elements.find((item) => item.id === number)
+        : undefined;
+    if (meant) {
+      const element = followPhoneElement(meant, screen);
+      if (!element)
+        return {
+          problem: `element [${number}] (${JSON.stringify(meant.text)}) is no longer on the screen; read it again with phone_screen`,
+          index,
+        };
+      found = { element };
+    }
     if (index === 0 && found && "ambiguous" in found)
       return {
         problem: `"${String(step.target)}" matches several elements (${found.ambiguous.map((e) => `[${e.id}] ${JSON.stringify(e.text)}`).join(", ")}); use its number`,
@@ -140,6 +164,8 @@ export function judge(
     const basis = index === 0 ? screen : { ...screen, elements: [], blocked: undefined };
     const block = phoneStepBlock(step, index === 0 ? screen : undefined, element);
     if (block) return { block, index };
+    if (step.action === "type" && element && !isTextField(element))
+      return { problem: NOT_A_FIELD, index };
     judged.push({
       step,
       ...(element ? { element: view(element) } : {}),
@@ -165,6 +191,7 @@ export function phonePolicy(service: PhoneControlService) {
 
   async function compute(
     runId: string,
+    conversation: string,
     tool: PhoneTool,
     input: Record<string, unknown>,
     signal: AbortSignal,
@@ -181,6 +208,11 @@ export function phonePolicy(service: PhoneControlService) {
     const args = parsed.data as { phone?: string; steps?: PhoneAction[] } & PhoneAction;
     const choice = await service.choose(args.phone, signal);
     if (!("driver" in choice)) return choiceRefusal(choice);
+    if (service.busyWith(choice.phone.id, runId))
+      return refuse(
+        "phone_busy",
+        "Another Bot is operating this phone right now, so nothing was done. Wait a little and try again, or do something else first. / 另一个 Bot 正在操作这台手机，没有执行；稍等片刻再试，或先做别的。",
+      );
     const operation = tool === "phone_screen" ? "screen" : tool === "phone_act" ? "act" : "run";
     if (tool === "phone_screen")
       return {
@@ -197,11 +229,17 @@ export function phonePolicy(service: PhoneControlService) {
     const run = service.runToken(runId);
     try {
       screen = await service.read(choice, signal, { run });
-      let verdict = judge(steps, screen);
+      if (screen.locked && steps.some((step) => step.action !== "wait"))
+        return refuse(
+          "phone_locked",
+          "The phone is locked, so nothing was done. Ask the user to unlock it; Bots never type passcodes. / 手机已锁屏，没有执行：请用户先解锁，Bot 不输入锁屏密码。",
+        );
+      const shown = service.lastShown(choice.phone.id, conversation);
+      let verdict = judge(steps, screen, shown);
       if ("steps" in verdict && verdict.risks.length) {
         // The card about a commitment shows the screen it was judged on.
         screen = await service.read(choice, signal, { screenshot: true, fresh: true, run });
-        verdict = judge(steps, screen);
+        verdict = judge(steps, screen, shown);
       }
       if ("block" in verdict) {
         const request: PolicyRequest = {
@@ -267,7 +305,13 @@ export function phonePolicy(service: PhoneControlService) {
     const key = JSON.stringify([call.id, tool, input]);
     const held = memo.get(key);
     if (held) return held.value;
-    const value = compute(context.runId, tool as PhoneTool, input, signal);
+    const value = compute(
+      context.runId,
+      context.conversationId ?? context.runId,
+      tool as PhoneTool,
+      input,
+      signal,
+    );
     memo.set(key, { at: Date.now(), value });
     // A failed or cancelled judgement is not reused; the next prepare tries again.
     value.catch(() => memo.delete(key));

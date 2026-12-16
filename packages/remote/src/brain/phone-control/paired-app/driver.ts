@@ -60,6 +60,10 @@ const NOTES = {
   ios_unsupported: "This phone cannot be operated through the Pi Bot phone app",
 } as const;
 
+/** The phone ends a pause by itself after ten minutes; this is the backstop. */
+const PAUSE_MAX_MS = 11 * 60_000;
+const PAUSE_OFFLINE_MS = 60_000;
+
 export interface PairedPhoneSummary {
   id: string;
   name: string;
@@ -173,10 +177,76 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
   const stoppedLatch = new Map<string, { reason: PhoneControlStopReason; run: string }>();
   /** The run that last operated each phone, and when (for the latch and for dispose). */
   const lastRun = new Map<string, { run?: string; at: number }>();
+  /** Phones the person is using right now: calls wait here until they tap Continue. */
+  const paused = new Map<string, Set<() => void>>();
+  const setPaused = (deviceId: string, on: boolean) => {
+    if (on) {
+      if (!paused.has(deviceId)) paused.set(deviceId, new Set());
+      return;
+    }
+    const waiting = paused.get(deviceId);
+    paused.delete(deviceId);
+    for (const wake of waiting ?? []) wake();
+  };
+  const offPaused = connections.onPhoneControlPaused(setPaused);
+
+  /** Sleeps until the pause ends, the call is cancelled or `ms` passed. */
+  const pauseTick = (deviceId: string, ms: number, signal: AbortSignal) =>
+    new Promise<void>((resolve) => {
+      const waiting = paused.get(deviceId);
+      const done = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", done);
+        waiting?.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      signal.addEventListener("abort", done, { once: true });
+      waiting?.add(done);
+      if (signal.aborted) done();
+    });
+
+  /** Waits for Continue. True when there was a pause: the screen is then the person's, not ours. */
+  const waitForPerson = async (deviceId: string, signal: AbortSignal) => {
+    if (!paused.has(deviceId)) return false;
+    const since = Date.now();
+    let seen = since;
+    while (paused.has(deviceId)) {
+      signal.throwIfAborted();
+      const now = Date.now();
+      if (connections.phones().some((phone) => phone.deviceId === deviceId)) seen = now;
+      // Gone for good (the app was closed), so no Continue can arrive any more.
+      if (now - seen > PAUSE_OFFLINE_MS) {
+        setPaused(deviceId, false);
+        throw new PhoneControlError("phone_offline", OFFLINE_DETAIL);
+      }
+      if (now - since > PAUSE_MAX_MS) {
+        setPaused(deviceId, false);
+        throw new PhoneControlError("stopped", stopMessage("user_touch"));
+      }
+      await pauseTick(deviceId, 2_000, signal);
+    }
+    signal.throwIfAborted();
+    return true;
+  };
+
+  /**
+   * The phone refused or broke off a call because the person touched it. A phone that can pause
+   * says so in a notice of its own, which may land just after this answer.
+   */
+  const pausedByTouch = async (deviceId: string, signal: AbortSignal) => {
+    for (let i = 0; i < 15 && !paused.has(deviceId); i++) await pauseTick(deviceId, 100, signal);
+    signal.throwIfAborted();
+    return paused.has(deviceId);
+  };
+  const isTouched = (error: unknown) =>
+    error instanceof RpcError && error.message === "phone_touched";
+
   const stopListeners = new Set<(phone: string, reason: PhoneControlStopReason) => void>();
 
   const offStopped = connections.onPhoneControlStopped((deviceId, reason) => {
     const last = lastRun.get(deviceId);
+    setPaused(deviceId, false);
     if (last?.run) stoppedLatch.set(deviceId, { reason, run: last.run });
     lastRun.delete(deviceId);
     const pending = inFlight.get(deviceId);
@@ -262,6 +332,65 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
     }
   }
 
+  /** Reads the screen, waiting out a pause before and during the read. */
+  const readScreen = async (
+    deviceId: string,
+    options: { screenshot?: boolean; run?: string },
+    signal: AbortSignal,
+  ) => {
+    for (;;) {
+      await waitForPerson(deviceId, signal);
+      try {
+        return await resolveGateway(deviceId).call(
+          "phoneControl.screen",
+          {
+            ...(options.screenshot ? { screenshot: true } : {}),
+            ...(options.run ? { run: options.run } : {}),
+          },
+          signal,
+          SCREEN_TIMEOUT_MS,
+        );
+      } catch (error) {
+        if (!isTouched(error) || !(await pausedByTouch(deviceId, signal))) throw error;
+      }
+    }
+  };
+
+  /**
+   * Does something on the phone unless the person is using it. After they let the Bot go on, the
+   * step is never repeated by itself: they may have done it, or left another app in front. The
+   * Bot gets the screen as it is now and decides again.
+   */
+  async function aroundPause<T>(
+    phone: string,
+    deviceId: string,
+    options: PhoneCallOptions,
+    signal: AbortSignal,
+    work: () => Promise<{ value: T; stopped: boolean }>,
+  ): Promise<{ value: T } | { resumed: PhoneActResult }> {
+    let begun = false;
+    if (!(await waitForPerson(deviceId, signal))) {
+      try {
+        const result = await work();
+        if (!result.stopped || !(await pausedByTouch(deviceId, signal)))
+          return { value: result.value };
+        begun = true;
+      } catch (error) {
+        // The phone refused the call outright: nothing was done.
+        if (!isTouched(error) || !(await pausedByTouch(deviceId, signal))) throw error;
+      }
+      await waitForPerson(deviceId, signal);
+    }
+    const screen = toScreen(phone, await readScreen(deviceId, options, signal));
+    return {
+      resumed: {
+        status: begun ? "uncertain" : "failed",
+        message: `The user used the phone for a while and has now let you continue. ${begun ? "This step was interrupted and may or may not have happened." : "This step was not done."} Look at the screen below and decide again. / 用户刚才自己用了一会儿手机，现在让你继续。${begun ? "这一步被打断，可能做了也可能没做" : "这一步没有执行"}，请看下面的屏幕重新决定。`,
+        screen,
+      },
+    };
+  }
+
   return {
     id: "paired_app",
     async list(signal): Promise<ControlledPhone[]> {
@@ -303,18 +432,9 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
       const deviceId = deviceIdOf(phone);
       const latched = checkStopLatch(deviceId, options.run);
       if (latched) throw latched;
-      const gateway = resolveGateway(deviceId);
       try {
         const raw = await withTracking(deviceId, options.run, signal, (callSignal) =>
-          gateway.call(
-            "phoneControl.screen",
-            {
-              ...(options.screenshot ? { screenshot: true } : {}),
-              ...(options.run ? { run: options.run } : {}),
-            },
-            callSignal,
-            SCREEN_TIMEOUT_MS,
-          ),
+          readScreen(deviceId, options, callSignal),
         );
         return toScreen(phone, raw, options.screenshot);
       } catch (error) {
@@ -337,14 +457,19 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
       const timeoutMs =
         step.action === "wait" ? (step.timeoutMs ?? 10_000) + 15_000 : ACT_TIMEOUT_MS;
       try {
-        const raw = await withTracking(deviceId, options.run, signal, (callSignal) =>
-          gateway.call(
-            "phoneControl.act",
-            { step, ...(options.run ? { run: options.run } : {}) },
-            callSignal,
-            timeoutMs,
-          ),
+        const outcome = await withTracking(deviceId, options.run, signal, (callSignal) =>
+          aroundPause(phone, deviceId, options, callSignal, async () => {
+            const result = await gateway.call(
+              "phoneControl.act",
+              { step, ...(options.run ? { run: options.run } : {}) },
+              callSignal,
+              timeoutMs,
+            );
+            return { value: result, stopped: result.status === "stopped" };
+          }),
         );
+        if ("resumed" in outcome) return outcome.resumed;
+        const raw = outcome.value;
         return {
           status: raw.status,
           message: raw.message,
@@ -368,14 +493,26 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
         return { steps: [{ status: mapped.status, message: mapped.detail }] };
       }
       try {
-        const raw = await withTracking(deviceId, options.run, signal, (callSignal) =>
-          gateway.call(
-            "phoneControl.run",
-            { steps: [...steps], ...(options.run ? { run: options.run } : {}) },
-            callSignal,
-            runTimeoutMs(steps),
-          ),
+        const outcome = await withTracking(deviceId, options.run, signal, (callSignal) =>
+          aroundPause(phone, deviceId, options, callSignal, async () => {
+            const result = await gateway.call(
+              "phoneControl.run",
+              { steps: [...steps], ...(options.run ? { run: options.run } : {}) },
+              callSignal,
+              runTimeoutMs(steps),
+            );
+            return {
+              value: result,
+              stopped: result.steps.some((item) => item.status === "stopped"),
+            };
+          }),
         );
+        if ("resumed" in outcome)
+          return {
+            steps: [{ status: outcome.resumed.status, message: outcome.resumed.message }],
+            ...(outcome.resumed.screen ? { screen: outcome.resumed.screen } : {}),
+          };
+        const raw = outcome.value;
         return {
           steps: raw.steps.map((item) => ({
             status: item.status,
@@ -398,6 +535,7 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
     },
     async dispose() {
       offStopped();
+      offPaused();
       const abortError = new PhoneControlError("phone_offline", OFFLINE_DETAIL);
       for (const bucket of inFlight.values()) {
         for (const controller of bucket) controller.abort(abortError);

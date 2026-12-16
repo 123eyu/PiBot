@@ -74,7 +74,7 @@ class PibotAndroidModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("PibotAndroid")
-    Events("linkTick", "phoneControlStopped", "phoneControlServiceConnected")
+    Events("linkTick", "phoneControlStopped", "phoneControlPaused", "phoneControlServiceConnected")
     AsyncFunction("sha256File") { uri: String ->
       val path = Uri.parse(uri).path ?: throw IllegalArgumentException("update_file_invalid")
       val digest = MessageDigest.getInstance("SHA-256")
@@ -112,6 +112,9 @@ class PibotAndroidModule : Module() {
       RemoteLinkService.onTick = { sendEvent("linkTick", emptyMap<String, Any>()) }
       PibotAccessibilityService.onStoppedByUser = { reason ->
         sendEvent("phoneControlStopped", mapOf("reason" to reason))
+      }
+      PibotAccessibilityService.onPausedByUser = { paused ->
+        sendEvent("phoneControlPaused", mapOf("paused" to paused))
       }
       PibotAccessibilityService.onServiceConnectedListener = {
         sendEvent("phoneControlServiceConnected", emptyMap<String, Any>())
@@ -194,6 +197,9 @@ class PibotAndroidModule : Module() {
     AsyncFunction("cancelPhoneControl") {
       PibotAccessibilityService.cancelActive()
       Unit
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("setPhoneControlPauseLabels") { pausedLabel: String, continueLabel: String ->
+      PibotAccessibilityService.setPauseLabels(pausedLabel, continueLabel)
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("resumePhoneControl") {
       PibotAccessibilityService.resume()
@@ -369,6 +375,7 @@ class PibotAndroidModule : Module() {
     OnDestroy {
       RemoteLinkService.onTick = null
       PibotAccessibilityService.onStoppedByUser = null
+      PibotAccessibilityService.onPausedByUser = null
       PibotAccessibilityService.onServiceConnectedListener = null
       PibotAccessibilityService.stopOperating("done")
       // The step in flight sees the cancel and returns; nothing new is accepted.

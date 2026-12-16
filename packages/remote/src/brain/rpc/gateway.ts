@@ -53,6 +53,9 @@ const SEND_SETTLE_MS = 120_000;
 const unaudited = new Set([
   // Audited once inside execute, before the stop takes effect.
   "remote.phoneControl.stopped",
+  "remote.phoneControl.paused",
+  // Asked once per card; it reads nothing but whether someone is at the computer.
+  "remote.phoneControl.presence",
   "remote.browser.frame",
   "remote.browser.input",
   // One row per slice would bury the log; a finished upload is audited once, and the chat.send
@@ -87,6 +90,10 @@ interface GatewayOptions {
   phoneData?(state: MethodParams["remote.phoneData.state"]): unknown;
   /** The person tapped Stop or touched the phone screen while a Bot was operating it. */
   phoneControlStopped?(reason: PhoneControlStopReason): void;
+  /** The person started using the phone (true) or let the waiting Bot go on (false). */
+  phoneControlPaused?(paused: boolean): void;
+  /** Whether someone used this computer moments ago. */
+  atComputer?(signal: AbortSignal): Promise<boolean>;
   phoneCapabilityAllowed?(method: string): boolean;
   /** This phone's offline manifest, snapshots and upload (the remote capability answers). */
   offline?(
@@ -365,6 +372,13 @@ export function phoneGateway(options: GatewayOptions) {
       options.phoneControlStopped?.((input as MethodParams["remote.phoneControl.stopped"]).reason);
       return { ok: true as const };
     }
+    if (method === "remote.phoneControl.paused") {
+      options.audit(method, "allowed", input);
+      options.phoneControlPaused?.((input as MethodParams["remote.phoneControl.paused"]).paused);
+      return { ok: true as const };
+    }
+    if (method === "remote.phoneControl.presence")
+      return { atComputer: (await options.atComputer?.(requestSignal)) === true };
     const copied =
       input && typeof input === "object" ? ({ ...input } as Record<string, unknown>) : input;
     const params = options.guard ? await options.guard(method, copied, requestSignal) : copied;

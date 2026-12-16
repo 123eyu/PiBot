@@ -159,6 +159,10 @@ export interface LinkConnection {
   ): Promise<void>;
   /** Notifies the computer when the person tapped Stop or touched the phone screen to take over. */
   notifyPhoneControlStopped?(reason: PhoneControlStopReason, signal: AbortSignal): Promise<void>;
+  /** The person is using the phone (the Bot waits), or let it go on. An older computer refuses. */
+  notifyPhoneControlPaused?(paused: boolean, signal: AbortSignal): Promise<void>;
+  /** Whether someone used the computer moments ago. An older computer refuses. */
+  personAtComputer?(signal: AbortSignal): Promise<boolean>;
   /** Answers the computer's calls to this phone for this session. */
   serve(handler: DesktopCallHandler): () => void;
 }

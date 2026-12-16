@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type {
   CapabilityContext,
   ToolCardDescriber,
@@ -7,7 +8,9 @@ import type {
 import type { ApprovalFact } from "@pibot/protocol-base";
 import {
   type ControlledPhone,
+  followPhoneElement,
   isProtectedPhoneApp,
+  isTextField,
   type PhoneAction,
   type PhoneActResult,
   type PhoneControlDriver,
@@ -21,7 +24,13 @@ import {
   resolvePhoneTarget,
 } from "@pibot/remote-contract";
 import { AuditRepo, BotsRepo } from "@pibot/storage";
-import { type JudgedStep, type PhonePrepared, type PhoneTool, phonePolicy } from "./prepare.ts";
+import {
+  type JudgedStep,
+  NOT_A_FIELD,
+  type PhonePrepared,
+  type PhoneTool,
+  phonePolicy,
+} from "./prepare.ts";
 import { phoneText, risksLabel, screenText, stepLabel, UNTRUSTED } from "./render.ts";
 import type { PhoneControlService } from "./service.ts";
 
@@ -29,8 +38,9 @@ type Language = ToolRunContext["language"];
 type Result = Awaited<ReturnType<ToolExecutor>>;
 type Choice = { phone: ControlledPhone; driver: PhoneControlDriver };
 
-/** A target this far from where it was judged is a different thing on a scrolled screen. */
-const MOVED_PX = 48;
+/** How long a later step waits for its target while a page is still loading. */
+const TARGET_TRIES = 6;
+const TARGET_WAIT_MS = 500;
 const MESSAGE_MAX = 4000;
 /** Steps a driver may run in one go: none of them can commit to anything on its own. */
 const PLAIN_STEPS = new Set(["swipe", "back", "home", "wait"]);
@@ -51,39 +61,38 @@ function recheck(
 ):
   | { element?: PhoneElement }
   | { block: NonNullable<ReturnType<typeof phoneStepBlock>> }
-  | { changed: string } {
+  | { changed: string; missing?: true } {
   const step = judged.step;
   if (first && prepared.app && !screen.blocked) {
     const before = prepared.app.id ?? prepared.app.name;
     const now = screen.app.id ?? screen.app.name;
     if (before && now && before !== now) return { changed: `the app in front is now ${now}` };
   }
+  if (screen.locked && step.action !== "wait")
+    return { changed: "the phone is locked now; ask the user to unlock it" };
   let element: PhoneElement | undefined;
-  if (step.target !== undefined && step.action !== "wait" && !screen.blocked) {
-    const found = resolvePhoneTarget(screen, step.target);
+  const was = judged.element;
+  if (was && !screen.blocked) {
+    // The very element that was judged (and, for a commitment, shown on the card): found again by
+    // its words wherever the page moved it, never by a number that now means something else.
+    element = followPhoneElement({ ...was, states: [] }, screen);
+    if (!element)
+      return { changed: `${was.role} ${JSON.stringify(was.text)} is no longer on the screen` };
+  } else if (step.target !== undefined && step.action !== "wait" && !screen.blocked) {
+    const found = resolvePhoneTarget(screen, step.target, !first);
     if (!("element" in found))
       return {
+        ...("missing" in found ? { missing: true as const } : {}),
         changed:
           "ambiguous" in found
             ? `"${String(step.target)}" now matches several elements`
             : `${typeof step.target === "number" ? `element [${step.target}]` : JSON.stringify(step.target)} is no longer on the screen`,
       };
     element = found.element;
-    const was = judged.element;
-    if (
-      was &&
-      (was.role !== element.role ||
-        was.text !== element.text ||
-        (was.at &&
-          element.at &&
-          Math.hypot(was.at.x - element.at.x, was.at.y - element.at.y) > MOVED_PX))
-    )
-      return {
-        changed: `element [${element.id}] is now ${element.role} ${JSON.stringify(element.text)}`,
-      };
   }
   const block = phoneStepBlock(step, screen, element);
   if (block) return { block };
+  if (step.action === "type" && element && !isTextField(element)) return { changed: NOT_A_FIELD };
   const extra = phoneStepRisks(step, screen, element).filter(
     (risk) => !judged.risks.includes(risk),
   );
@@ -137,6 +146,12 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
         ...(context.conversationId ? { conversationId: context.conversationId } : {}),
       },
     });
+
+  /** Screen text for the model; its element numbers are then what the next call means. */
+  const showScreen = (context: ToolRunContext, phone: ControlledPhone, screen: PhoneScreen) => {
+    service.show(phone.id, context.conversationId ?? context.runId, screen);
+    return screenText(screen, phone);
+  };
 
   /** The judged call, from the card's own prepare or, failing that, judged now. */
   async function judged(
@@ -197,7 +212,7 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
     record(context, tool, phone, action, "screen_changed");
     return {
       text: ctx.redactor.redact(
-        `${done}Not done: the screen changed since this step was judged (${reason}). Look at the screen below and decide again. / 没有执行：屏幕和判断时不一样了，请看下面的屏幕重新决定。\n${UNTRUSTED}\n${screenText(screen, phone)}`,
+        `${done}Not done: the screen changed since this step was judged (${reason}). Look at the screen below and decide again. / 没有执行：屏幕和判断时不一样了，请看下面的屏幕重新决定。\n${UNTRUSTED}\n${showScreen(context, phone, screen)}`,
       ),
       summary: say(context.language, "屏幕变了，没有执行", "The screen changed; not done"),
       isError: true,
@@ -276,7 +291,7 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
       record(context, "phone_screen", choice.phone, "screen", read.blocked ? "hidden" : "allowed");
       return {
         text: ctx.redactor.redact(
-          `${UNTRUSTED}\n${screenText(read, choice.phone)}${args.screenshot && !picture ? "\n(no picture: this model does not accept images)" : ""}`,
+          `${UNTRUSTED}\n${showScreen(context, choice.phone, read)}${args.screenshot && !picture ? "\n(no picture: this model does not accept images)" : ""}`,
         ),
         ...(picture && read.screenshot
           ? { images: [{ type: "image" as const, ...read.screenshot }] }
@@ -324,7 +339,7 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
       const ok = result.status === "done" || result.status === "uncertain";
       return {
         text: ctx.redactor.redact(
-          `${UNTRUSTED}\n${statusLine(undefined, label, result)}${result.screen ? `\n${screenText(result.screen, choice.phone)}` : ""}`,
+          `${UNTRUSTED}\n${statusLine(undefined, label, result)}${result.screen ? `\n${showScreen(context, choice.phone, result.screen)}` : ""}`,
         ),
         summary: ok
           ? stepLabel(context.language, judgedStep.step, verdict.element)
@@ -389,16 +404,31 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
                 const asked = steps[index]?.step;
                 return statusLine(index, asked ? stepLabel("en", asked, undefined) : "?", step);
               })
-              .join("\n")}${result.screen ? `\n${screenText(result.screen, choice.phone)}` : ""}`,
+              .join(
+                "\n",
+              )}${result.screen ? `\n${showScreen(context, choice.phone, result.screen)}` : ""}`,
           ),
           summary: summary(done),
           ...(done === steps.length ? {} : { isError: true }),
         };
       }
+      let last: PhoneScreen | undefined;
       for (const [index, judgedStep] of steps.entries()) {
         signal.throwIfAborted();
-        const now = await service.read(choice, signal, { fresh: true, ...options });
-        const verdict = recheck(judgedStep, now, index === 0, prepared);
+        service.begin(choice.phone.id, context.runId);
+        // The phone returns the settled screen with each step; reading it again only costs time.
+        let now = last ?? (await service.read(choice, signal, { fresh: true, ...options }));
+        let verdict = recheck(judgedStep, now, index === 0, prepared);
+        // A page that is still loading does not have the next target yet.
+        for (
+          let attempt = 1;
+          index > 0 && "missing" in verdict && verdict.missing && attempt < TARGET_TRIES;
+          attempt++
+        ) {
+          await delay(TARGET_WAIT_MS, undefined, { signal });
+          now = await service.read(choice, signal, { fresh: true, ...options });
+          verdict = recheck(judgedStep, now, false, prepared);
+        }
         const done = lines.length ? `${lines.join("\n")}\n` : "";
         if ("block" in verdict) {
           const blocked = blockedResult(context, "phone_run", choice.phone, "run", verdict.block);
@@ -423,6 +453,8 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
         );
         service.changed(choice.phone.id);
         lines.push(statusLine(index, label, result));
+        last = result.screen;
+        const shown = result.screen ? `\n${showScreen(context, choice.phone, result.screen)}` : "";
         if (result.status === "stopped") service.stop(choice.phone.id, "user_stop", context.runId);
         // A step that may not have happened leaves the rest guessing; read the screen first.
         if (result.status !== "done") {
@@ -430,7 +462,7 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
           record(context, "phone_run", choice.phone, "run", result.status, prepared.risks);
           return {
             text: ctx.redactor.redact(
-              `${UNTRUSTED}\n${lines.join("\n")}\nStopped at step ${index + 1}; later steps did not run.${result.status === "uncertain" ? " Read the screen with phone_screen before doing anything else; do not repeat the step blindly." : ""}`,
+              `${UNTRUSTED}\n${lines.join("\n")}\nStopped at step ${index + 1}; later steps did not run.${result.status === "uncertain" ? " Read the screen with phone_screen before doing anything else; do not repeat the step blindly." : ""}${shown}`,
             ),
             summary: summary(index),
             isError: true,
@@ -440,7 +472,9 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
       service.used(choice.phone);
       record(context, "phone_run", choice.phone, "run", "done", prepared.risks);
       return {
-        text: ctx.redactor.redact(`${UNTRUSTED}\n${lines.join("\n")}`),
+        text: ctx.redactor.redact(
+          `${UNTRUSTED}\n${lines.join("\n")}${last ? `\n${showScreen(context, choice.phone, last)}` : ""}`,
+        ),
         summary: summary(steps.length),
       };
     } catch (error) {
