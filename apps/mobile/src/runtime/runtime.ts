@@ -1271,10 +1271,15 @@ export class MobileRuntime {
       throw new Error("offline");
     }
     const { peer, signal: sessionSignal } = this.session.current();
-    return peer.call(method, params, {
-      signal: AbortSignal.any([sessionSignal, ...(signal ? [signal] : [])]),
-      timeoutMs,
-    }) as Promise<MethodResults[K]>;
+    try {
+      return (await peer.call(method, params, {
+        signal: AbortSignal.any([sessionSignal, ...(signal ? [signal] : [])]),
+        timeoutMs,
+      })) as MethodResults[K];
+    } catch (error) {
+      if (error instanceof RpcError && error.code === RpcErrorCodes.timeout) this.session.verify();
+      throw error;
+    }
   }
   /**
    * Runs one bounded RPC sequence against a paired computer even when invoked from a headless
