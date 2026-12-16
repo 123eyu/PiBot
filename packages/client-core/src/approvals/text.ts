@@ -100,8 +100,13 @@ export function approvalRememberHint(
                 ? t("approval.rememberPaidImage", {
                     model: paidImageModel(approval.grantScope, approval.grantScopeProviderName),
                   })
-                : approval.category === "web"
-                  ? t("approval.rememberWeb", { scope: approval.domain ?? "" })
+                : approval.category === "web" || approval.grantScope?.kind === "domain"
+                  ? t("approval.rememberWeb", {
+                      scope:
+                        approval.grantScope?.kind === "domain"
+                          ? approval.grantScope.domain
+                          : (approval.domain ?? ""),
+                    })
                   : approval.category === "run_command"
                     ? t("approval.rememberPrograms", {
                         // Same wording as the program rows: a script is named by its content.

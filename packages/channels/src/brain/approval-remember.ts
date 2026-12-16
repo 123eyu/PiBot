@@ -87,8 +87,10 @@ export function rememberHint(approval: RememberFields, language: "zh" | "en") {
             ? t("approval.rememberWebRead")
             : scope?.kind === "paid_image"
               ? t("approval.rememberPaidImage", { model: paidModel })
-              : category === "web"
-                ? t("approval.rememberWeb", { scope: approval.domain ?? "" })
+              : category === "web" || scope?.kind === "domain"
+                ? t("approval.rememberWeb", {
+                    scope: (scope?.kind === "domain" && scope.domain) || approval.domain || "",
+                  })
                 : category === "run_command"
                   ? t("approval.rememberPrograms", {
                       programs: approval.facts

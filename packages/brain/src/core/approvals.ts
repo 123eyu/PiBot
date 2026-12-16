@@ -1150,7 +1150,13 @@ export class ApprovalService {
               if (!scope) throw new RpcError(-32602, "Approval cannot be remembered");
               const grant = this.grants.create({
                 botId: context.botId,
-                category: scope.kind === "secret" ? "run_command" : approval.category,
+                // A command card that names one site remembers the site, not the program.
+                category:
+                  scope.kind === "secret"
+                    ? "run_command"
+                    : scope.kind === "domain"
+                      ? "web"
+                      : approval.category,
                 scope,
                 ...((context.permissionGroupId ?? context.groupId)
                   ? { groupId: context.permissionGroupId ?? context.groupId }
