@@ -33,7 +33,9 @@ const aliases =
 const windowsReferences =
   /(?:\.(?:exe|bat|cmd|ps1)(?=$|[\s;&|)"'])|(?:^|[\s;&|("'=])(?:chcp|diskcomp|diskcopy|format|mode|more|tree)\.com(?=$|[\s;&|)"'])|\b[a-z]:[\\/]|\\\\[^\s]|%[a-z_]+%|\$env:|(?<!:)\/\/[a-z0-9_.-]+\/)/i;
 
-const HOST_FACTS_MS = 10_000;
+// Long enough for the next command of the same answer: drives and distributions rarely change, and
+// each read costs seconds on a busy computer.
+const HOST_FACTS_MS = 60_000;
 type HostFacts = {
   local: Awaited<ReturnType<typeof localWslDrives>>;
   registration: Awaited<ReturnType<typeof findRegistration>>;
@@ -153,13 +155,14 @@ export function wslCommandProvider(
         cached ??
         (preflight ? await options.verifyWorkspace?.(choice, scope.workspace, signal) : undefined);
       if (!tested?.passed) return undefined;
+      // The test's time is left out: startup may repeat the same test while a command is being
+      // judged, and a newer pass for the same system and folder is no change of permission.
       const binding = createHash("sha256")
         .update(
           JSON.stringify([
             registration.id,
             choice.kind,
             options.appVersion,
-            tested.checkedAt,
             wslPath(scope.workspace).toLowerCase(),
           ]),
         )
