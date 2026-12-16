@@ -35,7 +35,7 @@ export const policyExplanationZh = {
   "policy.reason.wsl_network_helper_missing":
     "WSL 里缺少联网组件 socat，命令没有运行。请在「设置 › 权限」重新设置 WSL 隔离；用自己的发行版时，请先在里面安装 socat",
   "policy.reason.workspace_link":
-    "工作文件夹里有指向别处的链接，WSL 隔离不能确认它指向哪里，命令没有运行",
+    "工作文件夹里的 .git（或其他受保护的位置）是一个链接，WSL 隔离没法保护它指向的内容，命令没有运行",
   "policy.reason.workspace_protected":
     "这个工作文件夹和受保护的位置（系统文件、登录信息或 Pi Bot 数据）重叠，命令没有运行。请换一个文件夹",
   "policy.reason.execution_isolation_scan_limit": "执行端只读保护扫描达到上限",
@@ -411,7 +411,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.wsl_network_helper_missing":
     "WSL lacks the network helper socat, so the command did not run. Set up WSL isolation again in Settings › Permissions; in your own distribution, install socat first",
   "policy.reason.workspace_link":
-    "The work folder contains a link to another place that WSL isolation cannot check, so the command did not run",
+    "The .git folder (or another protected place) in this work folder is a link, and WSL isolation cannot protect what it points to, so the command did not run",
   "policy.reason.workspace_protected":
     "This work folder overlaps a protected place (system files, sign-in data or Pi Bot's data), so the command did not run. Choose another folder",
   "policy.reason.execution_isolation_scan_limit":

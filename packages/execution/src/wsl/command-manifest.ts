@@ -182,8 +182,16 @@ async function gitMetadata(roots: string[], signal: AbortSignal) {
       if (++entries > 100_000 || protectedPaths.size > 256)
         throw new ExecError("isolation_scan_limit");
       const path = win32.join(root, entry.name);
-      if (entry.isSymbolicLink()) throw new ExecError("isolation_unavailable", "workspace_link");
-      if (entry.name.toLowerCase() === ".git") protectedPaths.add(path);
+      const metadata = entry.name.toLowerCase() === ".git";
+      if (entry.isSymbolicLink()) {
+        // The metadata behind such a link has another name here, so it could not be protected.
+        if (metadata) throw new ExecError("isolation_unavailable", "workspace_link");
+        // Any other link is safe to leave: the guest resolves it itself, and only the work folders
+        // exist there. One that stays inside them reaches a path this scan visits under its real
+        // name. Refusing them all stopped every command after `npm install` or a Python venv.
+        continue;
+      }
+      if (metadata) protectedPaths.add(path);
       else if (entry.isDirectory()) queue.push(path);
     }
   }

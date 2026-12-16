@@ -500,7 +500,7 @@ export class ExecError extends Error {
       | "wsl_unresponsive"
       /** The distribution lacks the helper (socat) that joins a command to Pi Bot's proxy. */
       | "wsl_network_helper_missing"
-      /** A link inside the work folder, whose target WSL isolation cannot vouch for. */
+      /** `.git` or another protected place in the work folder is a link, so it cannot be protected. */
       | "workspace_link"
       /** The work folder itself overlaps a protected place. */
       | "workspace_protected"

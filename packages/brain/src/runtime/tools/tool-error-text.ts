@@ -47,7 +47,7 @@ const executionChecks: Partial<Record<ExecError["check"], string>> = {
   wsl_network_helper_missing:
     "WSL 发行版里缺少联网组件 socat，命令没有运行；重试没有用，请用户在 设置 › 权限 重新设置 WSL 隔离，用自己的发行版时先在里面安装 socat / The WSL distribution lacks the network helper socat, so the command did not run; retrying will not help. Ask the user to set up WSL isolation again in Settings › Permissions, or to install socat in their own distribution first",
   workspace_link:
-    "工作文件夹里有符号链接或目录联接，WSL 隔离不能确认它指向哪里，命令没有运行；如实告诉用户，不要自行删除链接 / The work folder contains a symbolic link or junction that WSL isolation cannot check, so the command did not run; tell the user plainly and do not delete links on your own",
+    "工作文件夹里的 .git（或其他受保护的位置）是一个链接，WSL 隔离没法保护它指向的内容，命令没有运行；如实告诉用户，不要自行删除链接 / The .git folder (or another protected place) in the work folder is a link, and WSL isolation cannot protect what it points to, so the command did not run; tell the user plainly and do not delete links on your own",
   workspace_protected:
     "这个工作文件夹和受保护的位置重叠，命令没有运行；重试没有用，请用户换一个工作文件夹 / This work folder overlaps a protected place, so the command did not run; retrying will not help. Ask the user to choose another work folder",
   execution_isolation_scan_limit: isolationScanLimit,
