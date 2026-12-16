@@ -33,7 +33,7 @@ function aggregate(args: Arg[], reduce: (values: number[]) => number) {
   return isFault(values) ? values : reduce(values);
 }
 
-/** 条件函数按行对齐：每对 (区域, 条件) 只看该行的第一个值。 */
+/** 条件函数按单元格坐标对齐：每对 (区域, 条件) 比较相同行列位置的值。 */
 function pairArgs(args: Arg[]) {
   const pairs: { values: Value[][]; test: (value: Value) => boolean }[] = [];
   for (let index = 0; index + 1 < args.length; index += 2) {
@@ -51,21 +51,25 @@ function selected(
 ) {
   const values: number[] = [];
   for (let row = 0; row < sum.length; row++) {
-    if (!pairs.every((pair) => pair.test(pair.values[row]?.[0] ?? null))) continue;
-    const value = sum[row]?.[0];
-    if (typeof value === "number") values.push(value);
+    const columns = sum[row]?.length ?? 0;
+    for (let column = 0; column < columns; column++) {
+      if (!pairs.every((pair) => pair.test(pair.values[row]?.[column] ?? null))) continue;
+      const value = sum[row]?.[column];
+      if (typeof value === "number") values.push(value);
+    }
   }
   return values.length ? reduce(values) : fault("#DIV/0!");
 }
 
 export const mathFunctions: Record<string, FormulaFunction> = {
   SUM: (args) => aggregate(args, (values) => values.reduce((total, value) => total + value, 0)),
-  AVERAGE: (args) =>
-    aggregate(args, (values) =>
-      values.length
-        ? values.reduce((total, value) => total + value, 0) / values.length
-        : Number.NaN,
-    ),
+  AVERAGE: (args) => {
+    const values = requireNumbers(args);
+    if (isFault(values)) return values;
+    return values.length
+      ? values.reduce((total, value) => total + value, 0) / values.length
+      : fault("#DIV/0!");
+  },
   MIN: (args) => aggregate(args, (values) => (values.length ? Math.min(...values) : 0)),
   MAX: (args) => aggregate(args, (values) => (values.length ? Math.max(...values) : 0)),
   COUNT: (args) => {
@@ -107,10 +111,13 @@ export const mathFunctions: Record<string, FormulaFunction> = {
   COUNTIFS: (args) => {
     const pairs = pairArgs(args);
     if (isFault(pairs)) return pairs;
-    const rows = pairs[0]?.values.length ?? 0;
+    const first = pairs[0]?.values ?? [];
     let count = 0;
-    for (let row = 0; row < rows; row++)
-      if (pairs.every((pair) => pair.test(pair.values[row]?.[0] ?? null))) count++;
+    for (let row = 0; row < first.length; row++) {
+      const columns = first[row]?.length ?? 0;
+      for (let column = 0; column < columns; column++)
+        if (pairs.every((pair) => pair.test(pair.values[row]?.[column] ?? null))) count++;
+    }
     return count;
   },
   SUMIF: (args) => {
@@ -121,9 +128,12 @@ export const mathFunctions: Record<string, FormulaFunction> = {
     if (isFault(sums)) return sums;
     let total = 0;
     for (let row = 0; row < values.length; row++) {
-      if (!test(values[row]?.[0] ?? null)) continue;
-      const value = sums[row]?.[0];
-      if (typeof value === "number") total += value;
+      const columns = values[row]?.length ?? 0;
+      for (let column = 0; column < columns; column++) {
+        if (!test(values[row]?.[column] ?? null)) continue;
+        const value = sums[row]?.[column];
+        if (typeof value === "number") total += value;
+      }
     }
     return total;
   },
@@ -134,9 +144,12 @@ export const mathFunctions: Record<string, FormulaFunction> = {
     if (isFault(pairs)) return pairs;
     let total = 0;
     for (let row = 0; row < sums.length; row++) {
-      if (!pairs.every((pair) => pair.test(pair.values[row]?.[0] ?? null))) continue;
-      const value = sums[row]?.[0];
-      if (typeof value === "number") total += value;
+      const columns = sums[row]?.length ?? 0;
+      for (let column = 0; column < columns; column++) {
+        if (!pairs.every((pair) => pair.test(pair.values[row]?.[column] ?? null))) continue;
+        const value = sums[row]?.[column];
+        if (typeof value === "number") total += value;
+      }
     }
     return total;
   },
@@ -148,9 +161,12 @@ export const mathFunctions: Record<string, FormulaFunction> = {
     if (isFault(sums)) return sums;
     const picked: number[] = [];
     for (let row = 0; row < values.length; row++) {
-      if (!test(values[row]?.[0] ?? null)) continue;
-      const value = sums[row]?.[0];
-      if (typeof value === "number") picked.push(value);
+      const columns = values[row]?.length ?? 0;
+      for (let column = 0; column < columns; column++) {
+        if (!test(values[row]?.[column] ?? null)) continue;
+        const value = sums[row]?.[column];
+        if (typeof value === "number") picked.push(value);
+      }
     }
     return picked.length
       ? picked.reduce((total, value) => total + value, 0) / picked.length
