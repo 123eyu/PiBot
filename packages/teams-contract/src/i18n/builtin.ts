@@ -56,7 +56,7 @@ export const builtinZh = {
   "builtin.role.custom": "通用（自己描述）",
   "builtin.role.customHint": "和以前一样：写一段工作描述，Pi Bot 帮你生成名字和人设。",
   "builtin.role.none": "没有找到和「{name}」相关的角色",
-  "builtin.role.unavailable": "暂不能创建：还没有能生图的模型。先在设置 · 模型里配置一个生图模型。",
+  "builtin.role.unavailable": "暂不能创建：还没有能生图的模型。先在设置 · 模型与密钥里配置一个生图模型。",
   "builtin.role.configureImage": "先配置生图模型",
   "builtin.role.visionWarning": "当前默认模型不能看图，这个角色看图的工作会受限。",
   "builtin.role.name": "名字",
@@ -98,7 +98,7 @@ export const builtinZh = {
   "builtin.role.permCmdAutoSub": "只在它自己的文件夹里；安装软件和后台启动仍先问你",
   "builtin.role.permCmdAskTitle": "运行命令",
   "builtin.role.permCmdAskSub": "运行每条命令前先问你",
-  "builtin.role.permCmdAskWinSub": "Windows 上没有命令隔离，每条命令都会先问你",
+  "builtin.role.permCmdAskWinSub": "没有开启命令隔离时，每条命令都会先问你",
   "builtin.role.permCmdNeverTitle": "运行命令、装软件",
   "builtin.role.permCmdNeverSub": "这个角色用不到；需要时可以在权限里打开",
   "builtin.role.permSendAskTitle": "对外发送消息、发帖、发邮件",
@@ -131,9 +131,9 @@ export const builtinZh = {
   "builtin.role.permissionsNote":
     "运行命令可在隔离内直接执行；全局禁止时不会设置自动运行。安装、非包仓库联网和后台启动仍需确认，其他权限只收紧。已有 Bot 显式询问或禁止的命令设置保留。",
   "builtin.role.permissionsNote.win32":
-    "Windows 上没有命令隔离，运行命令每次都会先问你（开了自动批准的对话除外）；全局禁止时不会自动运行，其他权限只收紧。已有 Bot 显式询问或禁止的命令设置保留。",
+    "Windows 上没有开启命令隔离时，运行命令每次都会先问你（开了自动批准的对话除外）；开启后在隔离里直接运行；全局禁止时不会自动运行，其他权限只收紧。已有 Bot 显式询问或禁止的命令设置保留。",
   "builtin.permission.sandboxedCommand": "隔离内自动运行",
-  "builtin.permission.windowsCommand": "每条命令先问你",
+  "builtin.permission.windowsCommand": "没开隔离时每条命令先问你",
   "builtin.role.defaultLabel": "当前默认模型",
   "builtin.role.model": "模型：{model}（默认模型）",
   "builtin.role.noModel": "还没有默认模型，建好后在资料面板里选。",
@@ -374,7 +374,7 @@ export const builtinEn: Record<keyof typeof builtinZh, string> = {
     "As before: write a job description and Pi Bot generates a name and persona.",
   "builtin.role.none": "No role matches “{name}”",
   "builtin.role.unavailable":
-    "Not available yet: there is no image generation model. Add one in Settings · Models first.",
+    "Not available yet: there is no image generation model. Add one in Settings · Models & API keys first.",
   "builtin.role.configureImage": "Configure image model",
   "builtin.role.visionWarning":
     "The default model cannot see images, so this role's image work will be limited.",
@@ -420,7 +420,7 @@ export const builtinEn: Record<keyof typeof builtinZh, string> = {
   "builtin.role.permCmdAskTitle": "Run commands",
   "builtin.role.permCmdAskSub": "Asks you before running each command",
   "builtin.role.permCmdAskWinSub":
-    "Windows has no command isolation, so every command asks you first",
+    "While command isolation is off, every command asks you first",
   "builtin.role.permCmdNeverTitle": "Run commands or install software",
   "builtin.role.permCmdNeverSub": "Not needed for this role; can be enabled later in Permissions",
   "builtin.role.permSendAskTitle": "Post, comment, DM, or send email",
@@ -454,9 +454,9 @@ export const builtinEn: Record<keyof typeof builtinZh, string> = {
   "builtin.role.permissionsNote":
     "Commands may run directly in isolation; automatic execution is not set when the global default is Never. Installation, non-package network access and background starts need approval. Other permissions only tighten. Existing Bots keep explicit Ask or Never command settings.",
   "builtin.role.permissionsNote.win32":
-    "Windows has no command isolation, so commands always ask you first (except in conversations with auto-approve on). Automatic execution is not set when the global default is Never, and other permissions only tighten. Existing Bots keep explicit Ask or Never command settings.",
+    "While command isolation is off on Windows, commands always ask you first (except in conversations with auto-approve on); once it is on, they run directly inside it. Automatic execution is not set when the global default is Never, and other permissions only tighten. Existing Bots keep explicit Ask or Never command settings.",
   "builtin.permission.sandboxedCommand": "Run automatically in isolation",
-  "builtin.permission.windowsCommand": "Asks before each command",
+  "builtin.permission.windowsCommand": "Asks before each command while isolation is off",
   "builtin.role.defaultLabel": "Current default model",
   "builtin.role.model": "Model: {model} (default model)",
   "builtin.role.noModel": "No default model yet; pick one in the profile after creating.",

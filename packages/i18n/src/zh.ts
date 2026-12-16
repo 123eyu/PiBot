@@ -178,7 +178,7 @@ const common = {
   "credentialStore.linux": "系统密钥环",
   "credentialStore.other": "系统凭据存储",
   "welcome.privacy.model":
-    "Key 只加密存在{store}里，不会上传，也不会写进日志。以后可以在「设置 · 模型」里换。",
+    "Key 只加密存在{store}里，不会上传，也不会写进日志。以后可以在「设置 · 模型与密钥」里换。",
   "welcome.privacy.helper":
     "Pi 什么都能聊；帮手更专注一件事。之后可以随时再请更多，或者把几位拉成一个群。",
   "welcome.privacy.permissions":
@@ -227,9 +227,9 @@ const common = {
   "welcome.both.chatAgentFirst": "先聊{name}",
   "welcome.both.startChat": "开始聊天",
   "welcome.both.footerTip":
-    "Pi 和{agent}都已固定在侧栏；手机也能连这台电脑，在「设置 · 手机」里扫码。",
+    "Pi 和{agent}都已固定在侧栏；手机也能连这台电脑，在「设置 · 远程访问」里扫码。",
   "welcome.both.footerTipWithHelper":
-    "Pi、{agent}和{helper}都已在侧栏就位；手机也能连这台电脑，在「设置 · 手机」里扫码。",
+    "Pi、{agent}和{helper}都已在侧栏就位；手机也能连这台电脑，在「设置 · 远程访问」里扫码。",
   "welcome.model.route": "模型来源",
   "welcome.model.recommended": "推荐 · OpenRouter",
   "welcome.model.deepseek": "DeepSeek",
@@ -349,9 +349,9 @@ const common = {
   "welcome.pi.subtitle": "点一句就直接发给 Pi，或者自己说。",
   "welcome.pi.subtitleWithHelper": "点一句就直接发给 Pi，或者自己说。Pi 会把适合{name}的活分给它。",
   "welcome.pi.footerTip":
-    "以后在侧栏能找到 Pi 和「+」；手机也能连这台电脑，在「设置 · 手机」里扫码。",
+    "以后在侧栏能找到 Pi 和「+」；手机也能连这台电脑，在「设置 · 远程访问」里扫码。",
   "welcome.pi.footerTipWithHelper":
-    "以后在侧栏能找到 Pi、{name}和「+」；手机也能连这台电脑，在「设置 · 手机」里扫码。",
+    "以后在侧栏能找到 Pi、{name}和「+」；手机也能连这台电脑，在「设置 · 远程访问」里扫码。",
   "welcome.pi.starter.plan": "帮我把这周要做的事排个计划",
   "welcome.pi.starter.tidy": "把下载文件夹按类型整理一下",
   "welcome.pi.starter.sheet": "读一下这个表格，告诉我哪里不对劲",

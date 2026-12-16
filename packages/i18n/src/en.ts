@@ -184,7 +184,7 @@ const common = {
   "credentialStore.linux": "system keyring",
   "credentialStore.other": "system credential store",
   "welcome.privacy.model":
-    "Keys are encrypted and kept in the {store}. Pi Bot keeps them out of uploads and logs. You can change them in Settings · Models.",
+    "Keys are encrypted and kept in the {store}. Pi Bot keeps them out of uploads and logs. You can change them in Settings · Models & API keys.",
   "welcome.privacy.helper":
     "Pi can chat about anything; helpers specialize in one area. Invite more anytime or put them in a group.",
   "welcome.privacy.permissions":
@@ -239,9 +239,9 @@ const common = {
   "welcome.both.chatAgentFirst": "Chat with {name} first",
   "welcome.both.startChat": "Start chatting",
   "welcome.both.footerTip":
-    "Both Pi and {agent} are pinned in your sidebar; connect your phone via Settings · Phone.",
+    "Both Pi and {agent} are pinned in your sidebar; connect your phone via Settings · Remote access.",
   "welcome.both.footerTipWithHelper":
-    "Pi, {agent}, and {helper} are ready in your sidebar; connect your phone via Settings · Phone.",
+    "Pi, {agent}, and {helper} are ready in your sidebar; connect your phone via Settings · Remote access.",
   "welcome.model.route": "Model source",
   "welcome.model.recommended": "Recommended · OpenRouter",
   "welcome.model.deepseek": "DeepSeek",
@@ -377,9 +377,9 @@ const common = {
   "welcome.pi.subtitleWithHelper":
     "Click a starter to send it to Pi, or type your own. Pi will delegate tasks that fit {name}.",
   "welcome.pi.footerTip":
-    "Find Pi and “+” in the sidebar anytime; connect your phone via Settings · Phone.",
+    "Find Pi and “+” in the sidebar anytime; connect your phone via Settings · Remote access.",
   "welcome.pi.footerTipWithHelper":
-    "Find Pi, {name}, and “+” in the sidebar anytime; connect your phone via Settings · Phone.",
+    "Find Pi, {name}, and “+” in the sidebar anytime; connect your phone via Settings · Remote access.",
   "welcome.pi.starter.plan": "Help me plan my week",
   "welcome.pi.starter.tidy": "Sort my Downloads folder by file type",
   "welcome.pi.starter.sheet": "Check this spreadsheet and spot anything off",
