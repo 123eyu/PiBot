@@ -215,7 +215,9 @@ export function renderChatComposer(
                     {t(
                       state.requestError === "quota_exhausted"
                         ? "chat.retryAfterQuota"
-                        : "common.retry",
+                        : state.requestError === "uncertain"
+                          ? "messages.sendAgain"
+                          : "messages.resend",
                     )}
                   </Button>
                 )}
