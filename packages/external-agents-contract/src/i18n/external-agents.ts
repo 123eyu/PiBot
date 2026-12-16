@@ -53,6 +53,8 @@ export const externalAgentsZh = {
   "externalAgents.create.run": "运行方式",
   "externalAgents.create.modeSandbox": "在 Pi Bot 沙箱里",
   "externalAgents.create.modeWindows": "不隔离运行",
+  "externalAgents.create.chooseUnisolated":
+    "这里没有 Pi Bot 的沙箱可用。要创建，请先选「不隔离运行」并确认。",
   "externalAgents.create.runSandbox":
     "在 Pi Bot 的沙箱里运行；它要动手前会在 Pi Bot 里弹审批卡；改了什么在「改动」里都能看到。它的钩子、权限规则、插件配置和项目里的 .git 钩子在沙箱里只读",
   "externalAgents.create.runWindows":
@@ -408,6 +410,8 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.create.run": "How it runs",
   "externalAgents.create.modeSandbox": "In Pi Bot’s sandbox",
   "externalAgents.create.modeWindows": "Run without isolation",
+  "externalAgents.create.chooseUnisolated":
+    "Pi Bot has no sandbox here. To create this Bot, first choose to run it without isolation and confirm.",
   "externalAgents.create.runSandbox":
     "Inside Pi Bot's sandbox; before it acts it asks in Pi Bot with an approval card; what it changed shows in Changes. Its hooks, permission rules, plugin settings and the project's .git hooks are read-only there",
   "externalAgents.create.runWindows":

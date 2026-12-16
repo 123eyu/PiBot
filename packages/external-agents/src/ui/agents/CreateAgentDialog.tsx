@@ -315,9 +315,11 @@ export function CreateAgentDialog({
             {wsl && sandboxAvailable && !runUnisolated
               ? t("externalAgents.wsl.sandboxHint", { distro: wsl.distro })
               : t(
-                  !sandboxAvailable || runUnisolated
-                    ? "externalAgents.unisolated.hint"
-                    : (sandboxNote ?? "externalAgents.create.runSandbox"),
+                  !sandboxAvailable && !runUnisolated
+                    ? "externalAgents.create.chooseUnisolated"
+                    : runUnisolated
+                      ? "externalAgents.unisolated.hint"
+                      : (sandboxNote ?? "externalAgents.create.runSandbox"),
                 )}
           </p>
         </section>
