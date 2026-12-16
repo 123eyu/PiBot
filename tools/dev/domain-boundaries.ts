@@ -395,7 +395,7 @@ for (const name of readdirSync(pluginsRoot)) {
     imapflow: "2.12.1",
     nodemailer: "10.6.0",
     socks: "2.8.10",
-    undici: "8.10.2",
+    undici: "8.12.4",
   };
   if (name === "gmail")
     for (const [dep, version] of Object.entries(gmailClients)) {
