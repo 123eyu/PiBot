@@ -439,6 +439,11 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
         return toScreen(phone, raw, options.screenshot);
       } catch (error) {
         if (signal.aborted) throw error;
+        if (
+          error instanceof RpcError &&
+          (error.code === RpcErrorCodes.timeout || error.message === "phone_timeout")
+        )
+          connections.probePhone(deviceId);
         const mapped = mapRpcError(error);
         throw new PhoneControlError(mapped.status, mapped.detail);
       }
@@ -477,6 +482,11 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
         };
       } catch (error) {
         if (signal.aborted) throw error;
+        if (
+          error instanceof RpcError &&
+          (error.code === RpcErrorCodes.timeout || error.message === "phone_timeout")
+        )
+          connections.probePhone(deviceId);
         const mapped = mapActError(error);
         return { status: mapped.status, message: mapped.detail };
       }
@@ -523,6 +533,11 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
         };
       } catch (error) {
         if (signal.aborted) throw error;
+        if (
+          error instanceof RpcError &&
+          (error.code === RpcErrorCodes.timeout || error.message === "phone_timeout")
+        )
+          connections.probePhone(deviceId);
         const mapped = mapActError(error);
         return { steps: [{ status: mapped.status, message: mapped.detail }] };
       }

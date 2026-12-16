@@ -1,5 +1,6 @@
 package space.pibot.android
 
+import android.accessibilityservice.AccessibilityService
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -13,38 +14,53 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.util.Base64
 import android.util.DisplayMetrics
+import android.view.Display
 import android.view.WindowManager
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Screenshot capture backed by Android `MediaProjection`.
+ * Screenshot capture for Bot phone control.
  *
- * Strictly requires the person's explicit runtime consent via `createScreenCaptureIntent()`.
- * Never captures silently: when consent has not been granted or has been revoked by the OS/user,
- * `captureJpegBase64` returns null so the caller falls back to the accessibility tree.
+ * - Android 11+ (API 30+): uses `AccessibilityService.takeScreenshot(DEFAULT_DISPLAY)` directly
+ *   with zero screen-recording consent prompts. SurfaceFlinger keeps `FLAG_SECURE` windows blank,
+ *   and `PibotAccessibilityService` keeps the visible operating banner and blocked-app guards on.
+ * - Android 10 (API 29) and below: falls back to a single reusable `MediaProjection` session
+ *   requiring explicit runtime consent via `createScreenCaptureIntent()`.
  */
 object PhoneScreenCapture {
   private const val MAX_EDGE = 960
   private const val MAX_BASE64_BYTES = 550_000
   private const val FRAME_TIMEOUT_MS = 1_500L
+  private const val A11Y_TIMEOUT_MS = 3_000L
+  /** Android 11–13 enforces ~1 s between Accessibility screenshots. */
+  private const val A11Y_RETRY_DELAY_MS = 1_050L
 
   private val lock = Any()
   private val captureLock = Any()
+  private val a11yExecutor = Executors.newSingleThreadExecutor { task ->
+    Thread(task, "pibot-a11y-shot").apply { isDaemon = true }
+  }
   @Volatile private var projection: MediaProjection? = null
   private var virtualDisplay: VirtualDisplay? = null
   private var pendingResult: Triple<Int, Intent, (Boolean) -> Unit>? = null
   private var captureThread: HandlerThread? = null
   private var captureHandler: Handler? = null
+
+  fun supportsAccessibilityScreenshot(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
   fun hasConsent(): Boolean = projection != null
 
@@ -279,13 +295,7 @@ object PhoneScreenCapture {
       latch.await(FRAME_TIMEOUT_MS, TimeUnit.MILLISECONDS)
       finished.set(true)
       bitmap = captured.getAndSet(null) ?: return null
-      for (quality in intArrayOf(70, 55, 40)) {
-        val out = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
-        val encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-        if (encoded.length <= MAX_BASE64_BYTES) return encoded
-      }
-      return null
+      return encodeJpegBase64(bitmap)
     } catch (_: SecurityException) {
       // Android 14+ revokes projection tokens on session change; fall back cleanly to tree-only.
       release(context)
@@ -304,6 +314,105 @@ object PhoneScreenCapture {
         // Ignore teardown error.
       }
       bitmap?.recycle()
+    }
+  }
+
+  /**
+   * Captures one downscaled JPEG frame via `AccessibilityService.takeScreenshot` (Android 11+).
+   * Zero screen-recording consent prompts; SurfaceFlinger leaves `FLAG_SECURE` windows blank.
+   * Retries once after a brief sleep if Android 11–13 reports `ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT`.
+   */
+  @RequiresApi(Build.VERSION_CODES.R)
+  fun captureFromAccessibility(
+    service: AccessibilityService,
+    isCancelled: () -> Boolean,
+  ): String? = synchronized(captureLock) {
+    for (attempt in 0 until 2) {
+      if (isCancelled()) return null
+      val (encoded, errorCode) = takeAccessibilityOnce(service)
+      if (encoded != null) return encoded
+      if (attempt == 0 && errorCode == AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
+        val deadline = SystemClock.uptimeMillis() + A11Y_RETRY_DELAY_MS
+        while (SystemClock.uptimeMillis() < deadline) {
+          if (isCancelled()) return null
+          SystemClock.sleep(minOf(50L, deadline - SystemClock.uptimeMillis()).coerceAtLeast(1L))
+        }
+        continue
+      }
+      return null
+    }
+    return null
+  }
+
+  @RequiresApi(Build.VERSION_CODES.R)
+  private fun takeAccessibilityOnce(service: AccessibilityService): Pair<String?, Int> {
+    val latch = CountDownLatch(1)
+    val encoded = AtomicReference<String?>(null)
+    val errorCode = AtomicInteger(0)
+    try {
+      service.takeScreenshot(
+        Display.DEFAULT_DISPLAY,
+        a11yExecutor,
+        object : AccessibilityService.TakeScreenshotCallback {
+          override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+            val buffer = screenshot.hardwareBuffer
+            var hwBitmap: Bitmap? = null
+            var swBitmap: Bitmap? = null
+            try {
+              hwBitmap = Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+              if (hwBitmap != null) {
+                swBitmap = hwBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                if (swBitmap != null) {
+                  encoded.set(encodeJpegBase64(swBitmap))
+                }
+              }
+            } catch (_: RuntimeException) {
+              // Buffer or bitmap allocation failed; caller falls back to accessibility tree.
+            } finally {
+              swBitmap?.recycle()
+              hwBitmap?.recycle()
+              try {
+                buffer.close()
+              } catch (_: RuntimeException) {
+                // HardwareBuffer already closed.
+              }
+              latch.countDown()
+            }
+          }
+
+          override fun onFailure(code: Int) {
+            errorCode.set(code)
+            latch.countDown()
+          }
+        },
+      )
+      latch.await(A11Y_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+    } catch (_: RuntimeException) {
+      return Pair(null, AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERNAL_ERROR)
+    }
+    return Pair(encoded.get(), errorCode.get())
+  }
+
+  private fun encodeJpegBase64(source: Bitmap): String? {
+    val maxSide = max(source.width, source.height)
+    val scaled = if (maxSide > MAX_EDGE) {
+      val scale = MAX_EDGE.toDouble() / maxSide.toDouble()
+      val w = max(2, ((source.width * scale).roundToInt() / 2) * 2)
+      val h = max(2, ((source.height * scale).roundToInt() / 2) * 2)
+      Bitmap.createScaledBitmap(source, w, h, true)
+    } else {
+      source
+    }
+    try {
+      for (quality in intArrayOf(70, 55, 40)) {
+        val out = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+        val encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        if (encoded.length <= MAX_BASE64_BYTES) return encoded
+      }
+      return null
+    } finally {
+      if (scaled !== source) scaled.recycle()
     }
   }
 }

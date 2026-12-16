@@ -38,6 +38,7 @@ import type { Port } from "@pibot/protocol-base";
 import { z } from "zod";
 import { desktopNetworkHint } from "./network-hint.ts";
 import type { EndpointIdentity, RemoteLinkPort } from "./port.ts";
+import { watchResumablePresence } from "./presence.ts";
 import { connectPairedRunner, pairRunner } from "./runner.ts";
 import { type LinkNetwork, openRoom, RoomClosedError } from "./socket.ts";
 
@@ -592,12 +593,7 @@ export function createRemoteLink(
         onDirectFailure: (listener) => resumable.onDirectFailure(listener),
         latency: () => resumable.latency(),
         onLatency: (listener) => resumable.onLatency(listener),
-        onPresence(listener) {
-          listener(!resumable.closed.aborted);
-          const off = () => listener(false);
-          resumable.closed.addEventListener("abort", off, { once: true });
-          return () => resumable.closed.removeEventListener("abort", off);
-        },
+        onPresence: (listener) => watchResumablePresence(resumable, listener),
         close: (reason) => resumable.close(reason),
       };
     }

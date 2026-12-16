@@ -55,6 +55,8 @@ export const phoneDataZh = {
   phoneControlOpenAccessibility: "前往无障碍设置",
   phoneControlScreenshotHint:
     "截屏授权（可选）：默认关闭，不附截图时 Bot 仍可读取无障碍元素树。开启后会弹出系统截屏确认，用于审批卡显示当前屏幕。",
+  phoneControlScreenshotAuto:
+    "审批卡和读屏会自动通过无障碍截屏（无需再弹系统录屏确认）；银行、密码等安全窗口仍保持空白。",
   phoneControlScreenshotGranted: "已开启截屏授权（仅用于审批卡和读屏）；可随时收回。",
   phoneControlScreenshotAllow: "授权截屏",
   phoneControlScreenshotRevoke: "停止截屏",
@@ -139,6 +141,8 @@ export const phoneDataEn: Record<keyof typeof phoneDataZh, string> = {
   phoneControlOpenAccessibility: "Open Accessibility settings",
   phoneControlScreenshotHint:
     "Optional screen capture: off by default (Bots still read the accessibility tree without screenshots). Allowing it opens Android's screen capture prompt so approval cards can show the screen.",
+  phoneControlScreenshotAuto:
+    "Screenshots for approval cards and screen reads work automatically through Accessibility without screen-recording prompts. Banking, password and secure windows stay blank.",
   phoneControlScreenshotGranted:
     "Screen capture consent is active for screenshots and approval cards. You can revoke it any time.",
   phoneControlScreenshotAllow: "Allow screenshots",
