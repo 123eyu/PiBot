@@ -15,7 +15,10 @@ function desktopSide() {
   ]);
   const state = { pushReference: "remote-push" };
   const resources = {
-    ctx: { logger: { warn() {}, info() {} }, db: { isTransaction: false, exec() {} } },
+    ctx: {
+      logger: { warn() {}, info() {} },
+      db: { isTransaction: false, exec() {}, prepare: () => ({ get: () => undefined }) },
+    },
     secrets: {
       get: async (scope, name) => secrets.get(`${scope}/${name}`) ?? null,
       remove: (scope, name) => void secrets.delete(`${scope}/${name}`),
