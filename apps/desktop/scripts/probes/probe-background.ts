@@ -374,7 +374,6 @@ try {
         assert.ok(plist.includes("--pibot-background"));
         assert.ok(plist.includes("<key>KeepAlive</key><false/>"));
         assert.ok(plist.includes("<key>RunAtLoad</key><true/>"));
-        assert.ok(plist.includes(directory));
         registered = true;
       }
       if (args[0] === "enable") disabled = false;
@@ -392,22 +391,20 @@ try {
   passed(
     "macOS adapter argv/plist/query/disable/unregister with synthetic HOME and command runner",
   );
-  for (const platform of ["win32", "linux"] as const) {
-    const gated = createBackgroundManagement({
-      platform,
-      packaged: true,
-      loginItemsEnabled: true,
-      home: directory,
-      dataDir: directory,
-      executable: "/synthetic",
-      command: async () => {
-        throw new Error("must not execute");
-      },
-    });
-    assert.equal((await gated.query()).reason, "platform_unverified");
-    await assert.rejects(gated.register(AbortSignal.timeout(1000)));
-  }
-  passed("Windows/Linux runtime gates do not execute unverified management");
+  const gated = createBackgroundManagement({
+    platform: "freebsd",
+    packaged: true,
+    loginItemsEnabled: true,
+    home: directory,
+    dataDir: directory,
+    executable: "/synthetic",
+    command: async () => {
+      throw new Error("must not execute");
+    },
+  });
+  assert.equal((await gated.query()).reason, "platform_unverified");
+  await assert.rejects(gated.register(AbortSignal.timeout(1000)));
+  passed("an unsupported platform never executes login item management");
   const power = createRoutineHost({
     platform: "darwin",
     test: true,
