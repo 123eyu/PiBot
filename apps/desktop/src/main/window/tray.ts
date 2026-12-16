@@ -624,7 +624,12 @@ export function createTray(options: {
 export function notifyBackground(language: Language): boolean {
   if (process.platform === "darwin" || !Notification.isSupported()) return false;
   const t = createTranslator(language);
-  new Notification({ title: t("tray.backgroundTitle"), body: t("tray.backgroundBody") }).show();
+  // GNOME shows no tray icon without the AppIndicator extension, so Linux also says how to get
+  // the window back without one.
+  new Notification({
+    title: t("tray.backgroundTitle"),
+    body: t(process.platform === "linux" ? "tray.backgroundBodyLinux" : "tray.backgroundBody"),
+  }).show();
   return true;
 }
 

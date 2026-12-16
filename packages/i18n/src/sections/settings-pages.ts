@@ -29,6 +29,8 @@ export const settingsPagesZh = {
   "settings.tray.note.mac": "关掉窗口后 Pi Bot 继续在后台运行。在菜单栏里选「完全退出」即可退出。",
   "settings.tray.note.other":
     "关掉窗口后 Pi Bot 继续在后台运行。在托盘菜单里选「完全退出」即可退出。",
+  "settings.tray.note.linux":
+    "关掉窗口后 Pi Bot 继续在后台运行，在顶栏图标的菜单里选「完全退出」即可退出。GNOME 要装 AppIndicator 扩展才看得到这个图标；没装时，从应用列表再次打开 Pi Bot 就能回到窗口。",
   "settings.textScale": "整个软件一起放大缩小，也可以按 {shortcuts}。",
   "settings.proxy.expand": "代理地址和测试连接",
   "settings.networkGroup": "网络",
@@ -204,6 +206,8 @@ export const settingsPagesEn = {
     "Pi Bot keeps running when the window closes. Choose Quit from the menu bar to exit.",
   "settings.tray.note.other":
     "Pi Bot keeps running when the window closes. Choose Quit from the tray menu to exit.",
+  "settings.tray.note.linux":
+    "Pi Bot keeps running when the window closes. Choose Quit completely from its top-bar icon menu to exit. On GNOME the icon only shows with the AppIndicator extension; without it, open Pi Bot again from your app list to get the window back.",
   "settings.textScale": "Changes the size of the whole app. Shortcuts: {shortcuts}.",
   "settings.proxy.expand": "Proxy address and connection test",
   "settings.networkGroup": "Network",

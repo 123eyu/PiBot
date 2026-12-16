@@ -220,7 +220,13 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
           icon="pin"
           tone="neutral"
           label={trayLabel}
-          note={t(mac ? "settings.tray.note.mac" : "settings.tray.note.other")}
+          note={t(
+            mac
+              ? "settings.tray.note.mac"
+              : platform === "linux"
+                ? "settings.tray.note.linux"
+                : "settings.tray.note.other",
+          )}
         >
           {feedback("tray")}
           <Switch

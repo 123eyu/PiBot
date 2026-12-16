@@ -423,6 +423,8 @@ const common = {
   "startup.startingPhase": "正在启动…（{step}）",
   "startup.progress": "启动进度",
   "startup.migrating": "正在更新本机数据",
+  "startup.migratingNote": "升级后第一次打开要整理本机数据，会比平时慢一些，请不要强制退出。",
+  "startup.slow": "比平时慢一些，已经 {seconds} 秒，还在进行，请不要强制退出。",
   "startup.step.recovery": "恢复数据",
   "startup.step.network": "准备网络",
   "startup.step.capabilities": "准备功能",
@@ -607,6 +609,8 @@ const common = {
   "tray.quit": "退出",
   "tray.backgroundTitle": "Pi Bot 仍在后台运行",
   "tray.backgroundBody": "可以从托盘打开 Pi Bot。要完全退出，请使用托盘菜单中的「完全退出」。",
+  "tray.backgroundBodyLinux":
+    "可以从顶栏的 Pi Bot 图标打开它。看不到图标（GNOME 要装 AppIndicator 扩展）时，从应用列表再次打开 Pi Bot 就能回到窗口。",
 } as const;
 
 export const zhSections = {

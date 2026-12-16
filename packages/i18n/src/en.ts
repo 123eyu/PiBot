@@ -456,6 +456,10 @@ const common = {
   "startup.startingPhase": "Starting… ({step})",
   "startup.progress": "Startup progress",
   "startup.migrating": "Updating local data",
+  "startup.migratingNote":
+    "The first start after an update tidies up local data, so it takes longer than usual. Please don’t force-quit.",
+  "startup.slow":
+    "Slower than usual: {seconds} seconds so far and still going. Please don’t force-quit.",
   "startup.step.recovery": "recovering data",
   "startup.step.network": "preparing the network",
   "startup.step.capabilities": "preparing features",
@@ -663,6 +667,8 @@ const common = {
   "tray.backgroundTitle": "Pi Bot is still running in the background",
   "tray.backgroundBody":
     "Open Pi Bot from the tray. To exit completely, choose Quit completely from the tray menu.",
+  "tray.backgroundBodyLinux":
+    "Open Pi Bot from its top-bar icon. If you can't see the icon (GNOME needs the AppIndicator extension), open Pi Bot again from your app list to get the window back.",
 } as const;
 
 export const enSections = {

@@ -111,7 +111,9 @@ export const appMenuZh = {
   "appMenu.update.error.signature": "无法验证新版本的签名",
   "appMenu.update.signatureFailedDetail":
     "这份 Pi Bot 无法核实新版本的签名，更新已停止。请从官网下载完整安装包。",
-  "appMenu.update.error.network": "暂时无法检查更新，请检查网络后重试。",
+  "appMenu.update.error.network": "连不上 pibot.space",
+  "appMenu.update.error.networkDetail":
+    "所以检查不了更新，这不是你的错。如果你平时要开代理才能访问外网，先设置代理再试一次，也可以直接去官网下载。",
   "appMenu.update.error.download": "新版本没有下载完成，请重试。",
   "appMenu.update.error.install": "暂时无法安装这个更新。可以重试，或前往官网下载安装。",
   "appMenu.update.error.unsupported": "这份副本不支持应用内更新，请前往官网下载新版本。",
@@ -286,8 +288,9 @@ export const appMenuEn = {
   "appMenu.update.error.signature": "Couldn’t verify the update’s signature",
   "appMenu.update.signatureFailedDetail":
     "Pi Bot stopped the update because it couldn’t verify the signature against this installed copy. Download the full installer from the official website.",
-  "appMenu.update.error.network":
-    "Couldn’t check for updates. Check your connection and try again.",
+  "appMenu.update.error.network": "Can’t reach pibot.space",
+  "appMenu.update.error.networkDetail":
+    "So Pi Bot couldn’t check for updates. This isn’t your fault: if you normally need a proxy to get online, set one up and try again, or download from the website.",
   "appMenu.update.error.download": "The new version didn’t finish downloading. Try again.",
   "appMenu.update.error.install":
     "Couldn’t install this update. Try again, or download it from the website.",
