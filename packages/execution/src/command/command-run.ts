@@ -36,6 +36,7 @@ import { isWindowsTlsHandshakeFailure } from "../win-native/tls-tools.ts";
 import { wslBubblewrapArgs, wslCommandManifest } from "../wsl/command-manifest.ts";
 import { runWslCommand } from "../wsl/command-process.ts";
 import { createWslNetworkProxy, probeWslProxyTransport } from "../wsl/network-proxy.ts";
+import { namedProtectedReads } from "../wsl/protected-reads.ts";
 import {
   type CommandDependencies,
   type CommandResources,
@@ -348,12 +349,15 @@ async function executePhase(
           onExit: input.onExit,
         });
         const violations = wslProxy?.violations() ?? [];
-        if (violations.length && !signal.aborted) {
+        const hidden = signal.aborted
+          ? []
+          : await namedProtectedReads(input.command, deps.options.systemHome);
+        if ((violations.length || hidden.length) && !signal.aborted) {
           const sandboxBlock = classifySandboxBlock({
             candidates: [],
             signals: [],
             violations,
-            credentials: [],
+            credentials: hidden,
             processes: [],
             homes: [deps.options.systemHome, r.commandHome ?? r.home],
             succeeded: wslResult.exitCode === 0,
