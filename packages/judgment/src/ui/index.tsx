@@ -277,7 +277,7 @@ export function JudgmentSettingsPage() {
               >
                 <Switch
                   label={row.label[lang]}
-                  checked={settings.scenarios[row.id] ?? false}
+                  checked={settings.enabled && (settings.scenarios[row.id] ?? false)}
                   disabled={
                     busy || !peer || !settings.enabled || (row.screenshot && !settings.screenshots)
                   }

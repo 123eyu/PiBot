@@ -89,7 +89,7 @@ export const wslIsolationZh = {
   "permissions.wsl.reason.wsl_import_failed": "导入发行版失败，请重新检测。",
   "permissions.wsl.reason.wsl_initialize_failed": "准备发行版失败，请重新选择。",
   "permissions.wsl.reason.wsl_tools_failed":
-    "常用工具没下载完，隔离还没开启。请检查网络后重试，已下载的部分会保留。",
+    "需要的组件没下载完，隔离还没开启。请检查网络后重试，已下载的部分会保留。",
   "permissions.wsl.reason.wsl_unregister_failed": "没能移除专用发行版，请重新检测。",
   "permissions.wsl.reason.wsl_path_unsupported": "数据目录或工作文件夹不在 WSL 可用的本地盘上。",
   "permissions.wsl.reason.wsl_install_denied": "Windows 管理员确认已取消。",
@@ -270,7 +270,7 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
   "permissions.wsl.reason.wsl_initialize_failed":
     "Setup failed for this distribution. Select it again.",
   "permissions.wsl.reason.wsl_tools_failed":
-    "The common tools did not finish downloading, so isolation is still off. Check your connection and try again. What was already downloaded is kept.",
+    "The components it needs did not finish downloading, so isolation is still off. Check your connection and try again. What was already downloaded is kept.",
   "permissions.wsl.reason.wsl_unregister_failed":
     "The managed distribution could not be removed. Check again.",
   "permissions.wsl.reason.wsl_path_unsupported":

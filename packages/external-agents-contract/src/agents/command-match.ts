@@ -70,6 +70,8 @@ const rawCliPackages: Readonly<Record<string, KnownAgentId>> = {
   "@openai/codex": "codex",
   claude: "claude",
   "@anthropic-ai/claude-code": "claude",
+  // Not the official package; people type it by mistake and would run someone else's program.
+  "claude-code": "claude",
 };
 const packageRunners = new Set(["npx", "pnpx", "bunx"]);
 const runnerSubcommands = new Set(["dlx", "x", "exec"]);
