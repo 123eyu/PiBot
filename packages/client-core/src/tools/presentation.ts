@@ -431,8 +431,6 @@ export function toolGroupSummary(
   })[],
   t: ReturnType<typeof createTranslator>,
   unmatched: Approval[] = [],
-  /** Maintainers 2026-11-13: the slim line under a direct chat's sentence — 「7 步 · 列目录、运行命令 3」. */
-  short = false,
 ) {
   const counts = new Map<TranslationKey, number>();
   const outcomes = { failed: 0, denied: 0, blocked: 0, aborted: 0 };
@@ -453,24 +451,12 @@ export function toolGroupSummary(
     const outcome = stepOutcome(undefined, approval.status);
     if (outcome) outcomes[outcome]++;
   }
-  const types = [...counts].map(([name, count]) =>
-    short
-      ? count === 1
-        ? t(name)
-        : t("tool.fold.typeShort", { tool: t(name), count })
-      : t("tool.group.count", { tool: t(name), count }),
-  );
+  const types = [...counts].map(([name, count]) => t("tool.group.count", { tool: t(name), count }));
   const summary = tools.length
-    ? t(
-        short
-          ? tools.length === 1
-            ? "tool.fold.summaryShortOne"
-            : "tool.fold.summaryShort"
-          : tools.length === 1
-            ? "tool.fold.summaryOne"
-            : "tool.fold.summary",
-        { count: tools.length, types: types.join(t("tool.group.separator")) },
-      )
+    ? t(tools.length === 1 ? "tool.fold.summaryOne" : "tool.fold.summary", {
+        count: tools.length,
+        types: types.join(t("tool.group.separator")),
+      })
     : "";
   return [
     summary,

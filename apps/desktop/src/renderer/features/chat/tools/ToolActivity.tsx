@@ -162,14 +162,9 @@ export function ToolActivity({
     !!sandboxNotices(runId, step.tool.toolCallId)?.length;
   const pinned = grouped.filter(isPinned);
   const folded = grouped.filter((step) => !isPinned(step));
-  // During a live turn with 2+ steps, collapse ordinary completed steps into one sleek progress
-  // row while keeping the active running step, pending approvals, and error/blocked steps prominent.
-  const liveFoldActive =
-    !ended && steps.length >= 2 && (folded.length > 0 || settledUnmatched.length > 0);
-  const showGroup = (!ended && !liveFoldActive) || expanded || focusesStep;
-  const liveFoldCount = showGroup
-    ? grouped.length + settledUnmatched.length
-    : folded.length + settledUnmatched.length;
+  // While the Bot works every step stays one line in order; they fold only once the reply ends
+  // (into the receipt, or into one 「做了 N 步」 line between split replies).
+  const showGroup = !ended || expanded || focusesStep;
   const renderStep = (step: (typeof steps)[number], forceOpen = false, executing = false) => (
     <ToolCallRow
       key={step.tool.toolCallId}
@@ -284,37 +279,32 @@ export function ToolActivity({
       {/* Steps read in order: finished ones first, then the one waiting for you or running. */}
       {showHistory && (grouped.length > 0 || settledUnmatched.length > 0) && (
         <>
-          {(ended || liveFoldActive) && (
+          {ended && (
             <button
               type="button"
-              className={`${styles.groupToggle} ${lively.fold} ${
-                liveFoldActive ? lively.liveFold : slim ? lively.slim : ""
-              }`}
+              className={`${styles.groupToggle} ${lively.fold} ${slim ? lively.slim : ""}`}
               aria-expanded={showGroup}
               aria-controls={contentId}
               onClick={() => setExpanded((value) => !value)}
             >
               <Icon
                 name="chevron"
-                size={liveFoldActive || slim ? 13 : undefined}
+                size={slim ? 13 : undefined}
                 style={{ transform: showGroup ? undefined : "rotate(-90deg)" }}
               />
-              {liveFoldActive ? (
-                <span className={lively.liveFoldLabel}>
-                  {t(showGroup ? "tool.fold.liveHide" : "tool.fold.liveCompleted", {
-                    count: liveFoldCount,
-                  })}
-                </span>
-              ) : (
-                <span>
-                  {toolGroupSummary(
-                    grouped.map((step) => ({ ...step.tool, approval: step.approval })),
-                    t,
-                    settledUnmatched,
-                    slim,
-                  )}
-                </span>
-              )}
+              <span>
+                {slim
+                  ? didStepsLine(
+                      grouped.length + settledUnmatched.length,
+                      grouped.filter((step) => step.tool.status === "error").length,
+                      t,
+                    )
+                  : toolGroupSummary(
+                      grouped.map((step) => ({ ...step.tool, approval: step.approval })),
+                      t,
+                      settledUnmatched,
+                    )}
+              </span>
             </button>
           )}
           {/* An opened step's detail belongs under the group's title, not above it. */}
@@ -378,4 +368,10 @@ export function ToolActivity({
           ))}
     </div>
   );
+}
+
+/** The quiet line between split replies (and under the last one until its receipt is out). */
+function didStepsLine(count: number, failed: number, t: ReturnType<typeof useT>) {
+  const did = t("tool.fold.did", { count });
+  return failed ? `${did}${t("tool.fold.didFailed", { count: failed })}` : did;
 }

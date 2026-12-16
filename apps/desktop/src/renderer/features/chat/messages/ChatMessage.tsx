@@ -45,12 +45,14 @@ import { Button, Card, Icon } from "@pibot/ui";
 import { GitInstallCard, TurnCard } from "@pibot/workspaces/ui";
 import { type CSSProperties, memo, type ReactNode, useCallback, useMemo, useState } from "react";
 import { RunReceipt } from "../../receipt/RunReceipt.tsx";
+import { useRunReceipt } from "../../receipt/receipt-store.ts";
 import styles from "../chat.module.css";
 import { BackgroundFinished } from "../status/BackgroundFinished.tsx";
 import { BackgroundCommandLine } from "../status/BackgroundLine.tsx";
 import { InterruptedRecovery } from "../status/InterruptedRecovery.tsx";
 import { ModelRecovery } from "../status/ModelRecovery.tsx";
 import { RunActivityLine } from "../status/RunActivityLine.tsx";
+import { StoppedContinue } from "../status/StoppedContinue.tsx";
 import { useBackgroundRun } from "../status/use-background-run.ts";
 import type { ApprovalDecision } from "../tools/ApprovalCard.tsx";
 import { BotMessageRecords } from "../tools/BotMessageRecords.tsx";
@@ -128,6 +130,8 @@ interface ChatMessageProps {
   turn?: {
     continued: boolean;
     last: boolean;
+    /** No reply of this run has said anything before this one. */
+    leading?: boolean;
     tools?: Message["tools"];
     parts?: readonly Message[];
     /** Maintainers 2026-11-13 (layout A): every file the turn delivered, by the reply that sent it. */
@@ -178,13 +182,25 @@ export const ChatMessage = memo(function ChatMessage({
   const navigation = useNavigation();
   const replyMenu = useMessageReplyMenu(message, name, preview, turn?.origin);
   const messageActions = useMessageActions();
-  const [stoppedReceiptMessage, setStoppedReceiptMessage] = useState<string | null>(null);
   const [receiptOwnsSteps, setReceiptOwnsSteps] = useState(false);
+  // Steps a run took before its first words: once the turn's receipt is out (under a later reply,
+  // which lists every step of the turn), they live there instead of in a line above the reply.
+  const stepsBeforeWords =
+    !preview &&
+    !!turn?.leading &&
+    !turn.last &&
+    !heading &&
+    !imageActor?.groupId &&
+    message.role === "assistant" &&
+    message.status !== "streaming" &&
+    !message.content.trim();
+  const turnReceipt = useRunReceipt(
+    peer,
+    stepsBeforeWords ? (message.runId ?? undefined) : undefined,
+  ).data;
+  const stepsInTurnReceipt =
+    !!turnReceipt && turnReceipt.outcome !== "running" && turnReceipt.messageId !== message.id;
   const [retryingKeychain, setRetryingKeychain] = useState(false);
-  const onReceiptStoppedChange = useCallback(
-    (stopped: boolean) => setStoppedReceiptMessage(stopped ? message.id : null),
-    [message.id],
-  );
   // An external agent that never started did no work; no receipt for that send.
   const runId =
     message.role === "assistant" &&
@@ -245,7 +261,6 @@ export const ChatMessage = memo(function ChatMessage({
           files={!embedded}
           attachments={Boolean(turn?.attachments?.length || receiptMessage.attachments?.length)}
           agent={agentFacts}
-          onStoppedChange={onReceiptStoppedChange}
           onReady={historical ? setReceiptOwnsSteps : undefined}
           steps={historical}
           stepCount={recorded.length}
@@ -270,7 +285,6 @@ export const ChatMessage = memo(function ChatMessage({
       focusToolCallId,
       endCard,
       agentFacts,
-      onReceiptStoppedChange,
     ],
   );
   if (silentWake(message)) return null;
@@ -439,7 +453,7 @@ export const ChatMessage = memo(function ChatMessage({
         decide={decideApproval}
         focusToolCallId={focusToolCallId}
         slim={stepsAfterText}
-        receiptOwnsSteps={receiptOwnsSteps}
+        receiptOwnsSteps={receiptOwnsSteps || stepsInTurnReceipt}
       />
     );
   return (
@@ -883,20 +897,21 @@ export const ChatMessage = memo(function ChatMessage({
           (interrupted ? (
             !preview && <InterruptedRecovery message={message} botId={message.botId ?? botId} />
           ) : (
-            // A reply the user stopped reads as a band carrying its model action.
+            // A reply the user stopped says so and offers to go on; a group stop keeps its cause.
             <div className={`${styles.band} ${styles.stoppedBand}`} data-tone="warn">
               <span className={styles.notice}>
                 {runErrorText(stoppedGroupCause, t) ??
                   t(
                     // Only say text was kept when there is some (a stop before any words keeps none).
-                    !message.content.trim()
-                      ? "chat.stoppedEmpty"
-                      : !preview && stoppedReceiptMessage === message.id
-                        ? "chat.stoppedPreserved"
-                        : "chat.stopped",
+                    !message.content.trim() ? "chat.stoppedEmpty" : "chat.stoppedByYou",
                   )}
               </span>
-              {!preview && <ModelRecovery message={message} bot={bot} />}
+              {!preview &&
+                (imageActor?.groupId || heading ? (
+                  <ModelRecovery message={message} bot={bot} />
+                ) : (
+                  <StoppedContinue message={message} bot={bot} />
+                ))}
             </div>
           ))}
         {footer}

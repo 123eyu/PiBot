@@ -79,15 +79,24 @@ function turnPositions(list: readonly HistoryMessage[]) {
   // Maintainers 2026-11-13 (layout A): files delivered by one unbroken stretch of replies sit in the
   // end card of that stretch (a stretch, not the run: a message in between starts a new card).
   let files: NonNullable<TurnPosition["attachments"]> = [];
+  // Whether a reply of this stretch has said anything yet: steps before the first words belong
+  // to the receipt under the reply, not to a line above it.
+  let spoken = false;
   list.forEach((message, index) => {
     if (message.role !== "assistant" || !message.runId) return;
-    if (!sameRun(list[index - 1], message)) files = [];
+    if (!sameRun(list[index - 1], message)) {
+      files = [];
+      spoken = false;
+    }
+    const leading = !spoken;
+    if (message.content.trim()) spoken = true;
     if (message.attachments?.length)
       files.push({ messageId: message.id, attachments: message.attachments });
     const last = !sameRun(message, list[index + 1]);
     result.set(message.id, {
       continued: sameRun(list[index - 1], message),
       last,
+      leading,
       origin: origins.get(message.runId),
       receipt: receipts.get(message.id),
       ...(last
