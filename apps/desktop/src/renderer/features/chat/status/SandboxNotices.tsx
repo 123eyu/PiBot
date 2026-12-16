@@ -72,6 +72,8 @@ export function SandboxBlockLine({ notices }: { notices: readonly BlockWarning[]
         ? ` (${block.program})`
         : "";
     const localService = block.kind === "local_service" || block.kind === "system_service";
+    // Nothing the person can change opens these, so no settings button: only the explanation.
+    const hardLimit = block.kind === "protected_read" || block.kind === "protected_path";
     const service =
       block.kind === "system_service"
         ? systemServiceLabel(block.target, t)
@@ -135,7 +137,8 @@ export function SandboxBlockLine({ notices }: { notices: readonly BlockWarning[]
             </button>
           </>
         )}
-        {!block.website && !approval && !block.rerun && (
+        {hardLimit && !block.rerun && <> · {t("tool.sandboxHardLimit")}</>}
+        {!block.website && !approval && !block.rerun && !hardLimit && (
           <div className={styles.sandboxRecovery}>
             <span>{t("tool.sandboxRecoveryPrompt")}</span>
             <span className={styles.sandboxRecoveryActions}>

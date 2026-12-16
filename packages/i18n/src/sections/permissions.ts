@@ -713,6 +713,7 @@ export const permissionsZh = {
   "tool.sandboxSeePermissions": "查看权限设置",
   "tool.sandboxRecoveryPrompt": "安全隔离拦截了这次操作，可调整权限或沙箱外运行设置后重试",
   "tool.sandboxAllowOutside": "前往放行沙箱外重试",
+  "tool.sandboxHardLimit": "这里始终受保护，规则和审批都不能放开",
   "tool.sandboxAllowNetwork": "前往联网权限放行",
   "tool.sandboxBotPermissions": "查看此 Bot 权限",
   "tool.website.add": "允许访问 {domain}…",
@@ -1565,6 +1566,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.sandboxRecoveryPrompt":
     "Safety isolation blocked this step. Adjust permissions or outside-sandbox rules, then retry.",
   "tool.sandboxAllowOutside": "Allow outside-sandbox retry",
+  "tool.sandboxHardLimit": "Always protected; no rule or approval can open it",
   "tool.sandboxAllowNetwork": "Allow in Network permissions",
   "tool.sandboxBotPermissions": "Open Bot permissions",
   "tool.website.add": "Allow access to {domain}…",

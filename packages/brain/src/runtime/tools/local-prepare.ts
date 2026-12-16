@@ -657,6 +657,7 @@ async function prepareToolCurrent(
   const botData = remote
     ? undefined
     : {
+        dataDir: local.deps.dataDir,
         roots: [
           join(local.deps.dataDir, "bots"),
           join(local.deps.dataDir, "groups"),

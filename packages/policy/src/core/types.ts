@@ -409,7 +409,12 @@ export interface EvaluationInput {
    * would have handed another Bot's data over for good. `allowed` names the roots of the
    * current Bot and group that stay readable inside the same layout.
    */
-  botData?: { roots: readonly string[]; allowed: readonly string[] };
+  botData?: {
+    roots: readonly string[];
+    allowed: readonly string[];
+    /** Pi Bot's whole data directory; a command outside the sandbox may never name a file in it. */
+    dataDir?: string;
+  };
   boundary?: WorkspaceSnapshot;
   cwd?: string;
   botId: string;

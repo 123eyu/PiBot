@@ -99,6 +99,8 @@ export interface RequestFacts {
   publishCommand?: string;
   /** Windows system-TLS tool that cannot complete HTTPS inside srt-win; asks once outside sandbox. */
   windowsTlsTool?: string;
+  /** The command names Pi Bot's own data; it may only run inside the sandbox, which hides it. */
+  namesPiBotData?: boolean;
   /** Target was explicitly shared by the person in this task (read or backed-up edit). */
   userReferenced?: boolean;
 }
@@ -1137,10 +1139,12 @@ async function commandFacts(
       ? scriptPreauthScope(analysis, context.cwd)
       : undefined;
   const publishCommand = detectPublishCommand(analysis, command, context.platform);
+  const namesPiBotData = await namesOwnData(analysis, input, context);
   return {
     result,
     scope,
     incomplete,
+    ...(namesPiBotData ? { namesPiBotData } : {}),
     ...(scriptScope ? { scriptScope } : {}),
     ...(publishCommand ? { publishCommand } : {}),
   };
@@ -1218,6 +1222,46 @@ async function readScripts(paths: readonly string[], context: PathContext) {
   }
   return scripts;
 }
+/**
+ * A run outside the sandbox has nothing left that hides Pi Bot's keys, database and the other
+ * Bots' files, so a rule the person wrote (`head *`) or a card must not open them either. Every
+ * literal word counts, not only the reads analysis knows: `sqlite3 <db>` names the file too.
+ */
+async function namesOwnData(
+  analysis: CommandAnalysis,
+  input: EvaluationInput,
+  context: PathContext,
+) {
+  const data = input.botData;
+  if (!data?.dataDir || input.outsideSandbox?.status !== "eligible") return false;
+  const api = pathApi(context.platform);
+  const words = analysis.commands.flatMap((entry) =>
+    [entry.program, ...entry.args].map((word) => word.replace(/^--?[\w-]+=/, "")),
+  );
+  const named = [
+    ...new Set([
+      ...analysis.reads,
+      ...analysis.writes,
+      ...words
+        .filter((word) => /[\\/]/.test(word) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(word))
+        .map((word) => api.resolve(context.cwd, expandHome(word, context.home))),
+    ]),
+  ];
+  const canonical = async (paths: readonly string[]) =>
+    (
+      await Promise.all(paths.map(async (path) => (await canonicalPath(path, context)).path))
+    ).filter((path) => path);
+  const roots = [data.dataDir, ...(await canonical([data.dataDir]))];
+  const own = [...data.allowed, ...(await canonical(data.allowed)), ...context.roots];
+  const within = (entries: readonly string[], path: string) =>
+    entries.some((root) => containsPath(root, path, context.platform));
+  for (const path of named) {
+    const real = (await canonicalPath(path, context)).path || path;
+    if ([path, real].some((entry) => within(roots, entry) && !within(own, entry))) return true;
+  }
+  return false;
+}
+
 async function resolveCommandPaths(
   paths: string[],
   context: PathContext,

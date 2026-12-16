@@ -270,6 +270,20 @@ export function finishShared(
         input.outsideSandbox.automatic ?? [],
         options.platform,
       );
+    if (
+      prepared.namesPiBotData &&
+      (automatic ||
+        input.request.outsideSandbox === true ||
+        (input.outsideSandbox?.status === "eligible" &&
+          (fixedOutsideCommand(result.analysis, options.platform) ||
+            listedOutsideCommand(
+              input.request.command,
+              result.analysis,
+              input.outsideSandbox.listed,
+              options.platform,
+            ))))
+    )
+      return deny(result, "sensitive_path", trace, "boundary");
     if (automatic) result.facts.push({ kind: "warning", value: "sandbox_outside_auto" });
     // Programs that need the person's own login or bypass the proxy go straight to
     // the outside-sandbox card instead of a doomed sandboxed try; a command the person had
