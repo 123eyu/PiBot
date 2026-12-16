@@ -442,7 +442,7 @@ export const remoteEn = {
     "{name} is connected. Turn on “Let Bots operate this phone” on the phone to continue.",
   "remote.phoneControl.setupPhoneEnabled": "{name} has phone control enabled.",
   "remote.phoneControl.setupIphone":
-    "You can operate the iPhone screen when a phone connection tool is installed on your computer. Fixed actions through Shortcuts are coming.",
+    "You can operate the iPhone screen when a phone connection tool is installed on your computer. Fixed actions such as sending a message or setting an alarm use Shortcuts; add them on the phone under Devices › Capabilities.",
   "remote.phoneControl.confirmTitle": "Let Bots operate \u201c{name}\u201d?",
   "remote.phoneControl.confirmBody":
     "What they can do: see the phone's current screen (notifications and dialogs included), tap, type, swipe, go back and open apps.\nAlways asked first: sending, paying, deleting, ordering, calling, installing, opening links that leave the app and changing settings.\nNever touched: banking, wallet, payment and password-manager apps, and password or code fields.\nHow to stop: stop the round in Pi Bot; you can also press Stop on the phone or touch the phone to pause it until you tap Continue.\nWhere to undo: Settings \u2192 Remote access \u2192 Bots operating phones, turn this switch off.",

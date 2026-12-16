@@ -406,7 +406,7 @@ export const remoteZh = {
     "{name} 已连接，还没在手机上打开「让 Bot 操作这台手机」。",
   "remote.phoneControl.setupPhoneEnabled": "{name} 已在手机上开启操作权限。",
   "remote.phoneControl.setupIphone":
-    "电脑上装有手机连接工具时，可以操作 iPhone 屏幕。通过快捷指令执行固定动作的功能稍后推出。",
+    "电脑上装有手机连接工具时，可以操作 iPhone 屏幕。发信息、设闹钟等固定动作用快捷指令完成，在手机「设备」页的「能力」里添加。",
   "remote.phoneControl.confirmTitle": "允许 Bot 操作「{name}」？",
   "remote.phoneControl.confirmBody":
     "能做什么：看这台手机当前的屏幕（包括通知和弹窗），点按、输入、滑动、返回、打开 App。\n每次都会问你：发送、付款、删除、下单、打电话、安装、打开外部链接、改设置。\n永远不碰：银行、钱包、支付、密码管理类 App，以及密码和验证码输入框。\n怎么停：在 Pi Bot 里停止这一轮；也可以在手机上按停止，或直接触摸手机让它先暂停，点「继续」再接着做。\n在哪撤回：设置 › 远程访问 › Bot 操作手机，关掉这个开关。",
