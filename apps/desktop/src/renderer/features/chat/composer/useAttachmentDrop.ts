@@ -4,13 +4,27 @@ function hasFiles(event: DragEvent | ReactDragEvent) {
   return event.dataTransfer?.types.includes("Files") ?? false;
 }
 
+/**
+ * Chromium shows how many files are being dragged but keeps their names and sizes hidden until
+ * the drop, so the overlay can only check the count; size problems are named right after the drop.
+ */
+function fileCount(event: DragEvent) {
+  const items = event.dataTransfer?.items;
+  if (!items) return 0;
+  let count = 0;
+  for (const item of items) if (item.kind === "file") count++;
+  return count;
+}
+
 export function useAttachmentDrop(add: (files: File[]) => Promise<void>, enabled = true) {
   const root = useRef<HTMLElement>(null);
   const depth = useRef(0);
   const [dragging, setDragging] = useState(false);
+  const [count, setCount] = useState(0);
   const reset = useCallback(() => {
     depth.current = 0;
     setDragging(false);
+    setCount(0);
   }, []);
   useEffect(() => {
     if (!enabled) {
@@ -33,6 +47,7 @@ export function useAttachmentDrop(add: (files: File[]) => Promise<void>, enabled
       event.preventDefault();
       depth.current++;
       setDragging(true);
+      setCount(fileCount(event));
     };
     // Chromium's default file drop navigates, including drops outside the chat target.
     const over = (event: DragEvent) => {
@@ -82,6 +97,7 @@ export function useAttachmentDrop(add: (files: File[]) => Promise<void>, enabled
   return {
     root,
     dragging,
+    count,
     handlers: {
       onDragOver(event: ReactDragEvent<HTMLElement>) {
         if (!enabled || !hasFiles(event)) return;

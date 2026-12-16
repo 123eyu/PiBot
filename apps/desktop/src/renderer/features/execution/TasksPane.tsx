@@ -2,7 +2,7 @@ import type { LiveRunActivity } from "@pibot/client-core";
 import type { ExecutionMode } from "@pibot/protocol";
 import { useNavigation, useT } from "@pibot/renderer-kit";
 import { Button, Icon, OneLineText, StatusDot } from "@pibot/ui";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BackgroundCommands } from "./BackgroundCommands.tsx";
 import { BudgetPanel } from "./BudgetPanel.tsx";
 import { CollectionActions } from "./CollectionActions.tsx";
@@ -44,6 +44,24 @@ export function TasksPane({
     prior = useRef<string | undefined>(undefined),
     handledReveal = useRef(0);
   const [flashed, setFlashed] = useState<string>();
+  // Bots in this topic known to have run; the topic receipt has nothing to show until one has.
+  const [ran, setRan] = useState<{ conversationId?: string; bots: ReadonlySet<string> }>({
+    bots: new Set(),
+  });
+  const conversationId = workspace?.conversationId;
+  const runKnown = useCallback(
+    (botId: string, hasRun: boolean) =>
+      setRan((current) => {
+        const same = current.conversationId === conversationId;
+        if (same && current.bots.has(botId) === hasRun) return current;
+        const bots = new Set(same ? current.bots : []);
+        if (hasRun) bots.add(botId);
+        else bots.delete(botId);
+        return { conversationId, bots };
+      }),
+    [conversationId],
+  );
+  const topicHasRun = ran.conversationId === conversationId && ran.bots.size > 0;
   const reveal = workspace?.planReveal;
   useEffect(() => {
     if (selected?.taskId) root.current?.querySelector<HTMLElement>("button")?.focus();
@@ -255,13 +273,19 @@ export function TasksPane({
               <BudgetPanel
                 settings={topic.settings}
                 openLimits={() => openBotPanel(topic.botId, "details", true)}
+                onRunKnown={(hasRun) => runKnown(topic.botId, hasRun)}
               />
             )}
           </section>
         ))}
       {workspace.conversationId && (
         <>
-          <TopicReceipt key={workspace.conversationId} conversationId={workspace.conversationId} />
+          {topicHasRun && (
+            <TopicReceipt
+              key={workspace.conversationId}
+              conversationId={workspace.conversationId}
+            />
+          )}
           {workspace.topics.map((topic) => (
             <ExecutionArchive
               key={topic.botId}

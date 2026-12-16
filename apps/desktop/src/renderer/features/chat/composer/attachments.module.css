@@ -75,6 +75,17 @@
   font-weight: 600;
   font-size: var(--font-size-card-title);
 }
+.dropCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok);
+  font-size: var(--font-size-secondary);
+  font-weight: 500;
+}
+.dropCount[data-over] {
+  color: var(--warn);
+}
 .issues {
   display: flex;
   flex-direction: column;

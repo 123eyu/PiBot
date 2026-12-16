@@ -2,6 +2,7 @@ import { activeComputerState, computerStateText, useComputerStates } from "@pibo
 import { type MethodResults, RpcError, RpcErrorCodes, type SidebarEntry } from "@pibot/protocol";
 import {
   hostPlatform,
+  LayoutHint,
   useAction,
   useNavigation,
   useRpc,
@@ -21,7 +22,6 @@ import {
   shortcutAriaKeys,
 } from "@pibot/ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LayoutHint } from "../../app/layout-hints.tsx";
 import { useRuntimeHealth } from "../../app/runtime-health.ts";
 import { AppMenu } from "../app-menu/AppMenu.tsx";
 import { ConversationImportDialog } from "../app-menu/conversation-import/ConversationImportDialog.tsx";

@@ -1,4 +1,4 @@
-import { hostPlatform, useT } from "@pibot/renderer-kit";
+import { hostPlatform, LayoutHint, useT } from "@pibot/renderer-kit";
 import {
   CloseButton,
   formatShortcut,
@@ -9,7 +9,6 @@ import {
 } from "@pibot/ui";
 import { ChangesHeaderActions, ChangesIcon } from "@pibot/workspaces/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LayoutHint } from "../../app/layout-hints.tsx";
 import styles from "./side-pane.module.css";
 import type { SidePaneControl, SidePaneTab } from "./use-side-pane.ts";
 

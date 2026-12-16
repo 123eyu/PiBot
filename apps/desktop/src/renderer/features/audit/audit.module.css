@@ -26,10 +26,10 @@
   font-size: var(--font-size-page-title);
   font-weight: 700;
 }
-.header h1:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 4px;
+.header h1:focus {
+  /* Focused on navigation only so screen readers announce the page; it is not a control, and
+     a ring around the large title spilled over the subtitle below it. */
+  outline: none;
 }
 .lead {
   padding-left: 42px;

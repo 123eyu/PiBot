@@ -49,14 +49,15 @@ function localIsoDate(value: string): string {
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 }
-function formatCompactDuration(ms: number, language: string): string | null {
+function formatCompactDuration(ms: number, t: ReturnType<typeof useSettings>["t"]): string | null {
   const sec = Math.floor(ms / 1000);
   if (sec <= 0) return null;
-  if (sec < 60) return language === "zh" ? `${sec} 秒` : `${sec}s`;
-  const min = Math.floor(sec / 60);
-  const rem = sec % 60;
-  if (language === "zh") return rem > 0 ? `${min} 分 ${rem} 秒` : `${min} 分钟`;
-  return rem > 0 ? `${min}m ${rem}s` : `${min}m`;
+  if (sec < 60) return t("routines.duration.seconds", { seconds: sec });
+  const minutes = Math.floor(sec / 60);
+  const seconds = sec % 60;
+  return seconds > 0
+    ? t("routines.duration.minutesSeconds", { minutes, seconds })
+    : t("routines.duration.minutes", { minutes });
 }
 
 export function RunRow({
@@ -82,7 +83,7 @@ export function RunRow({
   // Daily period keys (`YYYY-MM-DD`) duplicate the date already shown in `formattedTime`;
   // keep periodKey only when it adds information (weekly/monthly periods or another zone's date).
   const showPeriod = !!run.periodKey && run.periodKey !== localIsoDate(run.scheduledFor);
-  const duration = formatCompactDuration(run.activeMs, language);
+  const duration = formatCompactDuration(run.activeMs, t);
   const summaryText = run.summary ? routineSummary(run.summary) : "";
 
   const copySummary = () => {

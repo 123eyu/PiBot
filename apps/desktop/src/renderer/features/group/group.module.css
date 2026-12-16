@@ -448,14 +448,31 @@ button.taskSource:focus-visible,
   flex: none;
   color: var(--text2);
 }
-.memberAdd {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* The add tile sits last in the member grid, drawn like an empty avatar. */
+.memberAddMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1.5px dashed var(--b2);
+  border-radius: 50%;
+  color: var(--text2);
 }
-.memberAdd > :first-child {
-  flex: 1;
-  min-width: 0;
+.memberAddTile:hover:not(:disabled) .memberAddMark {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.memberCandidates {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
 }
 .memberBack {
   align-self: flex-start;
@@ -1509,22 +1526,6 @@ button.taskSource:focus-visible,
 .memberEdit > .note {
   margin: 0;
 }
-.stack > .memberAdd {
-  padding: 10px 10px 10px 12px;
-  border-radius: 14px;
-  background: var(--card);
-  box-shadow: var(--shadow-soft);
-}
-.memberAdd > .memberJoin {
-  flex: none;
-  background: color-mix(in srgb, var(--chat-c, var(--avatar-teal)) 18%, transparent);
-  color: var(--chat-ink, var(--ink-teal));
-  font-weight: 600;
-}
-.memberAdd > .memberJoin:disabled {
-  background: var(--tert);
-  color: var(--text2);
-}
 .stack > .confirm {
   border: 0;
   box-shadow: var(--shadow-soft);
@@ -1721,8 +1722,20 @@ button.taskSource:focus-visible,
   color: var(--text);
   animation: mentionIn var(--dur-small) var(--ease-out);
 }
+/* Rounds and pause moved here from the header: after flying in, the bar glows once. */
+.runBar:has(+ [data-layout-hint="groupRunBar"]) {
+  animation: run-bar-moved var(--dur-pulse) var(--ease-out) var(--dur-upgrade);
+}
+@keyframes run-bar-moved {
+  40% {
+    box-shadow:
+      var(--shadow-soft),
+      0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .runBar {
+  .runBar,
+  .runBar:has(+ [data-layout-hint="groupRunBar"]) {
     animation: groupFadeIn var(--dur-reduced-motion) ease-out;
   }
 }

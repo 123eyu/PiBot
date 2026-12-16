@@ -319,9 +319,12 @@ export function GroupConversationView({
     data.identityReady &&
     !readonly &&
     !target.draftId &&
+    // A run waiting for an approval or an answer is still live and still stoppable; leaving it
+    // out hid the stop button for exactly the runs people most often want to end.
     data.runs.some(
       (run) =>
-        run.groupId === target.groupId && (run.status === "running" || run.status === "queued"),
+        run.groupId === target.groupId &&
+        (run.status === "running" || run.status === "queued" || run.status === "waiting"),
     );
   const stopAll = () => {
     if (!canStop || !groupConversationId) return;

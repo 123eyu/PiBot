@@ -17,7 +17,6 @@ import { useDisplayConversation } from "../../app/startup-display.tsx";
 import { AutoCheckFolderMenu } from "../autocheck/AutoCheckFolderMenu.tsx";
 import { ChatHeader } from "../chat/ChatHeader.tsx";
 import chatStyles from "../chat/chat.module.css";
-import { ComposerTools } from "../chat/composer/ComposerTools.tsx";
 import { groupDraftKey, useDraftTopicOptions } from "../chat/composer/composer-drafts.tsx";
 import { MessageReplyProvider } from "../chat/messages/MessageReply.tsx";
 import { userBubbleStyle } from "../chat/messages/user-bubble.ts";
@@ -766,7 +765,7 @@ export function GroupChat({
                     : {}),
                 }}
                 topicTools={
-                  <ComposerTools openRequest={folderRequest}>
+                  <>
                     <div className={chatStyles.composerFolder}>
                       {folderControl}
                       {isDraft && (
@@ -774,7 +773,7 @@ export function GroupChat({
                       )}
                     </div>
                     <div className={chatStyles.composerModel}>{modelControl}</div>
-                  </ComposerTools>
+                  </>
                 }
                 statusBar={
                   !readonly && !isDraft && data.identityReady ? (

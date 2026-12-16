@@ -164,6 +164,12 @@ export const appMenuZh = {
   "layoutHint.tasks": "要你处理的事项移到了任务面板最上面。",
   "layoutHint.receipt": "工作收据移到了回复下面这一行。点击就能看明细。",
   "layoutHint.receiptSteps": "做过的步骤收进了这一行。点明细能按顺序查看。",
+  "layoutHint.messageToolbar": "复制、引用、重新回答在这里，右键菜单还在。",
+  "layoutHint.groupRunBar": "轮数和暂停从顶部移到了这条运行条上。",
+  "layoutHint.routineSwitch": "停用改成了右边的开关；现在运行一次在开关旁边，编辑和删除在 ⋯ 里。",
+  "layoutHint.todoCheckbox": "点圆圈就算完成；编辑、交给 Bot 和删除在 ⋯ 里。",
+  "layoutHint.runSteps": "运行账本改叫「在记录里看每一步」，点它看这次运行做过的每一步。",
+  "layoutHint.updateCard": "新版本的提示移到了左下角，下好后点「重启」就能更新。",
 } as const;
 export const appMenuEn = {
   "layoutHint.dismiss": "Got it",
@@ -174,6 +180,17 @@ export const appMenuEn = {
   "layoutHint.receipt": "The work receipt is now below the reply. Select it for details.",
   "layoutHint.receiptSteps":
     "Completed steps moved into this receipt. Open its details to see them in order.",
+  "layoutHint.messageToolbar":
+    "Copy, quote and answer again are here; the right-click menu still works.",
+  "layoutHint.groupRunBar": "Rounds and pause moved from the header to this run bar.",
+  "layoutHint.routineSwitch":
+    "Turn a routine off with its switch; Run now sits next to it, and edit and delete are under ⋯.",
+  "layoutHint.todoCheckbox":
+    "Select the circle to complete; edit, hand off and delete are under ⋯.",
+  "layoutHint.runSteps":
+    "The run ledger is now “View steps in Log”; select it to see every step of this run.",
+  "layoutHint.updateCard":
+    "Update notices moved to the bottom left; once one is downloaded, choose Restart to update.",
   "appMenu.feedbackRepository": "GitHub repository",
   "appMenu.feedbackTitle": "Title",
   "appMenu.feedbackOpen": "Open on GitHub",

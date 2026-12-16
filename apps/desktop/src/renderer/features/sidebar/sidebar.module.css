@@ -461,7 +461,9 @@
   padding: 0 var(--sidebar-inset) 12px;
 }
 .shortcuts .shortcut {
-  flex: 1 1 0;
+  /* Sized from their labels so a short one (记录 / Log) lends room to a long one (Routines),
+     which otherwise cut off at the default width in English. */
+  flex: 1 1 auto;
   min-width: 0;
   height: 36px;
   min-height: 36px;
@@ -558,9 +560,6 @@
     gap: 3px;
     font-size: var(--font-size-small);
   }
-  .shortcuts .shortcut > svg {
-    display: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .count {
@@ -633,6 +632,10 @@
   color: var(--text2);
 }
 @container app-sidebar (width < 250px) {
+  /* Below 250 px the three pills keep only their words so they stay on one line. */
+  .shortcuts .shortcut > svg {
+    display: none;
+  }
   .footer {
     padding-inline: 8px;
   }

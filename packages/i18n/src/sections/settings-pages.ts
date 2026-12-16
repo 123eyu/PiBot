@@ -65,7 +65,7 @@ export const settingsPagesZh = {
   "settings.permissions.isolationStatus": "已开启",
   "settings.permissions.sandboxRemembered": "记住的授权",
   "settings.browser.fallback":
-    "优先使用你的浏览器。扩展连不上时改用 Bot 浏览器。打开接管即可自己操作。",
+    "优先使用你的浏览器。扩展连不上时改用 Bot 浏览器。点「我来操作」就能自己操作。",
   "settings.problemCount": "{count} 项需要处理",
   "settings.modelCatalog": "添加厂商",
   "settings.modelUntested": "没测过",
@@ -244,7 +244,7 @@ export const settingsPagesEn = {
   "settings.permissions.isolationStatus": "On",
   "settings.permissions.sandboxRemembered": "Remembered permissions",
   "settings.browser.fallback":
-    "Uses your browser first. If the extension cannot connect, it uses the Bot browser. Choose Take over to operate it yourself.",
+    "Uses your browser first. If the extension cannot connect, it uses the Bot browser. Choose Take control to operate it yourself.",
   "settings.problemCount": "{count} needs attention",
   "settings.modelCatalog": "Add provider",
   "settings.modelUntested": "Untested",

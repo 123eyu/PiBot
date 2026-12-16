@@ -1,6 +1,13 @@
 import { AgentIsolationProvider } from "@pibot/external-agents/ui";
 import { en, zh } from "@pibot/i18n";
-import { useNavigation, useRpc, useSettings, useT, useWorkspace } from "@pibot/renderer-kit";
+import {
+  LayoutHintsProvider,
+  useNavigation,
+  useRpc,
+  useSettings,
+  useT,
+  useWorkspace,
+} from "@pibot/renderer-kit";
 import { RoutineOverlay, routineTarget, useRoutineNavigation } from "@pibot/routines/ui";
 import { TeamOverlays } from "@pibot/teams/ui";
 import { Card, Logo, ThemeProvider } from "@pibot/ui";
@@ -30,7 +37,6 @@ import styles from "../page.module.css";
 import { BrowserPorts } from "./browser-ports.tsx";
 import { ConnectorsPorts } from "./connectors-ports.tsx";
 import { DisplaySizeProvider } from "./display-size.tsx";
-import { LayoutHintsProvider } from "./layout-hints.tsx";
 import { NavigationProvider } from "./navigation.tsx";
 import { RoutinesPorts } from "./routines-ports.tsx";
 import { RpcProvider } from "./rpc.tsx";

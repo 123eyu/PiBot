@@ -159,13 +159,12 @@ export const chatZh = {
   "errors.task_workplace_changed":
     "子任务记录的工作文件夹已不是同一个文件夹（被移动、替换或无法确认身份），没有继续运行。请确认文件夹后重新派发。",
   "chat.sendOptions": "发送选项",
-  "chat.composerSettings": "对话设置",
   "chat.addition.steer": "立即补充当前任务",
   "chat.addition.followUp": "等当前任务结束后处理",
   "chat.additionHint.steer": "在当前步骤后的安全边界补充，不会瞬间打断或另开任务。",
   "chat.additionHint.followUp": "等当前回复和工具工作结束后，在同一任务中继续处理。",
   "chat.additionWaiting": "先处理审批；这条消息会在审批处理后作为新请求发送。",
-  "chat.runQueued": "{name} · 排队中",
+  "chat.runQueued": "{name} · 排在后面",
   "chat.additionState.queued": "等待送入当前任务",
   "chat.additionState.queuedFollowUp": "等待任务结束后处理",
   "chat.addition.switchToFollowUp": "改为等任务结束后",
@@ -259,6 +258,9 @@ export const chatZh = {
   "attachments.dropRecipient": "松手就附给 {name}",
   "attachments.dropLimits": "最多 {count} 个文件，每个不超过 {mb} MB",
   "attachments.dropLimits.one": "最多 {count} 个文件，不超过 {mb} MB",
+  "attachments.dropCount": "{count} 个文件，没超过个数",
+  "attachments.dropCount.one": "1 个文件",
+  "attachments.dropTooMany": "拖了 {count} 个，一次最多 {max} 个，多出的 {extra} 个会留在外面",
   "attachments.readProgress": "正在读取 {name}",
   "attachments.pending": "待发送的附件",
   "attachments.remove": "移除 {name}",
@@ -279,8 +281,8 @@ export const chatZh = {
   "attachments.unsupported":
     "暂不支持这种文件。支持文本、代码、PDF、Word、Excel、PowerPoint、RTF、OpenDocument、图片及常见音视频文件。",
   "attachments.imageUnsupported": "当前模型不支持这项图片能力，请选择支持当前模式的模型。",
-  "attachments.imageTooLarge": "单张图片不能超过 10 MB。",
-  "attachments.fileTooLarge": "单个文件不能超过 20 MB。",
+  "attachments.imageTooLarge": "太大（图片最多 10 MB），会留在外面。",
+  "attachments.fileTooLarge": "太大（文件最多 20 MB），会留在外面。",
   "attachments.invalid": "附件无效，请检查文件名、类型和内容。文本文件须为 UTF-8。",
   "attachments.readFailed": "无法读取这个附件，请重新选择。",
   "attachments.reading": "正在读取附件…",
@@ -530,7 +532,6 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "errors.task_workplace_changed":
     "The child task's working folder is no longer the same folder (moved, replaced, or its identity can't be confirmed), so it didn't run. Check the folder and dispatch again.",
   "chat.sendOptions": "Send options",
-  "chat.composerSettings": "Conversation settings",
   "chat.addition.steer": "Add to the current task",
   "chat.addition.followUp": "Handle after the current task",
   "chat.additionHint.steer":
@@ -539,7 +540,7 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
     "Handled in the same task after the current reply and tool work finish.",
   "chat.additionWaiting":
     "Handle the approval first; this message will be sent as a new request after it is resolved.",
-  "chat.runQueued": "{name} · Queued",
+  "chat.runQueued": "{name} · Up next",
   "chat.additionState.queued": "Waiting to enter the current task",
   "chat.additionState.queuedFollowUp": "Waiting until the current task ends",
   "chat.addition.switchToFollowUp": "Handle after the task instead",
@@ -644,6 +645,9 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "attachments.dropRecipient": "Drop to attach to {name}",
   "attachments.dropLimits": "Up to {count} files, {mb} MB each",
   "attachments.dropLimits.one": "Up to {count} file, {mb} MB",
+  "attachments.dropCount": "{count} files, within the count",
+  "attachments.dropCount.one": "1 file",
+  "attachments.dropTooMany": "Dragged {count}; up to {max} go at a time, so {extra} will stay out",
   "attachments.readProgress": "Reading {name}",
   "attachments.pending": "Pending attachments",
   "attachments.remove": "Remove {name}",
@@ -665,8 +669,8 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
     "This file type is not supported yet. Use text, code, PDF, Word, Excel, PowerPoint, RTF, OpenDocument, images, or common audio and video files.",
   "attachments.imageUnsupported":
     "The current model doesn’t support images. Choose an image-capable model in Settings.",
-  "attachments.imageTooLarge": "Each image must be 10 MB or smaller.",
-  "attachments.fileTooLarge": "Each file must be 20 MB or smaller.",
+  "attachments.imageTooLarge": "Too large (images up to 10 MB); it stays out.",
+  "attachments.fileTooLarge": "Too large (files up to 20 MB); it stays out.",
   "attachments.invalid":
     "Invalid attachment. Check the name, type, and content. Text files must use UTF-8.",
   "attachments.readFailed": "Couldn’t read this attachment. Select it again.",

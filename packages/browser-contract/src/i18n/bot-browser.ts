@@ -23,11 +23,11 @@ export const botBrowserZh = {
   "botBrowser.compatMoved": "Google 兼容模式的完整说明移到了「为什么」。",
   "botBrowser.reload": "刷新",
   "botBrowser.loading": "加载中",
-  "botBrowser.takeover": "我来接管",
-  "botBrowser.handBack": "继续让{name}做",
-  "botBrowser.takeoverBanner": "你接管了浏览器。你的操作不截图、不交给模型；{name}在等你。",
+  "botBrowser.takeover": "我来操作",
+  "botBrowser.handBack": "交还给{name}",
+  "botBrowser.takeoverBanner": "现在由你操作浏览器。你的操作不截图、不交给模型；{name}在等你。",
   "botBrowser.takeoverWindowBanner":
-    "网页已在单独的窗口里打开，像平时用浏览器一样在那里操作，完成后点「继续让{name}做」。你的操作不交给模型。",
+    "网页已在单独的窗口里打开，像平时用浏览器一样在那里操作，完成后点「交还给{name}」。你的操作不交给模型。",
   "botBrowser.showWindow": "显示窗口",
   // The Bot-at-work pill over the page picture; {step} counts the run's steps so far.
   "botBrowser.overlay.label": "{name}的控制条",
@@ -61,7 +61,7 @@ export const botBrowserZh = {
     "Google 不允许在 Bot 浏览器里登录 Google 账号。可以打开 Google 兼容模式再试一次，或改用官方 Google 连接。",
   "botBrowser.googleSigninRefusedCompatOn":
     "已开启 Google 兼容模式，但 Google 仍拒绝了这次登录。要用 Google 服务请改用官方 Google 连接；登录别的网站请使用该网站自己的账号。",
-  "botBrowser.takeoverStatus": "已接管 {time} · 登录状态会留在{name}的浏览器里",
+  "botBrowser.takeoverStatus": "你在操作 {time} · 登录状态会留在{name}的浏览器里",
   "botBrowser.statusWorking": "{name}正在使用浏览器",
   "botBrowser.statusIdle": "{name}用完了浏览器 · 10 分钟没用会自动关掉页面",
   "botBrowser.statusSleeping": "页面已关掉省内存 · {name}下次用浏览器时会恢复",
@@ -69,7 +69,7 @@ export const botBrowserZh = {
   "botBrowser.footnote":
     "窄屏画面每秒最多 2 帧、放大或接管时 5 帧，收起后不再取帧 · 和你的浏览器完全分开，没有你的登录",
   "botBrowser.emptyTitle": "{name}现在没在用浏览器。",
-  "botBrowser.emptyBody": "它打开网页时，实时画面会显示在这里，可以随时接管。",
+  "botBrowser.emptyBody": "它打开网页时，实时画面会显示在这里，你随时可以自己来操作。",
   "botBrowser.waitingFrame": "正在取画面…",
   "botBrowser.loadFailed":
     "这个页面没有打开（{error}），画面是空白的出错页。检查网络或代理设置后重新加载。",
@@ -79,7 +79,7 @@ export const botBrowserZh = {
   "botBrowser.paused": "画面已暂停",
   "botBrowser.unavailable": "这台电脑上暂时不能显示浏览器画面。",
   "botBrowser.failed": "操作没成功，请稍后再试。",
-  "botBrowser.notTakenOver": "先点「接管」再操作页面。",
+  "botBrowser.notTakenOver": "先点「我来操作」再操作页面。",
   "botBrowser.invalidAddress": "只能打开 http 或 https 网址。",
   "botBrowser.view": "{name}的浏览器画面",
   "botBrowser.pill": "浏览器",
@@ -103,10 +103,10 @@ export const botBrowserZh = {
   "botBrowser.audit.debuggerPurpose.wait_request": "等待了网页请求",
   "botBrowser.audit.debuggerPurpose.type_trusted": "用可信输入填写了文字",
   "botBrowser.newTab": "新标签页",
-  "botBrowser.sleeping": "已休眠 · 点一下恢复",
+  "botBrowser.sleeping": "页面先休息了 · 点一下恢复",
   "botBrowser.sleepingBody":
-    "页面空闲时关掉以节省内存，标签都记着。点一下、开始接管或 Bot 下次用浏览器时会按原样恢复。",
-  "botBrowser.sleepingTab": "已休眠：{title}",
+    "页面空闲时先关掉省内存，标签和登录状态都还在。点一下、你来操作或 Bot 下次用浏览器时都会按原样恢复。",
+  "botBrowser.sleepingTab": "先休息了：{title}",
   "botBrowser.waking": "正在恢复…",
   "botBrowser.botActing": "{name}正在用这个标签页，稍等再刷新或后退",
   "botBrowser.openBlank": "打开新标签页",
@@ -214,12 +214,12 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.compatMoved": "The full explanation for Google compatibility is now under “Why?”",
   "botBrowser.reload": "Reload",
   "botBrowser.loading": "Loading",
-  "botBrowser.takeover": "Take over",
-  "botBrowser.handBack": "Let {name} continue",
+  "botBrowser.takeover": "Take control",
+  "botBrowser.handBack": "Hand back to {name}",
   "botBrowser.takeoverBanner":
-    "You've taken over the browser. Nothing you do is screenshotted or sent to the model; {name} is waiting for you.",
+    "You're in control of the browser. Nothing you do is screenshotted or sent to the model; {name} is waiting for you.",
   "botBrowser.takeoverWindowBanner":
-    "The page is open in its own window. Use it there like any browser, then choose “Let {name} continue”. Nothing you do is sent to the model.",
+    "The page is open in its own window. Use it there like any browser, then choose “Hand back to {name}”. Nothing you do is sent to the model.",
   "botBrowser.showWindow": "Show window",
   "botBrowser.overlay.label": "{name}'s controls",
   "botBrowser.overlay.working": "Using the browser",
@@ -252,7 +252,7 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
     "Google doesn't allow signing in from the Bot browser. Turn on Google compatibility mode to try again, or use the official Google connection.",
   "botBrowser.googleSigninRefusedCompatOn":
     "Google still declined sign-in with compatibility mode on. Use Pi Bot's official Google connection for Google services, or sign in with another option.",
-  "botBrowser.takeoverStatus": "Taken over for {time} · Sign-ins stay in {name}'s browser",
+  "botBrowser.takeoverStatus": "You're in control · {time} · Sign-ins stay in {name}'s browser",
   "botBrowser.statusWorking": "{name} is using the browser",
   "botBrowser.statusIdle": "{name} is done with the browser · Pages close after 10 minutes unused",
   "botBrowser.statusSleeping":
@@ -262,7 +262,7 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
     "Up to 2 frames per second in the sidebar, 5 when enlarged or taken over, none while hidden · Separate from your browser, with none of your sign-ins",
   "botBrowser.emptyTitle": "{name} isn't using the browser right now.",
   "botBrowser.emptyBody":
-    "When it opens a web page, a live view shows up here and you can take over at any time.",
+    "When it opens a web page, a live view shows up here and you can take control at any time.",
   "botBrowser.waitingFrame": "Getting the view…",
   "botBrowser.loadFailed":
     "This page didn't load ({error}), so the view shows a blank error page. Check the network or proxy settings, then reload.",
@@ -272,7 +272,7 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.paused": "View paused",
   "botBrowser.unavailable": "The browser view isn't available on this computer yet.",
   "botBrowser.failed": "That didn't work. Try again in a moment.",
-  "botBrowser.notTakenOver": "Take over first to use the page.",
+  "botBrowser.notTakenOver": "Choose Take control first to use the page.",
   "botBrowser.invalidAddress": "Only http and https addresses can be opened.",
   "botBrowser.view": "{name}'s browser view",
   "botBrowser.pill": "Browser",
@@ -296,10 +296,10 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.audit.debuggerPurpose.wait_request": "Waited for a page request",
   "botBrowser.audit.debuggerPurpose.type_trusted": "Typed text as trusted input",
   "botBrowser.newTab": "New tab",
-  "botBrowser.sleeping": "Asleep · click to restore",
+  "botBrowser.sleeping": "The page is resting · click to restore",
   "botBrowser.sleepingBody":
-    "Idle pages were closed to save memory; the tabs are remembered. Click, take over, or let the Bot use the browser to bring them back as they were.",
-  "botBrowser.sleepingTab": "Asleep: {title}",
+    "Idle pages close to save memory; your tabs and sign-ins are kept. Click, take control, or let the Bot use the browser to bring them back as they were.",
+  "botBrowser.sleepingTab": "Resting: {title}",
   "botBrowser.waking": "Restoring…",
   "botBrowser.botActing": "{name} is using this tab; reload or go back in a moment",
   "botBrowser.openBlank": "Open a new tab",

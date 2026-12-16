@@ -12,10 +12,9 @@ import {
   resolveGroupMentions,
   slashHelpRequest,
 } from "@pibot/protocol";
-import { BotAvatar, useNavigation, useT, useWorkspace } from "@pibot/renderer-kit";
+import { BotAvatar, LayoutHint, useNavigation, useT, useWorkspace } from "@pibot/renderer-kit";
 import { Button, Icon, IconButton } from "@pibot/ui";
 import { type MutableRefObject, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { LayoutHint } from "../../../app/layout-hints.tsx";
 import chatStyles from "../../chat/chat.module.css";
 import { AdditionQueueStrip } from "../../chat/composer/AdditionQueueStrip.tsx";
 import {
@@ -25,6 +24,7 @@ import {
   AttachmentIssues,
   AttachmentProgress,
 } from "../../chat/composer/Attachments.tsx";
+import { ComposerControls } from "../../chat/composer/ComposerControls.tsx";
 import {
   groupDraftKey,
   useComposerDraft,
@@ -159,6 +159,7 @@ export function GroupComposer({
     };
   };
   const id = useId();
+  const inputHintId = `${id}-input-hint`;
   const [text, setText] = useComposerDraft(
     controller.peer,
     groupDraftKey(
@@ -450,7 +451,7 @@ export function GroupComposer({
       className={`${chatStyles.composerArea} ${styles.composerArea}`}
       aria-label={t("group.send")}
     >
-      <AttachmentDropOverlay active={drop.dragging} name={dropTargetName} />
+      <AttachmentDropOverlay active={drop.dragging} name={dropTargetName} count={drop.count} />
       <RunStatusNotice peer={controller.peer} messages={messages} />
       {additionTargetError && (
         <p role="alert" className={chatStyles.notice}>
@@ -596,7 +597,7 @@ export function GroupComposer({
               readOnly={disabled || attachments.reading}
               value={text}
               placeholder={nextReply.text ? "" : composerPlaceholder}
-              aria-describedby={nextReply.id}
+              aria-describedby={[inputHintId, nextReply.id].filter(Boolean).join(" ")}
               aria-label={composerPlaceholder}
               aria-autocomplete="list"
               aria-controls={
@@ -677,7 +678,7 @@ export function GroupComposer({
               }}
             />
           </NextReplyField>
-          <div className={chatStyles.composerControls}>
+          <ComposerControls>
             <AttachmentButton disabled={disabled || attachments.reading} add={attachments.add} />
             <ModeSwitch
               modeControl={{
@@ -715,6 +716,8 @@ export function GroupComposer({
                   variant="primary"
                   className={chatStyles.composerButton}
                   label={t("group.send")}
+                  title={t("chat.inputHint")}
+                  aria-describedby={inputHintId}
                   disabled={
                     disabled || attachments.reading || (!text.trim() && !attachments.drafts.length)
                   }
@@ -749,10 +752,12 @@ export function GroupComposer({
                 </IconButton>
               )}
             </div>
-          </div>
+          </ComposerControls>
         </form>
       </div>
-      <span className={chatStyles.hint}>{t("chat.inputHint")}</span>
+      <span className={chatStyles.inputHint} id={inputHintId}>
+        {t("chat.inputHint")}
+      </span>
     </section>
   );
 }

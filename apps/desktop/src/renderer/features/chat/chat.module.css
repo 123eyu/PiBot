@@ -220,26 +220,21 @@
   min-inline-size: 0;
   padding-bottom: 1px;
 }
+/* After flying in from the header (--dur-upgrade), the moved toolbar glows once. */
 .composerArea:has([data-layout-hint="composer"]) .composerControls {
-  animation: chat-controls-moved var(--dur-pulse) var(--ease-out);
+  border-radius: var(--radius-row);
+  animation: chat-controls-moved var(--dur-pulse) var(--ease-out) var(--dur-upgrade);
 }
 @keyframes chat-controls-moved {
   40% {
     background: var(--tert);
-    transform: translateY(calc(-0.5 * var(--move-menu)));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .composerArea:has([data-layout-hint="composer"]) .composerControls {
     animation: none;
   }
-}
-.composerTools,
-.composerToolsContent {
-  display: contents;
-}
-.composerToolsToggle.composerToolsToggle {
-  display: none;
 }
 .composerActions {
   display: flex;
@@ -1064,10 +1059,15 @@
   font-size: var(--font-size-small);
   color: var(--text2);
 }
-.hint {
-  text-align: center;
-  font-size: var(--font-size-small);
-  color: var(--text2);
+/* The Enter / Shift+Enter keys are named in the send button's tooltip; this copy is only for
+   screen readers, so the composer no longer carries a permanent line of key help. */
+.inputHint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 @keyframes blink {
   to {
@@ -1495,29 +1495,14 @@
   .composerControls {
     gap: 4px;
   }
-  .composerTools:has(.composerFolder:not(:empty), .composerModel:not(:empty)) .composerToolsToggle {
-    display: inline-flex;
+  /* Narrow chats keep every control one click away: the folder shrinks to its icon (its name
+     stays in the tooltip and accessible name) and thinking shows its short level. */
+  .composerFolder {
+    flex: none;
   }
-  .composerToolsContent {
+  .composerFolder [data-folder-trigger-text],
+  .composerFolder [data-folder-trigger-chevron] {
     display: none;
-  }
-  .composerToolsContent[data-open] {
-    position: absolute;
-    z-index: 2;
-    inset-block-end: calc(100% + 4px);
-    inset-inline-start: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-    max-inline-size: 100%;
-    padding: 6px;
-    border: 1px solid var(--b1);
-    border-radius: var(--radius-card);
-    background: var(--card);
-  }
-  .composerFolder,
-  .composerModel {
-    max-inline-size: none;
   }
 }
 

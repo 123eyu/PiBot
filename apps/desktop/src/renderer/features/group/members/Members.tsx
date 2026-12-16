@@ -1,9 +1,17 @@
 import type { ChatPeer } from "@pibot/client-core";
 import { UnisolatedBadge } from "@pibot/external-agents/ui";
 import type { Workplaces } from "@pibot/protocol";
-import { AppSelect, BotAvatar, useAction, useT, useWorkspace, waitRpc } from "@pibot/renderer-kit";
+import {
+  BotAvatar,
+  useAction,
+  useNavigation,
+  useT,
+  useWorkspace,
+  waitRpc,
+} from "@pibot/renderer-kit";
 import { Button, Icon, IconTile } from "@pibot/ui";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
+import { newChatDialog } from "../../workspace/new-chat/new-chat-dialog.ts";
 import type { GroupSnapshot } from "../data.ts";
 import styles from "../group.module.css";
 import { MemberOverview } from "./MemberOverview.tsx";
@@ -22,7 +30,9 @@ export function GroupMembers({
   const t = useT();
   const catalog = useWorkspace();
   const action = useAction();
-  const [selected, setSelected] = useState("");
+  const { showDialog } = useNavigation();
+  const [adding, setAdding] = useState(false);
+  const candidatesId = useId();
   const [removing, setRemoving] = useState<string>();
   const [viewing, setViewing] = useState<string>();
   const [notice, setNotice] = useState(false);
@@ -61,7 +71,7 @@ export function GroupMembers({
     );
     if (result?.id === group.id) {
       setRemoving(undefined);
-      setSelected("");
+      setAdding(false);
       await refresh();
     }
   };
@@ -152,7 +162,55 @@ export function GroupMembers({
             </div>
           );
         })}
+        <div className={styles.member}>
+          <button
+            type="button"
+            className={`${styles.memberOpen} ${styles.memberAddTile}`}
+            aria-expanded={candidates.length ? adding : undefined}
+            aria-controls={adding && candidates.length ? candidatesId : undefined}
+            disabled={action.busy || data.error || !data.membersReady}
+            onClick={() => {
+              setRemoving(undefined);
+              if (candidates.length) setAdding(!adding);
+              else if (catalog.hasMoreBots) void catalog.moreBots();
+              // With every Bot already here, the only way to grow the group is a new Bot.
+              else showDialog(() => newChatDialog("bot"));
+            }}
+          >
+            <span className={styles.memberAddMark} aria-hidden="true">
+              <Icon name="plus" size={20} />
+            </span>
+            <span className={styles.memberName}>
+              <strong>{t("group.addMemberTile")}</strong>
+              {!candidates.length && !catalog.hasMoreBots && (
+                <small>{t("group.createBotFirst")}</small>
+              )}
+            </span>
+          </button>
+        </div>
       </div>
+      {adding && !!candidates.length && (
+        <fieldset
+          id={candidatesId}
+          className={styles.memberCandidates}
+          aria-label={t("group.chooseMember")}
+        >
+          {candidates.map((bot) => (
+            <button
+              key={bot.id}
+              type="button"
+              className={styles.memberOpen}
+              disabled={action.busy || data.error}
+              onClick={() => void mutate(bot.id, false)}
+            >
+              <BotAvatar bot={bot} label={bot.name} size={28} />
+              <span className={styles.memberName}>
+                <strong>{bot.name}</strong>
+              </span>
+            </button>
+          ))}
+        </fieldset>
+      )}
       {removing && (
         <fieldset className={styles.confirm} aria-label={t("group.confirm")}>
           <IconTile icon="trash" tone="red" />
@@ -173,37 +231,6 @@ export function GroupMembers({
           </Button>
         </fieldset>
       )}
-      <form
-        className={styles.memberAdd}
-        aria-label={t("group.chooseMember")}
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (candidates.some((b) => b.id === selected)) void mutate(selected, false);
-        }}
-      >
-        <AppSelect
-          hideLabel
-          label={t(
-            candidates.length
-              ? "group.chooseMember"
-              : catalog.hasMoreBots
-                ? "group.loadMemberOptions"
-                : "group.noCandidates",
-          )}
-          value={candidates.some((bot) => bot.id === selected) ? selected : ""}
-          disabled={action.busy || !candidates.length || data.error}
-          change={setSelected}
-          options={candidates.map((bot) => ({ value: bot.id, label: bot.name }))}
-        />
-        <Button
-          type="submit"
-          variant="pill"
-          className={styles.memberJoin}
-          disabled={!candidates.some((b) => b.id === selected) || action.busy || data.error}
-        >
-          {t("group.join")}
-        </Button>
-      </form>
       {catalog.hasMoreBots && (
         <Button variant="ghost" disabled={action.busy} onClick={() => void catalog.moreBots()}>
           {t("group.moreMembers")}

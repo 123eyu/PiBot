@@ -1,15 +1,18 @@
 import type { BudgetSnapshot, ExecutionSettings } from "@pibot/protocol";
 import { useRpc, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./execution.module.css";
 
 export function BudgetPanel({
   settings,
   openLimits,
+  onRunKnown,
 }: {
   settings: ExecutionSettings;
   openLimits?(): void;
+  /** Tells the pane whether this topic has had a run, so empty topics show no usage folds. */
+  onRunKnown?(hasRun: boolean): void;
 }) {
   const t = useT();
   const { peer } = useRpc();
@@ -60,6 +63,15 @@ export function BudgetPanel({
       for (const stop of off) stop();
     };
   }, [peer, settings.botId, settings.conversationId, refresh]);
+  const hasRun = budget === undefined ? undefined : budget !== null;
+  const notify = useRef(onRunKnown);
+  notify.current = onRunKnown;
+  useEffect(() => {
+    if (hasRun !== undefined) notify.current?.(hasRun);
+  }, [hasRun]);
+  // Before the first run there is nothing to count; the fold appears once a run starts (the
+  // budget event above), and a load failure still shows so it can be retried.
+  if (!failed && !budget) return null;
   return (
     <details className={styles.paneFold}>
       <summary>

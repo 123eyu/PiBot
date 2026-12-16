@@ -347,6 +347,20 @@
   flex-direction: column;
   gap: 8px;
 }
+/* The update card moved to the sidebar: after flying in it glows once beside its notice. */
+.noticeStack:has([data-layout-hint="updateCard"]) > :first-child {
+  animation: update-card-moved var(--dur-pulse) var(--ease-out) var(--dur-upgrade);
+}
+@keyframes update-card-moved {
+  40% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .noticeStack:has([data-layout-hint="updateCard"]) > :first-child {
+    animation: none;
+  }
+}
 .notice {
   box-sizing: border-box;
   min-inline-size: 0;

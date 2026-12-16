@@ -1,6 +1,13 @@
 import { toBuiltinLanguage } from "@pibot/i18n";
 import type { DesktopUpdateState } from "@pibot/protocol";
-import { useNavigation, useRpc, useSettings, useT } from "@pibot/renderer-kit";
+import {
+  LayoutHint,
+  useLayoutHintFlight,
+  useNavigation,
+  useRpc,
+  useSettings,
+  useT,
+} from "@pibot/renderer-kit";
 import {
   ActionCard,
   type ActionCardAction,
@@ -539,6 +546,13 @@ function SidebarUpdateNotice() {
   const t = useT(),
     { state, noticeHeld, skippedVersion } = useUpdates();
   const [details, setDetails] = useState(false);
+  const stack = useRef<HTMLDivElement>(null);
+  // Update prompts used to rise in the window's bottom-right corner.
+  useLayoutHintFlight(
+    "updateCard",
+    stack,
+    () => new DOMRect(window.innerWidth - window.innerWidth / 4, window.innerHeight - 96, 0, 0),
+  );
   const showUpdate = !!(
     state?.notice &&
     !noticeHeld &&
@@ -547,10 +561,11 @@ function SidebarUpdateNotice() {
   );
   if (!showUpdate && !details) return null;
   return (
-    <div className={styles.noticeStack}>
+    <div ref={stack} className={styles.noticeStack}>
       {showUpdate && state && (
         <UpdateStatus state={state} place="notice" details={() => setDetails(true)} />
       )}
+      {showUpdate && <LayoutHint kind="updateCard" />}
       {details && (
         <AppDialog
           kind="updates"
