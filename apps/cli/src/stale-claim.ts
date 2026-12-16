@@ -5,6 +5,7 @@ import { lstat, open, unlink } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { join } from "node:path";
 import { sameFile } from "@pibot/execution/file-identity";
+import { claimOwnerGone } from "@pibot/execution/process-identity";
 import { z } from "zod";
 
 const CLAIM_LIMIT = 4096;
@@ -13,16 +14,6 @@ const Claim = z.strictObject({
   version: z.literal(1),
   container: z.literal(true).optional(),
 });
-
-function processGone(pid: number) {
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch (error) {
-    // EPERM means a process with that PID exists under another user: never treat it as gone.
-    return (error as NodeJS.ErrnoException).code === "ESRCH";
-  }
-}
 
 /** A live brain always answers on its control socket; refused or missing means nobody listens. */
 async function socketSilent(path: string, signal: AbortSignal) {
@@ -77,7 +68,8 @@ export async function removeStaleClaim(root: string, path: string, volumeLocked:
     // ambiguous, since old native and container installations wrote the same record format.
     const ownerGone = claim.container
       ? volumeLocked
-      : processGone(claim.pid) || (volumeLocked && claim.pid === process.pid);
+      : (volumeLocked && claim.pid === process.pid) ||
+        (await claimOwnerGone(claim.pid, Number(before.mtimeMs)));
     if (!ownerGone) return false;
     if (!(await socketSilent(join(root, "brain.sock"), AbortSignal.timeout(1500)))) return false;
     const current = await lstat(path, { bigint: true });

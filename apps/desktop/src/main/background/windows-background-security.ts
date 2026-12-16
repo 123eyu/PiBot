@@ -2,6 +2,7 @@ import { type BigIntStats, constants } from "node:fs";
 import { lstat, open, realpath, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { type ExactStatIdentity, sameFile } from "@pibot/execution/file-identity";
+import { windowsProcessStartScript } from "@pibot/execution/process-identity";
 import type { Logger } from "@pibot/observability";
 import {
   BackgroundDescriptorSchema,
@@ -308,6 +309,22 @@ export function createWindowsBackgroundSecurity(options: {
     discovery,
     /** The warm PowerShell, for other fixed startup reads (display language). */
     powershell: worker,
+    /** Start time from the warm PowerShell; undefined (unknown) whenever it cannot be read. */
+    async processStart(pid: number, signal?: AbortSignal) {
+      try {
+        await worker?.whenReady(signal ?? AbortSignal.timeout(POWERSHELL_START_TIMEOUT_MS));
+        const active = AbortSignal.any([
+          AbortSignal.timeout(WINDOWS_SECURITY_TIMEOUT_MS),
+          ...(signal ? [signal] : []),
+        ]);
+        const value = Number(await execute(windowsProcessStartScript(pid), active));
+        return Number.isFinite(value) && value > 0 ? value : undefined;
+      } catch {
+        // The caller keeps treating the process as the owner, so an unread time is safe.
+        signal?.throwIfAborted();
+        return undefined;
+      }
+    },
     async createPrivateFile(directory: string, path: string, signal?: AbortSignal) {
       signal?.throwIfAborted();
       if (dirname(path) !== directory) throw new Error("background_created_file_unknown");
