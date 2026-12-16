@@ -124,8 +124,11 @@ export const RunReceipt = memo(function RunReceipt({
     attachments,
     stepCount,
     failedSteps,
+    // A command still running will change this line when it ends; say so, so it isn't read as final.
     background: background.pending
-      ? t(background.waiting ? "background.receiptWaiting" : "background.continued")
+      ? background.waiting && background.running
+        ? t("background.receiptRunning", { count: background.running })
+        : t(background.waiting ? "background.receiptWaiting" : "background.continued")
       : undefined,
   });
   const summary = line.map((part) => part.text).join(" · ");
@@ -450,6 +453,14 @@ export const RunReceipt = memo(function RunReceipt({
                                     <RevealFileButton
                                       className={styles.reveal}
                                       source={{ runId, path: row.filePath }}
+                                    />
+                                  </div>
+                                ) : row.revealPath ? (
+                                  <div className={styles.rowActions}>
+                                    <RevealFileButton
+                                      className={styles.reveal}
+                                      source={{ runId, path: row.revealPath }}
+                                      label={t("receipt.delivery.folder")}
                                     />
                                   </div>
                                 ) : action ? (

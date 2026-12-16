@@ -42,6 +42,11 @@ export interface ReceiptChip {
 export interface ReceiptRow {
   /** A recorded output lookup key, never inferred from the formatted value. */
   filePath?: string;
+  /**
+   * A recorded output file inside the row's folder: revealing it opens that folder, since the
+   * host only reveals paths the run recorded (never a folder the renderer names).
+   */
+  revealPath?: string;
   /** Stable within its section (labels repeat, e.g. one row per changed file). */
   key: string;
   label: string;
@@ -301,11 +306,26 @@ function deliveryRows(r: RunReceipt, t: T): Row[] {
   ];
   if (delivery.fixRounds)
     rows.push({
-      label: t("receipt.delivery.fixRounds"),
-      value: `${delivery.fixRounds} / ${delivery.maxFixRounds}`,
+      label: "",
+      value: t("receipt.delivery.fixRounds", {
+        count: delivery.fixRounds,
+        max: delivery.maxFixRounds,
+      }),
     });
-  if (delivery.folder)
-    rows.push({ label: t("receipt.delivery.folder"), value: delivery.folder, code: true });
+  if (delivery.folder) {
+    const folder = delivery.folder.replace(/[\\/]+$/, "");
+    const inside = r.outputs.files.find(
+      (file) =>
+        file.kind !== "delete" &&
+        file.path.replaceAll("\\", "/").startsWith(`${folder.replaceAll("\\", "/")}/`),
+    );
+    rows.push({
+      label: t("receipt.delivery.folderLabel"),
+      value: delivery.folder,
+      code: true,
+      ...(inside ? { revealPath: inside.path } : {}),
+    });
+  }
   for (const item of delivery.items) rows.push(deliveryItemRow(item, t));
   return rows;
 }

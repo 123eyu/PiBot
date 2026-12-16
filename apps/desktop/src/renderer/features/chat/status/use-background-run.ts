@@ -16,5 +16,6 @@ export function useBackgroundRun(botId: string | undefined, runId: string | null
       (row.status === "running" && ["automatic", "waiting"].includes(row.continuation ?? "")) ||
       (row.continuation === "resumed" && row.continuationPending),
   );
-  return { commands, pending, waiting };
+  const running = commands.filter((row) => row.status === "running").length;
+  return { commands, pending, waiting, running };
 }

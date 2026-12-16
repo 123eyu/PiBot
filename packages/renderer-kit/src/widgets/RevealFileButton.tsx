@@ -26,11 +26,14 @@ export function RevealFileButton({
   disabled = false,
   className,
   compact = false,
+  label,
 }: {
   source: RevealFileSource;
   disabled?: boolean;
   className?: string;
   compact?: boolean;
+  /** Where revealing a file stands for opening its folder (a receipt's output folder). */
+  label?: string;
 }) {
   const { peer } = useRpc();
   const t = useT();
@@ -105,7 +108,7 @@ export function RevealFileButton({
           ) : (
             <Icon name="folder" size={14} />
           )}
-          {t(revealFileLabel())}
+          {label ?? t(revealFileLabel())}
         </Button>
       )}
       {failed && (
