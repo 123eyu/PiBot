@@ -1831,8 +1831,48 @@ const GRANTS_AT = 6;
  */
 export function approvedUnchanged(current: PreparedTool, original: PreparedTool, approved: string) {
   if (toolFingerprint(current) === approved) return true;
-  if (toolFingerprint(current, original.authorization) !== approved) return false;
+  const asApproved = siteRemembered(current, original) ?? current;
+  if (toolFingerprint(asApproved, original.authorization) !== approved) return false;
   return authorizationUnchanged(original.authorization, current.authorization);
+}
+
+/** Notes the policy adds or drops on its own once the site of a command card is allowed. */
+const SITE_NOTES = new Set(["command_network_confirmation", "incomplete_analysis"]);
+
+/**
+ * "Don't ask again" on a command card stores its one site. Judged again, the call no longer needs
+ * that question: its note and the offered grant are gone, which used to read as a changed
+ * permission, so the command just allowed was refused. The call as approved is returned when
+ * nothing else differs and the command still reaches exactly the sites the card covered.
+ */
+function siteRemembered(current: PreparedTool, original: PreparedTool): PreparedTool | undefined {
+  const { result } = original;
+  const next = current.result;
+  if (
+    result.reason !== "command_network_confirmation" ||
+    result.grantScope?.kind !== "domain" ||
+    next.reason === result.reason
+  )
+    return undefined;
+  const facts = (value: PolicyResult) =>
+    JSON.stringify(
+      value.facts.filter((fact) => fact.kind !== "warning" || !SITE_NOTES.has(fact.value)),
+    );
+  const network = (value: PolicyResult) =>
+    value.commandNetwork?.allowAll === false
+      ? JSON.stringify([...value.commandNetwork.domains].sort())
+      : undefined;
+  if (facts(next) !== facts(result) || !network(next) || network(next) !== network(result))
+    return undefined;
+  return {
+    ...current,
+    result: {
+      ...next,
+      facts: result.facts,
+      grantScope: result.grantScope,
+      commandNetwork: result.commandNetwork,
+    },
+  };
 }
 
 /**
