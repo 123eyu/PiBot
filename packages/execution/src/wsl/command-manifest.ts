@@ -79,14 +79,16 @@ function literalMounts(manifest: FsManifest): Mount[] {
   return [...byPath.values()].sort((a, b) => a.path.length - b.path.length);
 }
 
-async function rootIdentity(path: string) {
+/** A work folder, or the single existing file an approval opened for writing. */
+async function rootIdentity(path: string, fileAllowed: boolean) {
   const info = await lstat(path);
   if (
-    !info.isDirectory() ||
+    !(info.isDirectory() || (fileAllowed && info.isFile())) ||
     info.isSymbolicLink() ||
     windowsPathName(path, []).key !== windowsPathName(await realpath(path), []).key
   )
     throw new ExecError("outside_workplace", "workspace_identity_changed");
+  return info.isDirectory();
 }
 
 /** The same literal read/write/deny manifest used by Linux, with a synthetic root filesystem. */
@@ -112,7 +114,10 @@ export async function wslCommandManifest(
     )
   )
     throw new ExecError("outside_workplace", "workspace_protected");
-  await Promise.all(mounted.map(rootIdentity));
+  const declaredRoots = new Set(declared.map((root) => root.canonicalPath));
+  const directories: string[] = [];
+  for (const path of mounted)
+    if (await rootIdentity(path, !declaredRoots.has(path))) directories.push(path);
   const denied = [...new Set(input.denyWriteRoots ?? [])].filter((path) =>
     mounted.some((root) => within(root, path)),
   );
@@ -134,7 +139,7 @@ export async function wslCommandManifest(
     if (!info || info.isSymbolicLink() || !(info.isFile() || info.isDirectory())) continue;
     grants.push(path);
   }
-  const git = await gitMetadata(mounted, signal);
+  const git = await gitMetadata(directories, signal);
   const hiddenDirectories = new Set<string>();
   const hidden = new Set<string>();
   for (const path of policy.privateReads) {
