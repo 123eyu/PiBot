@@ -100,11 +100,20 @@ if (process.argv.includes("--sandbox-doctor")) {
 } else {
   if (process.platform === "darwin") {
     if (background) app.commandLine.appendSwitch("disable-gpu-compositing");
-    else app.setActivationPolicy("regular");
+    else {
+      app.setActivationPolicy("regular");
+      // Only the background owner uses safeStorage; keep the GUI process's Chromium network/profile
+      // out of the macOS Keychain when there is no secret to read or write.
+      if (!embedded) app.commandLine.appendSwitch("use-mock-keychain");
+    }
   }
-  const passwordStore =
-    process.platform === "linux" ? linuxPasswordStore(originalEnv, process.argv) : undefined;
-  if (passwordStore) app.commandLine.appendSwitch("password-store", passwordStore);
+  if (process.platform === "linux") {
+    // Only the background owner calls safeStorage; give the GUI process "basic" so Chromium's
+    // persistent profile never prompts GNOME Keyring / KWallet before any secret is stored.
+    const passwordStore =
+      background || embedded ? linuxPasswordStore(originalEnv, process.argv) : "basic";
+    if (passwordStore) app.commandLine.appendSwitch("password-store", passwordStore);
+  }
   if (background && embedded) app.exit(1);
   else {
     const requested = resolveDataDir({

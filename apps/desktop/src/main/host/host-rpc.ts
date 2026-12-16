@@ -218,12 +218,16 @@ export function registerHostRpc(
         JSON.stringify({ module: "host", event: "secure_storage_probe", stage: "started" }),
       );
     try {
-      result = await options.storage.isAsyncEncryptionAvailable();
-      // The async API can fall back to an unprotected Linux provider. Refuse unknown/basic.
+      // The async API can fall back to an unprotected Linux provider. Check the selected backend
+      // before probing encryption so an insecure backend never triggers an unnecessary keyring prompt.
       if (options.storage.getSelectedStorageBackend) {
         const backend = options.storage.getSelectedStorageBackend();
-        if (backend === "basic_text" || backend === "unknown") result = false;
+        if (backend === "basic_text" || backend === "unknown") {
+          result = false;
+          return false;
+        }
       }
+      result = await options.storage.isAsyncEncryptionAvailable();
       return result;
     } finally {
       if (trace)
