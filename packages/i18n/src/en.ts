@@ -507,6 +507,8 @@ const common = {
     "The continue request may have arrived. Refresh before trying again so the work is not started twice.",
   "chat.inputHint":
     "Enter to send, Shift+Enter for a new line, ↑/↓ on first/last line for input history",
+  "chat.startingWait": "Still starting — sending will be ready in a moment…",
+  "chat.queuedSendWaiting": "Waiting for Pi Bot to finish starting — will send automatically…",
   "media.fromPrice": "From {price} per image",
   "media.modelFailure": "The image model couldn’t complete this request. {reason}",
   "media.chooseImageModel": "Choose an image model",

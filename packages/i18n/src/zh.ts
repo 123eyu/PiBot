@@ -468,6 +468,8 @@ const common = {
   "chat.resumeFailed": "无法继续。请刷新后确认这次运行是否仍可恢复。",
   "chat.resumeUncertain": "继续请求可能已经送达。请先刷新确认，避免重复启动。",
   "chat.inputHint": "Enter 发送，Shift+Enter 换行，首/末行 ↑/↓ 选择历史输入",
+  "chat.startingWait": "正在启动，稍等片刻即可发送…",
+  "chat.queuedSendWaiting": "正在等待启动完成，就绪后将自动发送…",
   "media.fromPrice": "每张 {price} 起",
   "media.modelFailure": "图像模型未能完成这次请求。{reason}",
   "media.chooseImageModel": "选择图像模型",

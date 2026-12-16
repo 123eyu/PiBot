@@ -19,11 +19,14 @@ import type { useChatState } from "./use-chat-state.tsx";
 
 export function useChatMessages({
   visible,
+  disconnected,
   view,
   consumeChatFocus,
   controller,
   state,
+  text,
   setText,
+  startupSend,
   draftOptions,
   clearDraftOptions,
   retryDraft,
@@ -286,5 +289,27 @@ export function useChatMessages({
       messageFocus.cancel,
     ],
   );
+  useEffect(() => {
+    if (startupSend.queued === undefined) return;
+    if (disconnected || state.historyError || state.metadataError) {
+      startupSend.cancel();
+      return;
+    }
+    if (sendingBlocked || state.loading || attachments.reading) return;
+    // Consume synchronously before send() so a queued startup Enter can never fire twice.
+    const pending = startupSend.take();
+    if (pending && pending === text && pending.trim())
+      void send(pending, undefined, undefined, true);
+  }, [
+    startupSend,
+    disconnected,
+    state.historyError,
+    state.metadataError,
+    sendingBlocked,
+    state.loading,
+    attachments.reading,
+    text,
+    send,
+  ]);
   return { retries, userFooter, messageFocus, messageScroll, send };
 }

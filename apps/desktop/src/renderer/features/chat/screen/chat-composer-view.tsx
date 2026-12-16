@@ -75,6 +75,8 @@ export function renderChatComposer(
     runId,
     busy,
     sendingBlocked,
+    startingUp,
+    startupSend,
     draftLocked,
     model,
     attachments,
@@ -104,10 +106,22 @@ export function renderChatComposer(
         <p className={styles.band} data-tone="info" role="status">
           {t("workspace.brainStarting")}
         </p>
+      ) : disconnected ? (
+        <p className={styles.band} data-tone="warn" role="status">
+          {t("workspace.brainUnavailable")}
+        </p>
+      ) : startupSend.queued !== undefined ? (
+        <div className={styles.band} data-tone="info" role="status">
+          <span>{t("chat.queuedSendWaiting")}</span>
+          <Button variant="ghost" onClick={startupSend.cancel}>
+            {t("common.cancel")}
+          </Button>
+        </div>
       ) : (
-        disconnected && (
-          <p className={styles.band} data-tone="warn" role="status">
-            {t("workspace.brainUnavailable")}
+        startingUp &&
+        (state.metadataLoading || state.loading) && (
+          <p className={styles.band} data-tone="info" role="status">
+            {t("chat.startingWait")}
           </p>
         )
       )}
@@ -155,7 +169,10 @@ export function renderChatComposer(
       {state.requestError === "no_model" && !model && (
         <Card className={styles.error} role="alert">
           <p>{t("chat.noModel")}</p>
-          <Button variant="ghost" onClick={credentialsSettings}>
+          <Button
+            variant="ghost"
+            onClick={state.models.length > 0 && state.bot ? modelsSettings : credentialsSettings}
+          >
             {t("chat.configureModel")}
           </Button>
         </Card>
@@ -387,6 +404,8 @@ export function renderChatComposer(
               textarea.current?.focus({ preventScroll: true });
             }
             void send(text, undefined, undefined, true);
+          } else if (startingUp && text.trim()) {
+            startupSend.queue(text);
           }
         }}
       >
@@ -416,6 +435,7 @@ export function renderChatComposer(
             aria-activedescendant={skillCommands.open ? skillCommands.activeId : undefined}
             onChange={(event) => {
               if (state.pending || attachments.reading) return;
+              if (startupSend.queued !== undefined) startupSend.cancel();
               nextReply.dismiss();
               editText(event.currentTarget.value);
             }}
@@ -440,9 +460,15 @@ export function renderChatComposer(
               if (skillCommands.onKeyDown(event, composing.current)) return;
               if (nextReply.onKeyDown(event, composing.current)) return;
               if (browseInputHistory(event, composing.current)) return;
+              if (event.key === "Escape" && startupSend.queued !== undefined) {
+                event.preventDefault();
+                startupSend.cancel();
+                return;
+              }
               if (shouldSend(event.nativeEvent, composing.current)) {
                 event.preventDefault();
                 if (!sendingBlocked) void send(text, undefined, undefined, true);
+                else if (startingUp && text.trim()) startupSend.queue(text);
               }
             }}
           />
@@ -525,13 +551,12 @@ export function renderChatComposer(
                 }
                 aria-describedby="chat-input-hint"
                 disabled={
-                  state.loading ||
-                  sendingBlocked ||
                   attachments.reading ||
                   (!text.trim() && !attachments.drafts.length && !retryDraft.attachments.length) ||
-                  !state.bot ||
                   state.metadataError ||
-                  (state.requestError === "uncertain" && state.historyError)
+                  (state.requestError === "uncertain" && state.historyError) ||
+                  (sendingBlocked && !(startingUp && !!text.trim())) ||
+                  (!startingUp && (state.loading || !state.bot))
                 }
               >
                 <svg
@@ -603,7 +628,10 @@ export function renderChatComposer(
         state.bot?.kind !== "agent" && (
           <div className={styles.noModel} role="status">
             <span>{t("chat.noModel")}</span>
-            <Button variant="ghost" onClick={credentialsSettings}>
+            <Button
+              variant="ghost"
+              onClick={state.models.length > 0 && state.bot ? modelsSettings : credentialsSettings}
+            >
               {t("chat.configureModel")}
             </Button>
           </div>
