@@ -154,6 +154,54 @@ function isRemoteTransferTarget(arg: string): boolean {
   return /^(?:rsync|ssh):\/\//i.test(arg) || /^[A-Za-z0-9._@-]+:[^\s]*/.test(arg);
 }
 
+/** Skips global git flags with values (-C dir, -c k=v, --git-dir=...) before the subcommand. */
+function gitSubcommandIndex(args: readonly string[]): number {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "-C" || arg === "-c" || arg === "--git-dir" || arg === "--work-tree") i++;
+    else if (!arg.startsWith("-")) return i;
+  }
+  return -1;
+}
+
+/** `git push` options whose value is the next word, so it is not mistaken for the remote. */
+const GIT_PUSH_VALUES = new Set(["-o", "--push-option", "--receive-pack", "--exec", "--repo"]);
+
+/** Where a push goes: the remote's name, or only the host of an address (it may hold a token). */
+function pushRemote(args: readonly string[]): string | undefined {
+  for (let i = gitSubcommandIndex(args) + 1; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (GIT_PUSH_VALUES.has(arg)) i++;
+    else if (!arg.startsWith("-")) {
+      const host =
+        /^[a-z][a-z0-9+.-]*:\/\/(?:[^/@]*@)?([^/:]+)/i.exec(arg)?.[1] ??
+        /^(?:[^/@:]+@)?([A-Za-z0-9.-]+\.[A-Za-z]{2,}):/.exec(arg)?.[1];
+      return host ?? (/^[\w][\w./-]{0,79}$/.test(arg) ? arg : undefined);
+    }
+  }
+  return undefined;
+}
+
+export interface PublishStep {
+  kind: "git_push" | "package_publish";
+  program: string;
+  remote?: string;
+}
+
+/** The push or package release in a command, for the card's headline. */
+export function describePublishStep(
+  analysis: CommandAnalysis | undefined,
+  platform: Platform,
+): PublishStep | undefined {
+  for (const command of analysis?.commands ?? []) {
+    const kind = invocationPublishKind(command, platform);
+    if (kind !== "git_push" && kind !== "package_publish") continue;
+    const remote = kind === "git_push" ? pushRemote(command.args) : undefined;
+    return { kind, program: baseProgram(command.program, platform), ...(remote ? { remote } : {}) };
+  }
+  return undefined;
+}
+
 function invocationPublishKind(
   invocation: CommandInvocation,
   platform: Platform,
@@ -161,21 +209,7 @@ function invocationPublishKind(
   const program = baseProgram(invocation.program, platform);
   const args = invocation.args;
   const firstPositional = args.find((arg) => !arg.startsWith("-"));
-  if (program === "git") {
-    // Skip global git flags with values (-C dir, -c k=v, --git-dir=...) before the subcommand.
-    let sub: string | undefined;
-    for (let i = 0; i < args.length; i++) {
-      const arg = args[i] ?? "";
-      if (arg === "-C" || arg === "-c" || arg === "--git-dir" || arg === "--work-tree") {
-        i++;
-        continue;
-      }
-      if (arg.startsWith("-")) continue;
-      sub = arg;
-      break;
-    }
-    if (sub === "push") return "git_push";
-  }
+  if (program === "git" && args[gitSubcommandIndex(args)] === "push") return "git_push";
   if (
     (program === "npm" || program === "pnpm" || program === "bun") &&
     firstPositional === "publish"

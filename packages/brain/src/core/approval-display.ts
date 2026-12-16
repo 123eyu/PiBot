@@ -18,7 +18,7 @@ import {
   ImageUnitPriceSchema,
 } from "@pibot/protocol-base";
 import { z } from "zod";
-import { describeFileSummary } from "./approval-summary-target.ts";
+import { describeFileSummary, describePublishTarget } from "./approval-summary-target.ts";
 import { auditLeaf } from "./audit-fields.ts";
 
 const imageEstimate = ImageUnitPriceSchema.extend({ references: z.number().int().nonnegative() });
@@ -771,9 +771,10 @@ export function buildApprovalPlainSummary(
         ? "allow_once"
         : "allow";
 
-  let targetLabel: ApprovalPlainSummary["targetLabel"];
-  if (files?.target) targetLabel = files.target;
-  else if (result.domain) {
+  let targetLabel = files?.target ?? describePublishTarget(result, redactor);
+  if (targetLabel) {
+    // The headline already says what happens.
+  } else if (result.domain) {
     const site = describeWebsite(result.domain);
     const domain = redactor.redact(result.domain);
     targetLabel = {

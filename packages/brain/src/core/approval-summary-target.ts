@@ -1,5 +1,6 @@
 import { win32 } from "node:path";
 import {
+  describePublishStep,
   looksLikeKeyFile,
   OUTSIDE_READ_NETWORK_REASON,
   OUTSIDE_SHARE_REASON,
@@ -60,7 +61,6 @@ const keyFiles = (paths: readonly string[]) =>
 function sending(result: PolicyResult, redactor: Redactor): FileSummary | undefined {
   const files = names(result.analysis?.reads ?? [], redactor);
   const to = hosts(result.analysis?.domains ?? [], redactor);
-  // git push or npm publish names no file: those keep the general wording.
   if (!files || !to) return undefined;
   return {
     target: { zh: `把 ${files.zh} 的内容发到 ${to.zh}`, en: `Send ${files.en} to ${to.en}` },
@@ -68,6 +68,26 @@ function sending(result: PolicyResult, redactor: Redactor): FileSummary | undefi
     concerns: ["files", "privacy"],
     undoable: false,
   };
+}
+
+/**
+ * The headline for a push or a package release, which name no file. "Version control (git)" said
+ * nothing about what the person agrees to.
+ */
+export function describePublishTarget(result: PolicyResult, redactor: Redactor): Text | undefined {
+  if (result.reason !== PUBLISH_COMMAND_REASON) return undefined;
+  // The Windows form also takes plain names, so one call serves every platform.
+  const step = describePublishStep(result.analysis, "win32");
+  if (!step) return undefined;
+  if (step.kind === "package_publish")
+    return {
+      zh: `发布软件包（${step.program}）`,
+      en: `Publish a package (${step.program})`,
+    };
+  const remote = step.remote && redactor.redact(step.remote);
+  return remote
+    ? { zh: `把本地提交推送到 ${remote}`, en: `Push local commits to ${remote}` }
+    : { zh: "把本地提交推送到远端仓库", en: "Push local commits to the remote repository" };
 }
 
 function readingOnline(result: PolicyResult, redactor: Redactor): FileSummary | undefined {
