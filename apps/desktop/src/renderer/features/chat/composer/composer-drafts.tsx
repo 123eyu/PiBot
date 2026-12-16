@@ -41,10 +41,16 @@ function sameDraftOptions(a: DraftTopicOptions | undefined, b: DraftTopicOptions
 }
 
 export function createComposerDrafts() {
-  const peers = new WeakMap<ChatPeer, Map<string, string>>();
-  const options = new WeakMap<ChatPeer, Map<string, DraftTopicOptions>>();
+  // Keep unsent drafts on the provider instance rather than per-peer so a brain reconnect
+  // during startup never drops what the person already typed.
+  const texts = new Map<string, string>();
+  const options = new Map<string, DraftTopicOptions>();
+  const queuedSends = new Map<string, string>();
   const retries = new WeakMap<ChatPeer, Map<string, Attachment[]>>();
   const listeners = new Set<() => void>();
+  const notifyAll = () => {
+    for (const notify of listeners) notify();
+  };
   return {
     attachments: (peer: ChatPeer, key: string) => retries.get(peer)?.get(key) ?? noAttachments,
     seeded: (peer: ChatPeer, key: string) => retries.get(peer)?.has(key) ?? false,
@@ -55,39 +61,62 @@ export function createComposerDrafts() {
         retries.set(peer, entries);
       }
       entries.set(key, items);
-      for (const notify of listeners) notify();
+      notifyAll();
     },
-    read: (peer: ChatPeer, key: string) => peers.get(peer)?.get(key) ?? "",
-    write(peer: ChatPeer, key: string, change: SetStateAction<string>) {
-      let entries = peers.get(peer);
-      const before = entries?.get(key) ?? "";
+    read: (_peer: ChatPeer, key: string) => texts.get(key) ?? "",
+    write(_peer: ChatPeer, key: string, change: SetStateAction<string>) {
+      const before = texts.get(key) ?? "";
       const text = typeof change === "function" ? change(before) : change;
       if (text === before) return;
-      if (!entries) {
-        entries = new Map();
-        peers.set(peer, entries);
-      }
-      if (text) entries.set(key, text);
-      else entries.delete(key);
-      for (const notify of listeners) notify();
+      if (text) texts.set(key, text);
+      else texts.delete(key);
+      notifyAll();
     },
-    readOptions: (peer: ChatPeer, key: string) => options.get(peer)?.get(key),
+    /** Carry an unsent startup draft (and any queued send) when an unresolved key resolves. */
+    move(fromKey: string, toKey: string) {
+      if (fromKey === toKey) return;
+      let changed = false;
+      const text = texts.get(fromKey);
+      if (text && !texts.get(toKey)) {
+        texts.set(toKey, text);
+        texts.delete(fromKey);
+        changed = true;
+      }
+      const queued = queuedSends.get(fromKey);
+      if (queued && !queuedSends.has(toKey)) {
+        queuedSends.set(toKey, queued);
+        queuedSends.delete(fromKey);
+        changed = true;
+      }
+      if (changed) notifyAll();
+    },
+    readQueuedSend: (key: string) => queuedSends.get(key),
+    setQueuedSend(key: string, value: string | undefined) {
+      const before = queuedSends.get(key);
+      if (before === value) return;
+      if (value) queuedSends.set(key, value);
+      else queuedSends.delete(key);
+      notifyAll();
+    },
+    takeQueuedSend(key: string): string | undefined {
+      const value = queuedSends.get(key);
+      if (value === undefined) return undefined;
+      queuedSends.delete(key);
+      notifyAll();
+      return value;
+    },
+    readOptions: (_peer: ChatPeer, key: string) => options.get(key),
     writeOptions(
-      peer: ChatPeer,
+      _peer: ChatPeer,
       key: string,
       change: SetStateAction<DraftTopicOptions | undefined>,
     ) {
-      let entries = options.get(peer);
-      const before = entries?.get(key);
+      const before = options.get(key);
       const next = normalizeDraftOptions(typeof change === "function" ? change(before) : change);
       if (sameDraftOptions(before, next)) return;
-      if (!entries) {
-        entries = new Map();
-        options.set(peer, entries);
-      }
-      if (next) entries.set(key, next);
-      else entries.delete(key);
-      for (const notify of listeners) notify();
+      if (next) options.set(key, next);
+      else options.delete(key);
+      notifyAll();
     },
     subscribe(notify: () => void) {
       listeners.add(notify);
@@ -200,6 +229,26 @@ export function useComposerDraft(peer: ChatPeer, key: string, pendingText = "") 
     [drafts, peer, key],
   );
   return [text, setText] as const;
+}
+
+export function useComposerDraftMove() {
+  const drafts = useContext(Drafts);
+  if (!drafts) throw new Error("Composer draft provider unavailable");
+  return useCallback((fromKey: string, toKey: string) => drafts.move(fromKey, toKey), [drafts]);
+}
+
+export function useQueuedStartupSend(key: string) {
+  const drafts = useContext(Drafts);
+  if (!drafts) throw new Error("Composer draft provider unavailable");
+  const queued = useSyncExternalStore(
+    drafts.subscribe,
+    () => drafts.readQueuedSend(key),
+    () => undefined,
+  );
+  const queue = useCallback((value: string) => drafts.setQueuedSend(key, value), [drafts, key]);
+  const cancel = useCallback(() => drafts.setQueuedSend(key, undefined), [drafts, key]);
+  const take = useCallback(() => drafts.takeQueuedSend(key), [drafts, key]);
+  return { queued, queue, cancel, take };
 }
 
 /** Per-draft topic options (model override and auto-approve) stored alongside unsent draft text. */

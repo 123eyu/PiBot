@@ -117,7 +117,7 @@ This step asks whether Bots may use apps on this computer. On macOS, turn on:
 
 After you turn them on in System Settings, come back; the page checks by itself. If it doesn't change, click **How to fix**. Screen Recording takes effect after Pi Bot reopens once: click **Reopen now** and you return to this step.
 
-If you don't need computer use, click **Not now**; you can turn it on later in Settings › Computer use. The **Automation** permission, which lets Bots script System Events and Finder, is there too. Windows needs no extra permission; Linux needs none on X11, and on Wayland screenshots are confirmed once per session.
+If you don't need computer use, click **Not now**; you can turn it on later in Settings › Computer use. The **Automation** permission, which lets Bots script System Events and Finder, is there too. Windows needs no extra permission; Linux needs none in an X11 session; computer use isn't supported in a Wayland session yet.
 
 ### 5. Start chatting
 
@@ -129,8 +129,8 @@ Click a suggestion to send it, or type your own. When you have both Pi and anoth
 
 ![Main window](../images/en/main-window.png)
 
-- **Sidebar**: the search box (⌘ / Ctrl + K) finds Bots, groups, message text and files; "+" creates a Bot, group chat or sidebar group, or imports a file; **Inbox**, **Routines**, **Log** and **Connections** sit below, then your Bots and group chats. The number on **Inbox** counts only what is waiting for you.
-- **Bottom left**: your avatar, the Settings gear (⌘ / Ctrl + ,) and an update card when there is a new version. The avatar menu has Change avatar, About you, Appearance, Language, Text size, Check for updates, Report a problem and About Pi Bot.
+- **Sidebar**: the search box (⌘ / Ctrl + K) finds Bots, groups, message text and files; "+" creates a Bot, group chat or sidebar group, or imports a file; **Inbox**, **Routines** and **Log** sit below, then your Bots and group chats. The number on **Inbox** counts only what is waiting for you.
+- **Bottom left**: your avatar, **Connections**, the Settings gear (⌘ / Ctrl + ,) and an update card when there is a new version. The avatar menu has Change avatar, About you, Appearance, Language, Text size, Check for updates, Report a problem and About Pi Bot.
 - **Top of the chat**: the Bot's name (opens its profile) and the current topic, with **New topic** and the buttons for tasks, changes and the browser on the right.
 - **Below the message box**: the folder, the model, the thinking level, and how this message is handled (Execute / Plan only), all adjustable before you send. Auto-approve mode also shows here while it is on.
 - **Right panel**: four pages, Changes, Tasks, Browser and Preview (see [3 · The right panel](03-chatting.md#the-right-panel-tasks-changes-browser)).

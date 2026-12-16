@@ -27,7 +27,7 @@ The page first lists what **Runs without asking**, what **Asks every time** and 
 | Group | Item | Default behaviour |
 |---|---|---|
 | Local operations | Run commands | With a sandbox, no question by default (see Commands inside the sandbox); without one, ordinary commands ask first |
-| | Read files | Files outside the working folder ask first; for read-only access in the sandbox, see below |
+| | Read files | Ordinary files outside the working folder can be read without a question. Files that may hold keys, such as `.env` or a private key, and reading a whole personal folder at once ask first. Protected places can never be read |
 | | List folders | See what is in a folder, find files, search file contents |
 | | Write files | Writes outside the working folder are confirmed each time |
 | Network | Visit websites | Visiting and reading public pages are allowed by default. Choose Ask for prompts. The first automatic sign-in or form submission on each site still asks |
@@ -172,6 +172,8 @@ The first time you turn on auto-approve mode on a Windows computer without isola
 
 ## Judgment model (Jev)
 
+![Judgment model (Jev) settings](../images/en/settings-judgment.png)
+
 Jev is a small model from the company TypeSafe. It doesn't chat; it answers questions such as "is this so, and how likely?". Pi Bot can use it for an extra check, or to ask you less often. It is **off by default** and needs your own TypeSafe API key. While it's off, offline or too slow, Pi Bot works by its usual rules.
 
 1. Open Settings › Judgment model (Jev), enter the key and click **Save key**.
@@ -203,7 +205,7 @@ While a Bot operates your computer, **Pause** and **Stop** buttons sit in the **
 ![Computer use](../images/en/settings-computer-use-1.png)
 
 - **In use now**: which Bot is operating the computer, with a way to stop it.
-- **System permissions** (macOS): Accessibility, Screen Recording, Automation. Windows needs no extra permission, but windows running as administrator can't be controlled. Linux needs none on X11; on Wayland screenshots are confirmed once per session and position clicks are limited.
+- **System permissions** (macOS): Accessibility, Screen Recording, Automation. Windows needs no extra permission, but windows running as administrator can't be controlled. Linux needs none in an X11 session. Computer use isn't supported in a Wayland session yet: log out and choose an X11 session on the login screen (“Ubuntu on Xorg” on Ubuntu).
 - **Stop anytime**: a **Global shortcut** (⌃⌥⌘. on macOS) stops all computer work by every Bot and revokes the current permission.
 - **Apps Bots can't use**: password managers, terminals and system security apps are **Always blocked**; chat and mail apps are in **Added by you** by default and can be removed; **Add app** adds more.
 - **Step screenshots**: keep for 3, 7 or 30 days; they're deleted automatically when they expire.

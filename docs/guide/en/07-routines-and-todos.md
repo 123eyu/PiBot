@@ -82,6 +82,8 @@ Note: this computer contacts the website directly for each check. Pages that nee
 
 ## Webhooks: let other programs start a routine, or send results out
 
+![Webhook trigger in a routine](../images/en/routine-webhook.png)
+
 A webhook is a web address that programs use to notify each other. The two directions are independent; use either or both.
 
 **Started by another program**

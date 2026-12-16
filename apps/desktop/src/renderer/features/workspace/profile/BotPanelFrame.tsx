@@ -156,15 +156,7 @@ export function PanelFrame({
           role="tablist"
           aria-label={label}
           className={styles.tabs}
-          style={
-            {
-              "--tab-count": items.length,
-              "--tab-index": Math.max(
-                items.findIndex((item) => item.value === tab),
-                0,
-              ),
-            } as CSSProperties
-          }
+          style={{ "--tab-count": items.length } as CSSProperties}
         >
           {items.map(({ value, label }, index) => (
             <button

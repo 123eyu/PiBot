@@ -55,7 +55,11 @@ export {
   isProjectScopedDocker,
 } from "./commands/docker-safety.ts";
 export { powershellCommandNames } from "./commands/powershell-segments.ts";
-export { detectPublishCommand, PUBLISH_COMMAND_REASON } from "./commands/publish-commands.ts";
+export {
+  describePublishStep,
+  detectPublishCommand,
+  PUBLISH_COMMAND_REASON,
+} from "./commands/publish-commands.ts";
 export { isReadonlyCommand, READONLY_PROGRAMS } from "./commands/readonly-programs.ts";
 export {
   scriptLanguage,

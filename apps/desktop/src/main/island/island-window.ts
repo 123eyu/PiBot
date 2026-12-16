@@ -37,7 +37,7 @@ export const ISLAND_PAGE_HTML = `<!doctype html><html><head><meta charset="utf-8
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
 <style>${tokens}
 html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font-sans);user-select:none;cursor:default}
-#host{display:inline-flex;flex-direction:column;align-items:center;padding:4px 12px 14px;
+#host{display:inline-flex;width:max-content;flex-direction:column;align-items:center;padding:4px 12px 14px;
   opacity:var(--island-opacity,1);
   transition:opacity var(--dur-quick) var(--ease-out)}
 #host[data-state="visible"]{animation:island-in var(--dur-move) var(--ease-out) both}
@@ -144,6 +144,7 @@ body[data-dragging="true"] .pill{cursor:grabbing}
   background:var(--prim);color:var(--bg);box-shadow:var(--shadow-soft);font-size:var(--font-size-secondary);
   position:relative;z-index:2;animation:card-drop var(--dur-move) var(--ease-out) both}
 .tip-text{display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.4}
+.tip-text svg{width:16px;height:16px;flex:none}
 .tip-bar kbd{font-family:var(--font-mono);font-size:var(--font-size-small);padding:1px 7px;
   border-radius:6px;background:color-mix(in srgb,var(--bg) 16%,transparent);color:inherit}
 .guard-others{display:flex;align-items:center;gap:8px;width:596px;max-width:calc(var(--island-room,100vw) - 68px);

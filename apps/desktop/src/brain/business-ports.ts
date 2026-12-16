@@ -87,6 +87,8 @@ export function businessPorts(
     "credentials.takeoverAccounts",
     "credentials.fillForTakeover",
     "browser.takeover",
+    // Stop on a running task in the tray menu.
+    "chat.abort",
     "settings.get",
     "diagnostics.snapshot",
     "bots.list",

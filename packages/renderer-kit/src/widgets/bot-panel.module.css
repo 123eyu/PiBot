@@ -932,8 +932,8 @@ div + div > .cardGroupTitle {
   border-radius: 0;
 }
 
-/* Lively panel: the Bot's colour washes the top; tabs are one equal-width segmented control
-   whose selection block slides by index (--tab-count / --tab-index set by the frame). */
+/* Lively panel: the Bot's colour washes the top; tabs are one segmented control whose selection
+   block follows the selected tab. Columns are equal unless a label needs more. */
 .panel {
   background:
     linear-gradient(
@@ -954,8 +954,9 @@ div + div > .cardGroupTitle {
 .tabs {
   position: relative;
   isolation: isolate;
+  anchor-scope: --panel-tab;
   display: grid;
-  grid-template-columns: repeat(var(--tab-count, 4), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--tab-count, 4), minmax(max-content, 1fr));
   gap: 0;
   margin: 0 16px 12px;
   padding: 3px;
@@ -969,13 +970,15 @@ div + div > .cardGroupTitle {
   z-index: -1;
   top: 3px;
   bottom: 3px;
-  left: 3px;
-  width: calc((100% - 6px) / var(--tab-count, 4));
+  position-anchor: --panel-tab;
+  left: anchor(left);
+  right: anchor(right);
   border-radius: var(--radius-pill);
   background: var(--card);
   box-shadow: var(--shadow);
-  transform: translateX(calc(var(--tab-index, 0) * 100%));
-  transition: transform var(--dur-base) var(--ease-out);
+  transition:
+    left var(--dur-base) var(--ease-out),
+    right var(--dur-base) var(--ease-out);
 }
 .tabs .tab {
   /* Equal columns are ~80px in the default panel: the label gets the width, not the padding
@@ -991,6 +994,7 @@ div + div > .cardGroupTitle {
   color: var(--text);
 }
 .tabs .tab[aria-selected="true"] {
+  anchor-name: --panel-tab;
   background: transparent;
   color: color-mix(in srgb, var(--panel-c, var(--text)) 55%, var(--text));
 }

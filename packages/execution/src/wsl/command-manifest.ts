@@ -1,10 +1,11 @@
 import { lstat, opendir, realpath } from "node:fs/promises";
 import { win32 } from "node:path";
 import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
-import { ExecError, type RunCommandOptions } from "../core/types.ts";
+import { type AliasFileSystem, ExecError, type RunCommandOptions } from "../core/types.ts";
 import { windowsPathName, windowsWithin } from "../core/windows-paths.ts";
 import { verifyCommandAliases } from "../sandbox/workspace.ts";
 import { wslAppDataPathAllowed, wslPath } from "./paths.ts";
+import { hardLinkMounts, privateLinkNames, wslGitMounts } from "./protected-mounts.ts";
 
 const within = (parent: string, child: string) =>
   windowsWithin(windowsPathName(parent, []), windowsPathName(child, []));
@@ -59,10 +60,14 @@ type FsManifest = Pick<
   NonNullable<SandboxRuntimeConfig["filesystem"]>,
   "allowRead" | "allowWrite" | "denyRead" | "denyWrite"
 >;
-type WslManifest = FsManifest & { hiddenDirectories: ReadonlySet<string> };
-type Mount = { path: string; access: "write" | "read" | "hide" };
+type WslManifest = FsManifest & {
+  hiddenDirectories: ReadonlySet<string>;
+  /** Guest paths that do not exist yet and must stay empty. */
+  emptyDirectories: readonly string[];
+};
+type Mount = { path: string; access: "write" | "read" | "hide" | "empty" };
 
-function literalMounts(manifest: FsManifest): Mount[] {
+function literalMounts(manifest: WslManifest): Mount[] {
   const byPath = new Map<string, Mount>();
   const append = (items: FsManifest["allowRead"], access: Mount["access"]) => {
     for (const item of items ?? []) {
@@ -76,17 +81,21 @@ function literalMounts(manifest: FsManifest): Mount[] {
   append(manifest.allowRead, "read");
   append(manifest.denyWrite, "read");
   append(manifest.denyRead, "hide");
+  for (const path of manifest.emptyDirectories)
+    byPath.set(path.toLowerCase(), { path, access: "empty" });
   return [...byPath.values()].sort((a, b) => a.path.length - b.path.length);
 }
 
-async function rootIdentity(path: string) {
+/** A work folder, or the single existing file an approval opened for writing. */
+async function rootIdentity(path: string, fileAllowed: boolean) {
   const info = await lstat(path);
   if (
-    !info.isDirectory() ||
+    !(info.isDirectory() || (fileAllowed && info.isFile())) ||
     info.isSymbolicLink() ||
     windowsPathName(path, []).key !== windowsPathName(await realpath(path), []).key
   )
     throw new ExecError("outside_workplace", "workspace_identity_changed");
+  return info.isDirectory();
 }
 
 /** The same literal read/write/deny manifest used by Linux, with a synthetic root filesystem. */
@@ -95,6 +104,8 @@ export async function wslCommandManifest(
   cwd: string,
   policy: { dataDir: string; botHome: string; privateRoots: string[]; privateReads: string[] },
   signal: AbortSignal,
+  /** Physical file access: Electron's own shows `.asar` files as folders with changing identities. */
+  filesystem?: AliasFileSystem,
 ): Promise<WslManifest> {
   const declared = input.rootIdentities ?? [];
   const write = input.writeRoots;
@@ -112,7 +123,10 @@ export async function wslCommandManifest(
     )
   )
     throw new ExecError("outside_workplace", "workspace_protected");
-  await Promise.all(mounted.map(rootIdentity));
+  const declaredRoots = new Set(declared.map((root) => root.canonicalPath));
+  const directories: string[] = [];
+  for (const path of mounted)
+    if (await rootIdentity(path, !declaredRoots.has(path))) directories.push(path);
   const denied = [...new Set(input.denyWriteRoots ?? [])].filter((path) =>
     mounted.some((root) => within(root, path)),
   );
@@ -134,7 +148,7 @@ export async function wslCommandManifest(
     if (!info || info.isSymbolicLink() || !(info.isFile() || info.isDirectory())) continue;
     grants.push(path);
   }
-  const git = await gitMetadata(mounted, signal);
+  const git = await gitMetadata(directories, signal);
   const hiddenDirectories = new Set<string>();
   const hidden = new Set<string>();
   for (const path of policy.privateReads) {
@@ -153,17 +167,36 @@ export async function wslCommandManifest(
     mounted,
     [...denied, ...git, ...hidden],
     signal,
-    undefined,
+    filesystem,
     true,
   );
-  if (aliases.length > 256) throw new ExecError("isolation_scan_limit");
+  const secret = await privateLinkNames(aliases, policy.privateReads, signal, filesystem);
+  const secrets = new Set(secret);
+  const linked = hardLinkMounts(
+    aliases.filter((path) => !secrets.has(path)),
+    mounted,
+  );
+  // Only a repository the command may write in gets writable metadata.
+  const closed = [...denied, ...read, ...hidden];
+  const open = git.filter(
+    (path) =>
+      write.some((root) => within(root, path)) && !closed.some((root) => within(root, path)),
+  );
+  const repositories = await wslGitMounts(open, signal);
+  const opened = new Set(open);
   const literal = (path: string) => ({ path, literal: true as const });
   return {
     allowRead: [...read, ...grants].map(literal),
-    allowWrite: write.map(literal),
-    denyRead: [...hidden, ...aliases].map(literal),
+    allowWrite: [...write, ...repositories.writable].map(literal),
+    denyRead: [...hidden, ...secret].map(literal),
     hiddenDirectories,
-    denyWrite: [...denied, ...git].map(literal),
+    emptyDirectories: repositories.empty.map(wslPath),
+    denyWrite: [
+      ...denied,
+      ...git.filter((path) => !opened.has(path)),
+      ...repositories.readonly,
+      ...linked,
+    ].map(literal),
   };
 }
 
@@ -204,6 +237,7 @@ export function wslBubblewrapArgs(manifest: WslManifest, cwd: string, proxy?: { 
     if (access === "hide" && manifest.hiddenDirectories.has(path.toLowerCase()))
       args.push("--tmpfs", path);
     else if (access === "hide") args.push("--ro-bind", "/dev/null", path);
+    else if (access === "empty") args.push("--tmpfs", path, "--remount-ro", path);
     else args.push(access === "write" ? "--bind" : "--ro-bind", path, path);
   }
   args.push(

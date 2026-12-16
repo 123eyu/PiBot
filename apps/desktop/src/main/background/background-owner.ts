@@ -629,6 +629,7 @@ export async function startBackgroundOwner(options: {
         platform: process.platform,
         monitor: powerMonitor,
         gate,
+        shouldProbe: () => storage.accessed(),
         probe: () => storage.isAsyncEncryptionAvailable(),
         signal: lifetime.signal,
         log: (reason) =>

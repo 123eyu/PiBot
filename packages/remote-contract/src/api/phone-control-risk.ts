@@ -379,7 +379,9 @@ const BUTTON_LABEL_MAX = 40;
  * name the action (a bar ends in its button); paying asks wherever the word stands.
  */
 function commits(label: string, keyword: string, risk: PhoneRisk) {
-  const text = normal(label).replace(COUNT_LABEL, " ").trim();
+  let text = normal(label).replace(COUNT_LABEL, " ").trim();
+  // "已安装" names a state, not what a tap does. "已付款" stays: pressing it claims a payment.
+  if (risk !== "pay") text = text.replaceAll(`已${keyword}`, " ");
   if (!mentions(text, keyword)) return false;
   if (risk === "pay" || text.length <= BUTTON_LABEL_MAX) return true;
   const reach = keyword.length + 6;

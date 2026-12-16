@@ -420,7 +420,7 @@ const common = {
   "welcomeCards.team.title": "Set up a team in one tap",
   "welcomeCards.team.detail": "Two or three Bots in one group, each with a job",
   "welcomeCards.team.agentTitle": "Put your {agent} in a group with Pi Bot's reviewer and tester",
-  "welcomeCards.team.agentDetail": "{agent} writes the code; review and testing keep it in check",
+  "welcomeCards.team.agentDetail": "Code by {agent}; review and testing keep it in check",
   "welcomeCards.team.pickTitle": "Pick a team",
   "welcomeCards.team.pickBody":
     "Tap one to see its members and roles; nothing is created until you confirm.",
@@ -507,6 +507,8 @@ const common = {
     "The continue request may have arrived. Refresh before trying again so the work is not started twice.",
   "chat.inputHint":
     "Enter to send, Shift+Enter for a new line, ↑/↓ on first/last line for input history",
+  "chat.startingWait": "Still starting — sending will be ready in a moment…",
+  "chat.queuedSendWaiting": "Waiting for Pi Bot to finish starting — will send automatically…",
   "media.fromPrice": "From {price} per image",
   "media.modelFailure": "The image model couldn’t complete this request. {reason}",
   "media.chooseImageModel": "Choose an image model",

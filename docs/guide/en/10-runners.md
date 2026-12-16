@@ -31,6 +31,8 @@ On your computer, open Settings › Remote access › **Add device** › **Add w
 
 ## Add an SSH host or WSL
 
+![Add an SSH host work location](../images/en/devices-add-ssh.png)
+
 1. Choose **SSH host** and fill in **SSH alias or user@address**, or pick one under **Hosts from your SSH settings**. For WSL, choose a distribution.
 2. Click **Connect and install**. The page shows **Checking sign-in…**, **Installing…** and **Connecting…**; you can cancel along the way.
 3. The first time you connect to an SSH host, its fingerprint is shown. Check that it's your machine, then click **Trust this fingerprint**.

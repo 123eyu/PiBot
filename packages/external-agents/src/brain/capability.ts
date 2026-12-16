@@ -80,6 +80,7 @@ export function externalAgentsCapability(): BrainCapability {
         userHome: local.deps.userHome,
         tempDir: local.deps.tempDir,
         ...(local.deps.resourcesDir ? { resourcesDir: local.deps.resourcesDir } : {}),
+        ...(local.deps.aliasFileSystem ? { aliasFileSystem: local.deps.aliasFileSystem } : {}),
         ...(local.deps.proxy ? { proxy: local.deps.proxy } : {}),
         language: () => ctx.chat.currentLanguage(),
         optionsChanged: (key) => ctx.peer.emit("externalAgents.optionsChanged", key),
@@ -119,6 +120,7 @@ export function externalAgentsCapability(): BrainCapability {
             userHome: local.deps.userHome,
             tempDir: local.deps.tempDir,
             ...(local.deps.resourcesDir ? { resourcesDir: local.deps.resourcesDir } : {}),
+            ...(local.deps.aliasFileSystem ? { aliasFileSystem: local.deps.aliasFileSystem } : {}),
             ...(local.deps.proxy ? { proxy: local.deps.proxy } : {}),
             redactor: ctx.redactor,
           },
@@ -175,8 +177,11 @@ export function externalAgentsCapability(): BrainCapability {
         }
         return service.setWslScan(enabled, detected);
       });
-      handle("externalAgents.detectPreset", async ({ presetId }) => ({
-        installed: await service.detectPreset(presetId),
+      handle("externalAgents.detectPreset", async (params) => ({
+        installed:
+          "presetId" in params
+            ? await service.detectPreset(params.presetId)
+            : await service.detectCommand(params.command),
       }));
       handle("externalAgents.list", async () => ({
         bots: service.bots.list().flatMap((record) => {

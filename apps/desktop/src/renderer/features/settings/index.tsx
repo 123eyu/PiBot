@@ -298,12 +298,7 @@ export function SettingsScreen({
     >
       <div className={dialogStyles.root}>
         <div className={dialogStyles.sidebar}>
-          <Button
-            variant="ghost"
-            className={dialogStyles.return}
-            onClick={closeRequest}
-            aria-label={t("setup.close")}
-          >
+          <Button variant="ghost" className={dialogStyles.return} onClick={closeRequest}>
             <Icon name="back" size={14} />
             <OneLineText>{t(source ? "settings.back.source" : "settings.back.chat")}</OneLineText>
             <kbd>{formatShortcut({ key: "Escape" }, platform)}</kbd>

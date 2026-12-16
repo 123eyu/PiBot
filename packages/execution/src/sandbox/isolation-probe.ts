@@ -39,6 +39,11 @@ const stderrFeatures = [
     "bwrap: namespace creation denied",
     /^bwrap: [^\r\n]*(?:creating new namespace failed|no permissions to create)[^\r\n]*/im,
   ],
+  // Ubuntu 24.04 lets the namespace be created but without privileges in it, so bwrap gets this far.
+  [
+    "bwrap: namespace without privileges",
+    /^bwrap: (?:loopback: Failed RTM_NEWADDR|setting up uid map): (?:Operation not permitted|Permission denied)/m,
+  ],
   ["bwrap: Operation not permitted", /^bwrap: [^\r\n]*(?:Operation not permitted|\(EPERM\))/m],
   ["bwrap: No such file or directory", /^bwrap: [^\r\n]*No such file or directory/m],
   ["bwrap: Permission denied", /^bwrap: [^\r\n]*Permission denied/m],

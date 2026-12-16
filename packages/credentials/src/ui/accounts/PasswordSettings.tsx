@@ -1,5 +1,6 @@
 import { type Credential, credentialSiteLabel } from "@pibot/credentials-contract/full";
 import {
+  hostPlatform,
   isKeychainError,
   KeychainErrorCard,
   layoutStyles,
@@ -60,16 +61,22 @@ export function PasswordSettings({
 }) {
   const { peer } = useRpc();
   const { t, language } = useSettings();
-  const { status, loading: statusLoading, reload: reloadStatus } = useCredentialStatus();
   const bots = useBrowserBots();
   const list = useCredentialList();
+  // Never probe the system keyring just for opening an empty accounts page; wait until accounts
+  // exist or the user actually attempts to save one.
+  const {
+    status,
+    loading: statusLoading,
+    reload: reloadStatus,
+  } = useCredentialStatus(list.items.length > 0);
   const [draft, setDraft] = useState<Draft>();
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState<ReturnType<typeof errorKey>>();
   const [notice, setNotice] = useState<"credentials.saved" | "credentials.deleted">();
   const [confirm, setConfirm] = useState<Credential>();
   const names = new Map(bots.map((bot) => [bot.id, bot.name]));
-  const canSave = status?.storage === true;
+  const canSave = status?.storage !== false;
   const root = useRef<HTMLDivElement>(null);
   // The older "passwords" page link lands on this section. Wait a frame so the settings
   // dialog's own initial focus has run and the page above has laid out.
@@ -193,7 +200,7 @@ export function PasswordSettings({
               draft={draft}
               change={setDraft}
               bots={bots}
-              canReveal={status?.reveal === true}
+              canReveal={status?.reveal ?? hostPlatform() === "darwin"}
               busy={busy === "save"}
               canSave={canSave}
               error={error}
@@ -367,7 +374,7 @@ function CredentialForm({
   onCancel(): void;
 }) {
   const { peer } = useRpc();
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const [showTyped, setShowTyped] = useState(false);
   const [missing, setMissing] = useState<("site" | "username" | "password")[]>([]);
   const [revealed, setRevealed] = useState<{ username: string; password: string }>();
@@ -561,7 +568,9 @@ function CredentialForm({
       {!!missing.length && (
         <p role="alert" className={setupStyles.error}>
           {t("credentials.error.required", {
-            fields: missing.map((field) => t(`credentials.${field}`)).join("、"),
+            fields: missing
+              .map((field) => t(`credentials.${field}`))
+              .join(language === "zh" ? "、" : ", "),
           })}
         </p>
       )}

@@ -22,7 +22,7 @@ export function useBrowserBots() {
   return bots;
 }
 
-export function useCredentialStatus() {
+export function useCredentialStatus(enabled = true) {
   const { peer } = useRpc();
   const [status, setStatus] = useState<CredentialStatus>();
   const [loading, setLoading] = useState(false);
@@ -41,11 +41,12 @@ export function useCredentialStatus() {
     }
   }, [peer]);
   useEffect(() => {
+    if (!enabled) return;
     void reload();
     return () => {
       version.current++;
     };
-  }, [reload]);
+  }, [enabled, reload]);
   return { status, loading, reload };
 }
 

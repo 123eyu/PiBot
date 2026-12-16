@@ -6,7 +6,7 @@ import {
 } from "@pibot/protocol";
 import { type Peer, useNavigation, useRpc, useSettings } from "@pibot/renderer-kit";
 import { Button, type DotState, Icon, OneLineText, StatusDot } from "@pibot/ui";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { routineTime } from "../format-time.ts";
 import { usePages } from "../page/paging.ts";
 import { routineRunTarget } from "../shell/locate.ts";
@@ -302,11 +302,13 @@ export function RunHistory({
   botId,
   checkSummary,
   compact = false,
+  onLastRunAt,
 }: {
   routineId: string;
   botId: string;
   checkSummary?: RoutineCheckSummary | null;
   compact?: boolean;
+  onLastRunAt?(timestamp: string | null): void;
 }) {
   const { t } = useSettings();
   const [showAll, setShowAll] = useState(!compact);
@@ -320,6 +322,11 @@ export function RunHistory({
   );
   const page = usePages(load);
   useRoutineRefresh(page.refresh, botId, { routineId });
+  useEffect(() => {
+    if (!onLastRunAt || page.loading || page.error) return;
+    const latest = page.rows[0];
+    onLastRunAt(latest ? (latest.finishedAt ?? latest.scheduledFor) : null);
+  }, [onLastRunAt, page.loading, page.error, page.rows]);
 
   const groupedEntries = groupHistoryRows(page.rows);
   const visibleEntries = showAll ? groupedEntries : groupedEntries.slice(0, 4);

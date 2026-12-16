@@ -1,5 +1,6 @@
 import { ipcRenderer } from "electron";
 import {
+  ISLAND_MAX_SIZE,
   type IslandState,
   IslandStateSchema,
   LIVE_ISLAND_ACTION,
@@ -1209,9 +1210,11 @@ function ensureOthersBar(current: IslandState) {
 }
 
 function report(host: HTMLElement) {
-  const box = host.getBoundingClientRect();
-  const width = Math.ceil(box.width);
-  const height = Math.ceil(box.height);
+  // Layout size: the bounding box is scaled down while the island animates in, and the window
+  // would shrink a little more with every appearance.
+  // An oversized page is clipped: a refused size would leave the window at its previous one.
+  const width = Math.min(host.offsetWidth, ISLAND_MAX_SIZE.width);
+  const height = Math.min(host.offsetHeight, ISLAND_MAX_SIZE.height);
   const key = `${width}x${height}`;
   if (!width || !height || key === reported) return;
   reported = key;

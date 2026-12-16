@@ -1,3 +1,4 @@
+import { toIntlLocale } from "@pibot/i18n";
 import type { PhoneControlSet, PhoneControlView } from "@pibot/remote-contract";
 import {
   SettingsLine,
@@ -5,7 +6,7 @@ import {
   SettingsSection,
   useRpc,
   useRpcEvent,
-  useT,
+  useSettings,
 } from "@pibot/renderer-kit";
 import { Button, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useState } from "react";
@@ -16,8 +17,8 @@ import styles from "./remote.module.css";
  * first shows what Bots may do, what always asks, what is never touched and where to undo it.
  * A minimal first version for review; the layout follows the rest of the devices page.
  */
-export function PhoneControlSettings({ pairingAnchor }: { pairingAnchor: string }) {
-  const t = useT();
+export function PhoneControlSettings({ onPairPhone }: { onPairPhone(): void }) {
+  const { t, language } = useSettings();
   const { peer } = useRpc();
   const [view, setView] = useState<PhoneControlView>();
   const [failed, setFailed] = useState(false);
@@ -150,7 +151,7 @@ export function PhoneControlSettings({ pairingAnchor }: { pairingAnchor: string 
               ...(phone.lastUsedAt
                 ? [
                     t("remote.phoneControl.lastUsed", {
-                      time: new Date(phone.lastUsedAt).toLocaleString(),
+                      time: new Date(phone.lastUsedAt).toLocaleString(toIntlLocale(language)),
                     }),
                   ]
                 : []),
@@ -171,14 +172,16 @@ export function PhoneControlSettings({ pairingAnchor }: { pairingAnchor: string 
       })}
       {view && !ready && (
         <>
-          <SettingsLine>{t("remote.phoneControl.empty")}</SettingsLine>
+          {!phones.length && <SettingsLine>{t("remote.phoneControl.empty")}</SettingsLine>}
           <ol>
             <li>
               {paired
                 ? t("remote.phoneControl.setupPaired", { name: paired.name })
                 : t("remote.phoneControl.setupPair")}{" "}
               {!paired && (
-                <a href={`#${pairingAnchor}`}>{t("remote.phoneControl.setupPairLink")}</a>
+                <button type="button" className={styles.inlineLink} onClick={onPairPhone}>
+                  {t("remote.phoneControl.setupPairLink")}
+                </button>
               )}
             </li>
             <li>

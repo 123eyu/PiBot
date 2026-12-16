@@ -1,7 +1,14 @@
-import { failureReasonKey } from "@pibot/i18n";
+import { failureReasonKey, toIntlLocale } from "@pibot/i18n";
 import type { ConnectionUse } from "@pibot/plugins-contract/full";
 import type { Peer } from "@pibot/renderer-kit";
-import { SettingsLine, SettingsRow, SettingsSection, useRpcEvent, useT } from "@pibot/renderer-kit";
+import {
+  SettingsLine,
+  SettingsRow,
+  SettingsSection,
+  useRpcEvent,
+  useSettings,
+  useT,
+} from "@pibot/renderer-kit";
 import { Button, Chip } from "@pibot/ui";
 import { useCallback, useState } from "react";
 import { useConnectorsPorts } from "../shell/ports.tsx";
@@ -40,7 +47,7 @@ export function ConnectorRecentUse({ id, snapshot }: { id: string; snapshot: num
 }
 
 function UseRow({ use }: { use: ConnectionUse }) {
-  const t = useT();
+  const { t, language } = useSettings();
   const { RunReceipt } = useConnectorsPorts();
   const [open, setOpen] = useState(false);
   const who = use.groupId
@@ -64,7 +71,7 @@ function UseRow({ use }: { use: ConnectionUse }) {
         icon={use.outcome === "failed" ? "warning" : use.outcome === "denied" ? "stop" : "clock"}
         tone={use.outcome === "failed" ? "red" : use.outcome === "denied" ? "orange" : "teal"}
         label={`${use.tool ?? t("connectors.use.unknownTool")} · ${t(`connectors.use.${use.kind}`)}`}
-        note={`${new Date(use.at).toLocaleString()} · ${who}`}
+        note={`${new Date(use.at).toLocaleString(toIntlLocale(language))} · ${who}`}
       >
         {use.outsideSandbox && <Chip tone="warn">{t("connectors.outsideSandbox.badge")}</Chip>}
         <Chip tone={use.outcome === "failed" ? "danger" : "neutral"}>{result}</Chip>

@@ -50,7 +50,8 @@ export function RoleCreate({
   const comboboxText = useComboboxText();
   const { catalog } = useBuiltinCatalog();
   const role = catalog?.roles.find((item) => item.id === picked.id) ?? picked;
-  const defaults = useSettings().settings?.defaultModel;
+  const { settings, language } = useSettings();
+  const defaults = settings?.defaultModel;
 
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [pickedModel, setPickedModel] = useState<string>("");
@@ -141,7 +142,7 @@ export function RoleCreate({
   const normLines = parseNormLines(role.norms);
   const permSummary = plainPermissionSummary(role, t, hostPlatform());
   const skillsSummary = role.skills.length
-    ? role.skills.map((skill) => skill.name).join("、")
+    ? role.skills.map((skill) => skill.name).join(language === "zh" ? "、" : ", ")
     : t("builtin.role.noSkills");
   const modelLabel =
     role.botCategory === "image"

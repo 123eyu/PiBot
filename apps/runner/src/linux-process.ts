@@ -20,7 +20,7 @@ export async function startLinuxDaemon(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
-  if (process.platform !== "linux") throw new Error("unsupported_platform");
+  if (process.platform !== "linux") throw new Error("linux_only_command");
   const state = await readRunnerState(dataDir);
   if (state && (await runnerOwnerAlive(state, signal))) throw new Error("runner_already_running");
   const invocation = runnerInvocation();

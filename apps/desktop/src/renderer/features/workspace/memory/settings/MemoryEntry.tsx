@@ -1,5 +1,6 @@
+import { toIntlLocale } from "@pibot/i18n";
 import type { Memory, MemoryOwner, MethodParams, MethodResults } from "@pibot/protocol";
-import { useT } from "@pibot/renderer-kit";
+import { useSettings } from "@pibot/renderer-kit";
 import { Button, Chip, IconTile } from "@pibot/ui";
 import { useState } from "react";
 import { MemoryDetails } from "./MemoryDetails.tsx";
@@ -20,7 +21,7 @@ export function MemoryEntry({
   change(value: MethodParams["memory.manage"]["change"]): Promise<boolean>;
   presentation?: NonNullable<MethodResults["memory.browse"]["presentation"]>[number];
 }) {
-  const t = useT();
+  const { t, language } = useSettings();
   const [editing, setEditing] = useState<Memory>();
   const [details, setDetails] = useState(false);
   const metrics = presentation?.recallMetrics;
@@ -58,13 +59,13 @@ export function MemoryEntry({
               {presentation?.botName
                 ? t("memorySettings.rememberedBy", { name: presentation.botName })
                 : t("memorySettings.addedByYou")}{" "}
-              · {new Date(memory.createdAt).toLocaleDateString()}
+              · {new Date(memory.createdAt).toLocaleDateString(toIntlLocale(language))}
               {!!presentation?.edits &&
                 ` · ${t("memorySettings.edits", { count: presentation.edits })}`}
               {` · ${
                 metrics?.lastUsedAt
                   ? t("memorySettings.recallUsed", {
-                      date: new Date(metrics.lastUsedAt).toLocaleDateString(),
+                      date: new Date(metrics.lastUsedAt).toLocaleDateString(toIntlLocale(language)),
                       used: metrics.usedCount,
                       injected: metrics.injectedCount,
                     })

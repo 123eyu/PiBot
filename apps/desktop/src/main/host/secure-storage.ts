@@ -32,6 +32,7 @@ export function createSecureStorage(
   let tail: Promise<void> = Promise.resolve();
   let sequence = 0;
   let validated = false;
+  let touched = false;
   const counts = new Map<string, number>();
   // Linux async providers can fall back independently of the selected legacy backend; v10 there
   // is the hardcoded POSIX key. macOS and Windows legitimately write v10, so only Linux refuses it.
@@ -50,6 +51,7 @@ export function createSecureStorage(
       throw new RpcError(RpcErrorCodes.secretsUnavailable, "secure_storage_session_pending");
     if (signal.aborted || pending >= 16)
       throw new RpcError(RpcErrorCodes.secretsUnavailable, "secure_storage_busy");
+    touched = true;
     pending++;
     const requestId = ++sequence;
     const count = (counts.get(method) ?? 0) + 1;
@@ -176,6 +178,8 @@ export function createSecureStorage(
     decryptStringAsync: (cipher: Buffer) =>
       run("decrypt", "read", () => storage.decryptStringAsync(cipher)),
     dispose: () => lifetime.abort(),
+    /** True once any secret read, write or availability check has actually been attempted. */
+    accessed: () => touched,
     /** Exiting is safe for recovery while no native write is in flight; reads are just dropped. */
     restartable: () => nativeWrites === 0,
   };

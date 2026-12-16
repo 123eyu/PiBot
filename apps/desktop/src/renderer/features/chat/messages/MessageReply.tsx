@@ -1,4 +1,5 @@
 import { messageShownText } from "@pibot/client-core";
+import { toIntlLocale } from "@pibot/i18n";
 import { type Message, type MessageQuote, messageForward, messageQuote } from "@pibot/protocol";
 import {
   LayoutHint,
@@ -6,6 +7,7 @@ import {
   useLayoutHintPending,
   useNavigation,
   useRpc,
+  useSettings,
   useT,
   useWorkspace,
 } from "@pibot/renderer-kit";
@@ -474,6 +476,7 @@ function QuoteLink({ conversationId, quote }: { conversationId: string; quote: M
 
 export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom?: Message }) {
   const t = useT();
+  const { language } = useSettings();
   const { peer } = useRpc();
   const actions = useMessageActions();
   const reply = useMessageReply();
@@ -543,7 +546,7 @@ export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom
         aria-label={t("messages.actions")}
       >
         <time dateTime={message.createdAt}>
-          {time.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+          {time.toLocaleTimeString(toIntlLocale(language), { hour: "numeric", minute: "2-digit" })}
         </time>
         <IconButton
           label={copyLabel}

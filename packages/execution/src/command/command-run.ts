@@ -287,6 +287,7 @@ async function executePhase(
           ),
         },
         signal,
+        deps.options.aliasFileSystem,
       );
       const needsProxy = input.network.allowAll || input.network.domains.length > 0;
       let wslProxy: Awaited<ReturnType<typeof createWslNetworkProxy>> | undefined;

@@ -20,6 +20,9 @@ function appBinary() {
   return binary;
 }
 
+/** The dialog is the only explanation the person gets, so it waits for them, not for a minute. */
+const DIALOG_TIMEOUT_MS = 24 * 60 * 60_000;
+
 const unsafeSwitch =
   /^--(?:no-sandbox|single-process|no-zygote(?:-sandbox)?|disable-(?:namespace|seccomp-filter|gpu|renderer)-sandbox)(?:=|$)/;
 
@@ -192,7 +195,7 @@ async function explain(key: TranslationKey, signal: AbortSignal) {
       ],
     ] as const) {
       if (signal.aborted) return;
-      const choice = await command(file, [...args], dialogEnv, signal, 60_000);
+      const choice = await command(file, [...args], dialogEnv, signal, DIALOG_TIMEOUT_MS);
       if (choice.exitCode === 1) return;
       if (choice.ok) {
         await showExplanation(title, details, dialogEnv, signal);
@@ -222,7 +225,7 @@ async function showExplanation(
           [...args],
           dialogEnv,
           signal,
-          60_000,
+          DIALOG_TIMEOUT_MS,
           file === "/usr/bin/zenity" ? message : undefined,
         )
       ).ok

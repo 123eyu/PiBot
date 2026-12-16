@@ -72,7 +72,7 @@ export function RoutineDetailView({
   const [saveError, setSaveError] = useState<"routines.failed">();
 
   const versionRef = useRef(expectedVersion);
-  versionRef.current = expectedVersion;
+  versionRef.current = Math.max(versionRef.current, expectedVersion);
   const routineRef = useRef(routine);
   routineRef.current = routine;
   const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -86,16 +86,14 @@ export function RoutineDetailView({
     }));
   }, [routine.enabled]);
 
-  useEffect(() => {
-    return () => {
-      clearTimeout(debounceRef.current);
-      clearTimeout(savedResetRef.current);
-    };
-  }, []);
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+  const unsavedRef = useRef<RoutineDraft | undefined>(undefined);
+  const savingRef = useRef(false);
 
-  const persistDraft = useCallback(
+  const saveDraft = useCallback(
     async (nextDraft: RoutineDraft) => {
-      if (!peer || disabled) return;
+      if (!peer) return;
       const parsed = RoutineDraftSchema.safeParse(nextDraft);
       if (!parsed.success) return;
       onSaveStatusChange("saving");
@@ -121,21 +119,55 @@ export function RoutineDetailView({
         onSaveStatusChange("error");
       }
     },
-    [peer, disabled, onSaved, onSaveStatusChange],
+    [peer, onSaved, onSaveStatusChange],
   );
+
+  // One save at a time: each needs the version the previous one returned. Edits made meanwhile, or
+  // while the window is busy, stay in `unsavedRef` and follow in the next save.
+  const saveUnsaved = useCallback(async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    try {
+      while (unsavedRef.current && !disabledRef.current) {
+        const next = unsavedRef.current;
+        unsavedRef.current = undefined;
+        await saveDraft(next);
+      }
+    } finally {
+      savingRef.current = false;
+    }
+  }, [saveDraft]);
+  const saveUnsavedRef = useRef(saveUnsaved);
+  saveUnsavedRef.current = saveUnsaved;
+
+  useEffect(() => {
+    if (!disabled && unsavedRef.current && debounceRef.current === undefined) void saveUnsaved();
+  }, [disabled, saveUnsaved]);
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(debounceRef.current);
+      clearTimeout(savedResetRef.current);
+      // Closing the window right after an edit must not drop it.
+      void saveUnsavedRef.current();
+    };
+  }, []);
 
   const scheduleAutoSave = useCallback(
     (nextDraft: RoutineDraft, immediate = false) => {
       clearTimeout(debounceRef.current);
+      debounceRef.current = undefined;
+      unsavedRef.current = nextDraft;
       if (immediate) {
-        void persistDraft(nextDraft);
+        void saveUnsaved();
       } else {
         debounceRef.current = setTimeout(() => {
-          void persistDraft(nextDraft);
+          debounceRef.current = undefined;
+          void saveUnsaved();
         }, 600);
       }
     },
-    [persistDraft],
+    [saveUnsaved],
   );
 
   const updateDraft = useCallback(
@@ -204,6 +236,12 @@ export function RoutineDetailView({
 
   const checkTarget = draft.check ? routineCheckTarget(draft.check, 60) : null;
   const textFilter = draft.check?.kind === "web" ? draft.check.textFilter : undefined;
+  const [lastRun, setLastRun] = useState<{ id: string; at: string | null }>();
+  const lastRunAt = lastRun?.id === routine.id ? lastRun.at : undefined;
+  const handleLastRunAt = useCallback(
+    (at: string | null) => setLastRun({ id: routine.id, at }),
+    [routine.id],
+  );
 
   return (
     <div className={styles.detailRoot}>
@@ -328,7 +366,8 @@ export function RoutineDetailView({
         onChange={(e) => updateDraft({ instructions: e.currentTarget.value })}
         onBlur={() => {
           clearTimeout(debounceRef.current);
-          void persistDraft(draft);
+          debounceRef.current = undefined;
+          void saveUnsaved();
         }}
       />
 
@@ -350,7 +389,7 @@ export function RoutineDetailView({
             <span className={styles.note}>
               {checkSummary?.lastCheckedAt
                 ? `${t("routines.checkFirst.lastCheck")}: ${routineTime(checkSummary.lastCheckedAt, language)}`
-                : `${t("routines.last")}: ${routine.updatedAt ? routineTime(routine.updatedAt, language) : t("routines.none")}`}
+                : `${t("routines.last")}: ${lastRunAt ? routineTime(lastRunAt, language) : t("routines.none")}`}
             </span>
           )}
         </div>
@@ -379,6 +418,7 @@ export function RoutineDetailView({
         routineId={routine.id}
         botId={routine.botId}
         checkSummary={checkSummary}
+        onLastRunAt={handleLastRunAt}
         compact
       />
 

@@ -117,9 +117,10 @@ export function createTray(options: {
       template.setTemplateImage(true);
       return template;
     }
-    // Windows uses the coloured logo (maintainers 2026-11-11); Linux panels keep the monochrome pair.
-    const variant =
-      process.platform === "win32" ? "color" : nativeTheme.shouldUseDarkColors ? "dark" : "light";
+    // Windows and Linux both use the coloured logo: GNOME's top bar stays dark even in light
+    // theme (where a black monochrome icon disappears), and the brand violet reads on both light
+    // and dark panels.
+    const variant = "color";
     const icon = nativeImage.createEmpty();
     for (const size of [16, 24, 32]) {
       const file = join(options.resourcesDir, `tray-${variant}-${size}.png`);

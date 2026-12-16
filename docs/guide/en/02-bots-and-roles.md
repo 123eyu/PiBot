@@ -81,13 +81,15 @@ This Bot's routines (you can create one here with **New routine**) and all its t
 
 ### Skills
 
-![Skills and memory](../images/en/bot-skills-memory.png)
+![Skills](../images/en/bot-skills-memory.png)
 
 - **Skills**: the skills this Bot can use, with on/off switches. Mention the task in chat and the Bot uses the matching skill; disabled skills stay out of its prompt. **Add** gives it more skills.
 - **Saved plans**: a group plan whose steps all passed can be saved with **Save as a reusable plan** on its completion message and run again directly.
 - **Connections it can use**: apps and MCP servers it has access to.
 
 ### Memory tab
+
+![Bot memory tab](../images/en/bot-memory.png)
 
 This Bot's memory has two parts: **Every chat** notes are sent with each conversation, and **When relevant** notes are brought up only when a chat touches on them. You can move notes between the two. For the kinds of memory and how to add to them, see [Memory](#memory) below.
 
@@ -141,6 +143,8 @@ Memory is stored only on this computer and can be edited or deleted any time. Ea
 Coding agents already installed on your computer can join Pi Bot as Bots, and work with your other Bots in direct chats, groups and routines. Supported: Codex, Claude Agent, Cursor, OpenCode, Antigravity, GitHub Copilot, Kimi Code, Qwen Code, Cline and DeepSeek Harness (a developer preview).
 
 ### Add one
+
+![External agents in Pick a role](../images/en/external-agents.png)
 
 When you create a Bot, choose **External agents**: Pi Bot lists the ones installed on this computer (it checks only their paths and versions, never their accounts or chats). Pick one and follow **Add … as a Bot**. Codex and Claude Agent need a small adapter the first time; its size is shown before the download.
 

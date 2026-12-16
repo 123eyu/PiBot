@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { KeychainErrorCard } from "../KeychainErrorCard.tsx";
 import { isKeychainErrorKey, isKeychainTimeoutKey } from "../keychain-error.ts";
 import styles from "./setup.module.css";
@@ -11,8 +12,18 @@ export function TaskStatus({
 }) {
   const keychain = isKeychainErrorKey(task.errorKey);
   const timeout = isKeychainTimeoutKey(task.errorKey);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const errorSignal = keychain ? task.errorKey : task.error;
+  // Errors can appear after pressing Save at the bottom of a tall form; keep them visible.
+  useEffect(() => {
+    if (!errorSignal) return;
+    const node = statusRef.current;
+    if (node && typeof node.scrollIntoView === "function")
+      node.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [errorSignal]);
+  if (!errorSignal && !task.success) return null;
   return (
-    <>
+    <div ref={statusRef}>
       {keychain ? (
         <KeychainErrorCard onRetry={task.retry} busy={task.busy} timeout={timeout} />
       ) : (
@@ -27,6 +38,6 @@ export function TaskStatus({
           {task.success}
         </p>
       )}
-    </>
+    </div>
   );
 }
