@@ -7,7 +7,7 @@ export function diagnosticCommand(platform: NodeJS.Platform, args: readonly stri
 
 export interface SandboxDiagnosticRow {
   tool: string;
-  status: "passed" | "failed" | "skipped";
+  status: "passed" | "failed" | "skipped" | "inconclusive";
   durationMs: number;
   reason: string;
   kinds: string[];
@@ -43,7 +43,12 @@ const cell = (text: string) => text.replace(/[|\r\n]/g, " ");
 
 /** The same bilingual, content-free report serves the developer probe and packaged doctor. */
 export function sandboxDiagnosticMarkdown(rows: readonly SandboxDiagnosticRow[]): string {
-  const status = { passed: "通过 / PASS", failed: "失败 / FAIL", skipped: "跳过 / SKIP" };
+  const status = {
+    passed: "通过 / PASS",
+    failed: "失败 / FAIL",
+    skipped: "跳过 / SKIP",
+    inconclusive: "无法在此判断 / INCONCLUSIVE",
+  };
   return [
     "| 工具 / Tool | 结果 / Result | 耗时 ms / Duration | 拦截类别 / Kinds | 规则 / Rules | 报错特征 / Features | 原因 / Reason |",
     "| --- | --- | ---: | --- | --- | --- | --- |",

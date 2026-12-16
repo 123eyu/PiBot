@@ -8,7 +8,7 @@ PIBOT_LAUNCH_DIR=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd
 # The doctor has no renderer: keep it usable without DISPLAY and without creating an owner.
 for PIBOT_LAUNCH_ARG in "$@"; do
   if [ "$PIBOT_LAUNCH_ARG" = "--sandbox-doctor" ]; then
-    exec "$PIBOT_LAUNCH_DIR/resources/bin/node" "$PIBOT_LAUNCH_DIR/resources/app.asar.unpacked/out/main/sandbox-doctor.js"
+    exec env PIBOT_APP_BINARY="$PIBOT_LAUNCH_DIR/pi-bot-bin" "$PIBOT_LAUNCH_DIR/resources/bin/node" "$PIBOT_LAUNCH_DIR/resources/app.asar.unpacked/out/main/sandbox-doctor.js"
   fi
 done
 # The check runs on the bundled helper Node: Pi Bot's own executable has RunAsNode off.
