@@ -124,7 +124,11 @@ export async function inspectChatRecovery(
         ["auth_failed", "quota_exhausted", "billing", "no_model"].includes(prior.errorCode ?? "")
       );
     });
-  const approvalPausedFirstTurn = run.stopReason === "approval_paused";
+  // A first turn that only reached its approval pause has run nothing yet, so starting it over from an
+  // empty session repeats no side effect. Once any tool ran (or may have), the turn is not empty.
+  const approvalPausedFirstTurn =
+    run.stopReason === "approval_paused" &&
+    (message.tools ?? []).every((tool) => tool.status === "pending" || tool.status === "blocked");
   const emptyStart =
     (history.length === 1 || emptyHistory) &&
     !message.content.trim() &&
