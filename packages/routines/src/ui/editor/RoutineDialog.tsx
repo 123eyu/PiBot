@@ -82,21 +82,23 @@ export function RoutineDialog({
   const [saved, setSaved] = useState<Routine | null | undefined>(() => (id ? undefined : null));
   const [expectedVersion, setExpectedVersion] = useState<number>();
   const syncLocalVersion = useRef(false);
+  // Runs only when a read arrives: rerunning after a local save would put the older read's version
+  // back over the one just saved, and the window would then report an edit made elsewhere.
   useEffect(() => {
-    if (remote.value === undefined) return;
-    setSaved((original) => original ?? remote.value);
-    if (remote.value) {
-      if (expectedVersion === undefined || syncLocalVersion.current) {
-        setExpectedVersion(remote.value.version);
-        syncLocalVersion.current = false;
-      }
-    }
-  }, [remote.value, expectedVersion]);
+    const read = remote.value;
+    if (read === undefined) return;
+    setSaved((original) => original ?? read);
+    if (!read) return;
+    const adopt = syncLocalVersion.current;
+    syncLocalVersion.current = false;
+    setExpectedVersion((known) => (known === undefined || adopt ? read.version : known));
+  }, [remote.value]);
   const conflict =
     !!saved &&
     !!remote.value &&
     expectedVersion !== undefined &&
-    expectedVersion !== remote.value.version;
+    // Versions only grow; a lower one is the read from before this window's own save.
+    remote.value.version > expectedVersion;
   const executionBot = useRoutineBot(remote.value?.botId ?? saved?.botId ?? botId);
   const deleted = !!(remote.value?.deletedAt || saved?.deletedAt);
   const disabled =
@@ -261,7 +263,8 @@ export function RoutineDialog({
             routine={activeRoutine}
             checkSummary={checkStatus.value}
             expectedVersion={expectedVersion ?? activeRoutine.version}
-            disabled={disabled || !!confirm}
+            // Not while it re-reads after a save: the next edit may already be under way.
+            disabled={action.disabled || conflict || deleted || !!confirm}
             onSaved={(updated) => {
               syncLocalVersion.current = true;
               setSaved(updated);
