@@ -25,7 +25,7 @@ export const foldersZh = {
   "folders.readonlyFolders": "只读参考文件夹",
   "folders.primaryWritable": "主文件夹 · 可写",
   "folders.writableFull": "一个话题最多追加 4 个可写文件夹。",
-  "folders.writableUnsupported": "这个执行位置暂不支持追加可写文件夹。",
+  "folders.writableUnsupported": "这个工作位置暂不支持追加可写文件夹。",
   "folders.protected": "这个文件夹属于受保护位置，不能加为可写文件夹。",
   "folders.writableBoundary":
     "主文件夹和追加的可写文件夹可以读写（仍受权限限制），只读参考只能读取。",

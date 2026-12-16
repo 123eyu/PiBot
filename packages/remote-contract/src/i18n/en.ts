@@ -70,9 +70,10 @@ export const remoteEn = {
   "remote.resident.installAdapter":
     "This agent uses an adapter. Download its pinned adapter now? (y/N):",
   "remote.resident.pair": "Scan or enter this pairing code on your phone (expires {expires}):",
-  "remote.resident.pairRunner": "Use this one-time pairing code on the runner (expires {expires}):",
+  "remote.resident.pairRunner":
+    "Use this one-time pairing code on the new work location (expires {expires}):",
   "remote.resident.pairRunnerHint":
-    'Pass it via PIBOT_RUNNER_PAIR_CODE, or run pibot runner pair "<code>" on the runner.',
+    'Pass it via PIBOT_RUNNER_PAIR_CODE, or run pibot runner pair "<code>" on that device.',
   "remote.resident.generatedPassphrase":
     "Save this encryption passphrase now in a password manager. It is shown only once. If lost, you must pair again and re-enter keys. Keep these logs private.",
   "remote.resident.pairPrivate": "Do not share the code or logs containing it.",
@@ -298,7 +299,7 @@ export const remoteEn = {
   "remote.stale": "Settings changed. Please reload.",
   "remote.devices": "Devices",
   "remote.phones": "Phones",
-  "remote.runners": "Runners",
+  "remote.runners": "Work locations",
   "remote.addDevice": "Add device",
   "remote.addPhone": "Phone (scan)",
   "remote.addPhoneDisabledHint": "Turn on remote access first",
@@ -307,7 +308,7 @@ export const remoteEn = {
   "remote.advancedSummary": "Relay · Direct connection · LAN discovery · Keep awake",
   "remote.tab.capabilities": "Capabilities",
   "remote.tab.offline": "When this computer is offline",
-  "remote.tab.runners": "Runners it can direct",
+  "remote.tab.runners": "Work locations it can direct",
   "remote.tab.phones": "Phone control",
   "remote.runner.commandsBlocked": "Commands that need system protection are blocked",
   "remote.empty": "No paired devices",

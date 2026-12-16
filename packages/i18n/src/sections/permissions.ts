@@ -94,7 +94,7 @@ export const permissionsZh = {
   "policy.reason.git_entry_dynamic":
     "命令用环境变量、-c 或别名改变了仓库、配置或要运行的程序，无法确认会运行什么",
   "policy.reason.git_entry_unsupported_target":
-    "这条 Git 命令会运行项目钩子或可执行配置；例行任务、后台、Docker、沙箱外运行、Windows 或无法检查的执行端下不能当场确认，未执行",
+    "这条 Git 命令会运行项目钩子或可执行配置；例行任务、后台、Docker、沙箱外运行、Windows 或无法检查的工作位置下不能当场确认，未执行",
   "policy.reason.git_hooks_path_confirmation_required":
     "这次修改项目 Git hooksPath 目录需要你明确确认，不能记住；不会执行或授权任何 hook",
   "facts.value.git_hooks_path_setter":
@@ -105,7 +105,7 @@ export const permissionsZh = {
   "policy.reason.git_hook_confirmation_required":
     "单次运行所示 pre-commit 原生程序钩子，需要你明确确认，不记住授权",
   "policy.reason.git_hook_unsupported":
-    "这个 Git 钩子、脚本形态或执行端暂不支持受控运行，不会改用原始命令执行",
+    "这个 Git 钩子、脚本形态或工作位置暂不支持受控运行，不会改用原始命令执行",
   "policy.reason.git_hook_unverified": "Git 钩子、程序或工作范围与准备版本不一致，未运行",
   "facts.value.git_hook_literal_exec":
     "仅执行默认 pre-commit 钩子的固定系统原生程序及所示字面参数；不含 Node/脚本、联网、凭据或配置修改。仅这次，不记住",
@@ -113,7 +113,7 @@ export const permissionsZh = {
   "policy.reason.host_ssh_identity_required":
     "这个主机还没选私钥，请在 设置 → 权限 → 高级 → SSH 主机 里选",
   "policy.reason.host_ssh_unsupported":
-    "暂不支持这个 SSH 形式、配置或执行端；不会开放整个 .ssh 或改用普通命令执行",
+    "暂不支持这个 SSH 形式、配置或工作位置；不会开放整个 .ssh 或改用普通命令执行",
   "policy.reason.ssh_config_private": "~/.ssh 是凭据目录，不能读；连接主机请用 ssh 别名 '命令'",
   "policy.reason.host_ssh_unsupported_syntax":
     "这个 SSH 写法暂不支持：只支持 ssh 别名 '远端命令'，加少数安全选项",
@@ -135,7 +135,7 @@ export const permissionsZh = {
   "policy.reason.git_configuration_confirmation_required":
     "这次受控 Git 配置修改需要你明确确认，不能记住授权",
   "policy.reason.git_configuration_unsupported":
-    "这个 Git 配置操作或执行端暂不支持受控修改，不会改用原始命令执行",
+    "这个 Git 配置操作或工作位置暂不支持受控修改，不会改用原始命令执行",
   "policy.reason.git_configuration_unverified":
     "Git 配置操作、目标或准备版本不匹配，未授予修改权限",
   "policy.reason.git_configuration_project_setter":
@@ -487,7 +487,7 @@ export const permissionsZh = {
   "commandProtection.copied": "已复制",
   "commandProtection.recheck": "重新检测",
   "commandProtection.install": "安装 {dependency}",
-  "isolation.warning": "命令在执行设备上不隔离运行。",
+  "isolation.warning": "命令不隔离运行。",
   "isolation.deviceBlocked": "在「{name}」恢复系统保护前，需要它的 Bot 命令不会在这台设备上运行。",
   "isolation.deviceInstall": "请让管理员在「{name}」上安装 {dependency}。",
   "isolation.reason.windows_unisolated":
@@ -525,7 +525,7 @@ export const permissionsZh = {
   "workplaces.header": "工作文件夹 {name}，点击打开工作文件夹面板",
   "workplaces.unavailable": "无法加载",
   "workplaces.folderMissing": "文件夹已不存在",
-  "workplaces.runnerOffline": "执行端离线",
+  "workplaces.runnerOffline": "工作位置离线",
   "workplaces.folderMissingHint":
     "这个话题的文件夹已不存在或被移走。请在上方改选文件夹，或改用 Bot 自己的文件夹。",
   "workplaces.home": "Bot 自己的文件夹",
@@ -562,7 +562,7 @@ export const permissionsZh = {
     "工作文件夹以外的文件会先问你；允许一次后，同一文件夹在这次回复里不再问",
   "permissions.note.list_dir": "看文件夹里有什么、找文件、搜索文件内容",
   "permissions.note.write_file":
-    "工作文件夹内按这里的设置写入；文件夹外的写入逐次确认，受保护位置仍拒绝。执行端不允许文件夹外写入；可用的文件检查点可在改动页恢复",
+    "工作文件夹内按这里的设置写入；文件夹外的写入逐次确认，受保护位置仍拒绝。工作位置不允许文件夹外写入；可用的文件检查点可在改动页恢复",
   "permissions.note.web":
     "访问和读取公开网页默认允许。设为「询问」会按权限提示。每个网站首次自动登录或提交表单仍会问你。",
   "permissions.level.never": "不允许",
@@ -593,7 +593,7 @@ export const permissionsZh = {
   "permissions.networkDetails": "查看联网细则",
   "permissions.networkHideDetails": "收起联网细则",
   "permissions.networkExceptions":
-    "配对执行设备上的受限自动命令只能访问常用软件下载来源（如 npm 和 PyPI）。开关打开时会自动加入这些来源，关闭时只允许名单中已有的来源。另行获准跳过安全隔离的命令可以直接联网，网站名单无法限制它。访问本机和局域网服务另有权限。",
+    "配对的工作位置上的受限自动命令只能访问常用软件下载来源（如 npm 和 PyPI）。开关打开时会自动加入这些来源，关闭时只允许名单中已有的来源。另行获准跳过安全隔离的命令可以直接联网，网站名单无法限制它。访问本机和局域网服务另有权限。",
   "permissions.commandDomainsNote":
     "为这台 Mac 或 Linux 电脑上的隔离命令添加网站，如 feishu.cn 或 github.com。编辑名单不会改变联网开关。",
   "permissions.commandDomainsNoteOff":
@@ -655,8 +655,8 @@ export const permissionsZh = {
   "tool.find_files": "找文件",
   "tool.search_text": "搜索内容",
   "tool.web_fetch": "读网页",
-  "tool.execution_targets": "查看执行端",
-  "tool.workplace_use_runner": "提议换到执行端文件夹",
+  "tool.execution_targets": "查看工作位置",
+  "tool.workplace_use_runner": "提议换到工作位置文件夹",
   "tool.delegate_to_agent": "交给外部 Agent",
   "tool.phone_media": "读取手机照片",
   "tool.phone_media_get": "查看手机照片",
@@ -905,7 +905,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "policy.reason.git_hook_confirmation_required":
     "Running this pre-commit native-program hook requires explicit confirmation for this call; permission is not remembered",
   "policy.reason.git_hook_unsupported":
-    "This Git hook, script shape or execution target does not support controlled execution; the raw command will not run instead",
+    "This Git hook, script shape or work location does not support controlled execution; the raw command will not run instead",
   "policy.reason.git_hook_unverified":
     "The Git hook, program or workspace differs from the prepared version; nothing ran",
   "facts.value.git_hook_literal_exec":
@@ -915,7 +915,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "policy.reason.host_ssh_identity_required":
     "No private key is chosen for this host yet; choose one in Settings → Permissions → Advanced → SSH hosts",
   "policy.reason.host_ssh_unsupported":
-    "This SSH form, configuration, or execution target is unsupported. The entire .ssh directory will not be opened, and no generic command fallback will run.",
+    "This SSH form, configuration, or work location is unsupported. The entire .ssh directory will not be opened, and no generic command fallback will run.",
   "policy.reason.ssh_config_private":
     "~/.ssh is a credential folder and cannot be read; connect with ssh ALIAS 'COMMAND'",
   "policy.reason.host_ssh_unsupported_syntax":
@@ -940,7 +940,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "policy.reason.git_configuration_confirmation_required":
     "This controlled Git configuration change needs your explicit confirmation each time; permission cannot be remembered",
   "policy.reason.git_configuration_unsupported":
-    "This Git configuration operation or execution target does not support controlled changes; the raw command will not run instead",
+    "This Git configuration operation or work location does not support controlled changes; the raw command will not run instead",
   "policy.reason.git_configuration_unverified":
     "The Git operation, target or prepared version did not match; no write permission was granted",
   "policy.reason.git_configuration_project_setter":
@@ -1325,7 +1325,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "commandProtection.copied": "Copied",
   "commandProtection.recheck": "Check again",
   "commandProtection.install": "Install {dependency}",
-  "isolation.warning": "Commands run without isolation on the execution device.",
+  "isolation.warning": "Commands run without isolation.",
   "isolation.deviceBlocked":
     "Commands that need system protection are blocked on {name} until it is working there.",
   "isolation.deviceInstall": "Ask an administrator to install {dependency} on {name}.",
@@ -1366,7 +1366,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "workplaces.header": "Working in {name}; open working folders",
   "workplaces.unavailable": "Unavailable",
   "workplaces.folderMissing": "Folder no longer exists",
-  "workplaces.runnerOffline": "Runner offline",
+  "workplaces.runnerOffline": "Work location offline",
   "workplaces.folderMissingHint":
     "This topic's folder no longer exists or was moved. Choose another folder above, or use the Bot home.",
   "workplaces.home": "Bot home",
@@ -1404,7 +1404,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "Files outside working folders ask first; once allowed, that folder isn’t asked again in the same reply",
   "permissions.note.list_dir": "See what is in a folder, find files, search file contents",
   "permissions.note.write_file":
-    "Writes inside working folders follow this setting. Outside writes ask each time; protected locations remain blocked. Runners cannot write outside working folders. Available file checkpoints can be restored from the changes page",
+    "Writes inside working folders follow this setting. Outside writes ask each time; protected locations remain blocked. Work locations cannot write outside working folders. Available file checkpoints can be restored from the changes page",
   "permissions.note.web":
     "Visiting and reading public pages are allowed by default. Choose Ask for prompts. The first automatic sign-in or form submission on each site still asks.",
   "permissions.level.never": "Never",
@@ -1436,7 +1436,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "permissions.networkDetails": "Show network rules",
   "permissions.networkHideDetails": "Hide network rules",
   "permissions.networkExceptions":
-    "Restricted automatic commands on paired execution devices can reach common software download sources such as npm and PyPI. With broader access on, these sources are included automatically. With it off, only those sources already on the list are allowed. Commands separately approved to run outside isolation can use the network directly, beyond the limits of the website list. Local and private network services have their own permissions.",
+    "Restricted automatic commands on paired work locations can reach common software download sources such as npm and PyPI. With broader access on, these sources are included automatically. With it off, only those sources already on the list are allowed. Commands separately approved to run outside isolation can use the network directly, beyond the limits of the website list. Local and private network services have their own permissions.",
   "permissions.commandDomainsNote":
     "Add websites such as feishu.cn or github.com for isolated commands on this Mac or Linux computer. Editing this list does not change the network switch.",
   "permissions.commandDomainsNoteOff":
@@ -1500,8 +1500,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.find_files": "Find files",
   "tool.search_text": "Search contents",
   "tool.web_fetch": "Read webpage",
-  "tool.execution_targets": "List runners",
-  "tool.workplace_use_runner": "Propose a runner folder",
+  "tool.execution_targets": "List work locations",
+  "tool.workplace_use_runner": "Propose a work location folder",
   "tool.delegate_to_agent": "Hand to an external agent",
   "tool.phone_media": "Read phone photos",
   "tool.phone_media_get": "View a phone photo",

@@ -70,7 +70,7 @@ ObjC.registerSubclass({
         if (!paired || connecting) return;
         alert.messageText = l("解除配对？", "Unpair this computer?");
         alert.informativeText = l(
-          "这台执行端会停止接收已配对设备的任务。要再次使用，请重新配对。",
+          "这个工作位置会停止接收已配对设备的任务。要再次使用，请重新配对。",
           "Pi Bot Runner will stop accepting work from paired devices. Pair again to use it.",
         );
         alert.addButtonWithTitle(l("解除配对", "Unpair"));
@@ -261,7 +261,7 @@ function apply(value) {
         false,
       );
       window.releasedWhenClosed = false;
-      window.title = l("配对执行端", "Pair runner");
+      window.title = l("配对工作位置", "Pair work location");
       window.center;
       field = $.NSTextField.alloc.initWithFrame($.NSMakeRect(20, 75, 440, 28));
       field.editable = false;

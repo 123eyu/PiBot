@@ -35,7 +35,7 @@ pnpm pibot mcp --data <独占数据目录>
 
 源码 CLI 要先构建同一 checkout 的 desktop，使用它的 version 与 startup-bundle.sha256 校验 owner；没有产物或版本不符返回 `version_mismatch`，不能从 owner 自填身份。未运行返回 `app_not_running`，第二个编辑器返回 `acp_busy`，描述文件权限/属主不符返回 `descriptor_insecure`；应用退出返回 `app_quit`。接入目录按平台默认正式桌面数据路径解析，可用 PIBOT_DATA_DIR 显式覆盖。stdin EOF、SIGINT、SIGTERM 会请求 owner 清理并等待排空回执；不宣称超时就是已清理。macOS 支持，Linux 未实机验证，Windows 明确 `attach_unsupported_platform`。
 
-需要独占开发模式时继续使用 `acp --data <目录>`，可带原 timeout / 模型端点参数；该模式保留原编辑器执行端与目录守卫。
+需要独占开发模式时继续使用 `acp --data <目录>`，可带原 timeout / 模型端点参数；该模式保留原来由编辑器执行命令的方式与目录守卫。
 
 ## Resident brain / 常驻大脑
 

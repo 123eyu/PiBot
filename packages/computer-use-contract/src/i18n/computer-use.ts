@@ -103,7 +103,7 @@ export const computerUseZh = {
   "computerUse.unavailable.permission_missing": "请在系统设置中开启辅助功能和屏幕录制权限。",
   "computerUse.unavailable.permission_missing_desktop":
     "系统没有提供操作电脑需要的显示或输入权限。请确认这个会话有桌面、Pi Bot 可以截屏和模拟输入，然后重新打开 Pi Bot。",
-  "computerUse.unavailable.runner": "这个执行端不支持操作电脑，或需要升级执行端。",
+  "computerUse.unavailable.runner": "这个工作位置不支持操作电脑，或需要升级。",
 
   "computerUse.tool.screenshot": "截图",
   "computerUse.tool.ui_tree": "读取界面",
@@ -356,7 +356,7 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.unavailable.permission_missing_desktop":
     "The system is not granting the display or input access computer control needs. Make sure this session has a desktop and that Pi Bot may take screenshots and simulate input, then reopen Pi Bot.",
   "computerUse.unavailable.runner":
-    "This runner does not support computer control, or the runner needs to be upgraded.",
+    "This work location does not support computer control or needs to be upgraded.",
 
   "computerUse.tool.screenshot": "Screenshot",
   "computerUse.tool.ui_tree": "Read interface",
