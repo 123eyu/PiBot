@@ -399,8 +399,9 @@ export const remoteZh = {
   "remote.phoneControl.connectionToolDescription": "用电脑连接的手机（iPhone / USB 连接的安卓）",
   "remote.phoneControl.connectionToolConsent":
     "Bot 第一次用手机时，Pi Bot 会在自己的沙箱外用你的电脑账号启动这个第三方工具，只用它读屏、点按、输入、滑动和打开 App。付款时，它可能在自己的窗口里再问一次，需要你亲自确认。请保留工具默认的「只拦付款」，其余仍由 Pi Bot 的确认卡来问。工具默认开启匿名使用统计，可在它自己的设置里关闭。也可以在工具自己的窗口里停止。要撤回，回到这里关掉「电脑上的手机连接工具」。",
-  "remote.phoneControl.setupPair": "安装 Pi Bot 安卓 App（官网版），在远程访问里配对。",
-  "remote.phoneControl.setupPairLink": "前往远程访问配对",
+  "remote.phoneControl.setupPair":
+    "安装 Pi Bot 安卓 App（官网版），并在本页上方点「添加设备」配对。",
+  "remote.phoneControl.setupPairLink": "添加设备",
   "remote.phoneControl.setupEnable": "在手机上打开「让 Bot 操作这台手机」。",
   "remote.phoneControl.setupPaired": "已配对 {name}",
   "remote.phoneControl.setupPairedSwitchOff":

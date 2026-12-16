@@ -639,7 +639,14 @@ export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | 
             <SettingsEmpty icon="phone" title={t("remote.empty")} />
           )}
         </SettingsSection>
-        <PhoneControlSettings pairingAnchor={pairingAnchor} />
+        <PhoneControlSettings
+          onPairPhone={() => {
+            const button = document.getElementById(pairingAnchor);
+            button?.scrollIntoView({ behavior: "smooth", block: "center" });
+            button?.focus({ preventScroll: true });
+            setAddMenu(true);
+          }}
+        />
         {remote.hasMore && (
           <Button variant="secondary" disabled={remote.busy} onClick={() => void remote.more()}>
             {t("remote.more")}
