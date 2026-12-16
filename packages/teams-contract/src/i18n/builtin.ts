@@ -56,7 +56,8 @@ export const builtinZh = {
   "builtin.role.custom": "通用（自己描述）",
   "builtin.role.customHint": "和以前一样：写一段工作描述，Pi Bot 帮你生成名字和人设。",
   "builtin.role.none": "没有找到和「{name}」相关的角色",
-  "builtin.role.unavailable": "暂不能创建：还没有能生图的模型。先在设置 · 模型与密钥里配置一个生图模型。",
+  "builtin.role.unavailable":
+    "暂不能创建：还没有能生图的模型。先在设置 · 模型与密钥里配置一个生图模型。",
   "builtin.role.configureImage": "先配置生图模型",
   "builtin.role.visionWarning": "当前默认模型不能看图，这个角色看图的工作会受限。",
   "builtin.role.name": "名字",
@@ -419,8 +420,7 @@ export const builtinEn: Record<keyof typeof builtinZh, string> = {
     "Inside its own folder only; installs and background starts still ask you",
   "builtin.role.permCmdAskTitle": "Run commands",
   "builtin.role.permCmdAskSub": "Asks you before running each command",
-  "builtin.role.permCmdAskWinSub":
-    "While command isolation is off, every command asks you first",
+  "builtin.role.permCmdAskWinSub": "While command isolation is off, every command asks you first",
   "builtin.role.permCmdNeverTitle": "Run commands or install software",
   "builtin.role.permCmdNeverSub": "Not needed for this role; can be enabled later in Permissions",
   "builtin.role.permSendAskTitle": "Post, comment, DM, or send email",
