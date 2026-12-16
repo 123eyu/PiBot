@@ -434,8 +434,7 @@ export function ConnectorsPage({
   );
   const summaryById = new Map(summaries.map((summary) => [summary.installationId, summary]));
   const counts: Record<Tab, number | undefined> = {
-    // Always includes the built-in pure-data Language Packs plugin card.
-    apps: apps.value ? appItems.length + pluginAppItems.length + 1 : undefined,
+    apps: apps.value ? appItems.length + pluginAppItems.length : undefined,
     plugins: undefined,
     mcp: summariesRead.value ? mcpItems.length : undefined,
     // The tab counts what the list shows: the catalog plus the packaged skills nobody has yet.

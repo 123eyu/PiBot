@@ -1344,6 +1344,12 @@ button.taskSource:focus-visible,
 }
 .memberList .memberName {
   font-size: var(--font-size-secondary);
+  overflow-wrap: break-word;
+}
+.memberList .memberRemoveSlot {
+  position: absolute;
+  top: 4px;
+  right: 0;
 }
 .memberList .memberName small {
   font-size: var(--font-size-small);

@@ -148,7 +148,10 @@ export function GroupMembers({
                 <UnisolatedBadge botId={botId} />
                 <Icon name="chevronRight" size={14} />
               </button>
-              <span title={removeReason ? t(removeReason) : undefined}>
+              <span
+                className={styles.memberRemoveSlot}
+                title={removeReason ? t(removeReason) : undefined}
+              >
                 <Button
                   variant="ghost"
                   className={styles.memberRemove}

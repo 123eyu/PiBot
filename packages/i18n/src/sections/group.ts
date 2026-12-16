@@ -1167,7 +1167,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.deleted": "The group or task is unavailable. Return to the group or choose another chat.",
   "group.addMember": "Add member",
   "group.membersNote":
-    "Select a member for an overview. Manage group skills in Abilities; member DMs stay unchanged.",
+    "Select a member for an overview. Manage group skills in Skills; member DMs stay unchanged.",
   "group.memberRole": "Member",
   "group.openMember": "View {name}’s member overview",
   "group.backMembers": "‹ Members",

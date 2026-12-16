@@ -6,7 +6,7 @@ import {
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
-import { useAction, useRpc, useT } from "@pibot/renderer-kit";
+import { useAction, useRpc, useSettings, useT } from "@pibot/renderer-kit";
 import { Button, Chip, Icon, OneLineText } from "@pibot/ui";
 import {
   type Ref,
@@ -69,6 +69,7 @@ export function FirstBotStep({
   onFinish(result: MethodResults["builtin.create"] | null, helper?: FirstBotHelperSummary): void;
 }) {
   const t = useT();
+  const { language } = useSettings();
   const id = useId();
   const { peer } = useRpc();
   const { catalog, error, reload } = useBuiltinCatalog();
@@ -97,6 +98,7 @@ export function FirstBotStep({
     ...(selected && !RECOMMENDED.includes(selected) ? [selected] : []),
   ].flatMap((roleId) => roles.get(roleId) ?? []);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the planned names follow the language.
   useEffect(() => {
     if (!peer || !selected || skipped) return;
     let active = true;
@@ -112,7 +114,7 @@ export function FirstBotStep({
     return () => {
       active = false;
     };
-  }, [peer, selected, skipped]);
+  }, [peer, selected, skipped, language]);
 
   const current = plan && plan.roleId === selected ? plan.value : undefined;
   const planned = current?.bots.find((bot) => bot.roleId === selected);

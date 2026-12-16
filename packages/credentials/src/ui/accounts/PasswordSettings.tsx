@@ -374,7 +374,7 @@ function CredentialForm({
   onCancel(): void;
 }) {
   const { peer } = useRpc();
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const [showTyped, setShowTyped] = useState(false);
   const [missing, setMissing] = useState<("site" | "username" | "password")[]>([]);
   const [revealed, setRevealed] = useState<{ username: string; password: string }>();
@@ -568,7 +568,9 @@ function CredentialForm({
       {!!missing.length && (
         <p role="alert" className={setupStyles.error}>
           {t("credentials.error.required", {
-            fields: missing.map((field) => t(`credentials.${field}`)).join("、"),
+            fields: missing
+              .map((field) => t(`credentials.${field}`))
+              .join(language === "zh" ? "、" : ", "),
           })}
         </p>
       )}

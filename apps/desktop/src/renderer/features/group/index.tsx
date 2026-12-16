@@ -385,6 +385,7 @@ export function GroupChat({
                   botIds={memberIds}
                   conversationId={group?.conversationId}
                   nameOf={(id) => data.bots.find((bot) => bot.id === id)?.name ?? t("group.member")}
+                  group
                 />
               </>
             ) : undefined

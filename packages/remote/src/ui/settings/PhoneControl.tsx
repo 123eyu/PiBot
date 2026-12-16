@@ -171,7 +171,7 @@ export function PhoneControlSettings({ onPairPhone }: { onPairPhone(): void }) {
       })}
       {view && !ready && (
         <>
-          <SettingsLine>{t("remote.phoneControl.empty")}</SettingsLine>
+          {!phones.length && <SettingsLine>{t("remote.phoneControl.empty")}</SettingsLine>}
           <ol>
             <li>
               {paired

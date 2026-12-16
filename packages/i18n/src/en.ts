@@ -420,7 +420,7 @@ const common = {
   "welcomeCards.team.title": "Set up a team in one tap",
   "welcomeCards.team.detail": "Two or three Bots in one group, each with a job",
   "welcomeCards.team.agentTitle": "Put your {agent} in a group with Pi Bot's reviewer and tester",
-  "welcomeCards.team.agentDetail": "{agent} writes the code; review and testing keep it in check",
+  "welcomeCards.team.agentDetail": "Code by {agent}; review and testing keep it in check",
   "welcomeCards.team.pickTitle": "Pick a team",
   "welcomeCards.team.pickBody":
     "Tap one to see its members and roles; nothing is created until you confirm.",

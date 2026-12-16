@@ -218,6 +218,10 @@
   gap: 8px;
   min-width: 0;
 }
+/* Long badges move under the description instead of squeezing it to one word per line. */
+.cardTop .rowOpen {
+  flex: 1 1 180px;
+}
 .cardFoot {
   display: flex;
   align-items: center;
