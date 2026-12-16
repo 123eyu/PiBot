@@ -466,6 +466,9 @@ button.taskSource:focus-visible,
 .memberCandidates {
   display: flex;
   flex-direction: column;
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
   padding: 4px;
   border-radius: 14px;
   background: var(--card);

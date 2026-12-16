@@ -190,24 +190,26 @@ export function GroupMembers({
         </div>
       </div>
       {adding && !!candidates.length && (
-        <div id={candidatesId} role="group" aria-label={t("group.chooseMember")}>
-          <div className={styles.memberCandidates}>
-            {candidates.map((bot) => (
-              <button
-                key={bot.id}
-                type="button"
-                className={styles.memberOpen}
-                disabled={action.busy || data.error}
-                onClick={() => void mutate(bot.id, false)}
-              >
-                <BotAvatar bot={bot} label={bot.name} size={28} />
-                <span className={styles.memberName}>
-                  <strong>{bot.name}</strong>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
+        <fieldset
+          id={candidatesId}
+          className={styles.memberCandidates}
+          aria-label={t("group.chooseMember")}
+        >
+          {candidates.map((bot) => (
+            <button
+              key={bot.id}
+              type="button"
+              className={styles.memberOpen}
+              disabled={action.busy || data.error}
+              onClick={() => void mutate(bot.id, false)}
+            >
+              <BotAvatar bot={bot} label={bot.name} size={28} />
+              <span className={styles.memberName}>
+                <strong>{bot.name}</strong>
+              </span>
+            </button>
+          ))}
+        </fieldset>
       )}
       {removing && (
         <fieldset className={styles.confirm} aria-label={t("group.confirm")}>
