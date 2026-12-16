@@ -451,7 +451,7 @@ export function GroupComposer({
       className={`${chatStyles.composerArea} ${styles.composerArea}`}
       aria-label={t("group.send")}
     >
-      <AttachmentDropOverlay active={drop.dragging} name={dropTargetName} />
+      <AttachmentDropOverlay active={drop.dragging} name={dropTargetName} count={drop.count} />
       <RunStatusNotice peer={controller.peer} messages={messages} />
       {additionTargetError && (
         <p role="alert" className={chatStyles.notice}>

@@ -402,7 +402,11 @@ export function renderConnectedChat(screen: ChatScreenModel) {
           />
         )}
       </div>
-      <AttachmentDropOverlay active={attachmentDrop.dragging} name={name} />
+      <AttachmentDropOverlay
+        active={attachmentDrop.dragging}
+        name={name}
+        count={attachmentDrop.count}
+      />
     </main>
   );
   return (
