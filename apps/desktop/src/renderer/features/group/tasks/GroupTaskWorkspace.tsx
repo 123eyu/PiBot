@@ -56,6 +56,7 @@ export function GroupTaskWorkspace({
   const t = useT();
   // The live plan already shows above; history lists the earlier ones only.
   const [currentPlanId, setCurrentPlanId] = useState<string | null>();
+  const [groupHasRun, setGroupHasRun] = useState(false);
   if (selectedExecutionTask) return children;
   if (threadId)
     return (
@@ -126,9 +127,10 @@ export function GroupTaskWorkspace({
           group={data.group}
           cycleId={data.cycle?.cycleId}
           openLimits={openLimits}
+          onRunKnown={setGroupHasRun}
         />
       )}
-      {data.group && (
+      {data.group && groupHasRun && (
         <TopicReceipt key={data.group.conversationId} conversationId={data.group.conversationId} />
       )}
       {data.group && (

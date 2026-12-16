@@ -2,7 +2,7 @@ import type { ChatPeer } from "@pibot/client-core";
 import type { Group, MethodResults } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "../group.module.css";
 
 export function GroupBudget({
@@ -10,11 +10,14 @@ export function GroupBudget({
   group,
   cycleId,
   openLimits,
+  onRunKnown,
 }: {
   peer: ChatPeer;
   group: Group;
   cycleId?: string | null;
   openLimits(): void;
+  /** Tells the pane whether the group has had a run, so an empty task panel shows no folds. */
+  onRunKnown?(hasRun: boolean): void;
 }) {
   const t = useT(),
     [revision, refresh] = useState(0);
@@ -70,6 +73,14 @@ export function GroupBudget({
   }, [peer, key, group.id, group.conversationId, cycleId, revision]);
   const current = value?.key === key ? value : undefined,
     usage = current?.usage;
+  const hasRun = usage ? usage.rootCount > 0 : undefined;
+  const notify = useRef(onRunKnown);
+  notify.current = onRunKnown;
+  useEffect(() => {
+    if (hasRun !== undefined) notify.current?.(hasRun);
+  }, [hasRun]);
+  // Nothing has run yet: the summary appears with the first run; a failed load stays retryable.
+  if (!current?.error && !hasRun) return null;
   return (
     <details className={styles.taskFold}>
       <summary>
