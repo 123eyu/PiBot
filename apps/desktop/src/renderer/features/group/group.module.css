@@ -448,14 +448,28 @@ button.taskSource:focus-visible,
   flex: none;
   color: var(--text2);
 }
-.memberAdd {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* The add tile sits last in the member grid, drawn like an empty avatar. */
+.memberAddMark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 1.5px dashed var(--b2);
+  border-radius: 50%;
+  color: var(--text2);
 }
-.memberAdd > :first-child {
-  flex: 1;
-  min-width: 0;
+.memberAddTile:hover:not(:disabled) .memberAddMark {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.memberCandidates {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
 }
 .memberBack {
   align-self: flex-start;
@@ -1508,22 +1522,6 @@ button.taskSource:focus-visible,
 }
 .memberEdit > .note {
   margin: 0;
-}
-.stack > .memberAdd {
-  padding: 10px 10px 10px 12px;
-  border-radius: 14px;
-  background: var(--card);
-  box-shadow: var(--shadow-soft);
-}
-.memberAdd > .memberJoin {
-  flex: none;
-  background: color-mix(in srgb, var(--chat-c, var(--avatar-teal)) 18%, transparent);
-  color: var(--chat-ink, var(--ink-teal));
-  font-weight: 600;
-}
-.memberAdd > .memberJoin:disabled {
-  background: var(--tert);
-  color: var(--text2);
 }
 .stack > .confirm {
   border: 0;
