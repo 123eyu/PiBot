@@ -30,6 +30,14 @@ export const policyExplanationZh = {
   "policy.reason.execution_file_access_denied": "执行端文件权限检查未通过",
   "policy.reason.execution_file_not_found": "执行端找不到检查所需的文件或目录",
   "policy.reason.execution_isolation_unavailable": "执行端无法确认所需的命令隔离",
+  "policy.reason.isolation_start_failed": "系统保护未能启动，命令没有运行，可以再试一次",
+  "policy.reason.wsl_unresponsive": "WSL 还在启动或暂时没有响应，命令没有运行，等一会儿再试",
+  "policy.reason.wsl_network_helper_missing":
+    "WSL 里缺少联网组件 socat，命令没有运行。请在「设置 › 权限」重新设置 WSL 隔离；用自己的发行版时，请先在里面安装 socat",
+  "policy.reason.workspace_link":
+    "工作文件夹里的 .git（或其他受保护的位置）是一个链接，WSL 隔离没法保护它指向的内容，命令没有运行",
+  "policy.reason.workspace_protected":
+    "这个工作文件夹和受保护的位置（系统文件、登录信息或 Pi Bot 数据）重叠，命令没有运行。请换一个文件夹",
   "policy.reason.execution_isolation_scan_limit": "执行端只读保护扫描达到上限",
   "policy.reason.execution_authorization_changed": "执行端授权或路径状态已变化",
   "policy.reason.execution_timeout": "执行端检查超时",
@@ -396,6 +404,16 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "The execution target could not find the file or directory needed for the check",
   "policy.reason.execution_isolation_unavailable":
     "The execution target could not confirm the required command isolation",
+  "policy.reason.isolation_start_failed":
+    "System protection could not start, so the command did not run; try again",
+  "policy.reason.wsl_unresponsive":
+    "WSL is still starting or is not responding, so the command did not run; try again in a moment",
+  "policy.reason.wsl_network_helper_missing":
+    "WSL lacks the network helper socat, so the command did not run. Set up WSL isolation again in Settings › Permissions; in your own distribution, install socat first",
+  "policy.reason.workspace_link":
+    "The .git folder (or another protected place) in this work folder is a link, and WSL isolation cannot protect what it points to, so the command did not run",
+  "policy.reason.workspace_protected":
+    "This work folder overlaps a protected place (system files, sign-in data or Pi Bot's data), so the command did not run. Choose another folder",
   "policy.reason.execution_isolation_scan_limit":
     "The execution target reached the read-only protection scan limit",
   "policy.reason.execution_authorization_changed":

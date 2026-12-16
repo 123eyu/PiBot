@@ -15,6 +15,7 @@ const reason = z.enum([
   "wsl_kernel_missing",
   "wsl_virtualization_unavailable",
   "wsl_unavailable",
+  "wsl_unresponsive",
   "wsl_arch_unsupported",
   "wsl_busy",
   "wsl_cancelled",

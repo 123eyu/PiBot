@@ -28,7 +28,7 @@ export interface ProfileWriteRootDiagnostic {
 
 export interface CommandDiagnostic {
   /** Overrides the host's generic command.failed label for process-monitor diagnostics. */
-  event?: "process.snapshot_failed" | "process.snapshot_recovered";
+  event?: "process.snapshot_failed" | "process.snapshot_recovered" | "wsl.network_unavailable";
   transport?: "helper" | "oneshot";
   elapsedMs?: number;
   /** Fixed recognized probe text only; never raw command output. */
@@ -41,6 +41,10 @@ export interface CommandDiagnostic {
   profileWriteRootIndex?: number;
   profileWriteRootKind?: ProfileWriteRootDiagnostic["kind"];
   reason?: ExecError["reason"];
+  /** Exit status of the isolation's own launcher, never of the person's command. */
+  exitCode?: number | null;
+  /** A recognized launcher code (`Wsl/Service/…`, `bwrap: Can't bind mount`); never raw output. */
+  hostCode?: string;
 }
 /**
  * Where one foreground command's time went, per stage, with no command data. `afterExitMs` is
@@ -492,6 +496,14 @@ export class ExecError extends Error {
       /** ACP: the editor did not advertise fs read / write or terminal for this session. */
       | "editor_capability_missing"
       | "isolation_start_failed"
+      /** The WSL distribution did not answer in time (it can be starting from cold). */
+      | "wsl_unresponsive"
+      /** The distribution lacks the helper (socat) that joins a command to Pi Bot's proxy. */
+      | "wsl_network_helper_missing"
+      /** `.git` or another protected place in the work folder is a link, so it cannot be protected. */
+      | "workspace_link"
+      /** The work folder itself overlaps a protected place. */
+      | "workspace_protected"
       | "ripgrep_unavailable"
       | "seccomp_helper_unavailable"
       | "srt_win_unavailable"
@@ -506,6 +518,28 @@ export class ExecError extends Error {
   /** The existing specific reason wins; old callers still identify the coarse check. */
   get check() {
     return this.reason ?? (`execution_${this.code}` as const);
+  }
+}
+
+export interface IsolationStartFacts {
+  elapsedMs?: number;
+  exitCode?: number | null;
+  hostCode?: string;
+}
+
+export type IsolationStartReason =
+  | "isolation_start_failed"
+  | "wsl_unresponsive"
+  | "wsl_network_helper_missing";
+
+/** The isolation itself did not come up, so the command never ran. Facts are for the log only. */
+export class IsolationStartError extends ExecError {
+  constructor(
+    reason: IsolationStartReason,
+    readonly facts: IsolationStartFacts = {},
+  ) {
+    super("isolation_unavailable", reason);
+    this.name = "IsolationStartError";
   }
 }
 

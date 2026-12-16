@@ -208,9 +208,21 @@ export function createExec(options: ExecOptions) {
       available();
       return (await wsl?.(scope, signal, true))?.binding;
     },
-    async wslProxyAvailable(signal: AbortSignal) {
+    async wslProxyAvailable(signal: AbortSignal, runId: string) {
       available();
-      return (await wslProxyProbe?.(signal)) ?? false;
+      return (
+        (await wslProxyProbe?.(signal, (reason, facts) =>
+          options.onDiagnostic?.({
+            event: "wsl.network_unavailable",
+            runId,
+            stage: "isolation",
+            readonlyRoots: 0,
+            code: "isolation_unavailable",
+            reason,
+            ...facts,
+          }),
+        )) ?? false
+      );
     },
     runCommand(input: RunCommandOptions & { gitInitialization?: GitInitialization }) {
       available(input.runId);

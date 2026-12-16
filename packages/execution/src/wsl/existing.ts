@@ -1,4 +1,11 @@
-import { guestCommand, WslError, type WslHost, type WslRegistration } from "./host.ts";
+import {
+  answered,
+  guestCommand,
+  WSL_START_TIMEOUT_MS,
+  WslError,
+  type WslHost,
+  type WslRegistration,
+} from "./host.ts";
 
 const BWRAP = "/usr/bin/bwrap";
 
@@ -15,7 +22,12 @@ export async function hasBubblewrap(
   registration: WslRegistration,
   signal: AbortSignal,
 ) {
-  const result = await guestCommand(host, registration, [BWRAP, "--version"], signal);
+  // Usually the first command to reach the distribution, so it also waits for it to start.
+  const result = answered(
+    await guestCommand(host, registration, [BWRAP, "--version"], signal, {
+      timeout: WSL_START_TIMEOUT_MS,
+    }),
+  );
   return result.code === 0 && /^bubblewrap \d+\.\d+/.test(result.stdout.trim());
 }
 
@@ -51,11 +63,13 @@ export async function installBubblewrap(
   for (const command of INSTALLERS) {
     const program = command[0];
     if (!program) continue;
-    const exists = await guestCommand(
-      host,
-      registration,
-      ["/bin/sh", "-c", 'test -x "$1"', "pibot-wsl", program],
-      signal,
+    const exists = answered(
+      await guestCommand(
+        host,
+        registration,
+        ["/bin/sh", "-c", 'test -x "$1"', "pibot-wsl", program],
+        signal,
+      ),
     );
     if (exists.code !== 0) continue;
     await install(host, registration, command, signal);

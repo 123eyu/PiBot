@@ -20,6 +20,7 @@ export type WslFailure =
   | "wsl_platform_unsupported"
   | "wsl_virtualization_unavailable"
   | "wsl_unavailable"
+  | "wsl_unresponsive"
   | "wsl_arch_unsupported"
   | "wsl_busy"
   | "wsl_cancelled"
@@ -135,6 +136,34 @@ export function guestCommand(
   const args = ["--distribution", registration.name, "--cd", "/"];
   if (options?.root) args.push("--user", "root");
   return host.run(host.program, [...args, "--exec", ...command], signal, options?.timeout);
+}
+
+/**
+ * The first command after WSL went idle or was terminated also starts its virtual machine. WSL
+ * stops that after about a minute without use, and a slow or busy computer can need far longer
+ * than an ordinary command's 15 seconds to bring it back. A caller's signal still ends it earlier.
+ */
+export const WSL_START_TIMEOUT_MS = 60_000;
+
+/** A missing answer is not a "no": reading it as one reported healthy setups as broken. */
+export function answered(result: WslProcessResult): WslProcessResult {
+  if (result.timedOut) throw new WslError("wsl_unresponsive");
+  return result;
+}
+
+/** Starts the distribution if it is stopped, so the short checks that follow find it running. */
+export async function wakeGuest(host: WslHost, registration: WslRegistration, signal: AbortSignal) {
+  // Any other failure is left to the caller's own checks, which name it better.
+  answered(
+    await guestCommand(host, registration, ["/bin/sh", "-c", ":"], signal, {
+      timeout: WSL_START_TIMEOUT_MS,
+    }),
+  );
+}
+
+/** Only wsl.exe's own error name; the message around it can name paths and is never kept. */
+export function wslHostCode(result: Pick<WslProcessResult, "stdout" | "stderr">) {
+  return /\bWsl(?:\/[A-Za-z0-9_]{1,64}){1,8}/.exec(`${result.stderr}\n${result.stdout}`)?.[0];
 }
 
 /** GetDriveType alone reports SUBST as local, so check SUBST separately before translating. */

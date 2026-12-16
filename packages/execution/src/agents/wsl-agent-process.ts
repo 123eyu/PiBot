@@ -17,7 +17,7 @@ import {
 import type { ConnectorServerStream } from "../connectors/connector-server.ts";
 import { startUnisolatedConnectorServer } from "../connectors/connector-unisolated.ts";
 import { stderrCapture } from "../connectors/stderr-capture.ts";
-import { ExecError } from "../core/types.ts";
+import { ExecError, IsolationStartError } from "../core/types.ts";
 import { installedWindowsRoot } from "../core/windows-environment.ts";
 import { windowsPathName, windowsWithin } from "../core/windows-paths.ts";
 import { wslBubblewrap } from "../wsl/command-manifest.ts";
@@ -29,6 +29,7 @@ import {
   isManagedWslDistributionName,
   localWslDrives,
   requireWsl2,
+  WSL_START_TIMEOUT_MS,
   WslError,
   type WslHost,
   type WslRegistration,
@@ -261,8 +262,9 @@ exit 1
 `,
     ],
     signal,
-    { timeout: 10_000 },
+    { timeout: WSL_START_TIMEOUT_MS },
   );
+  if (result.timedOut) throw new IsolationStartError("wsl_unresponsive");
   const found = result.stdout.trim();
   if (result.code !== 0 || !POS_ABS_RE.test(found) || found.startsWith("/mnt/"))
     throw new ExecError("isolation_unavailable", "isolation_start_failed");
@@ -283,8 +285,9 @@ async function resolveGuestHome(
       'if test -n "$HOME"; then printf "%s" "$HOME"; else getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6; fi',
     ],
     signal,
-    { timeout: 8_000 },
+    { timeout: WSL_START_TIMEOUT_MS },
   );
+  if (res.timedOut) throw new IsolationStartError("wsl_unresponsive");
   const home = res.stdout.trim();
   if (res.code !== 0 || !POS_ABS_RE.test(home) || home === "/")
     throw new ExecError("isolation_unavailable", "isolation_start_failed");
@@ -336,8 +339,12 @@ async function verifySandboxDistro(
       : await findRegistration(host, choice, signal);
   if (expected?.version !== 2 || expected.id.toLowerCase() !== registration.id.toLowerCase())
     throw new ExecError("isolation_unavailable", "isolation_start_failed");
-  if (!(await hasBubblewrap(host, registration, signal)))
-    throw new ExecError("isolation_unavailable", "isolation_start_failed");
+  const bubblewrap = await hasBubblewrap(host, registration, signal).catch((error: unknown) => {
+    if (error instanceof WslError && error.reason === "wsl_unresponsive")
+      throw new IsolationStartError("wsl_unresponsive");
+    throw error;
+  });
+  if (!bubblewrap) throw new ExecError("isolation_unavailable", "isolation_start_failed");
   if (appVersion) {
     const setupProbe = win32.join(paths.state, "setup-probe");
     const verified =
@@ -591,7 +598,7 @@ export async function startWslExternalAgent(
 
   if (domains.length > 0) {
     const transport = await probeWslProxyTransport(host, registration, options.signal);
-    if (!transport.available) throw new ExecError("isolation_unavailable", "proxy_unavailable");
+    if (!transport.available) throw new IsolationStartError(transport.reason, transport.facts);
     proxyMode = transport.mode;
     proxyHost = transport.host;
     hostProxy = await createWslNetworkProxy({

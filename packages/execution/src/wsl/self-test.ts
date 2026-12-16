@@ -13,8 +13,10 @@ import { win32 } from "node:path";
 import { z } from "zod";
 import { wslBubblewrap } from "./command-manifest.ts";
 import {
+  answered,
   guestCommand,
   requireLocalDrive,
+  WSL_START_TIMEOUT_MS,
   WslError,
   type WslHost,
   type WslRegistration,
@@ -191,7 +193,7 @@ async function probeFixtures(
   const readonly = win32.join(stage, "read-only");
   const outside = win32.join(stage, "outside");
   const cmd = win32.join(host.systemRoot, "System32", "cmd.exe");
-  const native = await host.run(cmd, ["/d", "/c", "ver"], signal);
+  const native = answered(await host.run(cmd, ["/d", "/c", "ver"], signal));
   if (native.code !== 0) return undefined;
   await mkdir(work);
   await mkdir(readonly);
@@ -203,41 +205,48 @@ async function probeFixtures(
   ]);
 
   const guest = wslPath(stage);
-  const probe = await guestCommand(
-    host,
-    registration,
-    ["/bin/sh", "-c", BASELINE, "pibot-wsl", guest, token],
-    signal,
+  // A slow answer is not a failed check, and a failed check is stored until the next retest.
+  const probe = answered(
+    await guestCommand(
+      host,
+      registration,
+      ["/bin/sh", "-c", BASELINE, "pibot-wsl", guest, token],
+      signal,
+      { timeout: WSL_START_TIMEOUT_MS },
+    ),
   );
   const namespace = probe.stdout.trim();
   if (probe.code !== 0 || !/^net:\[\d+\]$/.test(namespace)) return undefined;
   // Keep the bind at its real DrvFs path when checking interop with a present executable.
   const guestWork = wslPath(work);
-  const run = await guestCommand(
-    host,
-    registration,
-    [
-      ...wslBubblewrap,
-      "--bind",
-      guestWork,
-      guestWork,
-      "--ro-bind",
-      wslPath(readonly),
-      "/read-only",
-      "--chdir",
-      guestWork,
-      "--",
-      "/bin/sh",
-      "-c",
-      CHECK_SCRIPT,
-      "pibot-wsl",
-      token,
-      wslPath(outside),
-      namespace,
-      guestWork,
-      work.charAt(0).toLowerCase(),
-    ],
-    signal,
+  const run = answered(
+    await guestCommand(
+      host,
+      registration,
+      [
+        ...wslBubblewrap,
+        "--bind",
+        guestWork,
+        guestWork,
+        "--ro-bind",
+        wslPath(readonly),
+        "/read-only",
+        "--chdir",
+        guestWork,
+        "--",
+        "/bin/sh",
+        "-c",
+        CHECK_SCRIPT,
+        "pibot-wsl",
+        token,
+        wslPath(outside),
+        namespace,
+        guestWork,
+        work.charAt(0).toLowerCase(),
+      ],
+      signal,
+      { timeout: WSL_START_TIMEOUT_MS },
+    ),
   );
   const lines = new Set(run.stdout.trim().split(/\r?\n/));
   if (run.code !== 0 || !lines.has("pibot-wsl-probe-complete")) return undefined;

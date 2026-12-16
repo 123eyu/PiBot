@@ -2,7 +2,15 @@ import { createHash } from "node:crypto";
 import { open, rm } from "node:fs/promises";
 import type { NetworkProxy } from "../web/network-proxy.ts";
 import { withPublicDownload } from "../web/public-download.ts";
-import { guestCommand, WslError, type WslHost, type WslRegistration } from "./host.ts";
+import {
+  answered,
+  guestCommand,
+  WSL_START_TIMEOUT_MS,
+  WslError,
+  type WslHost,
+  type WslRegistration,
+  wakeGuest,
+} from "./host.ts";
 
 // Alpine's v3.25 minirootfs entries and SHA-256 values:
 // https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/x86_64/latest-releases.yaml
@@ -228,39 +236,25 @@ export async function managedConfigured(
   registration: WslRegistration,
   signal: AbortSignal,
 ) {
-  const conf = await guestCommand(host, registration, ["/bin/cat", "/etc/wsl.conf"], signal, {
-    root: true,
-  });
+  await wakeGuest(host, registration, signal);
+  const run = async (command: string[], options?: { root: true }) =>
+    answered(await guestCommand(host, registration, command, signal, options));
+  const conf = await run(["/bin/cat", "/etc/wsl.conf"], { root: true });
   if (conf.code !== 0 || conf.stdout !== WSL_CONF.replaceAll("\\n", "\n")) return false;
 
-  const installed = await guestCommand(
-    host,
-    registration,
-    ["/sbin/apk", "info", "-e", BUBBLEWRAP_PACKAGE],
-    signal,
-    { root: true },
-  );
+  const installed = await run(["/sbin/apk", "info", "-e", BUBBLEWRAP_PACKAGE], { root: true });
   if (installed.code !== 0) return false;
-  const bwrap = await guestCommand(host, registration, ["/usr/bin/bwrap", "--version"], signal);
+  const bwrap = await run(["/usr/bin/bwrap", "--version"]);
   if (bwrap.code !== 0 || bwrap.stdout.trim() !== "bubblewrap 0.13.1") return false;
-  const socat = await guestCommand(host, registration, ["/usr/bin/socat", "-V"], signal);
-  return socat.code === 0 && (await toolsInstalled(host, registration, signal));
-}
-
-async function toolsInstalled(host: WslHost, registration: WslRegistration, signal: AbortSignal) {
-  const found = await guestCommand(
-    host,
-    registration,
-    [
-      "/bin/sh",
-      "-c",
-      'for tool in "$@"; do command -v "$tool" >/dev/null || exit 1; done',
-      "pibot-wsl",
-      ...TOOL_PROGRAMS,
-    ],
-    signal,
-  );
-  return found.code === 0;
+  if ((await run(["/usr/bin/socat", "-V"])).code !== 0) return false;
+  const tools = await run([
+    "/bin/sh",
+    "-c",
+    'for tool in "$@"; do command -v "$tool" >/dev/null || exit 1; done',
+    "pibot-wsl",
+    ...TOOL_PROGRAMS,
+  ]);
+  return tools.code === 0;
 }
 
 /** Adds packages from the first mirror that delivers them all; signatures are checked by apk. */
@@ -307,18 +301,38 @@ export async function configureManaged(
   signal: AbortSignal,
   preferredOrigin?: string,
 ) {
-  const writeConf = await guestCommand(
-    host,
-    registration,
-    [
-      "/bin/sh",
-      "-c",
-      "umask 022; printf '%b' \"$1\" > /etc/.pibot-wsl.conf && /bin/mv -f /etc/.pibot-wsl.conf /etc/wsl.conf",
-      "pibot-wsl",
-      WSL_CONF,
-    ],
-    signal,
-    { root: true },
+  // A retry after a slow restart finds everything in place and must not need the network again.
+  if (!(await managedConfigured(host, registration, signal)))
+    await installManaged(host, registration, signal, preferredOrigin);
+
+  // The restart is what puts wsl.conf in force, so it also runs when nothing had to be installed.
+  const terminated = answered(
+    await host.run(host.program, ["--terminate", registration.name], signal, WSL_START_TIMEOUT_MS),
+  );
+  if (terminated.code !== 0 || !(await managedConfigured(host, registration, signal)))
+    throw new WslError("wsl_initialize_failed");
+}
+
+async function installManaged(
+  host: WslHost,
+  registration: WslRegistration,
+  signal: AbortSignal,
+  preferredOrigin?: string,
+) {
+  const writeConf = answered(
+    await guestCommand(
+      host,
+      registration,
+      [
+        "/bin/sh",
+        "-c",
+        "umask 022; printf '%b' \"$1\" > /etc/.pibot-wsl.conf && /bin/mv -f /etc/.pibot-wsl.conf /etc/wsl.conf",
+        "pibot-wsl",
+        WSL_CONF,
+      ],
+      signal,
+      { root: true },
+    ),
   );
   if (writeConf.code !== 0) throw new WslError("wsl_initialize_failed");
 
@@ -339,8 +353,4 @@ export async function configureManaged(
     timeoutSec: TOOLS_TIMEOUT_SEC,
   });
   if (!tools) throw new WslError("wsl_tools_failed");
-
-  const terminated = await host.run(host.program, ["--terminate", registration.name], signal);
-  if (terminated.code !== 0 || !(await managedConfigured(host, registration, signal)))
-    throw new WslError("wsl_initialize_failed");
 }
