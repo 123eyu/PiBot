@@ -39,8 +39,8 @@ export class PhoneControlService {
   private readonly screens = new Map<string, { screen: PhoneScreen; at: number }>();
   /** What each conversation was last shown of a phone: its element numbers mean that read. */
   private readonly shown = new Map<string, PhoneScreen>();
-  /** phone id → run id → when that run last called a phone tool on it. */
-  private readonly operating = new Map<string, Map<string, number>>();
+  /** phone id → run id → when that run last called a phone tool on it, and for which chat. */
+  private readonly operating = new Map<string, Map<string, { at: number; conversation: string }>>();
   /** Runs the person stopped from a phone; their later phone calls are refused. Oldest first. */
   private readonly stoppedRuns = new Map<string, PhoneControlStopReason>();
 
@@ -67,19 +67,24 @@ export class PhoneControlService {
   }
 
   /** A run is about to operate this phone. */
-  begin(phone: string, runId: string) {
+  begin(phone: string, runId: string, conversation: string) {
     const now = Date.now();
-    const runs = this.operating.get(phone) ?? new Map<string, number>();
-    for (const [id, at] of runs) if (now - at >= OPERATING_MS) runs.delete(id);
-    runs.set(runId, now);
+    const runs =
+      this.operating.get(phone) ?? new Map<string, { at: number; conversation: string }>();
+    for (const [id, { at }] of runs) if (now - at >= OPERATING_MS) runs.delete(id);
+    runs.set(runId, { at: now, conversation });
     this.operating.set(phone, runs);
   }
 
-  /** Another run in the middle of operating this phone: two at once would mix up their steps. */
-  busyWith(phone: string, runId: string) {
+  /**
+   * Another chat's Bot in the middle of operating this phone: two at once would mix up their
+   * steps. The next turn of the same chat simply goes on.
+   */
+  busyWith(phone: string, conversation: string) {
     const now = Date.now();
-    for (const [id, at] of this.operating.get(phone) ?? [])
-      if (id !== runId && now - at < BUSY_MS && !this.stoppedRuns.has(id)) return true;
+    for (const [id, run] of this.operating.get(phone) ?? [])
+      if (run.conversation !== conversation && now - run.at < BUSY_MS && !this.stoppedRuns.has(id))
+        return true;
     return false;
   }
 
@@ -110,7 +115,7 @@ export class PhoneControlService {
   stop(phone: string, reason: PhoneControlStopReason, runId?: string) {
     const now = Date.now();
     const runs = new Set<string>(runId ? [runId] : []);
-    for (const [id, at] of this.operating.get(phone) ?? [])
+    for (const [id, { at }] of this.operating.get(phone) ?? [])
       if (now - at < OPERATING_MS) runs.add(id);
     this.operating.delete(phone);
     this.changed(phone);

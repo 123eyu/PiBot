@@ -66,6 +66,7 @@ class PibotAccessibilityService : AccessibilityService() {
   companion object {
     private const val IDLE_BANNER_MS = 25_000L
     private const val TOUCH_GRACE_MS = 750L
+    private const val CLICK_ECHO_MS = 5_000L
     private const val PAUSE_MAX_MS = 10 * 60_000L
     private const val MOVED_PX = 48
     /** Time for the window manager to apply the bar's new touch flag. */
@@ -158,11 +159,12 @@ class PibotAccessibilityService : AccessibilityService() {
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     if (!operating || event == null) return
     when (event.eventType) {
-      AccessibilityEvent.TYPE_TOUCH_INTERACTION_START,
+      AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> onPersonTouched()
       AccessibilityEvent.TYPE_VIEW_CLICKED,
       AccessibilityEvent.TYPE_VIEW_LONG_CLICKED -> {
         if (overlay?.isStopEvent(event) == true) return
-        onPersonTouched()
+        // A busy app reports the Bot's own tap late. A person's touch is seen at once by the bar.
+        onPersonTouched(CLICK_ECHO_MS)
       }
       AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
         val pkg = event.packageName?.toString()
@@ -182,10 +184,10 @@ class PibotAccessibilityService : AccessibilityService() {
   }
 
   /** A click, touch or swipe that the Bot did not make: the person is taking over. */
-  private fun onPersonTouched() {
+  private fun onPersonTouched(graceMs: Long = TOUCH_GRACE_MS) {
     if (!operating) return
     val now = SystemClock.uptimeMillis()
-    if (!dispatchingGesture && now - lastBotActionAt > TOUCH_GRACE_MS) {
+    if (!dispatchingGesture && now - lastBotActionAt > graceMs) {
       pauseByUser()
     }
   }

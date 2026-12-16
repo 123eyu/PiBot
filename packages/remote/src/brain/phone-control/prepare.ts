@@ -208,7 +208,7 @@ export function phonePolicy(service: PhoneControlService) {
     const args = parsed.data as { phone?: string; steps?: PhoneAction[] } & PhoneAction;
     const choice = await service.choose(args.phone, signal);
     if (!("driver" in choice)) return choiceRefusal(choice);
-    if (service.busyWith(choice.phone.id, runId))
+    if (service.busyWith(choice.phone.id, conversation))
       return refuse(
         "phone_busy",
         "Another Bot is operating this phone right now, so nothing was done. Wait a little and try again, or do something else first. / 另一个 Bot 正在操作这台手机，没有执行；稍等片刻再试，或先做别的。",
@@ -225,7 +225,7 @@ export function phonePolicy(service: PhoneControlService) {
     const steps = tool === "phone_run" ? (listed ?? []) : [single as PhoneAction];
     let screen: PhoneScreen;
     // The judging read already operates the phone: a Stop during it ends this run too.
-    service.begin(choice.phone.id, runId);
+    service.begin(choice.phone.id, runId, conversation);
     const run = service.runToken(runId);
     try {
       screen = await service.read(choice, signal, { run });

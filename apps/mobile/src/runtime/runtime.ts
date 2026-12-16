@@ -828,7 +828,13 @@ export class MobileRuntime {
   // object is no key). A newer report — a switch change or a new session — supersedes older ones
   // still waiting on prefs or the native probe, so a stale manifest is never sent after it.
   private readonly reportGenerations = new Map<string, number>();
-  private async reportPhoneData(id: string, connection: LinkConnection, signal: AbortSignal) {
+  private reported?: { connection: LinkConnection; content: string };
+  private async reportPhoneData(
+    id: string,
+    connection: LinkConnection,
+    signal: AbortSignal,
+    changedOnly = false,
+  ) {
     const generation = (this.reportGenerations.get(id) ?? 0) + 1;
     this.reportGenerations.set(id, generation);
     const latest = () => !signal.aborted && this.reportGenerations.get(id) === generation;
@@ -857,48 +863,58 @@ export class MobileRuntime {
           : undefined;
       if (!latest()) return;
       const support = { calls, notifications, ...(ui ? { ui } : {}) };
+      const state = {
+        ...(connection.supportsEndpointCapabilities?.()
+          ? {
+              manifest: {
+                endpointKind: "phone" as const,
+                platform: this.phone.platform,
+                appVersion: this.phone.appVersion ?? "unknown",
+                capabilities: [
+                  ...ANDROID_PHONE_CAPABILITIES.map(({ id, version, key }) =>
+                    androidCapability(id, version, key, this.phone.platform, support, prefs),
+                  ),
+                  {
+                    id: "phone.media",
+                    version: 1,
+                    availability: !this.phone.media
+                      ? ("unsupported" as const)
+                      : prefs.media
+                        ? ("available" as const)
+                        : ("local_switch_off" as const),
+                  },
+                  {
+                    id: "phone.sms",
+                    version: 1,
+                    availability: !(this.phone.platform === "android"
+                      ? this.phone.sms
+                      : this.phone.smsShortcut)
+                      ? ("unsupported" as const)
+                      : prefs.smsCode
+                        ? ("available" as const)
+                        : ("local_switch_off" as const),
+                  },
+                ],
+              },
+            }
+          : {}),
+        platform: this.phone.platform,
+        media: prefs.media,
+        smsCode: prefs.smsCode && this.phone.platform === "android",
+      };
+      const content = JSON.stringify(state);
+      // Sending the same state again would make the computer check its grants anew mid-task.
+      if (
+        changedOnly &&
+        this.reported?.connection === connection &&
+        this.reported.content === content
+      )
+        return;
       await connection.reportPhoneData(
-        {
-          ...(connection.supportsEndpointCapabilities?.()
-            ? {
-                manifest: {
-                  endpointKind: "phone" as const,
-                  platform: this.phone.platform,
-                  appVersion: this.phone.appVersion ?? "unknown",
-                  capabilities: [
-                    ...ANDROID_PHONE_CAPABILITIES.map(({ id, version, key }) =>
-                      androidCapability(id, version, key, this.phone.platform, support, prefs),
-                    ),
-                    {
-                      id: "phone.media",
-                      version: 1,
-                      availability: !this.phone.media
-                        ? ("unsupported" as const)
-                        : prefs.media
-                          ? ("available" as const)
-                          : ("local_switch_off" as const),
-                    },
-                    {
-                      id: "phone.sms",
-                      version: 1,
-                      availability: !(this.phone.platform === "android"
-                        ? this.phone.sms
-                        : this.phone.smsShortcut)
-                        ? ("unsupported" as const)
-                        : prefs.smsCode
-                          ? ("available" as const)
-                          : ("local_switch_off" as const),
-                    },
-                  ],
-                },
-              }
-            : {}),
-          platform: this.phone.platform,
-          media: prefs.media,
-          smsCode: prefs.smsCode && this.phone.platform === "android",
-        },
+        state,
         AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       );
+      this.reported = { connection, content };
     } catch {
       // Modern sessions remain denied without an accepted enabled list; retry on reconnect or switch change.
     }
@@ -927,9 +943,24 @@ export class MobileRuntime {
     });
     if (computerId !== this.state.selectedId || this.state.status !== "online") return;
     try {
+      this.session.current().connection.invalidatePhoneReads?.();
+      // Reads stay refused until the computer answers a new report, even an identical one.
+      this.reported = undefined;
+    } catch {
+      // Went offline meanwhile; the next session starts without old reads.
+    }
+    this.reportPhoneDataNow(false);
+  }
+  /**
+   * What this phone offers may have changed without a switch here: the person turned Accessibility
+   * or another access on or off in Android Settings, and the computer still shows the old state.
+   */
+  private reportPhoneDataNow(changedOnly = true) {
+    const id = this.state.selectedId;
+    if (!id || this.state.status !== "online") return;
+    try {
       const { connection, signal } = this.session.current();
-      connection.invalidatePhoneReads?.();
-      void this.reportPhoneData(computerId, connection, signal);
+      void this.reportPhoneData(id, connection, signal, changedOnly);
     } catch {
       // Went offline meanwhile; the next session reports on connect.
     }
@@ -967,6 +998,7 @@ export class MobileRuntime {
       this.phoneControlPaused(paused),
     );
     this.offServiceConnected ??= this.phone.phoneControl?.onServiceConnected(() => {
+      this.reportPhoneDataNow();
       void this.syncAccessibilityService().catch(() => {
         // Retried on the next foreground or switch change.
       });
@@ -1115,6 +1147,7 @@ export class MobileRuntime {
     this.openMetrics.markReadable(true);
     if (this.state.status === "online") this.openMetrics.markUsable();
     this.syncService();
+    this.reportPhoneDataNow();
     // Back from Android Settings, where the person may have enabled the service directly.
     void this.syncAccessibilityService().catch(() => {
       // Retried on the next foreground or switch change.

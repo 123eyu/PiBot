@@ -244,7 +244,7 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
   ): { run: string } | { stopped: Result } => {
     const reason = service.stoppedReason(context.runId);
     if (reason) return { stopped: stoppedResult(context, tool, phone, action, reason) };
-    service.begin(phone.id, context.runId);
+    service.begin(phone.id, context.runId, context.conversationId ?? context.runId);
     return { run: service.runToken(context.runId) };
   };
 
@@ -415,7 +415,7 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
       let last: PhoneScreen | undefined;
       for (const [index, judgedStep] of steps.entries()) {
         signal.throwIfAborted();
-        service.begin(choice.phone.id, context.runId);
+        service.begin(choice.phone.id, context.runId, context.conversationId ?? context.runId);
         // The phone returns the settled screen with each step; reading it again only costs time.
         let now = last ?? (await service.read(choice, signal, { fresh: true, ...options }));
         let verdict = recheck(judgedStep, now, index === 0, prepared);
