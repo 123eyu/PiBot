@@ -137,9 +137,10 @@ export function createQuickAskController(options: {
     const bounds = computeBounds(currentHeight);
     target.setBounds(bounds);
     try {
-      // On macOS, "screen-saver" / "pop-up-menu" level on a panel keeps Quick-Ask above fullscreen
-      // apps without activating the main application or switching away from the fullscreen Space.
-      target.setAlwaysOnTop(true, process.platform === "darwin" ? "screen-saver" : "floating");
+      // On macOS, "pop-up-menu" level on a panel keeps Quick-Ask above fullscreen apps without
+      // activating the main application or switching away from the fullscreen Space. Not
+      // "screen-saver": that level can also cover the system's own password dialogs.
+      target.setAlwaysOnTop(true, process.platform === "darwin" ? "pop-up-menu" : "floating");
     } catch {
       // Wayland compositors may reject always-on-top pinning; show still works.
     }
