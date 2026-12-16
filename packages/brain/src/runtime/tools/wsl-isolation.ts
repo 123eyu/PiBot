@@ -276,6 +276,7 @@ export class WslIsolation {
       if (
         error instanceof WslError &&
         (error.reason === "wsl_busy" ||
+          error.reason === "wsl_unresponsive" ||
           error.reason === "wsl_path_unsupported" ||
           error.reason === "wsl_distribution_not_initialized")
       )

@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { win32 } from "node:path";
-import { listRegistrations, type WslHost, wslHost } from "./host.ts";
+import { listRegistrations, WSL_START_TIMEOUT_MS, type WslHost, wslHost } from "./host.ts";
 import {
   powerShellArgs,
   runWslProcess,
@@ -254,7 +254,7 @@ export async function detectWsl(
       program,
       ["--system", "--cd", "/", "--exec", "/bin/sh", "-c", "printf pibot-wsl-ready"],
       signal,
-      30_000,
+      WSL_START_TIMEOUT_MS,
     );
     const distributions = await listDistributions(wslHost(root, run), signal);
     if (probe.code !== 0 || probe.stdout.trim() !== "pibot-wsl-ready") {

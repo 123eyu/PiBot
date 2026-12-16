@@ -70,6 +70,8 @@ export const wslIsolationZh = {
   "permissions.wsl.reason.wsl_virtualization_unavailable":
     "这台电脑的虚拟化没有打开或不可用，或被系统策略禁用。",
   "permissions.wsl.reason.wsl_unavailable": "未能确认 WSL 状态，可能尚未安装或暂时无响应。",
+  "permissions.wsl.reason.wsl_unresponsive":
+    "WSL 太久没有响应，可能电脑正忙。请稍后重试，已经装好的部分会保留。",
   "permissions.wsl.reason.wsl_arch_unsupported": "Pi Bot 没有适合此电脑的发行版。",
   "permissions.wsl.reason.wsl_busy": "另一项 WSL 操作正在进行，请稍后重试。",
   "permissions.wsl.reason.wsl_cancelled": "已取消这次隔离设置。",
@@ -239,6 +241,8 @@ export const wslIsolationEn: Record<keyof typeof wslIsolationZh, string> = {
   "permissions.wsl.reason.wsl_kernel_missing": "This computer needs the WSL2 kernel.",
   "permissions.wsl.reason.wsl_virtualization_unavailable":
     "Virtualization is turned off or unavailable on this computer, or blocked by system policy.",
+  "permissions.wsl.reason.wsl_unresponsive":
+    "WSL took too long to respond; the computer may be busy. Try again in a moment. What is already installed is kept.",
   "permissions.wsl.reason.wsl_unavailable":
     "Could not verify WSL status; it may not be installed or responding yet.",
   "permissions.wsl.reason.wsl_arch_unsupported":

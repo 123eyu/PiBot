@@ -6,6 +6,8 @@ export interface WslProcessResult {
   stdout: string;
   stderr: string;
   missing?: boolean;
+  /** The time limit ended the Windows client; says nothing about the guest's own answer. */
+  timedOut?: boolean;
 }
 
 export type WslProcess = (
@@ -44,6 +46,8 @@ export const runWslProcess: WslProcess = (program, args, signal, timeout = 15_00
           stdout: decode(stdout),
           stderr: decode(stderr),
           missing: error?.code === "ENOENT",
+          // An output overflow also kills the client, but carries its own string code.
+          timedOut: !!error?.killed && typeof error.code !== "string" && !signal.aborted,
         };
       },
     );
