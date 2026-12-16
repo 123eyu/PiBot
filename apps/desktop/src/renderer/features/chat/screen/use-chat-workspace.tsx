@@ -9,7 +9,6 @@ import { useSidePane } from "../../side-pane/use-side-pane.ts";
 import { useAgentCommandMenu } from "../composer/AgentCommandMenu.tsx";
 import { useNextReplySuggestion } from "../composer/NextReplySuggestion.tsx";
 import { useSkillCommands } from "../composer/SkillCommands.tsx";
-import { useSendWhenReady } from "../composer/useSendWhenReady.ts";
 import type { ConnectedChatProps } from "./chat-screen-model.ts";
 import type { useChatMessages } from "./use-chat-messages.tsx";
 import type { useChatState } from "./use-chat-state.tsx";
@@ -39,8 +38,6 @@ export function useChatWorkspace({
   runId,
   busy,
   sendingBlocked,
-  sendingWaits,
-  send,
   attachments,
   messageFocus,
 }: ConnectedChatProps & ReturnType<typeof useChatState> & ReturnType<typeof useChatMessages>) {
@@ -151,14 +148,6 @@ export function useChatWorkspace({
     },
     [sendingBlocked, controller, waiting, runId, messageFocus.cancel],
   );
-  const sendNow = useSendWhenReady({
-    text,
-    botId: state.bot?.id,
-    conversationId: state.conversationId,
-    blocked: sendingBlocked,
-    loading: sendingWaits,
-    send: (value) => void send(value, undefined, undefined, true),
-  });
   const captureScroll = () => {
     const container = scroll.current;
     if (container) anchor.current = { height: container.scrollHeight, top: container.scrollTop };
@@ -203,7 +192,6 @@ export function useChatWorkspace({
     changes,
     browser,
     sendFromPane,
-    sendNow,
     captureScroll,
     loadMore,
     showHistoryEnd: !!historyEnd && historyEnd === state.conversationId,

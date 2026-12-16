@@ -16,7 +16,7 @@ import styles from "./remote.module.css";
  * first shows what Bots may do, what always asks, what is never touched and where to undo it.
  * A minimal first version for review; the layout follows the rest of the devices page.
  */
-export function PhoneControlSettings({ pairingAnchor }: { pairingAnchor: string }) {
+export function PhoneControlSettings({ onPairPhone }: { onPairPhone(): void }) {
   const t = useT();
   const { peer } = useRpc();
   const [view, setView] = useState<PhoneControlView>();
@@ -178,7 +178,9 @@ export function PhoneControlSettings({ pairingAnchor }: { pairingAnchor: string 
                 ? t("remote.phoneControl.setupPaired", { name: paired.name })
                 : t("remote.phoneControl.setupPair")}{" "}
               {!paired && (
-                <a href={`#${pairingAnchor}`}>{t("remote.phoneControl.setupPairLink")}</a>
+                <button type="button" className={styles.inlineLink} onClick={onPairPhone}>
+                  {t("remote.phoneControl.setupPairLink")}
+                </button>
               )}
             </li>
             <li>

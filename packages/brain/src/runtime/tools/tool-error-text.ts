@@ -193,6 +193,7 @@ export function readableError(error: ExecError, tool: string, platform?: NodeJS.
     return editNotUniqueMessage(
       error instanceof EditNotUniqueError ? error.occurrences : undefined,
     );
+  if (error.code === "git_unavailable") return gitUnavailableMessage(platform);
   const messages: Partial<Record<ExecError["code"], string>> = {
     file_not_found:
       "文件或目录不存在，请检查路径 / The file or directory does not exist; check the path",
@@ -246,6 +247,16 @@ export function readableError(error: ExecError, tool: string, platform?: NodeJS.
     messages[error.code] ??
     "工具执行失败或超时，请检查文件、网站或命令 / The tool failed or timed out; check the file, website, or command"
   );
+}
+
+function gitUnavailableMessage(platform?: NodeJS.Platform): string {
+  if (platform === "darwin")
+    return "这台电脑还没有安装 Git，无法运行 Git 命令。请在终端运行 xcode-select --install（或安装 Git），完成后重试 / Git is not installed on this computer, so the Git command could not run. Run xcode-select --install in Terminal (or install Git), then try again";
+  if (platform === "linux")
+    return "这台电脑还没有安装 Git，无法运行 Git 命令。请用系统包管理器安装 Git（如 sudo apt install git 或 sudo dnf install git），完成后重试 / Git is not installed on this computer, so the Git command could not run. Install Git with your package manager (for example sudo apt install git or sudo dnf install git), then try again";
+  if (platform === "win32")
+    return "这台电脑还没有安装 Git，无法运行 Git 命令。请先安装 Git for Windows（git-scm.com），完成后重试 / Git is not installed on this computer, so the Git command could not run. Install Git for Windows (git-scm.com), then try again";
+  return "这台电脑还没有安装 Git，无法运行 Git 命令。请先安装 Git，完成后重试 / Git is not installed on this computer, so the Git command could not run. Install Git first, then try again";
 }
 
 /**

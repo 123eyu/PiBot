@@ -6,28 +6,32 @@ import styles from "./agents.module.css";
 
 type PresetStatus = "checking" | "installed" | "missing" | "failed";
 
-export function usePresetDetection(presetId?: AgentPresetId) {
+export function usePresetDetection(presetId?: AgentPresetId, command?: string) {
   const { peer } = useRpc();
   const [revision, setRevision] = useState(0);
+  const targetKey = presetId ? `preset:${presetId}` : command ? `cmd:${command}` : "";
   const [result, setResult] = useState<{
+    key: string;
     revision: number;
     status: Exclude<PresetStatus, "checking">;
   }>();
-  const status: PresetStatus = result?.revision === revision ? result.status : "checking";
+  const status: PresetStatus =
+    result?.key === targetKey && result.revision === revision ? result.status : "checking";
   useEffect(() => {
-    if (!peer || !presetId) return;
+    if (!peer || !targetKey) return;
     const controller = new AbortController();
-    void peer.call("externalAgents.detectPreset", { presetId }, { signal: controller.signal }).then(
+    const params = presetId ? { presetId } : { command: command ?? "" };
+    void peer.call("externalAgents.detectPreset", params, { signal: controller.signal }).then(
       ({ installed }) => {
         if (!controller.signal.aborted)
-          setResult({ revision, status: installed ? "installed" : "missing" });
+          setResult({ key: targetKey, revision, status: installed ? "installed" : "missing" });
       },
       () => {
-        if (!controller.signal.aborted) setResult({ revision, status: "failed" });
+        if (!controller.signal.aborted) setResult({ key: targetKey, revision, status: "failed" });
       },
     );
     return () => controller.abort();
-  }, [peer, presetId, revision]);
+  }, [peer, presetId, command, targetKey, revision]);
   return {
     status,
     retry() {

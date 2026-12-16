@@ -93,6 +93,7 @@ export class ModelSettings {
       const { initializeMainBot, ...patch } = params;
       if (initializeMainBot && settings.get().onboardingCompleted)
         throw new RpcError(-32602, "Onboarding already completed");
+      let availableModels: ModelInfo[] = [];
       if (patch.defaultModel || patch.auxiliaryModel) {
         const lookup = agent.listModels({ availableOnly: true });
         let models: ModelInfo[];
@@ -102,6 +103,7 @@ export class ModelSettings {
           // SDK catalog construction is not abortable. Keep its owner alive until it settles.
           if (signal.aborted) await lookup.catch(() => undefined);
         }
+        availableModels = models;
         for (const selected of [patch.defaultModel, patch.auxiliaryModel]) {
           if (!selected) continue;
           const model = models.find(
@@ -138,6 +140,23 @@ export class ModelSettings {
             thinkingLevel: selected.thinkingLevel,
             thinkingPreference: selected.thinkingPreference ?? null,
           });
+        } else if (patch.defaultModel && selected) {
+          // After "Look around first" (or when Pi's previous provider was removed), Pi has no
+          // working model yet; choosing an app default in Settings should make Pi ready to chat
+          // without overwriting a working model that Pi already has.
+          const pi = bots.getMain();
+          const piHasModel =
+            !!pi?.modelProvider &&
+            !!pi.modelId &&
+            availableModels.some((m) => m.provider === pi.modelProvider && m.id === pi.modelId);
+          if (pi && pi.category !== "image" && pi.kind !== "agent" && !piHasModel) {
+            main = bots.update(pi.id, {
+              modelProvider: selected.provider,
+              modelId: selected.id,
+              thinkingLevel: selected.thinkingLevel,
+              thinkingPreference: selected.thinkingPreference ?? null,
+            });
+          }
         }
         return { settings: value, main };
       });

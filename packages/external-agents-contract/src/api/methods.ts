@@ -170,9 +170,12 @@ export const ExternalAgentMethods = {
     params: z.strictObject({ enabled: z.boolean() }),
     result: AgentDetectionSchema,
   },
-  /** User-triggered filesystem lookup for a community preset. No process is started. */
+  /** User-triggered filesystem lookup for a community preset or custom command. No process is started. */
   "externalAgents.detectPreset": {
-    params: z.strictObject({ presetId: z.enum(AGENT_PRESET_IDS) }),
+    params: z.union([
+      z.strictObject({ presetId: z.enum(AGENT_PRESET_IDS) }),
+      z.strictObject({ command: path.min(1).max(1024) }),
+    ]),
     result: z.strictObject({ installed: z.boolean() }),
   },
   "externalAgents.list": {

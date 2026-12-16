@@ -177,8 +177,11 @@ export function externalAgentsCapability(): BrainCapability {
         }
         return service.setWslScan(enabled, detected);
       });
-      handle("externalAgents.detectPreset", async ({ presetId }) => ({
-        installed: await service.detectPreset(presetId),
+      handle("externalAgents.detectPreset", async (params) => ({
+        installed:
+          "presetId" in params
+            ? await service.detectPreset(params.presetId)
+            : await service.detectCommand(params.command),
       }));
       handle("externalAgents.list", async () => ({
         bots: service.bots.list().flatMap((record) => {

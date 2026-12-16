@@ -435,8 +435,8 @@ export const remoteEn = {
   "remote.phoneControl.connectionToolConsent":
     "When a Bot first uses a phone, Pi Bot starts this third-party tool under your account, outside Pi Bot's sandbox. It uses the tool only to read the screen, tap, type, swipe and open apps. The tool may ask again about payments in its own window, where you answer it yourself. Keep its default safety setting for payments and let Pi Bot ask about other actions. The tool collects anonymous usage statistics by default. You can turn them off in its own settings. You can stop a round in the tool’s own window. To revoke access, return here and turn off the phone connection tool.",
   "remote.phoneControl.setupPair":
-    "Install the Pi Bot Android app from the website and pair it in Remote access.",
-  "remote.phoneControl.setupPairLink": "Pair in Remote access",
+    "Install the Pi Bot Android app from the website and pair it using Add device above.",
+  "remote.phoneControl.setupPairLink": "Add device",
   "remote.phoneControl.setupEnable": "On the phone, turn on “Let Bots operate this phone.”",
   "remote.phoneControl.setupPaired": "{name} is paired",
   "remote.phoneControl.setupPairedSwitchOff":

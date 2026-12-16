@@ -34,6 +34,10 @@ export const externalAgentsZh = {
   "externalAgents.vendor.custom": "自定义",
   "externalAgents.create.title": "把 {name} 加为 Bot",
   "externalAgents.create.subtitle": "使用你电脑上已安装的 {program}",
+  "externalAgents.create.programMissing":
+    "这台电脑上没找到 {program}。请先安装它，或点「返回修改」检查程序路径。",
+  "externalAgents.create.unavailable":
+    "没找到 {program}，或适配器、沙箱不可用。请点「返回修改」检查程序路径，或确认已安装后再试。",
   "externalAgents.create.account": "账号与计费",
   "externalAgents.create.accountValue":
     "用 {name} 自己的登录，由 {vendor} 计费；Pi Bot 不读、不保存它的令牌",
@@ -384,6 +388,10 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.vendor.custom": "Custom",
   "externalAgents.create.title": "Add {name} as a Bot",
   "externalAgents.create.subtitle": "Uses the {program} installed on your computer",
+  "externalAgents.create.programMissing":
+    "Could not find {program} on this computer. Install it first, or click Back to check the command path.",
+  "externalAgents.create.unavailable":
+    "Could not find {program}, or its adapter or sandbox is unavailable. Click Back to check the command path, or make sure it is installed and try again.",
   "externalAgents.create.account": "Account and billing",
   "externalAgents.create.accountValue":
     "{name}'s own sign-in, billed by {vendor}; Pi Bot never reads or stores its tokens",

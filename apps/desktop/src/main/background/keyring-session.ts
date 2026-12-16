@@ -16,6 +16,7 @@ export function watchKeyringSession(deps: {
     off(event: SessionEvent, listener: () => void): unknown;
   };
   gate: ReturnType<typeof createKeyringSessionGate>;
+  shouldProbe?(): boolean;
   probe(): Promise<boolean>;
   signal: AbortSignal;
   log(reason: string): void;
@@ -31,7 +32,7 @@ export function watchKeyringSession(deps: {
       deps.log("session_state_unavailable");
       return;
     }
-    if (probing) return;
+    if (probing || deps.shouldProbe?.() === false) return;
     // The secure-storage adapter supplies its existing eight-second deadline and native queue.
     // Never replay an import or credential write when the machine wakes.
     probing = Promise.resolve()

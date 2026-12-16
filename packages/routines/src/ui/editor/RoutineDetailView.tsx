@@ -236,6 +236,12 @@ export function RoutineDetailView({
 
   const checkTarget = draft.check ? routineCheckTarget(draft.check, 60) : null;
   const textFilter = draft.check?.kind === "web" ? draft.check.textFilter : undefined;
+  const [lastRun, setLastRun] = useState<{ id: string; at: string | null }>();
+  const lastRunAt = lastRun?.id === routine.id ? lastRun.at : undefined;
+  const handleLastRunAt = useCallback(
+    (at: string | null) => setLastRun({ id: routine.id, at }),
+    [routine.id],
+  );
 
   return (
     <div className={styles.detailRoot}>
@@ -383,7 +389,7 @@ export function RoutineDetailView({
             <span className={styles.note}>
               {checkSummary?.lastCheckedAt
                 ? `${t("routines.checkFirst.lastCheck")}: ${routineTime(checkSummary.lastCheckedAt, language)}`
-                : `${t("routines.last")}: ${routine.updatedAt ? routineTime(routine.updatedAt, language) : t("routines.none")}`}
+                : `${t("routines.last")}: ${lastRunAt ? routineTime(lastRunAt, language) : t("routines.none")}`}
             </span>
           )}
         </div>
@@ -412,6 +418,7 @@ export function RoutineDetailView({
         routineId={routine.id}
         botId={routine.botId}
         checkSummary={checkSummary}
+        onLastRunAt={handleLastRunAt}
         compact
       />
 

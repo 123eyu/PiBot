@@ -46,8 +46,14 @@ export function CreateAgentDialog({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
   const presetId = custom?.presetId;
-  const presetDetection = usePresetDetection(presetId);
-  const programMissing = !!presetId && presetDetection.status !== "installed";
+  // Also verify manual custom commands and unverified built-in program overrides before claiming
+  // the program is installed or letting Create fail later.
+  const commandToCheck = !presetId
+    ? (custom?.command ?? (!detected && !wsl ? program : undefined))
+    : undefined;
+  const needsDetection = !!presetId || !!commandToCheck;
+  const presetDetection = usePresetDetection(presetId, commandToCheck);
+  const programMissing = needsDetection && presetDetection.status !== "installed";
   const platform = hostPlatform() ?? "darwin";
   const windows = platform === "win32";
   const effectivePlatform = wsl ? "linux" : platform;
@@ -107,6 +113,15 @@ export function CreateAgentDialog({
       if (dangerConfirmed) throw error;
       if (error instanceof Error && error.message === "agent_unisolated_danger")
         setConfirming("danger");
+      else if (error instanceof Error && error.message === "agent_unavailable")
+        setFailure(
+          t("externalAgents.create.failed", {
+            reason: t("externalAgents.create.unavailable", {
+              program:
+                program ?? custom?.command ?? detected?.program ?? descriptor?.commands[0] ?? name,
+            }),
+          }),
+        );
       else setFailure(t("externalAgents.create.failed", { reason: t(errorKey(error)) }));
     } finally {
       setBusy(false);
@@ -202,6 +217,29 @@ export function CreateAgentDialog({
             <p className={styles.note}>{t("externalAgents.presets.disclaimer")}</p>
             <PresetInstallCard presetId={presetId} name={name} detection={presetDetection} />
           </>
+        )}
+        {!presetId && commandToCheck && presetDetection.status === "checking" && (
+          <p role="status" className={styles.note}>
+            {t("externalAgents.detecting")}
+          </p>
+        )}
+        {!presetId && commandToCheck && presetDetection.status === "missing" && (
+          <div role="alert" className={styles.band} data-tone="warn">
+            <Icon name="warning" size={16} />
+            <span>{t("externalAgents.create.programMissing", { program: commandToCheck })}</span>
+            <Button variant="secondary" onClick={presetDetection.retry}>
+              {t("externalAgents.detectAgain")}
+            </Button>
+          </div>
+        )}
+        {!presetId && commandToCheck && presetDetection.status === "failed" && (
+          <div role="alert" className={styles.band} data-tone="warn">
+            <Icon name="warning" size={16} />
+            <span>{t("externalAgents.detectFailed")}</span>
+            <Button variant="secondary" onClick={presetDetection.retry}>
+              {t("externalAgents.detectAgain")}
+            </Button>
+          </div>
         )}
         {!sandboxAvailable && !runUnisolated && (
           <>
