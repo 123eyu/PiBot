@@ -28,8 +28,10 @@ export const wslSelectionName = "command-isolation.json";
 
 const aliases =
   /(?:^|[\s;&|("'=])(?:pwsh|powershell|powershell_ise|cmd|wsl|(?:start|stop|invoke|get|set|copy|move|remove|rename|new|test|write|read|select|where|sort|out)-[a-z]+|cd\.\.)(?=$|[\s;&|)"'])/i;
+// `.com` is also the commonest domain ending, so only the programs Windows ships with that extension
+// count. Reading `https://example.com` as a program sent the command outside the sandbox.
 const windowsReferences =
-  /(?:\.(?:exe|com|bat|cmd|ps1)(?=$|[\s;&|)"'])|\b[a-z]:[\\/]|\\\\[^\s]|%[a-z_]+%|\$env:|(?<!:)\/\/[a-z0-9_.-]+\/)/i;
+  /(?:\.(?:exe|bat|cmd|ps1)(?=$|[\s;&|)"'])|(?:^|[\s;&|("'=])(?:chcp|diskcomp|diskcopy|format|mode|more|tree)\.com(?=$|[\s;&|)"'])|\b[a-z]:[\\/]|\\\\[^\s]|%[a-z_]+%|\$env:|(?<!:)\/\/[a-z0-9_.-]+\/)/i;
 
 /** A negative match never authorizes native execution. Linux isolation still blocks interop. */
 export function needsNativeWindowsCommand(command: string) {
