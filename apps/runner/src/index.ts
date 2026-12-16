@@ -15,7 +15,7 @@ import { OFFICIAL_RUNNER_RELAY, validateRunnerRelay } from "./network.ts";
 import { forgetPairedDesktop } from "./paired-desktop.ts";
 import { takeEnvironmentPassphrase } from "./passphrase.ts";
 import { createRunnerRedactor } from "./redactor.ts";
-import { acquireRunnerLock, processAlive, readRunnerState, requestRunner } from "./state.ts";
+import { acquireRunnerLock, readRunnerState, requestRunner, runnerOwnerAlive } from "./state.ts";
 
 declare const __PIBOT_RUNNER_VERSION__: string;
 
@@ -203,7 +203,7 @@ async function main(): Promise<number> {
   const state = await readRunnerState(dataDir);
   // A state file whose process is gone describes a crash, not a running owner: report and act on the
   // process that exists instead of a record that outlived it.
-  if (!state || !processAlive(state.pid)) {
+  if (!state || !(await runnerOwnerAlive(state))) {
     if (args.json) process.stdout.write(`${JSON.stringify({ running: false })}\n`);
     if (state) logger.write("warn", `runner.${args.command}`, { running: false, staleState: true });
     if (args.command === "revoke") {
