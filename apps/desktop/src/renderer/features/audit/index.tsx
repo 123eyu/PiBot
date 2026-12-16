@@ -512,9 +512,12 @@ export function AuditLog({
                     </strong>
                     <p className={styles.emptyDesc}>{t(emptyDescKey)}</p>
                     <div className={styles.emptyActions}>
-                      {range === "7" && (
-                        <Button variant="secondary" onClick={() => setRange("30")}>
-                          {t("activity.try30Days")}
+                      {range !== "all" && (
+                        <Button
+                          variant="secondary"
+                          onClick={() => setRange(range === "7" ? "30" : range === "30" ? "90" : "all")}
+                        >
+                          {t("activity.widenRange")}
                         </Button>
                       )}
                       {botId && (

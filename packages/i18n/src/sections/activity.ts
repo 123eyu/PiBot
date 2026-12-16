@@ -52,7 +52,7 @@ export const activityZh = {
   "activity.emptyFilteredDesc.approval": "你允许、拒绝或自动放行的每一次授权都会记在这里。",
   "activity.emptyFilteredDesc.blocked": "被安全策略拦下或被你拒绝的操作都会记在这里。",
   "activity.emptyFilteredDesc.default": "审批、命令和对外发送都会按天记在这里，删了 Bot 也会保留。",
-  "activity.try30Days": "看最近 30 天",
+  "activity.widenRange": "放宽时间",
   "activity.allBotsAction": "看所有 Bot",
   "activity.clearFilters": "清除筛选",
   "activity.openLog": "打开执行日志",
@@ -454,7 +454,7 @@ export const activityEn = {
     "Actions blocked by safety rules or denied by you are logged here.",
   "activity.emptyFilteredDesc.default":
     "Approvals, commands, and external sends are logged here by day and kept even if a Bot is deleted.",
-  "activity.try30Days": "Try last 30 days",
+  "activity.widenRange": "Widen the time range",
   "activity.allBotsAction": "Show all Bots",
   "activity.clearFilters": "Clear filters",
   "activity.openLog": "Open log",
