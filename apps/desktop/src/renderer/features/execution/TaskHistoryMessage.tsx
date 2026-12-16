@@ -1,10 +1,9 @@
 import { toolStatusKey } from "@pibot/client-core";
 import { toIntlLocale } from "@pibot/i18n";
 import type { Message } from "@pibot/protocol";
-import { useT } from "@pibot/renderer-kit";
+import { useSettings, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useState } from "react";
-import { useSettings } from "../../app/settings.tsx";
 import { RunLogButton } from "../run-log/Viewer.tsx";
 import styles from "./execution.module.css";
 

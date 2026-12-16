@@ -7,6 +7,7 @@ import {
   useLayoutHintPending,
   useNavigation,
   useRpc,
+  useSettings,
   useT,
   useWorkspace,
 } from "@pibot/renderer-kit";
@@ -23,7 +24,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useSettings } from "../../../app/settings.tsx";
 import {
   contextMenuPoint,
   menuKeys,
