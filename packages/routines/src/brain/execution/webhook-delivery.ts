@@ -297,6 +297,7 @@ function appendDeliveryAudit(
       ...(entry.routineRunId ? { routineRunId: entry.routineRunId } : {}),
       source: "routine",
       actor: entry.actor,
+      category: "send_out",
       ...(domain ? { domain } : {}),
       webhookFormat: entry.delivery.format,
       ...(result.httpStatus !== null ? { httpStatus: result.httpStatus } : {}),

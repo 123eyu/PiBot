@@ -266,7 +266,7 @@ function WebhookDeliveryOptions({
                       ms: testResult.durationMs,
                     })
                   : t("routines.webhookDelivery.testFailed", {
-                      reason: testResult.errorCode ?? "failed",
+                      reason: webhookFailureText(testResult, t),
                     })}
               </span>
             )}
@@ -275,6 +275,26 @@ function WebhookDeliveryOptions({
       )}
     </OptionRow>
   );
+}
+/** The reason in words; a server's own refusal keeps its status number, which its owner can look up. */
+function webhookFailureText(
+  result: { httpStatus: number | null; errorCode: string | null },
+  t: ReturnType<typeof useSettings>["t"],
+) {
+  switch (result.errorCode) {
+    case "private_address_denied":
+    case "cloud_metadata_denied":
+    case "pibot_local_service_denied":
+    case "dns_failed":
+    case "timeout":
+    case "redirect_blocked":
+    case "unsupported_url":
+      return t(`routines.webhookDelivery.error.${result.errorCode}`);
+    default:
+      return result.httpStatus === null
+        ? t("routines.webhookDelivery.error.network_failed")
+        : t("routines.webhookDelivery.error.http", { status: result.httpStatus });
+  }
 }
 export function RoutineOptions({
   draft,

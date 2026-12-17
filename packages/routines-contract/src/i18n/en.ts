@@ -579,6 +579,7 @@ export const routinesEn = {
   "routines.calendar.needConnection": "Connect the local calendar first.",
   "routines.calendar.needConnectionNote":
     "Calendar: connect the local calendar in Connections first.",
+  "routines.calendar.unsupportedNote": "Calendar: not available on Linux yet.",
   "routines.ledger.input.connection": "{count} new items in the connection",
   "routines.ledger.input.calendar": "{count} calendar events",
   "routines.ledger.input.check": "Check detected change · {target}",
@@ -870,4 +871,17 @@ export const routinesEn = {
   "routines.webhookDelivery.testing": "Sending…",
   "routines.webhookDelivery.testOk": "Delivered (HTTP {status} · {ms} ms)",
   "routines.webhookDelivery.testFailed": "Delivery failed ({reason})",
+  "routines.webhookDelivery.error.private_address_denied":
+    "this is a loopback or local network address; turn on “Allow loopback or local network address” above first",
+  "routines.webhookDelivery.error.cloud_metadata_denied":
+    "this is a cloud server’s internal address, which can’t receive messages",
+  "routines.webhookDelivery.error.pibot_local_service_denied":
+    "this is one of Pi Bot’s own addresses, which can’t receive messages",
+  "routines.webhookDelivery.error.dns_failed": "the address couldn’t be found; check the spelling",
+  "routines.webhookDelivery.error.timeout": "no answer within 10 seconds",
+  "routines.webhookDelivery.error.redirect_blocked":
+    "the server points to another address, which Pi Bot won’t follow; enter the final address",
+  "routines.webhookDelivery.error.unsupported_url": "only http:// and https:// addresses work",
+  "routines.webhookDelivery.error.network_failed": "couldn’t connect to this address",
+  "routines.webhookDelivery.error.http": "the server refused it with HTTP {status}",
 } as const;

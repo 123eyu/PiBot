@@ -31,6 +31,10 @@ export function createNetworkFetch(
 
     lifetime.signal.throwIfAborted();
     const request = new Request(input, init);
+    // A Request only exposes its body as a stream, which is sent in chunks without a length. Some
+    // gateways and simple webhook receivers refuse that or read an empty body.
+    const sized =
+      typeof init?.body === "string" || init?.body instanceof Uint8Array ? init.body : undefined;
     const signal = AbortSignal.any([
       request.signal,
       lifetime.signal,
@@ -80,7 +84,11 @@ export function createNetworkFetch(
       const response = await fetch(request.url, {
         method: request.method,
         headers: [...request.headers],
-        ...(request.body ? { body: request.body, duplex: "half" } : {}),
+        ...(sized !== undefined
+          ? { body: sized }
+          : request.body
+            ? { body: request.body, duplex: "half" }
+            : {}),
         signal,
         redirect: loopback && request.redirect !== "manual" ? "error" : request.redirect,
         dispatcher: agent,

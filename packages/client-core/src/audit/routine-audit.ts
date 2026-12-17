@@ -170,8 +170,11 @@ export function routineAuditResult(
     case "routine.check.blocked":
       return result("audit.result.paused", "warn");
     case "routine.webhook.triggered":
-    case "routine.webhook.sent":
       return result("audit.result.recorded");
+    case "routine.webhook.sent":
+      return entry.detail.reasonCode
+        ? result("audit.webhook.notSent", "warn")
+        : result("audit.result.sent");
     case "routine.webhook.rejected":
       return result(
         webhookRefusals[entry.detail.reasonCode ?? ""] ?? "audit.webhook.refused",
