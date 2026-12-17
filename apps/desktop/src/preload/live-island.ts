@@ -1286,13 +1286,13 @@ function render() {
   const wasVisible = host.dataset.state === "visible";
   if (!wasVisible) host.dataset.state = "visible";
 
-  // Capture current primary pill width before mutating so width transitions can morph smoothly
-  // even when switching between fixed-width (full/guard) and auto-width (avatars/feedback) modes.
+  // Capture current primary pill layout width before mutating so width transitions morph smoothly
+  // without picking up the entry animation's scale(.98) transform.
   cancelMorph();
   let prevWidth = 0;
   if (primaryPill?.el.isConnected && wasVisible) {
     primaryPill.el.style.width = "";
-    prevWidth = primaryPill.el.getBoundingClientRect().width;
+    prevWidth = primaryPill.el.offsetWidth;
   }
 
   primaryPill ??= createPillHost();
@@ -1398,7 +1398,7 @@ function render() {
   flipped = false;
 
   const pillEl = primaryPill.el;
-  const nextWidth = pillEl.isConnected ? pillEl.getBoundingClientRect().width : 0;
+  const nextWidth = pillEl.isConnected ? pillEl.offsetWidth : 0;
   if (prevWidth > 0 && nextWidth > 0 && Math.abs(nextWidth - prevWidth) > 1 && !reducedMotion()) {
     const growing = nextWidth > prevWidth;
     if (growing) report(host);
