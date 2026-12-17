@@ -173,12 +173,15 @@ export function receiptLine(
     },
     {
       key: "outsideSandbox",
-      // Kept non-extra so outside-sandbox runs stay visible in the one-line summary at every width.
-      text: receipt.actions.outsideSandboxCommands
-        ? t("receipt.lineOutsideCommands", { count: receipt.actions.outsideSandboxCommands })
-        : receipt.actions.outsideSandbox
-          ? t("receipt.chip.outsideSandbox")
-          : undefined,
+      // The highlight under this line already says it, unless something more serious took its place.
+      text:
+        receiptHighlight(receipt, t)?.kind === "outside"
+          ? undefined
+          : receipt.actions.outsideSandboxCommands
+            ? t("receipt.lineOutsideCommands", { count: receipt.actions.outsideSandboxCommands })
+            : receipt.actions.outsideSandbox
+              ? t("receipt.chip.outsideSandbox")
+              : undefined,
     },
     { key: "cost", text: cost ? t("receipt.lineApprox", { cost }) : undefined },
   ].filter((part): part is typeof part & { text: string } => !!part.text);
