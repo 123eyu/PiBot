@@ -8,6 +8,7 @@ import {
   startsWith,
   validateRoomTicket,
 } from "@pibot/link/room";
+import { LIMITS, type LimitKind } from "../worker/limits.ts";
 import type { RelayEnv } from "../worker/types.ts";
 import {
   type Connection,
@@ -26,8 +27,8 @@ import { type MailboxTarget, RoomMailbox } from "./mailbox.ts";
  */
 const STALE_MS = 75_000;
 export class Room extends DurableObject<RelayEnv> {
-  private readonly connections = new MinuteLimit();
-  private readonly pushes = new MinuteLimit();
+  /** Each object counts one kind only: its name says which address, room or phone it stands for. */
+  private readonly requests = new MinuteLimit();
   private readonly mailbox: RoomMailbox;
   constructor(ctx: DurableObjectState, env: RelayEnv) {
     super(ctx, env);
@@ -36,10 +37,13 @@ export class Room extends DurableObject<RelayEnv> {
   }
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === "/_ip" && request.method === "POST")
-      return new Response(null, { status: this.connections.take(60) ? 204 : 429 });
-    if (url.pathname === "/_push" && request.method === "POST")
-      return new Response(null, { status: this.pushes.take(30) ? 204 : 429 });
+    // Only the worker can ask for this path: a client reaches an object through /room/ alone.
+    if (url.pathname.startsWith("/_limit/") && request.method === "POST") {
+      const kind = url.pathname.slice("/_limit/".length);
+      if (!Object.hasOwn(LIMITS, kind)) return new Response(null, { status: 400 });
+      const taken = this.requests.take(LIMITS[kind as LimitKind]);
+      return new Response(null, { status: taken ? 204 : 429 });
+    }
     if (request.method !== "GET" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket")
       return new Response(null, { status: 426 });
     const match = /^\/room\/([\w-]{43})$/.exec(url.pathname),

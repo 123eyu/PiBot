@@ -20,7 +20,10 @@ case "$mode" in
 }
 https://{$DOMAIN:localhost}:{$HTTPS_PORT} {
   tls internal
-  reverse_proxy 127.0.0.1:{$RELAY_PORT}
+  reverse_proxy 127.0.0.1:{$RELAY_PORT} {
+    # The relay limits by this address; a client must not be able to choose it.
+    header_up CF-Connecting-IP {remote_host}
+  }
 }
 CADDY
     ;;
@@ -36,7 +39,10 @@ CADDY
   persist_config off
 }
 {$DOMAIN}:{$HTTPS_PORT} {
-  reverse_proxy 127.0.0.1:{$RELAY_PORT}
+  reverse_proxy 127.0.0.1:{$RELAY_PORT} {
+    # The relay limits by this address; a client must not be able to choose it.
+    header_up CF-Connecting-IP {remote_host}
+  }
 }
 CADDY
     ;;

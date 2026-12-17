@@ -4,7 +4,7 @@ import { sendExpo } from "../push/expo.ts";
 import { relayRole } from "../room/attachment.ts";
 import { countConnection, readStats } from "../stats/stats.ts";
 import { bounded } from "./deadline.ts";
-import { connectionAllowed, pushAllowed } from "./limits.ts";
+import { connectionAllowed, pushAllowed, pushSenderAllowed } from "./limits.ts";
 import type { RelayEnv } from "./types.ts";
 export function createRelay(expoTransport: typeof fetch = fetch) {
   return {
@@ -14,6 +14,8 @@ export function createRelay(expoTransport: typeof fetch = fetch) {
       try {
         if (url.pathname === "/push" && request.method === "POST") {
           if (!env.EXPO_ACCESS_TOKEN) return new Response(null, { status: 503 });
+          if (!(await bounded(pushSenderAllowed(request, env), signal)))
+            return new Response(null, { status: 429 });
 
           let push: ReturnType<typeof parsePushRequest>;
           try {
@@ -21,7 +23,7 @@ export function createRelay(expoTransport: typeof fetch = fetch) {
           } catch {
             return new Response(null, { status: 400 });
           }
-          if (!(await bounded(pushAllowed(push.room.roomId, env), signal)))
+          if (!(await bounded(pushAllowed(push.room.roomId, push.expoToken, env), signal)))
             return new Response(null, { status: 429 });
           const sent = await sendExpo(push, env.EXPO_ACCESS_TOKEN, signal, expoTransport);
           // 410 tells the desktop to forget this token (DeviceNotRegistered); no body either way.
