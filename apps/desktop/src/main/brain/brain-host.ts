@@ -964,7 +964,8 @@ export function startBrainHost(options: BrainHostOptions) {
         const minutes = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
         if (minutes < 1) return t("tray.justNow");
         if (minutes < 60) return t("tray.minutesAgo", { count: minutes });
-        return t("tray.hoursAgo", { count: Math.floor(minutes / 60) });
+        if (minutes < 1440) return t("tray.hoursAgo", { count: Math.floor(minutes / 60) });
+        return t("tray.daysAgo", { count: Math.floor(minutes / 1440) });
       };
       return {
         count: inboxTotal(counts),
