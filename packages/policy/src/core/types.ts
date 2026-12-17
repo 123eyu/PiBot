@@ -15,6 +15,7 @@ import type {
   WorkspaceSnapshot,
 } from "@pibot/protocol-base";
 import type { WindowsUserPaths } from "../commands/windows-approval-shape.ts";
+import type { ConversationCommand } from "./outside-effect.ts";
 
 export type PolicyStep = import("@pibot/protocol-base").PolicyStep;
 

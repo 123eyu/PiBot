@@ -110,10 +110,33 @@ const COMMON_PROGRAMS: Readonly<Record<string, { zh: string; en: string }>> = {
   open: { zh: "用系统应用打开（open）", en: "Open with system app (open)" },
 };
 
-export function describeProgram(program: string): ProgramLabel {
+const SCRIPT_RUNNERS = new Set(["npm", "pnpm", "yarn", "bun"]);
+const PLAIN_SCRIPTS = new Set(["build", "dev", "lint", "start", "test", "typecheck"]);
+
+/** The project's own script a package manager runs ("npm run build"), or undefined. */
+function projectScript(leaf: string, args: readonly string[]) {
+  if (!SCRIPT_RUNNERS.has(leaf)) return undefined;
+  const [first, second] = args.filter((arg) => !arg.startsWith("-"));
+  const name =
+    first === "run" || first === "run-script"
+      ? second
+      : first && PLAIN_SCRIPTS.has(first)
+        ? first
+        : undefined;
+  return name && /^[\w:.-]{1,40}$/.test(name) ? name : undefined;
+}
+
+export function describeProgram(program: string, args: readonly string[] = []): ProgramLabel {
   const leaf = (program.replaceAll("\\", "/").split("/").at(-1) ?? program)
     .replace(/\.(?:exe|cmd|bat)$/i, "")
     .toLowerCase();
+  const script = projectScript(leaf, args);
+  if (script)
+    return {
+      known: true,
+      zh: `运行项目自带的脚本 ${script}（${leaf}）`,
+      en: `Run the project's “${script}” script (${leaf})`,
+    };
   const known = COMMON_PROGRAMS[leaf];
   if (known) return { known: true, ...known };
   return {

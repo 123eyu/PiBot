@@ -639,7 +639,7 @@ function commandLeaf(program: string) {
  *   when substantive commands are present.
  */
 function describeCommandSequence(
-  commands: readonly { program: string }[],
+  commands: readonly { program: string; args?: readonly string[] }[],
 ): ApprovalPlainSummary["targetLabel"] {
   const nonEmpty = commands.filter((entry) => entry.program.trim().length > 0);
   if (!nonEmpty.length) return undefined;
@@ -647,7 +647,7 @@ function describeCommandSequence(
   const pool = nonDir.length ? nonDir : nonEmpty;
   const described = pool.map((entry) => ({
     leaf: commandLeaf(entry.program),
-    label: describeProgram(entry.program),
+    label: describeProgram(entry.program, entry.args),
   }));
   const unknown = described.find((entry) => !entry.label.known);
   if (unknown) {

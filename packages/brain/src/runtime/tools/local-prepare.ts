@@ -28,6 +28,7 @@ import {
   isProjectScopedDocker,
   matchesGrant,
   mustAskNow,
+  OUTSIDE_SANDBOX_REASON,
   type PolicyRequest,
   type PolicyResult,
   PROJECT_TRUST_REASON,
@@ -1839,9 +1840,37 @@ const GRANTS_AT = 6;
  */
 export function approvedUnchanged(current: PreparedTool, original: PreparedTool, approved: string) {
   if (toolFingerprint(current) === approved) return true;
-  const asApproved = siteRemembered(current, original) ?? current;
+  const asApproved =
+    siteRemembered(current, original) ?? outsideRemembered(current, original) ?? current;
   if (toolFingerprint(asApproved, original.authorization) !== approved) return false;
   return authorizationUnchanged(original.authorization, current.authorization);
+}
+
+/**
+ * "Always allow", "allow in this conversation" or trusting the folder on a card for a command
+ * outside the sandbox: judged again, the call is simply allowed, without the card's own note and
+ * offer. The call as approved is returned when nothing else differs.
+ */
+function outsideRemembered(
+  current: PreparedTool,
+  original: PreparedTool,
+): PreparedTool | undefined {
+  const { result } = original;
+  const next = current.result;
+  if (
+    result.reason !== OUTSIDE_SANDBOX_REASON ||
+    result.risk !== "normal" ||
+    next.decision !== "allow" ||
+    !next.outsideAllowed
+  )
+    return undefined;
+  const facts = (value: PolicyResult) =>
+    JSON.stringify(
+      value.facts.filter((fact) => fact.kind !== "warning" || fact.value !== "outside_sandbox"),
+    );
+  return facts(next) === facts(result)
+    ? { ...current, result: { ...next, facts: result.facts, grantScope: result.grantScope } }
+    : undefined;
 }
 
 /** Notes the policy adds or drops on its own once the site of a command card is allowed. */

@@ -1149,8 +1149,10 @@ function StandardApprovalCard({
             {t(directRunRemember ? "approval.dangerReview" : "approval.danger")}
           </p>
         )}
-        {directRun && !windowsDirectRun && (
-          <p className={styles.risk}>{t("facts.value.outside_sandbox")}</p>
+        {directRun && !windowsDirectRun && conversationOffer !== "command" && (
+          <p className={approval.risk === "danger" ? styles.risk : styles.context}>
+            {t("facts.value.outside_sandbox")}
+          </p>
         )}
         {approval.searchDisclosure && (
           <p>
@@ -1278,7 +1280,7 @@ function StandardApprovalCard({
         {directRunRemember && (
           <small>{t("approval.directRunRememberHint", directRunRemember)}</small>
         )}
-        {!approval.connectorConsent && (canRemember || canPreauthorize) && (
+        {!approval.connectorConsent && !outsideCommand && (canRemember || canPreauthorize) && (
           <small>{approvalRememberHint(approval, canPreauthorize, t)}</small>
         )}
         {isRoutineCard && !canPreauthorize && approval.nonPreauthorizableReason && (

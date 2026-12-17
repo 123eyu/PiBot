@@ -384,7 +384,7 @@ export const permissionsZh = {
     "自动批准开着，但这台电脑还没有同意直接运行普通命令。请在对话的自动批准说明中查看并确认这项同意。",
   "approval.yoloSkip.windowsCommand": "无法确认这条 Windows 命令的影响范围",
   "approval.yoloSkip.windowsRead": "这条 Windows 命令会读取工作文件夹之外的文件",
-  "approval.yoloSkip.other": "这类操作",
+  "approval.yoloSkip.other": "自动批准开着，但它不包括这类操作，所以要你点头。",
   "approval.connectorTitle": "{bot}想用 {name} 读取：{tool}",
   "approval.secretChanged": "密钥已在别处更新，需要重新确认。请刷新待审批请求。",
   "approval.error": "未能确认处理结果，请刷新后重试。",
@@ -1237,7 +1237,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "Auto-approve is on, but this computer has not agreed to run ordinary commands directly. Review this consent in the conversation’s Auto-approve confirmation.",
   "approval.yoloSkip.windowsCommand": "the effects of this Windows command cannot be verified",
   "approval.yoloSkip.windowsRead": "this Windows command reads files outside the working folders",
-  "approval.yoloSkip.other": "this kind of action",
+  "approval.yoloSkip.other":
+    "Auto-approve is on, but it does not cover this kind of action, so it needs your OK.",
   "approval.connectorTitle": "{bot} wants to use {name} to read: {tool}",
   "approval.secretChanged":
     "Secrets changed elsewhere and need confirmation again. Refresh pending approvals.",

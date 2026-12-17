@@ -257,7 +257,10 @@ export function conversationCommand(
   root: string | undefined,
   platform: Platform,
 ): ConversationCommand | undefined {
-  const programs = [...new Set(analysis?.programs ?? [])].sort();
+  // `script:<digest>` pins a script's exact text; the card promises the same program.
+  const programs = [
+    ...new Set((analysis?.programs ?? []).filter((program) => !program.startsWith("script:"))),
+  ].sort();
   if (!root || !programs.length || programs.length > 8) return undefined;
   if (
     programs.some((program) => {

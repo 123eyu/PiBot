@@ -415,7 +415,8 @@ const WINDOWS_DELETE_SKIP_KEYS: ReadonlyArray<readonly [string, TranslationKey]>
  * of action auto-approve never answers, so the person does not think the switch is broken.
  */
 export function yoloNotCoveredText(
-  approval: Pick<Approval, "explanation" | "risk"> & Partial<Pick<Approval, "isolation">>,
+  approval: Pick<Approval, "explanation" | "risk"> &
+    Partial<Pick<Approval, "isolation" | "grantScope">>,
   t: ReturnType<typeof createTranslator>,
 ): string | undefined {
   const chain = approval.explanation ?? [];
@@ -423,8 +424,14 @@ export function yoloNotCoveredText(
   const codes = new Set(chain.map((step) => step.code));
   if (approval.risk !== "danger" && windowsMissingConsent(approval))
     return t("approval.yoloSkip.windowsConsent");
+  // A card that offers a lasting answer must not say the person is asked every time.
+  if (
+    approval.risk !== "danger" &&
+    (approval.grantScope?.kind === "outside_command" || offersConversation(approval))
+  )
+    return t("approval.yoloSkip.other");
   const deleteSkip = WINDOWS_DELETE_SKIP_KEYS.find(([code]) => codes.has(code))?.[1];
-  const kind: TranslationKey =
+  const kind: TranslationKey | undefined =
     deleteSkip ??
     (approval.risk === "danger"
       ? "approval.yoloSkip.danger"
@@ -444,6 +451,6 @@ export function yoloNotCoveredText(
                     ? "approval.yoloSkip.windowsCommand"
                     : codes.has("windows_unisolated") || codes.has("windows_ordinary_command")
                       ? "approval.yoloSkip.windows"
-                      : "approval.yoloSkip.other");
-  return t("approval.yoloSkip", { reason: t(kind) });
+                      : undefined);
+  return kind ? t("approval.yoloSkip", { reason: t(kind) }) : t("approval.yoloSkip.other");
 }

@@ -9,6 +9,12 @@ interface Consents {
   commands: ConversationCommands;
 }
 
+// Spelled out as unions: both kinds take the same parameters, which a generic name would hide.
+const getMethod = (kind: keyof Consents): `conversations.${keyof Consents}.get` =>
+  `conversations.${kind}.get`;
+const revokeMethod = (kind: keyof Consents): `conversations.${keyof Consents}.revoke` =>
+  `conversations.${kind}.revoke`;
+
 export function useConversationConsent<K extends keyof Consents>(
   kind: K,
   peer: ChatPeer | null | undefined,
@@ -23,7 +29,7 @@ export function useConversationConsent<K extends keyof Consents>(
       request?.abort();
       request = new AbortController();
       const { signal } = request;
-      return peer.call(`conversations.${kind}.get`, { conversationId }, { signal }).then(
+      return peer.call(getMethod(kind), { conversationId }, { signal }).then(
         (value) => {
           if (!signal.aborted) setState(value as Consents[K]);
         },
@@ -51,7 +57,7 @@ export function useConversationConsent<K extends keyof Consents>(
   const revoke = useCallback(
     async (signal: AbortSignal) => {
       if (!peer || !conversationId) return;
-      const value = await peer.call(`conversations.${kind}.revoke`, { conversationId }, { signal });
+      const value = await peer.call(revokeMethod(kind), { conversationId }, { signal });
       if (!signal.aborted) setState(value as Consents[K]);
     },
     [kind, peer, conversationId],
