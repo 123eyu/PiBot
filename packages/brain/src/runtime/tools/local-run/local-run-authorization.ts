@@ -14,6 +14,7 @@ import {
   automaticOutsidePatterns,
   automaticOutsideShape,
   browserSecretPolicy,
+  CONVERSATION_COMMAND_REASON,
   EDITOR_TERMINAL_UNISOLATED,
   editorTerminalReadonly,
   explainPolicyResult,
@@ -24,6 +25,7 @@ import {
   OUTSIDE_WRITE_REASON,
   type PolicyResult,
   PRIVATE_NETWORK_REASON,
+  PROJECT_TRUST_REASON,
   REVEAL_CONFIRMATION_REASON,
   ROUTINE_AUTO_APPROVE_REASON,
   recordPolicyStep,
@@ -91,7 +93,17 @@ function editorTerminalScope(this: LocalRunOperations, prepared: PreparedTool) {
   };
 }
 
-/** Apply the explicit approval boundary of ACP and Windows targets; neither is ever a grant. */
+/**
+ * Allowed by an answer the person gave earlier on a card that says the command runs directly on
+ * Windows: "always" for this kind, trust in this folder, or "in this conversation".
+ */
+const REMEMBERED_DIRECT_RUN = new Set<string>([
+  "grant_matched",
+  PROJECT_TRUST_REASON,
+  CONVERSATION_COMMAND_REASON,
+]);
+
+/** Apply the explicit approval boundary of ACP and Windows targets to a command that still asks. */
 export function applyExplicitUnisolatedTarget(
   this: LocalRunOperations,
   prepared: PreparedTool,
@@ -468,7 +480,10 @@ export async function authorizeStep(
     applyExplicitUnisolatedTarget.call(this, prepared, unisolatedReason);
     if (
       allowedByYolo(prepared.result) ||
-      (prepared.result.decision === "allow" && prepared.result.reason === WINDOWS_READ_ONLY)
+      (prepared.result.decision === "allow" &&
+        (prepared.result.reason === WINDOWS_READ_ONLY ||
+          (isolation.reason === "windows_unisolated" &&
+            REMEMBERED_DIRECT_RUN.has(prepared.result.reason))))
     )
       state.unisolatedApproved = true;
   }
