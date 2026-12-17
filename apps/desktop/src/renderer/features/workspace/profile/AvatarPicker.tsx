@@ -42,6 +42,10 @@ export function AvatarPicker({
       <AvatarUpload
         image={bot.avatarImage}
         disabled={disabled}
+        label={t("workspace.avatar")}
+        draw={(avatarImage, size) => (
+          <BotAvatar bot={{ ...bot, avatarImage }} size={size} label={t("workspace.avatar")} />
+        )}
         change={(avatarImage) => change({ ...bot, avatarImage })}
       />
       {groups.map((group) => (
