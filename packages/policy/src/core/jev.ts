@@ -11,6 +11,7 @@ import { ACCOUNT_CLI_WRITE_REASON } from "../commands/cli-account-ops.ts";
 import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
 import { JEV_AUTO_ALLOW_REASON, JEV_REVIEW_REASON } from "./confirmation-reasons.ts";
 import { explainPolicyResult } from "./explain.ts";
+import { OUTSIDE_LOOK_REASON } from "./outside-sandbox.ts";
 import {
   isReadonlyOrBuildCommand,
   PROJECT_TRUST_REASON,
@@ -27,6 +28,7 @@ const RISK_LABEL_WARN_THRESHOLD = 0.8;
 const LEVEL_1_REASONS = new Set([
   SANDBOX_CONTAINED_REASON,
   PROJECT_TRUST_REASON,
+  OUTSIDE_LOOK_REASON,
   TASK_PREFLIGHT_REASON,
   "sandboxed_command",
   "readonly_command",

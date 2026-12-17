@@ -859,8 +859,13 @@ async function prepareToolCurrent(
       userReferencedBackedUp = await backupUserReferencedFile(local, context, targetReal);
     }
   }
+  const outsideAccess = local.outsideAccess.for(context);
   const afterUntrustedContent = context.untrustedContent?.seen
-    ? { source: context.untrustedContent.source }
+    ? {
+        source: context.untrustedContent.source,
+        ...(outsideAccess.external ? { external: true as const } : {}),
+        ...(outsideAccess.projectChanged ? { projectChanged: true as const } : {}),
+      }
     : undefined;
   const outsideReads = await outsideReadInput(local, context, call.id, {
     tool: input.tool,

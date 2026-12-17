@@ -643,11 +643,15 @@ export class ApprovalService {
                                         ? zh
                                           ? `在 ${scope.root} 中运行仅限本项目的 Docker 容器（不含宿主挂载或特权模式）`
                                           : `Project-only Docker containers in ${scope.root} (no host mounts or privileged mode)`
-                                        : scope.kind === "outside_tls"
+                                        : scope.kind === "outside_command"
                                           ? zh
-                                            ? `在 ${scope.root} 中允许 ${scope.program} 在 Windows 沙箱外联网运行`
-                                            : `Run ${scope.program} outside the Windows sandbox in ${scope.root}`
-                                          : scope.root;
+                                            ? `在 ${scope.root} 中不经沙箱运行这一类命令：${scope.shape}`
+                                            : `Run this kind of command without the sandbox in ${scope.root}: ${scope.shape}`
+                                          : scope.kind === "outside_tls"
+                                            ? zh
+                                              ? `在 ${scope.root} 中允许 ${scope.program} 在 Windows 沙箱外联网运行`
+                                              : `Run ${scope.program} outside the Windows sandbox in ${scope.root}`
+                                            : scope.root;
         display.facts.push({
           kind: "warning",
           value: `${zh ? "记住授权的实际范围" : "Actual scope of remembered permission"}: ${deviceScope ? `${deviceScope} · ` : ""}${description}`,
@@ -770,13 +774,16 @@ export class ApprovalService {
       ) {
         const folderPath = result.cwd ?? context.runWorkplace?.cwd;
         const remoteRun = context.runWorkplace?.boundary.location?.target.startsWith("runner:");
-        const projectFolder = !remoteRun && isProjectFolder(folderPath);
-        repeatSuggestion = {
-          count: nextCount,
-          kind: category,
-          projectFolder,
-          ...(folderPath ? { folderPath: folderPath.slice(0, 4096) } : {}),
-        };
+        // Offering trust that leaves this card asking made people press it again and again.
+        const projectFolder =
+          result.projectTrustHelps === true && !remoteRun && isProjectFolder(folderPath);
+        if (projectFolder || result.canRemember)
+          repeatSuggestion = {
+            count: nextCount,
+            kind: category,
+            projectFolder,
+            ...(folderPath ? { folderPath: folderPath.slice(0, 4096) } : {}),
+          };
       }
     }
     const batchGroupId =

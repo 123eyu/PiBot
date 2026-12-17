@@ -2,9 +2,15 @@
 // it. Kept in memory only: it decides one question, and a path list is not worth storing.
 import { dirname } from "node:path";
 import { personalReadRoots } from "@pibot/execution";
-import { isLocalServiceHost, OUTSIDE_SHARE_REASON } from "@pibot/policy";
+import {
+  isLocalServiceHost,
+  OUTSIDE_SHARE_REASON,
+  outsideEffect,
+  type Platform,
+} from "@pibot/policy";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
 import type { LocalService } from "../../local-service.ts";
+import { stepChangesFiles } from "./local-run/repeated-command.ts";
 
 /** Tools that only show file content or names to the Bot. */
 const READ_TOOLS = new Set([
@@ -24,6 +30,8 @@ const MAX_CONVERSATIONS = 500;
 export interface OutsideAccess {
   paths: string[];
   external: boolean;
+  /** The Bot changed files since a person last answered for a command that runs project code. */
+  projectChanged?: boolean;
   /** Folders named on a card a person allowed; a new folder is a new question. */
   sharedFolders: Set<string>;
 }
@@ -118,6 +126,20 @@ function readsExternalContent(prepared: PreparedTool) {
   );
 }
 
+/** Installing, building or fetching changes files too, but not to something the Bot wrote. */
+function ordinaryWork(local: LocalService, prepared: PreparedTool) {
+  const { command } = prepared.call.input as { command?: unknown };
+  if (prepared.call.tool !== "run_command" || typeof command !== "string") return undefined;
+  const effect = outsideEffect({
+    command,
+    analysis: prepared.result.analysis,
+    platform: local.deps.platform as Platform,
+    dangerous: false,
+    readonlyProven: false,
+  });
+  return effect.kind === "ordinary" ? effect : undefined;
+}
+
 /** After a call really ran: a refused or failed one put nothing in front of the model. */
 export function noteOutsideAccess(
   local: LocalService,
@@ -126,6 +148,13 @@ export function noteOutsideAccess(
 ) {
   const access = local.outsideAccess.for(context);
   if (readsExternalContent(prepared)) access.external = true;
+  if (stepChangesFiles(prepared)) {
+    const work = ordinaryWork(local, prepared);
+    if (!work) access.projectChanged = true;
+    // Only a person's answer to a command that runs project code settles the earlier edits;
+    // one that ran by itself (a fetch, a sandboxed build) must not clear them.
+    else if (work.runsProjectCode && prepared.confirmedNow) access.projectChanged = false;
+  }
   // It ran, so the person allowed the card that named these files.
   if (prepared.result.reason === OUTSIDE_SHARE_REASON)
     for (const path of context.outsideSnapshots?.get(prepared.call.id)?.paths ?? [])

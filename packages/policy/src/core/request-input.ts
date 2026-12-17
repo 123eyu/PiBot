@@ -331,7 +331,11 @@ export function parseInput(input: EvaluationInput, platform: Platform): Evaluati
     input.afterUntrustedContent === undefined
       ? undefined
       : z
-          .strictObject({ source: z.string().min(1).max(200).optional() })
+          .strictObject({
+            source: z.string().min(1).max(200).optional(),
+            external: z.literal(true).optional(),
+            projectChanged: z.literal(true).optional(),
+          })
           .parse(input.afterUntrustedContent);
   const outsideReads =
     input.outsideReads === undefined

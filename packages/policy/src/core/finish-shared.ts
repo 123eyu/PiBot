@@ -27,17 +27,20 @@ import { deny } from "./deny.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { gitEntryDecision } from "./git-entry-policy.ts";
 import { effectiveLevel } from "./levels.ts";
+import { type OutsideEffect, outsideEffect } from "./outside-effect.ts";
 import { OUTSIDE_FILE_READ_REASON } from "./outside-read-reasons.ts";
 import {
   fixedOutsideCommand,
   LOCAL_SERVICE_REASON,
   listedOutsideCommand,
+  OUTSIDE_LOOK_REASON,
   OUTSIDE_SANDBOX_REASON,
   outsideSandboxDecision,
 } from "./outside-sandbox.ts";
 import type { RequestFacts } from "./request-facts.ts";
 import { ROUTINE_DOMAIN_APPROVAL_REASON } from "./routine-auto-approve.ts";
 import {
+  isVerifiedSandbox,
   PROJECT_TRUST_REASON,
   TASK_PREFLIGHT_REASON,
   USER_GLOBAL_REGISTRY_REASON,
@@ -69,6 +72,27 @@ export function finishShared(
       ? { ...prepared.scope, target: locationTarget }
       : prepared.scope;
   if (result.decision === "deny") return result;
+  const hasGrant = (wanted: GrantScope | undefined) =>
+    !!wanted &&
+    !!input.grants?.some((grant) =>
+      matchesGrant(
+        grant,
+        { botId: input.botId, category: "run_command", scope: wanted },
+        options.platform,
+      ),
+    );
+  const projectTrust = (): GrantScope | undefined =>
+    result.cwd ? { kind: "project_trust", root: result.cwd, target: locationTarget } : undefined;
+  /** What "always allow" on a card for recoverable work remembers: this kind, in this folder. */
+  const commandKind = (effect: OutsideEffect): GrantScope | undefined =>
+    effect.kind === "ordinary" && result.cwd && effect.shape.length <= 200
+      ? {
+          kind: "outside_command",
+          shape: effect.shape,
+          root: result.cwd,
+          target: locationTarget,
+        }
+      : undefined;
   if (result.category === "read_ai_config") {
     const level = effectiveLevel(
       input.settings.levels.read_ai_config,
@@ -447,29 +471,42 @@ export function finishShared(
         );
     if (outside?.decision === "deny") return deny(result, outside.reason, trace, "boundary");
     if (outside) {
-      // Project-folder trust covers project-scoped outside-sandbox commands when no level-3 risk applies.
-      const trustedProject =
-        !input.afterUntrustedContent &&
-        result.risk !== "danger" &&
-        !result.outsideWrites?.length &&
-        !!result.cwd &&
-        !!input.grants?.some((grant) =>
-          matchesGrant(
-            grant,
-            {
-              botId: input.botId,
-              category: "run_command",
-              scope: { kind: "project_trust", root: result.cwd as string, target: locationTarget },
-            },
-            options.platform,
-          ),
-        );
-      if (trustedProject) {
+      const effect = commandEffect(
+        input,
+        result,
+        options.platform,
+        !incomplete &&
+          result.analysis?.readonly === true &&
+          !result.analysis.network &&
+          !prepared.outside &&
+          !result.outsideReads?.length &&
+          !result.secretUses?.length,
+      );
+      const allowOutside = (reason: string, axis: "boundary" | "grant") => {
         result.decision = "allow";
-        result.reason = PROJECT_TRUST_REASON;
+        result.reason = reason;
+        result.outsideAllowed = true;
         result.canRemember = false;
         delete result.grantScope;
-        return trace.result(result, "grant");
+        return trace.result(result, axis);
+      };
+      // No one is there to notice an unattended run leaving the sandbox, so a routine keeps asking.
+      if (!input.routineRun) {
+        if (effect.kind === "look") return allowOutside(OUTSIDE_LOOK_REASON, "boundary");
+        if (trustHolds(input, effect, true) && hasGrant(projectTrust()))
+          return allowOutside(PROJECT_TRUST_REASON, "grant");
+        const scope = commandKind(effect);
+        if (scope && hasGrant(scope)) return allowOutside("grant_matched", "grant");
+        if (scope) {
+          result.decision = "ask";
+          result.reason = outside.reason;
+          result.risk = "normal";
+          result.canRemember = true;
+          result.grantScope = scope;
+          result.projectTrustHelps = true;
+          result.facts.push({ kind: "warning", value: "outside_sandbox" });
+          return trace.result(result, "boundary");
+        }
       }
       result.decision = "ask";
       result.reason = outside.reason;
@@ -660,30 +697,32 @@ export function finishShared(
     result.decision = "allow";
     return trace.result(result, "boundary");
   }
-  if (
-    category === "run_command" &&
-    !outside &&
-    !input.afterUntrustedContent &&
-    result.risk === "normal" &&
-    result.cwd &&
-    input.grants?.some((grant) =>
-      matchesGrant(
-        grant,
-        {
-          botId: input.botId,
-          category: "run_command",
-          scope: { kind: "project_trust", root: result.cwd as string, target: locationTarget },
-        },
-        options.platform,
-      ),
-    )
-  ) {
-    result.decision = "allow";
-    result.reason = PROJECT_TRUST_REASON;
-    result.canRemember = false;
-    delete result.grantScope;
-    result.commandNetwork = commandNetwork(input);
-    return trace.result(result, "grant");
+  if (category === "run_command" && !outside && result.risk === "normal" && result.cwd) {
+    const effect = commandEffect(input, result, options.platform);
+    const allowHere = (reason: string) => {
+      result.decision = "allow";
+      result.reason = reason;
+      result.canRemember = false;
+      delete result.grantScope;
+      result.commandNetwork = commandNetwork(input);
+      return trace.result(result, "grant");
+    };
+    if (trustHolds(input, effect, false)) {
+      if (hasGrant(projectTrust())) return allowHere(PROJECT_TRUST_REASON);
+      // The card may offer folder trust only here, where giving it answers this very question.
+      result.projectTrustHelps = true;
+    }
+    // Windows without a sandbox: every command already runs outside, so its kind is remembered
+    // the same way. Elsewhere the command is contained and has its own, narrower questions.
+    const kind =
+      options.platform === "win32" && !input.wslCommand && !isVerifiedSandbox(input.isolation)
+        ? commandKind(effect)
+        : undefined;
+    if (kind && !input.routineRun) {
+      if (hasGrant(kind)) return allowHere("grant_matched");
+      result.canRemember = true;
+      result.grantScope = kind;
+    }
   }
   if (incomplete) {
     if (options.platform !== "win32" || input.wslCommand) {
@@ -829,6 +868,40 @@ export function finishShared(
  * qualifies: an outside target keeps its unconditional one-off card, and a plan step's
  * own folder is inside this root, so a reviewer's report is covered without a separate rule.
  */
+/** The second check of a command that runs without a sandbox. */
+function commandEffect(
+  input: EvaluationInput,
+  result: PolicyResult,
+  platform: PolicyOptions["platform"],
+  readonlyProven = false,
+): OutsideEffect {
+  if (input.request.category !== "run_command") return { kind: "unknown" };
+  const effect = outsideEffect({
+    command: input.request.command,
+    analysis: result.analysis,
+    platform,
+    dangerous: result.risk === "danger" || !!result.outsideWrites?.length,
+    readonlyProven,
+  });
+  // Content written by others can make a Bot edit a build script and then run a command that was
+  // allowed long ago. A person answers that one again; the answer is not remembered.
+  return effect.kind === "ordinary" &&
+    effect.runsProjectCode &&
+    input.afterUntrustedContent?.external &&
+    input.afterUntrustedContent.projectChanged
+    ? { kind: "unknown" }
+    : effect;
+}
+/**
+ * What folder trust covers: recoverable work always. Commands whose effect is unknown only where
+ * there is no sandbox to leave and the run has read nothing that could be steering them.
+ */
+function trustHolds(input: EvaluationInput, effect: OutsideEffect, leavesSandbox: boolean) {
+  return (
+    effect.kind === "ordinary" ||
+    (effect.kind === "unknown" && !leavesSandbox && !input.afterUntrustedContent)
+  );
+}
 function outputWriteScope(
   input: EvaluationInput,
   result: PolicyResult,

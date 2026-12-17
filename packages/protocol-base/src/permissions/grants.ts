@@ -101,6 +101,13 @@ export const GrantScopeSchema = z.discriminatedUnion("kind", [
     root: text,
     target: ExecutionLocationTargetSchema.optional(),
   }),
+  // One kind of recoverable project work ("pnpm install") that may run without a sandbox.
+  z.strictObject({
+    kind: z.literal("outside_command"),
+    shape: text.max(200),
+    root: text,
+    target: ExecutionLocationTargetSchema.optional(),
+  }),
   // Windows system-TLS tool allowed to run outside the native Windows sandbox per Bot, program, and folder.
   z.strictObject({
     kind: z.literal("outside_tls"),
@@ -131,6 +138,7 @@ export const GrantSchema = z
           scope.kind === "project_trust" ||
           scope.kind === "account_cli_read" ||
           scope.kind === "docker_project" ||
+          scope.kind === "outside_command" ||
           scope.kind === "outside_tls")) ||
       (["read_file", "list_dir"].includes(category) && scope.kind === "folder") ||
       (category === "write_file" && scope.kind === "workplace") ||

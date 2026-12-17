@@ -345,7 +345,13 @@ export interface EvaluationInput {
   /** True only after brain captures a restorable backup checkpoint for this user-referenced write. */
   userReferencedBackedUp?: boolean;
   /** Set once this run has read untrusted web, email, or external content (redacted source label only). */
-  afterUntrustedContent?: { source?: string };
+  afterUntrustedContent?: {
+    source?: string;
+    /** Some of it was written by other people (web, mail, messages), not only local files. */
+    external?: true;
+    /** Since then the Bot changed files here, so the project's own scripts may be steered. */
+    projectChanged?: true;
+  };
   /**
    * Set by brain only where named outside reads may run without a card: this computer, the
    * default sandbox tier, not a guest or an external agent. `earlier` is what this conversation
@@ -532,6 +538,13 @@ export interface PolicyResult {
   outsideReads?: string[];
   /** Every outside write is a path remembered for this folder and program. */
   outsideWritesRemembered?: boolean;
+  /**
+   * This allow is for a run outside the sandbox. Only with it may execution issue the permit
+   * without a person's answer to this very call.
+   */
+  outsideAllowed?: true;
+  /** Trusting the current project folder would have allowed this command instead of asking. */
+  projectTrustHelps?: true;
   /**
    * Maintainers 2026-11-14: the local-network targets this call reaches (browser origins or command
    * hosts). With PRIVATE_NETWORK_REASON they are what a person's answer opens for this run.

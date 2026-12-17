@@ -67,6 +67,13 @@ export function matchesGrant(grant: Grant, candidate: GrantCandidate, platform: 
       containsPath(held.root, wanted.root, platform) &&
       containsPath(wanted.root, held.root, platform)
     );
+  if (held.kind === "outside_command" && wanted.kind === "outside_command")
+    return (
+      sameExecutionTarget(held.target, wanted.target) &&
+      held.shape === wanted.shape &&
+      containsPath(held.root, wanted.root, platform) &&
+      containsPath(wanted.root, held.root, platform)
+    );
   if (held.kind === "outside_tls" && wanted.kind === "outside_tls")
     return (
       sameExecutionTarget(held.target, wanted.target) &&

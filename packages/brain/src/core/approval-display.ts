@@ -222,6 +222,10 @@ const warnings: Record<string, [string, string]> = {
     "已由本次任务开始前的一次确认覆盖",
     "Covered by the upfront confirmation for this task",
   ],
+  outside_look_only: [
+    "只查看，没有改动，在沙箱外运行",
+    "Only looked, changed nothing; ran outside the sandbox",
+  ],
   project_folder_trusted: ["已信任此项目文件夹的常规操作", "Covered by project folder trust"],
   workplace_artifact_open: [
     "打开当前工作文件夹内的产物文件",

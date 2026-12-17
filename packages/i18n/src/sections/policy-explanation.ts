@@ -168,6 +168,7 @@ export const policyExplanationZh = {
     "检测到你的全局配置使用了私有软件源，首次使用需要你确认",
   "policy.reason.user_referenced": "这是你在本次对话里直接提供的文件（修改前已自动备份）",
   "policy.reason.task_preflight_granted": "已在本任务开始前的汇总卡片中批准（仅本次任务有效）",
+  "policy.reason.outside_look_only": "只查看，没有改动，在沙箱外运行",
   "policy.reason.project_folder_trusted":
     "你已允许这个 Bot 在该项目文件夹内自由工作（对外、付费和系统操作仍会问）",
   "policy.reason.workplace_artifact_open": "打开本次任务在工作文件夹里生成的产物文件",
@@ -595,6 +596,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "File you directly shared in this task (automatically backed up before edits)",
   "policy.reason.task_preflight_granted":
     "Approved on this task’s upfront summary card (valid for this task only)",
+  "policy.reason.outside_look_only": "Only looked, changed nothing; ran outside the sandbox",
   "policy.reason.project_folder_trusted":
     "You trusted this Bot to work freely in this project folder (outward, paid, and system actions still ask)",
   "policy.reason.workplace_artifact_open":
