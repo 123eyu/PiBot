@@ -71,6 +71,8 @@ export const settingsPagesZh = {
   "settings.permissions.sandboxRemembered": "记住的授权",
   "settings.browser.fallback":
     "优先使用你的浏览器。扩展连不上时改用 Bot 浏览器。点「我来操作」就能自己操作。",
+  "settings.browser.botOnly":
+    "只用 Pi Bot 自带的浏览器，用不到你平时浏览器里的登录。点「我来操作」就能自己操作。",
   "settings.problemCount": "{count} 项需要处理",
   "settings.modelCatalog": "添加厂商",
   "settings.modelUntested": "没测过",
@@ -258,6 +260,8 @@ export const settingsPagesEn = {
   "settings.permissions.sandboxRemembered": "Remembered permissions",
   "settings.browser.fallback":
     "Uses your browser first. If the extension cannot connect, it uses the Bot browser. Choose Take control to operate it yourself.",
+  "settings.browser.botOnly":
+    "Only uses Pi Bot’s own browser, without the sign-ins in your everyday browser. Choose Take control to operate it yourself.",
   "settings.problemCount": "{count} needs attention",
   "settings.modelCatalog": "Add provider",
   "settings.modelUntested": "Untested",

@@ -2,6 +2,7 @@ import type { RoutineDraft } from "@pibot/protocol";
 import { useSettings } from "@pibot/renderer-kit";
 import { Button, type IconName, IconTile, type Tone } from "@pibot/ui";
 import { useState } from "react";
+import { useRoutinesPorts } from "../shell/ports.tsx";
 import styles from "../shell/routines.module.css";
 import { CalendarFields } from "./CalendarFields.tsx";
 import {
@@ -54,6 +55,7 @@ export function TriggerEditor({
   initialOnce?: string;
 }) {
   const { t } = useSettings();
+  const { platform } = useRoutinesPorts();
   const [ids, setIds] = useState(() => values.map(() => crypto.randomUUID()));
   const single = values.some((v) => v.kind === "once");
   const full = disabled || single || values.length >= 32;
@@ -224,7 +226,13 @@ export function TriggerEditor({
           <span className={styles.note}>{t("routines.connection.noneCheckable")}</span>
         )}
         {sources.value && !calendar && (
-          <span className={styles.note}>{t("routines.calendar.needConnectionNote")}</span>
+          <span className={styles.note}>
+            {t(
+              platform === "darwin" || platform === "win32"
+                ? "routines.calendar.needConnectionNote"
+                : "routines.calendar.unsupportedNote",
+            )}
+          </span>
         )}
       </div>
       {sources.error && (

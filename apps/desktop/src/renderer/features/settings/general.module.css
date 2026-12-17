@@ -1,9 +1,3 @@
-.saved {
-  flex: none;
-  color: var(--ok);
-  font-size: var(--font-size-small);
-  animation: saved var(--dur-loading) var(--ease-out) both;
-}
 .relocation.relocation {
   animation: relocation var(--dur-upgrade) var(--ease-out);
 }
@@ -38,16 +32,6 @@
 .previewHelp {
   color: var(--text2);
   font-size: var(--font-size-secondary);
-}
-@keyframes saved {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  8%,
-  88% {
-    opacity: 1;
-  }
 }
 @keyframes fade-in {
   from {

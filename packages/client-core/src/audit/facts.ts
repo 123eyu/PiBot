@@ -1,6 +1,6 @@
 import { type createTranslator, policyReasonKey, type TranslationKey } from "@pibot/i18n";
 import type { AuditDetail, AuditEntry } from "@pibot/protocol";
-import { auditActor, auditOwnerHidden } from "./actor.ts";
+import { auditActor, auditOwnerHidden, isIsolationSetupAudit } from "./actor.ts";
 import { agentAuditFacts, isAgentAudit } from "./agent-audit.ts";
 import { channelAuditFacts, isChannelAudit } from "./channel-audit.ts";
 import { checkpointAuditNote, isFileCheckpoint } from "./checkpoint.ts";
@@ -107,6 +107,18 @@ export function commandOperation(detail: AuditDetail, t: AuditT): string {
 }
 const operationKeys: Record<string, TranslationKey> = {
   git_install: "audit.git.operation",
+  "wsl.download": "audit.wsl.download",
+  "wsl.import": "audit.wsl.import",
+  "wsl.initialize": "audit.wsl.initialize",
+  "wsl.unregister": "audit.wsl.unregister",
+  "wsl.self_test": "audit.wsl.selfTest",
+  "wsl.select_commands": "audit.wsl.selectCommands",
+  "wsl.clear_commands": "audit.wsl.clearCommands",
+  "wsl.decline_setup": "audit.wsl.declineSetup",
+  "wsl.enable_feature": "audit.wsl.enableFeature",
+  "win_sandbox.win_sandbox_install": "audit.winSandbox.install",
+  "win_sandbox.win_sandbox_uninstall": "audit.winSandbox.uninstall",
+  "win_sandbox.win_sandbox_dismiss": "audit.wsl.declineSetup",
   tool_discover: "tool.tool_discover",
   connector_discover: "tool.connector_discover",
   image_generation: "media.audit.operation",
@@ -173,7 +185,8 @@ export function auditOperation(detail: AuditDetail, t: AuditT): string {
     operationKeys[auditTool(detail) ?? ""] ??
       (detail.category === "send_out" ? "audit.operation.send" : "audit.operation.generic"),
   );
-  const target = auditTarget(detail);
+  // The target of an isolation setup step is an internal name such as "managed".
+  const target = isIsolationSetupAudit({ detail }) ? "" : auditTarget(detail);
   return target ? `${label} ${target}` : label;
 }
 /**
@@ -443,6 +456,7 @@ export function auditFactRows(entry: AuditEntry, t: AuditT, fallbackName?: strin
   // describes the action, and the original target is still available in the exported log.
   const plain =
     isAgentAudit(entry) ||
+    isIsolationSetupAudit(entry) ||
     entry.kind === "remote.request" ||
     entry.kind === "remote.changed" ||
     entry.kind === "personal_todo.changed";

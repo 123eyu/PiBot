@@ -158,18 +158,20 @@ export function ModelsSettings({
       target === "provider-add" ? "catalog" : target === "web-search" ? "search" : undefined,
     );
   }, [active, target, activation]);
-  const issues =
-    Number(loadError) +
-    Number(Boolean(health.default)) +
-    Number(Boolean(health.auxiliary)) +
-    providers.filter(
-      (provider) =>
-        provider.configured &&
-        (connections[providerIdentity(provider)] === "failed" ||
-          connections[providerIdentity(provider)] === "rejected" ||
-          provider.chatgpt?.state === "reauthRequired" ||
-          provider.chatgpt?.state === "error"),
-    ).length;
+  // Before the first load the lists are empty, which the health check reads as missing models.
+  const issues = loading
+    ? 0
+    : Number(loadError) +
+      Number(Boolean(health.default)) +
+      Number(Boolean(health.auxiliary)) +
+      providers.filter(
+        (provider) =>
+          provider.configured &&
+          (connections[providerIdentity(provider)] === "failed" ||
+            connections[providerIdentity(provider)] === "rejected" ||
+            provider.chatgpt?.state === "reauthRequired" ||
+            provider.chatgpt?.state === "error"),
+      ).length;
   useEffect(() => {
     onIssuesChange?.(issues);
   }, [issues, onIssuesChange]);

@@ -9,6 +9,7 @@ import {
   type PiRepairAction,
 } from "@pibot/protocol";
 import { toolNameKey } from "../tools/presentation.ts";
+import { isIsolationSetupAudit } from "./actor.ts";
 import { agentAuditResult, agentAuditSummary, isAgentAudit } from "./agent-audit.ts";
 import { channelAuditResult, channelAuditSummary, isChannelAudit } from "./channel-audit.ts";
 import { checkpointAuditResult, checkpointAuditSummary, isFileCheckpoint } from "./checkpoint.ts";
@@ -936,6 +937,12 @@ function recordOutcome(entry: AuditEntry, t: T): AuditOutcome {
   if (entry.kind === "remote.request" || entry.kind === "remote.changed")
     return remoteAuditResult(entry, t);
   if (isDeliveryEvidence(entry)) return { text: t("audit.result.recorded"), tone: "muted" };
+  if (isIsolationSetupAudit(entry) && entry.kind === "exec.finished")
+    return detail.reasonCode === "passed" || detail.reasonCode === "ok"
+      ? { text: t("activity.done"), tone: "ok" }
+      : detail.reasonCode === "cancelled" || detail.reasonCode === "wsl_cancelled"
+        ? { text: t("audit.result.cancelled"), tone: "muted" }
+        : { text: t("audit.result.failed"), tone: "danger" };
   if (entry.kind === "tool.journal.started")
     return {
       text: t(

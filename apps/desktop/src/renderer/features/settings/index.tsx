@@ -82,6 +82,8 @@ const pageStyle = (id: SettingsSectionId) => {
   } as CSSProperties;
 };
 
+/** Background events (a routine run, a phone connecting) use the same channels as a saved setting. */
+const SAVE_WINDOW_MS = 10_000;
 const CONTENT_FOCUS =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
 
@@ -117,6 +119,10 @@ export function SettingsScreen({
   const [issues, setIssues] = useState<Partial<Record<SettingsSectionId, number>>>({});
   const [savedToast, setSavedToast] = useState(false);
   const savedReady = useRef(false);
+  const lastAction = useRef(Number.NEGATIVE_INFINITY);
+  const noteAction = () => {
+    lastAction.current = performance.now();
+  };
   const savedTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
     const arm = window.setTimeout(() => {
@@ -128,7 +134,7 @@ export function SettingsScreen({
     };
   }, []);
   const notifySaved = useCallback(() => {
-    if (!savedReady.current) return;
+    if (!savedReady.current || performance.now() - lastAction.current > SAVE_WINDOW_MS) return;
     setSavedToast(true);
     window.clearTimeout(savedTimer.current);
     savedTimer.current = window.setTimeout(() => setSavedToast(false), 2000);
@@ -384,6 +390,9 @@ export function SettingsScreen({
           style={pageStyle(section)}
           ref={pageScroll}
           data-settings-scroll
+          onClickCapture={noteAction}
+          onInputCapture={noteAction}
+          onKeyDownCapture={noteAction}
         >
           {savedToast && (
             <div className={dialogStyles.savedToast} role="status" aria-live="polite">

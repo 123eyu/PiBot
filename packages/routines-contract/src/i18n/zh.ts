@@ -529,6 +529,7 @@ export const routinesZh = {
   "routines.calendar.hint": "看日历的时候不用模型；全天日程不做开始前提醒。",
   "routines.calendar.needConnection": "先连接本机日历。",
   "routines.calendar.needConnectionNote": "日历：先在「连接」里连接本机日历。",
+  "routines.calendar.unsupportedNote": "日历：Linux 上还不支持读本机日历。",
   "routines.ledger.input.connection": "连接里的新内容 {count} 项",
   "routines.ledger.input.calendar": "日程 {count} 个",
   "routines.ledger.input.check": "先检查发现变化 · {target}",
@@ -806,4 +807,16 @@ export const routinesZh = {
   "routines.webhookDelivery.testing": "发送中…",
   "routines.webhookDelivery.testOk": "发送成功（HTTP {status} · {ms} ms）",
   "routines.webhookDelivery.testFailed": "发送失败（{reason}）",
+  "routines.webhookDelivery.error.private_address_denied":
+    "这是本机或局域网地址，要先打开上面的「允许本机或局域网地址」",
+  "routines.webhookDelivery.error.cloud_metadata_denied": "这是云服务器的内部地址，不能发到这里",
+  "routines.webhookDelivery.error.pibot_local_service_denied":
+    "这是 Pi Bot 自己的地址，不能发到这里",
+  "routines.webhookDelivery.error.dns_failed": "找不到这个网址，检查一下有没有写错",
+  "routines.webhookDelivery.error.timeout": "对方 10 秒内没有回应",
+  "routines.webhookDelivery.error.redirect_blocked":
+    "对方要求转到别的地址，Pi Bot 不会跟过去。请直接填最终地址",
+  "routines.webhookDelivery.error.unsupported_url": "只能填 http:// 或 https:// 开头的地址",
+  "routines.webhookDelivery.error.network_failed": "连不上这个地址",
+  "routines.webhookDelivery.error.http": "对方没有接收，返回 HTTP {status}",
 } as const;

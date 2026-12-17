@@ -119,6 +119,15 @@ export function RoutineCheckSection({
     }
   }, [value]);
 
+  const target = value?.kind === "command" ? value.command : value?.url;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the target is the trigger, not an input
+  useEffect(() => {
+    // A result or refusal belongs to the address it was about; it would read as a verdict on the new one.
+    setTestResult(undefined);
+    setTestError(undefined);
+    setAccessRefusal(undefined);
+  }, [target]);
+
   const enabled = value != null;
   const parsed = value ? RoutineCheckSchema.safeParse(value) : undefined;
   const urlInvalid =

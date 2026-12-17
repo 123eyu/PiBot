@@ -45,7 +45,6 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
   const { t, language, settings, update, availableLanguagePacks = [] } = useSettings();
   const task = useTask();
   const disabled = task.busy || !peer;
-  const [saved, setSaved] = useState<{ row: string }>();
   const [seenTip, setSeenTip] = useState(relocationSeen);
   const display = useDisplaySize();
   const platform = hostPlatform();
@@ -59,23 +58,11 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
     zhLabel: t("language.zh"),
     enLabel: t("language.en"),
   });
-  useEffect(() => {
-    if (!saved) return;
-    const timer = window.setTimeout(() => setSaved(undefined), 2000);
-    return () => window.clearTimeout(timer);
-  }, [saved]);
-  const change = (row: string, patch: Partial<Settings>) =>
+  const change = (patch: Partial<Settings>) =>
     void task.run(async () => {
       requirePeer(peer);
       await update(patch);
-      setSaved({ row });
     });
-  const feedback = (row: string) =>
-    saved?.row === row ? (
-      <span className={styles.saved} role="status">
-        {t("settings.saved")}
-      </span>
-    ) : null;
   const close = () => openSettings("general");
   const dismissTip = () => {
     setSeenTip(true);
@@ -126,8 +113,7 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
         <SettingsBack label={t("settings.general")} onClick={close} />
         <h2 className={layoutStyles.subTitle}>{t("liveIsland.title")}</h2>
         <TaskStatus task={task} />
-        <LiveIslandSettings disabled={disabled} change={(patch) => change("island", patch)} />
-        {feedback("island")}
+        <LiveIslandSettings disabled={disabled} change={change} />
       </section>
     );
   }
@@ -136,13 +122,12 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
       <TaskStatus task={task} />
       <SettingsSection>
         <SettingsRow id="settings-theme" icon="moon" tone="amber" label={t("theme.label")}>
-          {feedback("theme")}
           <SegmentedControl
             label={t("theme.label")}
             disabled={disabled}
             value={settings?.theme ?? "system"}
             options={THEMES.map((value) => ({ value, label: t(`theme.${value}`) }))}
-            onValueChange={(theme) => change("theme", { theme })}
+            onValueChange={(theme) => change({ theme })}
           />
         </SettingsRow>
         <SettingsRow
@@ -152,13 +137,12 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
           label={t("language.label")}
           note={t("language.note")}
         >
-          {feedback("language")}
           <SegmentedControl
             label={t("language.label")}
             disabled={disabled}
             value={languageControl.value}
             options={languageControl.options}
-            onValueChange={(next) => change("language", { language: next })}
+            onValueChange={(next) => change({ language: next })}
           />
         </SettingsRow>
         <SettingsRow
@@ -172,14 +156,12 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
               .join(" / "),
           })}
         >
-          {feedback("display")}
           <SegmentedControl
             label={t("chatFont.label")}
             value={display.size}
             options={displaySizes.map((value) => ({ value, label: t(`chatFont.${value}`) }))}
             onValueChange={(value) => {
               display.change(value);
-              setSaved({ row: "display" });
               window.dispatchEvent(new Event("pibot:settings-saved"));
             }}
           />
@@ -191,12 +173,11 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
           label={t("settings.runReceipts")}
           note={t("settings.runReceiptsNote")}
         >
-          {feedback("receipts")}
           <Switch
             label={t("settings.runReceipts")}
             checked={settings?.showRunReceipts !== false}
             disabled={disabled}
-            onCheckedChange={(showRunReceipts) => change("receipts", { showRunReceipts })}
+            onCheckedChange={(showRunReceipts) => change({ showRunReceipts })}
           />
         </SettingsRow>
         <SettingsRow
@@ -211,13 +192,12 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
                 : "globalNotice.badgeNote",
           )}
         >
-          {feedback("badge")}
           {badgeSupported && (
             <Switch
               label={t("globalNotice.badge")}
               checked={settings?.showInboxBadge !== false}
               disabled={disabled}
-              onCheckedChange={(showInboxBadge) => change("badge", { showInboxBadge })}
+              onCheckedChange={(showInboxBadge) => change({ showInboxBadge })}
             />
           )}
         </SettingsRow>
@@ -243,12 +223,11 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
                 : "settings.tray.note.other",
           )}
         >
-          {feedback("tray")}
           <Switch
             label={trayLabel}
             checked={settings?.showTrayIcon ?? true}
             disabled={disabled}
-            onCheckedChange={(showTrayIcon) => change("tray", { showTrayIcon })}
+            onCheckedChange={(showTrayIcon) => change({ showTrayIcon })}
           />
         </SettingsRow>
         {quickAskStatus && (
@@ -267,7 +246,6 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
                   : "settings.quickAsk.note.other",
             )}
           >
-            {feedback("quick-ask")}
             <Switch
               label={t("settings.quickAsk.label")}
               checked={quickAskStatus.enabled}
@@ -280,7 +258,6 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
                   .setShortcutEnabled(enabled)
                   .then((next) => {
                     setQuickAskStatus(next);
-                    setSaved({ row: "quick-ask" });
                     window.dispatchEvent(new Event("pibot:settings-saved"));
                   })
                   .finally(() => setQuickAskBusy(false));
@@ -291,9 +268,8 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
       </SettingsSection>
       <LiveIslandOverview
         disabled={disabled}
-        change={(patch) => change("island", patch)}
+        change={change}
         open={() => openSettings("general", "live-island")}
-        feedback={feedback("island")}
       />
       {!seenTip && (
         <ActionCard

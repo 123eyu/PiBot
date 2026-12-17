@@ -16,7 +16,7 @@ import {
   useSettings,
 } from "@pibot/renderer-kit";
 import { Avatar, Button, OneLineText, SegmentedControl, Switch } from "@pibot/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./general.module.css";
 
 function islandSupported() {
@@ -27,12 +27,10 @@ export function LiveIslandOverview({
   disabled,
   change,
   open,
-  feedback,
 }: {
   disabled: boolean;
   change(patch: Partial<Settings>): void;
   open(): void;
-  feedback: ReactNode;
 }) {
   const { t, settings } = useSettings();
   const supported = islandSupported();
@@ -50,7 +48,6 @@ export function LiveIslandOverview({
   return (
     <SettingsSection title={t("liveIsland.title")}>
       <SettingsRow icon="island" tone="violet" label={t("liveIsland.title")} note={summary}>
-        {feedback}
         <Switch
           label={t("liveIsland.title")}
           checked={on}
