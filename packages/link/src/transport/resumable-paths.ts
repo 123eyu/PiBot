@@ -419,7 +419,7 @@ export class ResumablePathSession {
     // bouncing active traffic back onto a stale direct wire before ICE restart proves it.
     if (this.options.role === "initiator") {
       const oldRelay = this.relay;
-      this.session.detachWire("relay", "network_change", false, false);
+      this.session.detachWire("relay", "network_change", false);
       this.clearRelayMeta();
       await oldRelay?.close().catch(() => {});
       this.wakeRelayLoop();
@@ -433,8 +433,7 @@ export class ResumablePathSession {
       }
     } else if (this.relay?.probe) {
       const ok = await this.relay.probe(2000).catch(() => false);
-      if (!ok && !this.closed.aborted)
-        this.session.detachWire("relay", "network_change", false, false);
+      if (!ok && !this.closed.aborted) this.session.detachWire("relay", "network_change", false);
     }
   }
 

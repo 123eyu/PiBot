@@ -451,12 +451,7 @@ export class ResumableSession {
   }
 
   /** Detaches one wire slot; fails over immediately if the other slot is live, else suspends. */
-  detachWire(
-    slot: WireSlot,
-    reason = "transport_closed",
-    keepTransportOpen = false,
-    allowFailover = true,
-  ) {
+  detachWire(slot: WireSlot, reason = "transport_closed", allowFailover = true) {
     const wire = this.wires.get(slot);
     if (!wire) return;
     this.wires.delete(slot);
@@ -469,12 +464,10 @@ export class ResumableSession {
     } else {
       wire.channel.dispose();
     }
-    if (!keepTransportOpen) {
-      try {
-        wire.transport.close();
-      } catch {
-        /* Transport already closed. */
-      }
+    try {
+      wire.transport.close();
+    } catch {
+      /* Transport already closed. */
     }
     if (this.closed.aborted) return;
     const wasActive = this.activeSlot === slot;
@@ -499,6 +492,14 @@ export class ResumableSession {
     this.suspendedAt = this.now();
     this.armTtlTimer();
     this.options.onWireLost?.(slot, reason, undefined);
+  }
+
+  /** Lets go of a wire that someone else now owns: stays open, no failover and no loss report. */
+  private releaseWire(wire: AttachedWire) {
+    this.wires.delete(wire.slot);
+    wire.off();
+    wire.transport.closed.removeEventListener("abort", wire.onAbort);
+    wire.channel.dispose();
   }
 
   /** Initiator: resumes this session in 1 RTT over a newly opened relay transport. */
@@ -720,7 +721,9 @@ export class ResumableSession {
       if (wire.slot === "relay" && this.role === "responder" && this.options.onPeerFreshHandshake) {
         const claimed = this.options.onPeerFreshHandshake(frame, wire.transport);
         if (claimed) {
-          this.detachWire("relay", "peer_restarted", true);
+          // The wire now belongs to the peer's new session. Reporting it as lost would close it
+          // and drop the handshake, which the peer sends only once (about 30 s to reconnect).
+          this.releaseWire(wire);
           this.dispose("peer_restarted");
           return;
         }
