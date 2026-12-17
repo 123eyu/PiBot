@@ -326,7 +326,8 @@
   background: var(--danger);
   border-color: transparent;
 }
-.health > span {
+/* The text only: the icon tile before it is a span too and keeps its own size. */
+.health > span:last-of-type {
   flex: 1 1 160px;
 }
 .menu > span {

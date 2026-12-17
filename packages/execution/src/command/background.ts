@@ -62,6 +62,8 @@ interface RetainedDrain {
   revision: number;
   /** Automatic checks ended without proof; only a manual check or a restart can release it. */
   stuck: boolean;
+  /** A whole check ended without proof, so this is more than one slow process listing. */
+  unproven?: boolean;
   timer?: ReturnType<typeof setTimeout>;
 }
 
@@ -153,6 +155,7 @@ export function createBackgroundJobs(deps: BackgroundDependencies) {
     // so releasing the pause here would strand it exactly like the first one was stranded.
     if (drain !== current || current.revision !== revision) return;
     if (remaining) {
+      current.unproven = true;
       const exhausted = !provable || current.attempts >= MAX_AUTO_ATTEMPTS;
       if (exhausted) {
         // Reported on the transition, and again for each manual check that still finds no proof.
@@ -221,6 +224,8 @@ export function createBackgroundJobs(deps: BackgroundDependencies) {
     if (deps.platform === "win32" || !drainFailure) return null;
     return drain && !drain.stuck ? "retrying" : "stuck";
   };
+  /** Windows keeps running other commands, so the person hears only what a check could not settle. */
+  const cleanupNotice = () => !!drain && (drain.unproven === true || drain.stuck);
   const failDrain = (
     error: ExecError,
     jobId?: string,
@@ -323,6 +328,7 @@ export function createBackgroundJobs(deps: BackgroundDependencies) {
     drainFailed,
     whenHealthy,
     pauseState,
+    cleanupNotice,
     /**
      * The person asked to check again: one attempt now, with the same proof as the automatic ones.
      * Never a release without proof; the result is the state after the attempt.
