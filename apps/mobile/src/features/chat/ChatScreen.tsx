@@ -279,10 +279,10 @@ function ChatView({
     thread.current?.toLatest();
   };
   const stop = async () => {
-    if (!chat.runId) return;
-    if ((await chat.stop(chat.runId)) === undefined) return;
+    const { runId } = chat;
+    if (!runId || (await chat.stop(runId)) === undefined) return;
     toast(t("stopped"));
-    page.setStopNotice(true);
+    page.noteStopped(runId);
   };
   const retry = async (source: Message) => {
     if ((await page.retry.prepare(source.id)) !== undefined) setSheet({ kind: "retry" });

@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { AppState, Button, Platform, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { compileSavedPack, readSavedPack, writeSavedPack } from "../i18n/language-pack.ts";
 import { en, formatText, type MobileKey, type TextVars, zh } from "../i18n/messages.ts";
 import { androidEn, androidZh } from "../i18n/sections/android.ts";
@@ -186,6 +187,7 @@ export function MobileProvider({ children }: { children: ReactNode }) {
   const languageRef = useRef(language);
   languageRef.current = language;
   const { styles, colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [retry, setRetry] = useState(0);
   const [runtime, setRuntime] = useState<MobileRuntime>();
   const [error, setError] = useState(false);
@@ -301,7 +303,7 @@ export function MobileProvider({ children }: { children: ReactNode }) {
   }, [runtime, language]);
   if (!runtime)
     return (
-      <View style={[styles.page, styles.content]}>
+      <View style={[styles.page, styles.content, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.text}>{t(error ? "storageError" : "loading")}</Text>
         {error && (
           <Button

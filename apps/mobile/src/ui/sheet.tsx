@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useText } from "../runtime/context.tsx";
 import { radius, space, type } from "../theme/scale.ts";
@@ -24,7 +32,11 @@ export function Sheet({
     t = useText();
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
-      <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: colors.overlay }}>
+      {/* A Modal is its own window: the keyboard handling of the page below does not reach it. */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={{ flex: 1, justifyContent: "flex-end", backgroundColor: colors.overlay }}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("close")}
@@ -62,7 +74,7 @@ export function Sheet({
             {children}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

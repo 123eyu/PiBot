@@ -923,7 +923,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
     "iPhone background push needs a paid Apple developer account (off in this build). Alerts still show while the app is open",
   pushNoDevice: "This simulator build shows in-app alerts only",
   pushNotSetUp:
-    "Remote push is not set up in this build: no alerts once the app has been in the background for 30 seconds. Alerts still show while the app is open",
+    "Remote push is not set up in this build: alerts stop within 30 seconds of the app going to the background. Alerts still show while the app is open",
   pushOff: "Notifications are off; the computer no longer pushes to this phone",
   pushOn:
     "On. When the app is not open, the computer sends generic alerts through the connection service",

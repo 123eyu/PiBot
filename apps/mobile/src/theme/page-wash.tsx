@@ -1,31 +1,26 @@
 import { useId } from "react";
-import { StyleSheet } from "react-native";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { SvgFill } from "./svg-fill.tsx";
 
 /**
  * The colour layer behind a page header: the page colour mixed about 24% into the
- * background at the top, fading to the background itself (the sketch's 170° CSS gradient).
- * Drawn as an alpha ramp over the page background, which is the same mix in both themes.
+ * background at the top, fading to the background itself. Drawn as an alpha ramp over the page
+ * background, which is the same mix in both themes. It runs straight down: a tilted ramp on a
+ * header this wide leaves colour along part of the bottom edge, which shows as a hard line.
  */
 export function PageWash({ color }: { color: string }) {
   // Gradient ids are document-wide on some react-native-svg backends; never share one.
   const id = `wash${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
-    <Svg
-      style={StyleSheet.absoluteFill}
-      width="100%"
-      height="100%"
-      pointerEvents="none"
-      accessible={false}
-    >
+    <SvgFill>
       <Defs>
-        <LinearGradient id={id} x1="0.4" y1="0" x2="0.58" y2="1">
+        <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={color} stopOpacity={0.24} />
           <Stop offset="1" stopColor={color} stopOpacity={0} />
         </LinearGradient>
       </Defs>
       <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
+    </SvgFill>
   );
 }
 /** The glass sheen: a bright top edge fading out by the middle, as light on a curved pane. */
@@ -43,13 +38,7 @@ export function GlassSheen({ color: token }: { color: string }) {
   const id = `sheen${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const { color, opacity } = splitAlpha(token);
   return (
-    <Svg
-      style={StyleSheet.absoluteFill}
-      width="100%"
-      height="100%"
-      pointerEvents="none"
-      accessible={false}
-    >
+    <SvgFill>
       <Defs>
         <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
           <Stop offset="0" stopColor={color} stopOpacity={opacity} />
@@ -58,6 +47,6 @@ export function GlassSheen({ color: token }: { color: string }) {
         </LinearGradient>
       </Defs>
       <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
+    </SvgFill>
   );
 }

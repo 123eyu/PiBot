@@ -1,7 +1,7 @@
 import { LanguageSettingSchema } from "@pibot/protocol";
 import { File, Paths } from "expo-file-system";
-import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
-import { useColorScheme } from "react-native";
+import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
+import { Appearance, Platform, useColorScheme } from "react-native";
 import { z } from "zod";
 
 /**
@@ -50,6 +50,11 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
   const scheme =
     prefs.appearance === "system" ? (system === "dark" ? "dark" : "light") : prefs.appearance;
+  // iOS draws the keyboard, menus and alerts in the window's appearance, not the app's colours.
+  useEffect(() => {
+    if (Platform.OS === "ios")
+      Appearance.setColorScheme(prefs.appearance === "system" ? "auto" : prefs.appearance);
+  }, [prefs.appearance]);
   const value = useMemo<DisplayValue>(
     () => ({
       prefs,
