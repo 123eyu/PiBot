@@ -180,7 +180,9 @@ export function BrowserSettings({ onIssuesChange }: { onIssuesChange?(count: num
           icon="shield"
           tone="violet"
           label={t("settings.browserPreference")}
-          note={t("settings.browser.fallback")}
+          note={t(
+            status?.preference === "bot" ? "settings.browser.botOnly" : "settings.browser.fallback",
+          )}
         >
           <SegmentedControl
             label={t("settings.browserPreference")}

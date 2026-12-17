@@ -5,7 +5,7 @@ export const receiptZh = {
   "receipt.question.asked": "问过你什么",
   "receipt.question.checked": "检查过没有",
   "receipt.question.cost": "花了多少",
-  "receipt.summaryAccessible": "工作收据：{summary}。",
+  "receipt.summaryAccessible": "工作收据：{summary}",
   "receipt.attentionUncertain": "发出请求时连接中断。请先核对结果，再决定要不要重发。",
   "receipt.attentionOutside": "{count} 步在沙箱外运行，没有隔离。",
   "receipt.attentionOutside.one": "有一步在沙箱外运行，没有隔离。",
@@ -267,7 +267,7 @@ export const receiptEn = {
   "receipt.question.asked": "What it asked you",
   "receipt.question.checked": "Checked",
   "receipt.question.cost": "Cost",
-  "receipt.summaryAccessible": "Work receipt: {summary}.",
+  "receipt.summaryAccessible": "Work receipt: {summary}",
   "receipt.attentionUncertain":
     "The connection dropped after a request went out. Confirm the result before trying again.",
   "receipt.attentionOutside": "{count} steps ran outside the sandbox without isolation.",
