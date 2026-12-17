@@ -139,7 +139,7 @@ export function isWindowsSameOrAncestor(ancestor: string, target: string): boole
   return t === a || t.startsWith(`${a}\\`);
 }
 
-function isProfileOrTempRoot(path: string, env: NodeJS.ProcessEnv): boolean {
+export function isProfileOrTempRoot(path: string, env: NodeJS.ProcessEnv): boolean {
   const profile = envValue(env, "USERPROFILE");
   const localAppData = envValue(env, "LOCALAPPDATA");
   const appData = envValue(env, "APPDATA");
@@ -162,7 +162,7 @@ function isProfileOrTempRoot(path: string, env: NodeJS.ProcessEnv): boolean {
   return forbidden.includes(norm);
 }
 
-function isSystemOwnedWindowsPath(path: string, env: NodeJS.ProcessEnv): boolean {
+export function isSystemOwnedWindowsPath(path: string, env: NodeJS.ProcessEnv): boolean {
   const norm = normalizeLocalWindowsPath(path)?.toLowerCase().replace(/\\+$/, "");
   if (!norm) return true;
   // Drive roots (e.g. `C:\`, `D:\`) and system-owned folders cannot have DACLs stamped by a
@@ -184,9 +184,9 @@ function isSystemOwnedWindowsPath(path: string, env: NodeJS.ProcessEnv): boolean
  * Explicit user-owned read roots for the Windows native sandbox when `skipProfileGrant: true`.
  *
  * System directories (`SystemRoot`, `ProgramFiles`, `ProgramData`) already grant
- * `BUILTIN\Users:(RX)` and cannot have DACLs stamped by a standard user. Large bundled trees like
- * `resources/bin` (MinGit + npm, 10k+ files) are intentionally excluded because `srt-win acl grant`
- * walks every file recursively on first grant and would stall command startup. Never grants the
+ * `BUILTIN\Users:(RX)` and cannot have DACLs stamped by a standard user. Folders of installed
+ * programs inside the profile are granted once (see `tool-folders.ts`), because `srt-win acl grant`
+ * would walk their thousands of files around every command. Never grants the
  * user profile root, AppData roots, Temp root, drive roots, or credential directories.
  */
 export function windowsNativeAllowReadPaths(options: {
@@ -219,44 +219,6 @@ export function windowsNativeAllowReadPaths(options: {
     if (seen.has(key)) continue;
     seen.add(key);
     result.push(normalized);
-  }
-  return result;
-}
-
-/**
- * Defense-in-depth write denies for user-owned PATH directories outside the active `allowWrite`
- * roots. System directories and drive roots are already write-blocked by `--write-restricted-token`
- * and `srt-win install`'s ambient write-deny (and cannot have DACLs stamped by a non-admin user).
- */
-export function windowsNativeDenyWritePaths(options: {
-  env: NodeJS.ProcessEnv;
-  allowWrite: readonly string[];
-}): string[] {
-  const { env, allowWrite } = options;
-  const writeRoots = allowWrite
-    .map(normalizeLocalWindowsPath)
-    .filter((p): p is string => Boolean(p));
-  const profile = envValue(env, "USERPROFILE");
-  const candidates: string[] = [];
-
-  const pathEnv = envValue(env, "PATH") ?? "";
-  for (const entry of pathEnv.split(";")) {
-    const normalized = normalizeLocalWindowsPath(entry);
-    if (!normalized) continue;
-    if (isProfileOrTempRoot(normalized, env) || isSystemOwnedWindowsPath(normalized, env)) continue;
-    if (profile && !isWindowsSameOrAncestor(profile, normalized)) continue;
-    if (writeRoots.some((root) => isWindowsSameOrAncestor(normalized, root))) continue;
-    if (writeRoots.some((root) => isWindowsSameOrAncestor(root, normalized))) continue;
-    if (existsSync(normalized)) candidates.push(normalized);
-  }
-
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const candidate of candidates) {
-    const key = candidate.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(candidate);
   }
   return result;
 }

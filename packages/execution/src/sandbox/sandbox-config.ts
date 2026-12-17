@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { SandboxRuntimeConfigSchema } from "@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-config.js";
 import { commandHomePath } from "../command/command-home.ts";
+import { automaticCommandPaths } from "../command/environment.ts";
 import { skillPythonPaths } from "../command/skill-python.ts";
 import { canonicalPath, within } from "../core/paths.ts";
 import { ExecError, type ExecOptions, type NetworkSettings } from "../core/types.ts";
@@ -17,7 +18,6 @@ import {
   resolveBundledSrtWinPath,
   resolveSrtWinPath,
   windowsNativeAllowReadPaths,
-  windowsNativeDenyWritePaths,
 } from "../win-native/paths.ts";
 import { SrtWinStageError } from "../win-native/stage.ts";
 import { personalReadBoundary } from "./personal-paths.ts";
@@ -332,9 +332,23 @@ export function createSandboxConfig(options: ExecOptions) {
           denyRead: reads.denyRead,
         })
       : [];
-    const winDenyWrite = isWinNative
-      ? windowsNativeDenyWritePaths({ env: options.env, allowWrite: effectiveRoots })
-      : [];
+    // The self-check has no work folder and a short limit; the first real command opens them.
+    if (isWinNative && roots.length)
+      await options.winNative?.openToolFolders?.(
+        {
+          folders: [
+            ...automaticCommandPaths(
+              options.platform,
+              options.env,
+              options.systemHome,
+              options.resourcesDir,
+            ),
+            ...(options.resourcesDir ? [join(options.resourcesDir, "bin")] : []),
+          ],
+          denyRead: reads.denyRead,
+        },
+        signal,
+      );
     const rawDenyRead = isWinNative
       ? filterWindowsNativeDenyReadPaths({
           paths: [...reads.denyRead, ...temporary.denyRead.map((entry) => entry.path)],
@@ -348,9 +362,10 @@ export function createSandboxConfig(options: ExecOptions) {
           ...temporary.denyRead,
         ];
     const rawDenyWrite = isWinNative
-      ? filterExistingWindowsDenyPaths([...new Set([...writeDenies, ...winDenyWrite])]).map(
-          (path) => ({ path, literal: true as const }),
-        )
+      ? filterExistingWindowsDenyPaths([...new Set(writeDenies)]).map((path) => ({
+          path,
+          literal: true as const,
+        }))
       : [
           ...[...new Set(writeDenies)].map((path) => ({ path, literal: true })),
           // These must remain glob entries: marking them literal would protect a nonexistent name.

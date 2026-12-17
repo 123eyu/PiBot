@@ -74,6 +74,10 @@ export interface ExecOptions {
   winNative?: {
     isEnabledForProbe(signal: AbortSignal): Promise<boolean>;
     onStageEvent?(event: import("../win-native/stage.ts").SrtWinStageEvent): void;
+    openToolFolders?(
+      request: { folders: readonly string[]; denyRead: readonly string[] },
+      signal: AbortSignal,
+    ): Promise<void>;
   };
   onDiagnostic?(event: CommandDiagnostic): void;
   onTiming?(event: CommandTiming): void;

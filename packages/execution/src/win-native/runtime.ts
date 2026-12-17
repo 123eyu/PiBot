@@ -1,6 +1,8 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+import { withDeadline } from "../core/deadline.ts";
+import { ExecError } from "../core/types.ts";
 import { installWinNativeSandbox, uninstallWinNativeSandbox } from "./lifecycle.ts";
 import type { SrtWinStageEvent } from "./stage.ts";
 import {
@@ -10,12 +12,18 @@ import {
   type WinNativeSandboxReason,
   type WinNativeSandboxStatus,
 } from "./status.ts";
+import { closedToolFolders, grantToolFolder, revokeToolFolder } from "./tool-folders.ts";
+
+/** Several large folders on a slow disk; afterwards nothing is left to wait for. */
+const TOOL_FOLDERS_MS = 5 * 60_000;
 
 const WinNativeStateSchema = z.strictObject({
   enabled: z.boolean().optional(),
   dismissed: z.boolean().optional(),
   verifiedAt: z.string().optional(),
   lastError: z.string().optional(),
+  /** Folders the sandbox account may read, so that turning the sandbox off can take it back. */
+  toolFolders: z.array(z.string()).optional(),
 });
 
 type WinNativeState = z.infer<typeof WinNativeStateSchema>;
@@ -93,6 +101,41 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
       ...(event.kind !== "staged" ? { reason: "win_sandbox_stage_failed" as const } : {}),
       ...(event.detail ? { detail: event.detail } : {}),
     });
+  }
+
+  const ready = new Set<string>();
+  let granting: Promise<void> = Promise.resolve();
+  /**
+   * Opens the folders where commands find programs, once per folder. Isolation does not depend on
+   * it: without it a command only fails to find a program, so a refusal is recorded, not thrown.
+   */
+  async function grantTools(request: { folders: readonly string[]; denyRead: readonly string[] }) {
+    const env = options.env ?? process.env;
+    const folders = (await closedToolFolders({ env, ...request })).filter((it) => !ready.has(it));
+    if (!folders.length) return;
+    const finished = new Set((await readState(path)).toolFolders ?? []);
+    const before = finished.size;
+    for (const folder of folders) {
+      try {
+        await grantToolFolder(env, folder, finished.has(folder));
+        finished.add(folder);
+      } catch {
+        handleStageEvent({ kind: "failed", detail: "acl_failed" });
+      }
+      // A folder that refused once is not walked again before every command of this session.
+      ready.add(folder);
+    }
+    if (finished.size !== before)
+      await saveState(path, { ...(await readState(path)), toolFolders: [...finished] });
+  }
+
+  async function revokeTools(signal: AbortSignal) {
+    const env = options.env ?? process.env;
+    for (const folder of (await readState(path)).toolFolders ?? [])
+      await revokeToolFolder(env, folder, signal).catch(() => {
+        // The folder may be gone; what is left names an account that is about to disappear.
+      });
+    ready.clear();
   }
 
   async function computeStatus(
@@ -194,6 +237,8 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
           signal,
           onStageEvent: handleStageEvent,
         });
+        // A new account starts without any of the old one's entries.
+        ready.clear();
         await saveState(path, {
           enabled: true,
           dismissed: false,
@@ -223,6 +268,8 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
       if (busy) throw new WinNativeSandboxError("win_sandbox_busy");
       busy = true;
       try {
+        // If the person then declines the Windows prompt, the next command grants them again.
+        await revokeTools(signal);
         await uninstallWinNativeSandbox({
           platform: options.platform,
           resourcesDir: options.resourcesDir,
@@ -258,6 +305,25 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
       await recordAudit({ action: "win_sandbox_dismiss", outcome: "ok" });
       options.onStateChange?.();
       return await computeStatus(signal, { refresh: true });
+    },
+
+    /**
+     * Called while a command is prepared; only new folders cost anything. A cancelled command
+     * stops waiting, but a started grant is finished: half of one would look complete.
+     */
+    openToolFolders(
+      request: { folders: readonly string[]; denyRead: readonly string[] },
+      signal: AbortSignal,
+    ): Promise<void> {
+      granting = granting
+        .then(() => grantTools(request))
+        .catch(() => handleStageEvent({ kind: "failed", detail: "acl_failed" }));
+      return withDeadline(
+        granting,
+        TOOL_FOLDERS_MS,
+        new ExecError("isolation_unavailable", "tool_folders_timeout"),
+        signal,
+      );
     },
 
     invalidate() {

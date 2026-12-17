@@ -15,7 +15,6 @@ export {
   resolveSrtWinSpawn,
   windowsDriveLetter,
   windowsNativeAllowReadPaths,
-  windowsNativeDenyWritePaths,
 } from "./paths.ts";
 export {
   createWinNativeRuntime,
