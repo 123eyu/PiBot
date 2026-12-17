@@ -60,6 +60,8 @@ The package installs to `/opt/Pi Bot` and adds an AppArmor profile, `/etc/apparm
 
 If the AppImage can't start safely because of the user namespace restriction, it shows a page that points to the `.deb` and gives the AppArmor profile to add by hand; follow one of them, then open Pi Bot again.
 
+![The explanation shown when the AppImage can't start safely](../images/en/linux-start-refused.png)
+
 ## First launch: the welcome flow
 
 The first launch walks you through a few steps in about two minutes: **Intro → Model → Helper → Permissions → Chat**. The Permissions step is left out when the system needs no extra permission (Windows, and macOS or Linux where everything is already granted). **Back** returns to the previous step at any time, and you can skip the later steps.

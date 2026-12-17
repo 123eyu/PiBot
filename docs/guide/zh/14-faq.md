@@ -70,7 +70,7 @@ Bot 默认只在话题的工作文件夹里读写。工作文件夹外的文件�
 
 1. 设置 › 权限（或这个 Bot 的「权限」标签）里「运行命令」是不是「不允许」。
 2. 聊天里是否有一张没处理的审批卡（侧栏「待办」有数字）。
-3. Linux：是否装了 `bubblewrap` 和 `socat`。缺少时 Bot 会给出安装命令，装完后重试。
+3. Linux：是否装了 `bubblewrap` 和 `socat`。缺少 `bubblewrap` 时，在 设置 › 权限 点「安装 bubblewrap」，装好后点「重新检测」，再让 Bot 重试。
 4. 命令被沙箱拦下：Bot 会说明原因，可以请你确认直接运行一次；如果你打开了「严格安全隔离」，就不会提供这个选项。
 5. Windows：在 设置 › 权限 ›「Windows 命令隔离」看是否显示「未隔离」。没有隔离时 Bot 会多问几次，可以按页面提示开启 WSL2 或 Windows 原生沙箱（见 [5 · Windows 上的命令隔离](05-approvals-and-permissions.md#windows-上的命令隔离)）。
 

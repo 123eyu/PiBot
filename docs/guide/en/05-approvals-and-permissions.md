@@ -134,6 +134,10 @@ Commands Bots run are kept in a sandbox by default: they can write only to worki
 | Linux | `bubblewrap` and `socat`, which you install first (see [1 · Install](01-getting-started.md#linux)) |
 | Windows | WSL2 first; the Windows native sandbox if WSL2 isn't available; otherwise no isolation, and Pi Bot asks more often before running commands |
 
+On Linux, commands that need isolation don't run while `bubblewrap` is missing. Open Settings › Permissions, click **Install bubblewrap**, then **Check again**. If there is no install button, ask your administrator to install it first:
+
+![The Permissions page on Linux when bubblewrap is missing](../images/en/linux-isolation-missing.png)
+
 When the sandbox blocks a command, the Bot explains why and can ask you to confirm running it once outside isolation. That card always needs your explicit permission. If you never want that offer, turn on **Strict isolation** in Settings › Permissions › Advanced. While it is on, saved permissions and lists for running directly are paused, and external agents can't run without isolation.
 
 ![Confirmation card for running a command outside the sandbox](../images/en/approval-outside-sandbox.png)
