@@ -325,7 +325,7 @@ export class LocalService {
    * show a pause that already cleared. Reporting must not affect the pause itself.
    */
   private reportCommandPause(
-    event: { phase: "paused" | "stuck" | "recovered"; runId?: string },
+    event: { phase: "paused" | "retrying" | "stuck" | "recovered"; runId?: string },
     botId: string | undefined,
     jobRunId: string | null | undefined,
   ) {
@@ -333,10 +333,12 @@ export class LocalService {
       const windows = this.deps.platform === "win32";
       this.deps.peer.emit("runtime.commands", {
         paused: this.target.commandPause?.() ?? null,
-        ...(this.target.windowsCommandCleanupPending?.()
+        ...(this.target.windowsCommandCleanupNotice?.()
           ? { cleanupUnconfirmed: true as const }
           : {}),
       });
+      // Another check without proof changes what the window shows, not what happened.
+      if (event.phase === "retrying") return;
       const owner = botId ?? new BotsRepo(this.deps.db).getMain()?.id;
       // Without any Bot the row has nowhere to be filed; the log line above still has the event.
       if (!owner) return;
@@ -517,12 +519,7 @@ export class LocalService {
             };
             if (event.phase === "recovered") deps.logger.info(JSON.stringify(fields));
             else deps.logger.warn(JSON.stringify(fields));
-            if (event.phase !== "retrying")
-              this.reportCommandPause(
-                { phase: event.phase, runId: event.runId },
-                botId,
-                row?.runId,
-              );
+            this.reportCommandPause({ phase: event.phase, runId: event.runId }, botId, row?.runId);
           },
           platform: deps.platform,
           ...(deps.appVersion

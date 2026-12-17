@@ -44,7 +44,7 @@ export function registerHealthRpc(ctx: StartupContext) {
   // UI pulls it on (re)connect like the drain health above, and live changes arrive as events.
   const commandPause = (): CommandPause => ({
     paused: ctx.capabilities.target.commandPause?.() ?? null,
-    ...(ctx.capabilities.target.windowsCommandCleanupPending?.()
+    ...(ctx.capabilities.target.windowsCommandCleanupNotice?.()
       ? { cleanupUnconfirmed: true as const }
       : {}),
   });

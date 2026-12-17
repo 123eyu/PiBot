@@ -51,6 +51,7 @@ export interface ExecutionTarget {
   /** Local only: commands are paused because a previous command was not confirmed stopped. */
   commandPause?: LocalExec["commandPause"];
   windowsCommandCleanupPending?: LocalExec["windowsCommandCleanupPending"];
+  windowsCommandCleanupNotice?: LocalExec["windowsCommandCleanupNotice"];
   recheckCommandPause?: LocalExec["recheckCommandPause"];
   readonly supportsCommandPromotion?: boolean;
   wslCommandBinding?: LocalExec["wslCommandBinding"];
@@ -159,6 +160,7 @@ export function createLocalExecutionTarget(options: LocalExecutionTargetOptions)
     activitySnapshot: exec.activitySnapshot,
     commandPause: exec.commandPause,
     windowsCommandCleanupPending: exec.windowsCommandCleanupPending,
+    windowsCommandCleanupNotice: exec.windowsCommandCleanupNotice,
     recheckCommandPause: exec.recheckCommandPause,
     isolationStatus: exec.isolationStatus,
     invalidateIsolationStatus: exec.invalidateIsolationStatus,

@@ -332,6 +332,8 @@ export function createExec(options: ExecOptions) {
       windows &&
       (background.drainFailed(runId) ||
         (runId !== undefined && [...active.values()].includes(runId))),
+    /** The same wait, once the first automatic check could not settle it: worth telling the person. */
+    windowsCommandCleanupNotice: () => windows && background.cleanupNotice(),
     /** The person asked to check again; proof is required exactly as for the automatic checks. */
     recheckCommandPause: () => background.recheck(),
     background: {
