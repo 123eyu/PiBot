@@ -165,6 +165,8 @@ Press **Option + Space** (macOS) or **Alt + Space** (Windows, Linux) in any app 
 1. It asks the Bot you used last; the name is shown left of the text. To ask another one, type @: keep typing to filter the list, choose with ↑ ↓ and press Enter. Clicking the name opens the same list.
 2. Type your question and press Enter to send. Shift + Enter adds a line; Esc or the shortcut again closes the bar (while the list is open, Esc closes the list first).
 
+![Quick ask: the Bot list after typing @](../images/en/quick-ask.png)
+
 - **Attach screen** captures the display the pointer is on and sends it with your message to the model that Bot uses. The capture includes every window and notification visible at that moment; you can remove it before sending. On macOS, Pi Bot needs the Screen Recording permission first.
 - **Open chat after sending** opens the main window for the reply and remembers your choice.
 
@@ -173,6 +175,8 @@ The message goes to that Bot's current topic. You can't send to a group or attac
 ### Tray and background
 
 When you close the window, Pi Bot keeps running in the background: routines and the phone connection keep working. Click the icon in the macOS menu bar or the Windows tray for a small popup:
+
+![The tray popup: what needs your action and common commands](../images/en/tray-window.png)
 
 - **Needs action**: what is waiting for your approval or decision; click an item to open its chat.
 - **Now**: tasks in progress with the current step and time, each with **Stop**.
