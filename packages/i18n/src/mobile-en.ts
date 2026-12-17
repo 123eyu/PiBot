@@ -224,7 +224,8 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   dependencySteps: "See steps",
   descriptionPlaceholder: "What this Bot does",
   desktopVersion: "Desktop {version}",
-  deviceLimit: "Up to 16 paired computers",
+  deviceLimit:
+    "This phone can pair with up to 16 computers. Remove one you no longer use in Devices first",
   deviceOffline: "Offline",
   deviceOnline: "Online",
   devicePrivacy: "Privacy details",
