@@ -14,7 +14,6 @@ import {
   automaticOutsidePatterns,
   automaticOutsideShape,
   browserSecretPolicy,
-  CONVERSATION_COMMAND_REASON,
   EDITOR_TERMINAL_UNISOLATED,
   editorTerminalReadonly,
   explainPolicyResult,
@@ -25,7 +24,6 @@ import {
   OUTSIDE_WRITE_REASON,
   type PolicyResult,
   PRIVATE_NETWORK_REASON,
-  PROJECT_TRUST_REASON,
   REVEAL_CONFIRMATION_REASON,
   ROUTINE_AUTO_APPROVE_REASON,
   recordPolicyStep,
@@ -64,6 +62,7 @@ import {
   approvedUnchanged,
   authorizationSnapshot,
   toolFingerprint as fingerprint,
+  REMEMBERED_DIRECT_RUN,
 } from "../local-prepare.ts";
 import type { LocalRunOperations } from "../local-run.ts";
 import { policyWebsiteGuidance } from "../policy-website-notices.ts";
@@ -92,16 +91,6 @@ function editorTerminalScope(this: LocalRunOperations, prepared: PreparedTool) {
     platform: prepared.boundary?.location?.platform ?? this.local.deps.platform,
   };
 }
-
-/**
- * Allowed by an answer the person gave earlier on a card that says the command runs directly on
- * Windows: "always" for this kind, trust in this folder, or "in this conversation".
- */
-const REMEMBERED_DIRECT_RUN = new Set<string>([
-  "grant_matched",
-  PROJECT_TRUST_REASON,
-  CONVERSATION_COMMAND_REASON,
-]);
 
 /** Apply the explicit approval boundary of ACP and Windows targets to a command that still asks. */
 export function applyExplicitUnisolatedTarget(
