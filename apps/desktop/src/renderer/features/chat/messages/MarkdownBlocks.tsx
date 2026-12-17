@@ -1,6 +1,6 @@
 import { useT } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./markdown-blocks.module.css";
 
 export function CodeBlock({
@@ -76,7 +76,8 @@ export function MessageTable({ children }: { children: ReactNode }) {
       state.columns === columns && state.more === more ? state : { columns, more },
     );
   }, []);
-  useEffect(() => {
+  // Before the first paint: the line under a wide table must not push the chat up a frame later.
+  useLayoutEffect(() => {
     const node = area.current;
     const table = node?.querySelector("table");
     measure();
