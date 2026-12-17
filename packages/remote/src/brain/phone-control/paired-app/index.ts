@@ -24,7 +24,11 @@ export function registerPairedAppPhoneControl(ctx: CapabilityContext, service: R
     return phones;
   };
   const unregister = drivers.register(
-    createPairedAppDriver({ listPhones, connections: service.connections }),
+    createPairedAppDriver({
+      listPhones,
+      connections: service.connections,
+      wake: (deviceId, signal) => service.wakePhone(deviceId, signal),
+    }),
   );
   return { unregister };
 }
