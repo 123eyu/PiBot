@@ -20,6 +20,12 @@ const SCREEN_TIMEOUT_MS = 20_000;
 const ACT_TIMEOUT_MS = 25_000;
 const STOP_TIMEOUT_MS = 2_500;
 const RUN_MAX_TIMEOUT_MS = 90_000;
+/** A Bot waits this long for a phone that dropped off, whether a push wakes it or it returns by itself. */
+const RECONNECT_MS = 25_000;
+/** Without a push, only a phone Bots operated this recently is likely to return by itself. */
+const RECENTLY_OPERATED_MS = 10 * 60_000;
+/** After a phone stayed away, the next calls say so at once instead of waiting again. */
+const RECONNECT_REST_MS = 60_000;
 /** A phone used this recently may still show its banner; dispose tells it the work is over. */
 const ACTIVE_MS = 2 * 60_000;
 
@@ -73,6 +79,8 @@ export interface PairedPhoneSummary {
 export interface PairedAppDriverDeps {
   listPhones(): PairedPhoneSummary[];
   connections: RemoteConnections;
+  /** Wakes a sleeping phone with a push and waits for it; fails where no push can reach it. */
+  wake(deviceId: string, signal: AbortSignal): Promise<void>;
 }
 
 function stopMessage(reason: PhoneControlStopReason): string {
@@ -241,6 +249,11 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
   };
   const isTouched = (error: unknown) =>
     error instanceof RpcError && error.message === "phone_touched";
+
+  /** When a phone last failed to come back. */
+  const stayedAway = new Map<string, number>();
+  const isLive = (deviceId: string) =>
+    connections.phones().some((phone) => phone.deviceId === deviceId);
 
   const stopListeners = new Set<(phone: string, reason: PhoneControlStopReason) => void>();
 
@@ -547,6 +560,27 @@ export function createPairedAppDriver(deps: PairedAppDriverDeps): PhoneControlDr
       return () => {
         stopListeners.delete(listener);
       };
+    },
+    async reconnect(phone, signal) {
+      const deviceId = deviceIdOf(phone);
+      if (connections.phonePlatform(deviceId) === "ios") return;
+      if (Date.now() - (stayedAway.get(deviceId) ?? Number.NEGATIVE_INFINITY) < RECONNECT_REST_MS)
+        return;
+      const limit = AbortSignal.any([signal, AbortSignal.timeout(RECONNECT_MS)]);
+      try {
+        await deps.wake(deviceId, limit);
+      } catch {
+        // No push can reach this phone, or it did not answer one (the wake logs which). It may
+        // still be on its way back from a lost network.
+        const operated = lastRun.get(deviceId)?.at ?? Number.NEGATIVE_INFINITY;
+        if (Date.now() - operated < RECENTLY_OPERATED_MS)
+          while (!limit.aborted && !isLive(deviceId)) await pauseTick(deviceId, 500, limit);
+        // Back by itself: this now only waits until the phone has said what it can do.
+        if (isLive(deviceId)) await deps.wake(deviceId, limit).catch(() => undefined);
+      }
+      signal.throwIfAborted();
+      if (isLive(deviceId)) stayedAway.delete(deviceId);
+      else stayedAway.set(deviceId, Date.now());
     },
     async dispose() {
       offStopped();

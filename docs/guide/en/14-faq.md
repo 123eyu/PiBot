@@ -70,7 +70,7 @@ Check in order:
 
 1. Is Run commands set to **Never** in Settings › Permissions (or on this Bot's Permissions tab)?
 2. Is there an unanswered approval card in the chat (a count on **Inbox**)?
-3. Linux: are `bubblewrap` and `socat` installed? When they're missing the Bot shows the install command; install and retry.
+3. Linux: are `bubblewrap` and `socat` installed? If `bubblewrap` is missing, open Settings › Permissions, click **Install bubblewrap**, then **Check again**, and ask the Bot to retry.
 4. The sandbox blocked the command: the Bot explains why and can ask you to confirm running it once outside the sandbox. With **Strict isolation** on, that option isn't offered.
 5. Windows: check whether Settings › Permissions › **Windows command isolation** says **Not isolated**. Without isolation Bots ask more often; follow the page to turn on WSL2 or the Windows native sandbox (see [5 · Command isolation on Windows](05-approvals-and-permissions.md#command-isolation-on-windows)).
 

@@ -45,7 +45,7 @@ export const baseZh = {
   nativeUnavailable: "手机的系统功能暂时不可用，请重试",
   pushUnavailable: "推送尚未配置或当前设备不支持",
   invalidTime: "请选择未来的时间",
-  deviceLimit: "最多配对 16 台电脑",
+  deviceLimit: "最多配对 16 台电脑，请先在「设备」里移除不用的",
   unlock: "解锁以继续",
   today: "今天",
   yesterday: "昨天",
@@ -118,7 +118,8 @@ export const baseEn: Record<keyof typeof baseZh, string> = {
   nativeUnavailable: "A phone system feature is unavailable right now. Try again",
   pushUnavailable: "Push is not configured or unavailable on this device",
   invalidTime: "Choose a time in the future",
-  deviceLimit: "Up to 16 paired computers",
+  deviceLimit:
+    "This phone can pair with up to 16 computers. Remove one you no longer use in Devices first",
   unlock: "Unlock to continue",
   today: "Today",
   yesterday: "Yesterday",

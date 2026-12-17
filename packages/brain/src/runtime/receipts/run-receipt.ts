@@ -116,8 +116,13 @@ export class RunReceiptService {
     const approvalCount = (...statuses: string[]) =>
       approvals.filter((row) => statuses.includes(row.status)).reduce((s, r) => s + r.count, 0);
     const autoApprovalReasons = repo.automaticApprovalReasons(run.id);
+    // Only count sandbox-contained auto-approvals whose command actually started and ran inside
+    // the sandbox; calls that ran outside isolation or failed before start must not appear undoable.
+    const sandboxContained = autoApprovalReasons.sandboxContainedCallIds.filter((callId) =>
+      totals.sandboxedCommandCallIds.has(callId),
+    ).length;
     let sandboxUpgradeNotice: true | undefined;
-    if (autoApprovalReasons.sandboxContained > 0) {
+    if (sandboxContained > 0) {
       const settingsRepo = new SettingsRepo(db);
       if (settingsRepo.get().sandboxCommandUpgradeNoticed !== true) {
         settingsRepo.set({ sandboxCommandUpgradeNoticed: true });
@@ -211,13 +216,12 @@ export class RunReceiptService {
         unanswered: approvalCount("auto_denied", "cancelled", "expired"),
         automatic: tools.reduce((sum, tool) => sum + tool.yolo, 0),
         ...(jevAutoAllowed.count > 0 ? { jevAutoAllowed } : {}),
-        ...(autoApprovalReasons.sandboxContained
-          ? { sandboxContained: autoApprovalReasons.sandboxContained }
-          : {}),
+        ...(sandboxContained ? { sandboxContained } : {}),
         ...(autoApprovalReasons.outsideReads
           ? { outsideReads: autoApprovalReasons.outsideReads }
           : {}),
-        ...(auditRows.some(
+        ...(sandboxContained > 0 &&
+        auditRows.some(
           (row) => row.kind === "exec.finished" && row.detail.isolationBackend === "srt_win",
         )
           ? { windowsSandbox: true as const }
@@ -232,6 +236,9 @@ export class RunReceiptService {
         failedCommands: totals.failedCommands,
         ...(sandboxScanBlocked ? { sandboxScanBlocked } : {}),
         ...(totals.outsideSandbox ? { outsideSandbox: totals.outsideSandbox } : {}),
+        ...(totals.outsideSandboxCommands
+          ? { outsideSandboxCommands: totals.outsideSandboxCommands }
+          : {}),
         sentDrafts: totals.sentDrafts,
         delegated: totals.delegated,
         blocked: totals.blocked,

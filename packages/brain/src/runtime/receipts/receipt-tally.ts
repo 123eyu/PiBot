@@ -53,6 +53,9 @@ export interface AuditTotals {
   commands: number;
   failedCommands: number;
   outsideSandbox: number;
+  outsideSandboxCommands: number;
+  /** Tool call IDs of commands that actually started and ran inside the sandbox. */
+  sandboxedCommandCallIds: Set<string>;
   sentDrafts: number;
   delegated: number;
   blocked: number;
@@ -74,11 +77,16 @@ export function tallyAudit(rows: readonly ReceiptAuditRow[]): AuditTotals {
     commands: 0,
     failedCommands: 0,
     outsideSandbox: 0,
+    outsideSandboxCommands: 0,
+    sandboxedCommandCallIds: new Set(),
     sentDrafts: 0,
     delegated: 0,
     blocked: 0,
     check: null,
   };
+  // Track exec.started rows marked outside/unisolated so older runs written before exec.finished
+  // carried outsideSandbox are still classified accurately without guessing from text.
+  const startedOutside = new Set<string>();
   for (const { kind, detail } of rows) {
     switch (kind) {
       case "file.read":
@@ -110,18 +118,56 @@ export function tallyAudit(rows: readonly ReceiptAuditRow[]): AuditTotals {
       case "messages.read":
         totals.messages += detail.messageCount ?? 0;
         break;
-      case "exec.finished":
+      case "exec.started":
+        if (detail.toolCallId && (detail.outsideSandbox === true || detail.isolated === false))
+          startedOutside.add(detail.toolCallId);
+        break;
+      case "exec.finished": {
         // Only the Bot's own commands; other exec rows (tool discovery, browser checks) are not
         // commands even though they share the kind.
         if (detail.toolName !== "run_command" || !detail.toolCallId) break;
+        // Pre-start failures (isolation unavailable, preflight scan limit, authorization changed)
+        // emit exec.finished without an exitCode; commands that never started must not be counted.
+        const ran =
+          detail.exitCode !== undefined ||
+          detail.reasonCode === "git_configuration_applied" ||
+          detail.reasonCode === "git_configuration_publication_unconfirmed";
+        if (!ran) break;
         totals.commands++;
-        if (detail.outsideSandbox) totals.outsideSandbox++;
-        if (detail.exitCode !== 0 || detail.timedOut || detail.stopped) totals.failedCommands++;
+        const ranOutside =
+          detail.outsideSandbox === true ||
+          detail.isolated === false ||
+          startedOutside.has(detail.toolCallId);
+        if (ranOutside) {
+          totals.outsideSandbox++;
+          totals.outsideSandboxCommands++;
+        } else {
+          totals.sandboxedCommandCallIds.add(detail.toolCallId);
+        }
+        if (
+          (detail.exitCode !== undefined && detail.exitCode !== 0) ||
+          detail.reasonCode === "git_configuration_publication_unconfirmed" ||
+          detail.timedOut ||
+          detail.stopped
+        )
+          totals.failedCommands++;
         break;
+      }
       // A background command is one command: counted when it starts, failed if it ends failing.
-      case "exec.background.started":
+      case "exec.background.started": {
         totals.commands++;
+        const ranOutside =
+          detail.outsideSandbox === true ||
+          detail.isolated === false ||
+          (detail.toolCallId ? startedOutside.has(detail.toolCallId) : false);
+        if (ranOutside) {
+          totals.outsideSandbox++;
+          totals.outsideSandboxCommands++;
+        } else if (detail.toolCallId) {
+          totals.sandboxedCommandCallIds.add(detail.toolCallId);
+        }
         break;
+      }
       case "exec.background.stopped":
         if (detail.reasonCode === "failed") totals.failedCommands++;
         break;

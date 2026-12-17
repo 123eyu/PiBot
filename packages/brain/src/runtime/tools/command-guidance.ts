@@ -33,7 +33,7 @@ const BLOCK_LABELS: Record<SandboxBlock["kinds"][number], string> = {
 };
 const BLOCK_ADVICE: Partial<Record<SandboxBlock["kinds"][number], string>> = {
   protected_name:
-    "编辑器、Shell 和 Git 的配置名（如 .vscode、.idea、.gitconfig、.bashrc）在工作目录下任意深度都禁止写入，因为它们可能在沙箱外被自动执行；依赖包里自带这些目录也会被拦。 / Editor, shell and Git configuration names (.vscode, .idea, .gitconfig, .bashrc, …) are write-protected at any depth below the working directory because they may run outside the sandbox later; a dependency that ships such a folder is blocked too.",
+    "编辑器、Shell 和 Git 的配置名（如 .vscode、.idea、.gitconfig、.bashrc）在工作目录中受写保护，因为它们可能在沙箱外被自动执行；依赖包里带这些目录时也可能被拦。 / Editor, shell and Git configuration names (.vscode, .idea, .gitconfig, .bashrc, …) are write-protected in the working directory because they may run outside the sandbox later; a dependency that ships such a folder can be blocked too.",
   git_resource:
     ".git/hooks 和 .git/config 在沙箱里不能写（钩子和可执行配置）；改 Git 配置用普通 git config 命令，Pi Bot 会按受控做法处理。 / .git/hooks and .git/config cannot be written inside the sandbox (hooks and executable configuration); change Git settings with a plain git config command, which Pi Bot handles through its controlled recipe.",
   network:

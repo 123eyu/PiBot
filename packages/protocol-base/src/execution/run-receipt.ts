@@ -224,7 +224,7 @@ export const RunReceiptSchema = z.strictObject({
         categories: z.array(z.string().min(1).max(64)).max(8),
       })
       .optional(),
-    /** Commands allowed automatically inside a verified sandbox (undoable). */
+    /** Commands allowed automatically inside a verified sandbox that actually ran (undoable). */
     sandboxContained: count.optional(),
     /** Steps that read outside the working folders without a card (read-only, commands offline). */
     outsideReads: count.optional(),
@@ -244,6 +244,8 @@ export const RunReceiptSchema = z.strictObject({
     sandboxScanBlocked: count.optional(),
     /** Commands or connector calls executed outside the sandbox. */
     outsideSandbox: count.optional(),
+    /** Commands that actually ran outside the sandbox (not isolated, not undoable). */
+    outsideSandboxCommands: count.optional(),
     /** Connector drafts actually sent out. */
     sentDrafts: count,
     /** Tasks handed to other Bots in a group. */
