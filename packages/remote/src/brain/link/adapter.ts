@@ -398,6 +398,11 @@ export function createRemoteLink(
     let room: Awaited<ReturnType<typeof openRoom>> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let rotated = false;
+    // `signal` ends the opening only. An open room may outlive the session that opened it: a
+    // restarted phone's handshake moves the room to the next session.
+    const cancelOpening = () => lifetime.abort();
+    signal.addEventListener("abort", cancelOpening, { once: true });
+    if (signal.aborted) cancelOpening();
     try {
       const ticket = roomTicket(value.bytes, period);
       room = await openRoom(
@@ -405,7 +410,7 @@ export function createRemoteLink(
         input.relayUrl,
         ticket,
         "desktop",
-        AbortSignal.any([signal, lifetime.signal]),
+        AbortSignal.any([input.signal, lifetime.signal]),
         reportPhase ? input.onPhase : undefined,
         { heartbeatMs: 20_000 },
       );
@@ -448,6 +453,7 @@ export function createRemoteLink(
       if (rotated && !signal.aborted) throw new RoomClosedError("room_rotation");
       throw error;
     } finally {
+      signal.removeEventListener("abort", cancelOpening);
       value.bytes.fill(0);
     }
   };

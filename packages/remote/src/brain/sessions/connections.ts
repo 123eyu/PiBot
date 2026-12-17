@@ -749,6 +749,8 @@ export class RemoteConnections {
               : withWake(transportReason(transport), this.lastWake, now);
           const planned = plannedEnd(cause.reason);
           if (!planned) entry.droppedAt = now;
+          // The reopened phone app is already waiting for the answer to its handshake.
+          if (transport === "peer_restarted") immediate = true;
           this.summary.record("phone", "ended", summaryKey(cause));
           this.log(planned ? "info" : "warn", "closed", {
             reason: cause.reason,
