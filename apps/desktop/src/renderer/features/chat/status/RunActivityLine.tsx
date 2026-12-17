@@ -31,3 +31,21 @@ export function RunActivityLine({
     </span>
   );
 }
+
+/** Between two phases of a step the model says nothing for a moment. */
+const LINGER_MS = 800;
+
+/** The status line under a reply being written; a short gap between phases does not blink it. */
+export function LiveActivityLine({ activity }: { activity: LiveRunActivity | undefined }) {
+  const [last, setLast] = useState(activity);
+  useEffect(() => {
+    if (activity) {
+      setLast(activity);
+      return;
+    }
+    const timer = setTimeout(() => setLast(undefined), LINGER_MS);
+    return () => clearTimeout(timer);
+  }, [activity]);
+  const shown = activity ?? last;
+  return shown ? <RunActivityLine activity={shown} /> : null;
+}

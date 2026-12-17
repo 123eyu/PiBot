@@ -7,6 +7,19 @@ import {
   useState,
 } from "react";
 
+/** How much a finished step or status line may shrink the newest reply without moving the chat. */
+const HELD_SHRINK = 120;
+/** Split replies follow each other within this time, and the receipt lands under the last one. */
+const HOLD_AFTER_MS = 600;
+
+/** Where the last message ends, as if nothing held the content's height. */
+function naturalHeight(body: HTMLElement) {
+  const last = body.lastElementChild;
+  if (!(last instanceof HTMLElement)) return 0;
+  const top = last.offsetParent === body ? last.offsetTop : last.offsetTop - body.offsetTop;
+  return top + last.offsetHeight + Number.parseFloat(getComputedStyle(body).paddingBottom);
+}
+
 export function useMessageScroll({
   identity,
   active = true,
@@ -17,6 +30,7 @@ export function useMessageScroll({
   atBottom,
   anchor,
   messageIds,
+  streaming,
   cancelFocus,
 }: {
   identity: unknown;
@@ -28,19 +42,73 @@ export function useMessageScroll({
   atBottom: RefObject<boolean>;
   anchor: RefObject<{ height: number; top: number } | undefined>;
   messageIds: readonly string[];
+  /** A reply is being written: its status line and steps come and go at the bottom. */
+  streaming: boolean;
   cancelFocus(): void;
 }) {
   const activation = useRef<{ identity: unknown; active: boolean } | undefined>(undefined);
   const lastTop = useRef(0);
   const seenIds = useRef(messageIds);
   const [state, setState] = useState({ away: false, newCount: 0 });
+  const held = useRef<{ height: number; width: number } | undefined>(undefined);
+  const holding = useRef(streaming);
+  const release = useCallback(() => {
+    if (!held.current) return;
+    held.current = undefined;
+    if (content.current) content.current.style.minHeight = "";
+  }, [content]);
+  /**
+   * While a reply is written, the running step opens and closes and its status line comes and
+   * goes, several times a step. Pinned to the bottom, every such shrink pulled the whole chat
+   * down and the next line pushed it up again. Keep the height reached so far; the next words or
+   * step fill the space.
+   */
+  const hold = useCallback(() => {
+    const body = content.current;
+    if (!body || !holding.current) return;
+    const natural = naturalHeight(body),
+      width = body.clientWidth,
+      before = held.current;
+    const height =
+      before && before.width === width && natural < before.height
+        ? before.height - natural > HELD_SHRINK
+          ? natural
+          : before.height
+        : natural;
+    if (before?.height === height && before.width === width) return;
+    held.current = { height, width };
+    // A group's thread view sizes by content, the chat by border.
+    const style = getComputedStyle(body);
+    const padding =
+      style.boxSizing === "border-box"
+        ? 0
+        : Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom);
+    body.style.minHeight = `${height - padding}px`;
+  }, [content]);
   const pin = useCallback(() => {
     const node = scroll.current;
     if (!node || !active || pending || holdPosition.current || anchor.current || !atBottom.current)
       return;
+    hold();
     node.scrollTop = node.scrollHeight;
     lastTop.current = node.scrollTop;
-  }, [active, pending, holdPosition, scroll, anchor, atBottom]);
+  }, [active, pending, holdPosition, scroll, anchor, atBottom, hold]);
+  useLayoutEffect(() => {
+    if (streaming) {
+      holding.current = true;
+      return;
+    }
+    if (!holding.current) return;
+    const timer = setTimeout(() => {
+      holding.current = false;
+      release();
+      pin();
+    }, HOLD_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [streaming, release, pin]);
+  // Another conversation starts from its own height.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the conversation changes
+  useLayoutEffect(() => release, [identity, release]);
   const jumpLatest = useCallback(() => {
     cancelFocus();
     const node = scroll.current;
@@ -79,14 +147,9 @@ export function useMessageScroll({
     const node = scroll.current,
       body = content.current;
     if (!node || !body || !active) return;
-    let frame: number | undefined;
-    const changed = () => {
-      if (frame === undefined)
-        frame = requestAnimationFrame(() => {
-          frame = undefined;
-          pin();
-        });
-    };
+    // Observers run before the frame is painted: pinning a frame later showed every new line
+    // below the edge first and then moved the chat up.
+    const changed = () => pin();
     const observer = new ResizeObserver(changed);
     observer.observe(node);
     observer.observe(body);
@@ -109,7 +172,6 @@ export function useMessageScroll({
       node.removeEventListener("load", changed, true);
       node.removeEventListener("wheel", wheel);
       node.removeEventListener("keydown", key);
-      if (frame !== undefined) cancelAnimationFrame(frame);
     };
   }, [active, scroll, content, atBottom, pin]);
   useLayoutEffect(() => {

@@ -266,6 +266,8 @@ export function GroupConversationView({
     atBottom,
     anchor,
     messageIds: state.messages.map((message) => message.id),
+    // Members reply at the same time, so the last message may be finished already.
+    streaming: state.messages.some((message) => message.status === "streaming"),
     cancelFocus: messageFocus.cancel,
   });
   const openApproval = useCallback((id: string) => {

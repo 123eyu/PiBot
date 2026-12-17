@@ -154,6 +154,7 @@ export function useChatMessages({
     atBottom,
     anchor,
     messageIds: state.messages.map((message) => message.id),
+    streaming: state.messages.at(-1)?.status === "streaming",
     cancelFocus: messageFocus.cancel,
   });
   // Message commits change DOM height even though the effect only reads the scroll container.
