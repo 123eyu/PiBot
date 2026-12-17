@@ -55,18 +55,20 @@ export const phoneDataZh = {
     "本地开关已打开，但安卓「无障碍」里尚未开启 Pi Bot。请点击下方按钮前往系统无障碍设置开启。",
   phoneControlOpenAccessibility: "前往无障碍设置",
   phoneDataSettingsFailed: "没能打开系统设置，请自己到手机的「设置」里找",
-  phoneControlRestrictedLink: "被「受限制的设置」拦住了？查看解除步骤 ›",
-  phoneControlRestrictedTitle: "看到「受限制的设置」？两步解除",
+  phoneControlRestrictedLink: "打不开、被系统拦住了？查看解除步骤 ›",
+  phoneControlRestrictedTitle: "无障碍打不开？两步解除",
   phoneControlRestrictedLead:
-    "安卓 13+ 会先锁住安装包应用的无障碍开关，只需放行一次。没看到「允许受限制的设置」时，先去「无障碍」点一次 Pi Bot，再回来。",
+    "安卓 13+ 会先锁住安装包应用的无障碍开关，提示「受限制的设置」或「系统已拒绝」，只需放行一次。菜单里没有下面这一项时，先去「无障碍」点一次 Pi Bot，再回来。",
   phoneControlRestrictedStep1:
-    "点下方打开「应用信息」，再点右上角 ⋮（或页面底部）→「允许受限制的设置」",
-  phoneControlRestrictedStep2: "回到「无障碍」重新打开 Pi Bot",
+    "点下方打开「应用信息」，再点右上角 ⋮（或页面底部）→「允许受限制的设置」，三星上叫「允许限制性设置」",
+  phoneControlRestrictedStep2:
+    "回到「无障碍」重新打开 Pi Bot；三星在「辅助功能」→「已安装的应用程序」里",
   phoneControlRestrictedAppInfo: "打开应用信息",
   phoneControlRestrictedAccessibility: "再去无障碍",
   phoneControlRestrictedLastTitle: "还差最后一步：打开无障碍",
   phoneControlRestrictedStep1Done: "已去过「应用信息」",
-  phoneControlRestrictedLastStep: "前往「无障碍」找到 Pi Bot 并打开开关",
+  phoneControlRestrictedLastStep:
+    "在「无障碍」里找到 Pi Bot 并打开；三星在「辅助功能」→「已安装的应用程序」里",
   phoneControlRestrictedOpenPiBot: "去无障碍打开 Pi Bot",
   phoneControlRestrictedAppInfoAgain: "再看应用信息",
   phoneControlRestrictedDone: "已完成",
@@ -160,18 +162,20 @@ export const phoneDataEn: Record<keyof typeof phoneDataZh, string> = {
     "This switch is on, but Pi Bot is not enabled in Android Accessibility settings yet. Open Accessibility settings below to turn it on.",
   phoneControlOpenAccessibility: "Open Accessibility settings",
   phoneDataSettingsFailed: "Couldn't open the system page. Find it in your phone's Settings",
-  phoneControlRestrictedLink: "Blocked by “Restricted setting”? See how to unlock ›",
-  phoneControlRestrictedTitle: "Saw “Restricted setting”?",
+  phoneControlRestrictedLink: "Blocked by the system? See how to unlock ›",
+  phoneControlRestrictedTitle: "Can't turn on Accessibility?",
   phoneControlRestrictedLead:
-    "Android 13+ blocks Accessibility for apps installed from a file until allowed once. If “Allow restricted settings” isn't there, tap Pi Bot in Accessibility once, then come back.",
+    "Android 13+ blocks Accessibility for apps installed from a file until you allow it once. The phone may say “Restricted setting” or that access was denied. If the menu item below isn't there, tap Pi Bot in Accessibility once, then come back.",
   phoneControlRestrictedStep1:
     "Open App info below, then tap ⋮ (top right, or bottom) → “Allow restricted settings”",
-  phoneControlRestrictedStep2: "Return to Accessibility and enable Pi Bot",
+  phoneControlRestrictedStep2:
+    "Return to Accessibility and enable Pi Bot (on Samsung: under Installed apps)",
   phoneControlRestrictedAppInfo: "Open App info",
   phoneControlRestrictedAccessibility: "Accessibility",
   phoneControlRestrictedLastTitle: "One last step: enable Accessibility",
   phoneControlRestrictedStep1Done: "Visited App info",
-  phoneControlRestrictedLastStep: "Open Accessibility settings and turn Pi Bot on",
+  phoneControlRestrictedLastStep:
+    "Turn Pi Bot on in Accessibility (on Samsung: under Installed apps)",
   phoneControlRestrictedOpenPiBot: "Open Accessibility settings",
   phoneControlRestrictedAppInfoAgain: "App info",
   phoneControlRestrictedDone: "Done",
