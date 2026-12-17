@@ -43,7 +43,7 @@ html,body{margin:0;background:transparent;overflow:hidden;font-family:var(--font
 #host[data-state="visible"]{animation:island-in var(--dur-move) var(--ease-out) both}
 #host[data-state="leaving"]{animation:island-out var(--dur-move-out) var(--ease-in) both;pointer-events:none}
 .pill{display:flex;align-items:center;gap:10px;height:44px;box-sizing:border-box;padding:0 8px 0 9px;
-  border-radius:var(--radius-pill);background:var(--prim);color:var(--bg);box-shadow:var(--shadow-soft);
+  border-radius:var(--radius-pill);background:var(--prim);color:var(--bg);box-shadow:var(--shadow-island);
   font-size:var(--font-size-secondary);position:relative;z-index:2;cursor:grab;white-space:nowrap;
   transition:width var(--dur-move) var(--ease-out),height var(--dur-move) var(--ease-out),border-radius var(--dur-move) var(--ease-out),padding var(--dur-move) var(--ease-out),background-color var(--dur-move) var(--ease-out),color var(--dur-move) var(--ease-out)}
 body[data-dragging="true"] .pill{cursor:grabbing}
@@ -94,7 +94,7 @@ body[data-dragging="true"] .pill{cursor:grabbing}
 .pager svg{width:12px;height:12px;flex:none}
 .island-card{width:540px;max-width:calc(var(--island-room,100vw) - 24px);box-sizing:border-box;
   margin-top:8px;padding:14px 16px;border-radius:var(--radius-card);
-  background:var(--card);color:var(--text);border:1px solid var(--b2);box-shadow:var(--shadow-soft);
+  background:var(--card);color:var(--text);border:1px solid var(--b2);box-shadow:var(--shadow-island);
   position:relative;z-index:2;display:flex;flex-direction:column;gap:10px;
   animation:card-drop var(--dur-move) var(--ease-out) both}
 .island-card[data-leaving="true"],.tip-bar[data-leaving="true"]{animation:card-collapse var(--dur-move-out) var(--ease-in) both;pointer-events:none}
@@ -141,7 +141,7 @@ body[data-dragging="true"] .pill{cursor:grabbing}
   background:color-mix(in srgb,var(--onPrim) 14%,transparent);color:inherit;opacity:.86}
 .tip-bar{display:flex;align-items:center;gap:10px;max-width:calc(var(--island-room,100vw) - 24px);
   box-sizing:border-box;margin-top:8px;padding:8px 10px 8px 14px;border-radius:var(--radius-pill);
-  background:var(--prim);color:var(--bg);box-shadow:var(--shadow-soft);font-size:var(--font-size-secondary);
+  background:var(--prim);color:var(--bg);box-shadow:var(--shadow-island);font-size:var(--font-size-secondary);
   position:relative;z-index:2;animation:card-drop var(--dur-move) var(--ease-out) both}
 .tip-text{display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.4}
 .tip-text svg{width:16px;height:16px;flex:none}
@@ -149,7 +149,7 @@ body[data-dragging="true"] .pill{cursor:grabbing}
   border-radius:6px;background:color-mix(in srgb,var(--bg) 16%,transparent);color:inherit}
 .guard-others{display:flex;align-items:center;gap:8px;width:596px;max-width:calc(var(--island-room,100vw) - 68px);
   box-sizing:border-box;margin-top:-10px;padding:15px 14px 8px;border-radius:0 0 16px 16px;
-  background:color-mix(in srgb,var(--prim) 72%,var(--bg));color:var(--bg);box-shadow:var(--shadow-soft);
+  background:color-mix(in srgb,var(--prim) 72%,var(--bg));color:var(--bg);box-shadow:var(--shadow-island);
   font-size:var(--font-size-small);position:relative;z-index:1;white-space:nowrap}
 .guard-others-list{display:flex;align-items:center;gap:10px;flex:1;min-width:0;overflow:hidden}
 .guard-other-chip{display:inline-flex;align-items:center;gap:5px;min-width:0;border:0;padding:0;

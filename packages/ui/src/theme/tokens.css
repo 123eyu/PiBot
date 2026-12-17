@@ -162,6 +162,9 @@
   --glass-on: #ffffffe6;
   --wash-pill: #fcfcfcb3;
   --shadow-soft: 0 6px 20px -8px #1414142e, 0 1px 2px #1414140f;
+  /* The Live Island's window ends 14px below its content and covers what is under it: a shadow that
+     reaches further is cut to a straight line, and a larger window would swallow more clicks. */
+  --shadow-island: 0 3px 12px -4px #1414142e, 0 1px 2px #1414140f;
   --shadow-bubble: 0 1px 6px #0000001a;
   /* Text and marks in a Bot's or tab's colour on the page; deepened where white text fails. */
   --ink-orange: var(--userBubble-orange);
@@ -244,6 +247,7 @@
   --glass-on: #ffffff24;
   --wash-pill: #1b1b1bb3;
   --shadow-soft: 0 8px 24px -10px #000000b0, 0 1px 2px #00000080;
+  --shadow-island: 0 3px 12px -4px #000000b0, 0 1px 2px #00000080;
   --shadow-bubble: 0 1px 6px #00000066;
   /* The bright fills read on the dark page; the deepened ones would not. */
   --ink-orange: #ff8a3d;
