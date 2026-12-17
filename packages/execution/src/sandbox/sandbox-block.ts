@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { SandboxRuntimeConfig } from "@anthropic-ai/sandbox-runtime";
@@ -140,6 +140,27 @@ function classifyPath(
   return undefined;
 }
 
+function entryAt(path: string) {
+  try {
+    return lstatSync(path, { throwIfNoEntry: false });
+  } catch {
+    // Below a file, or unreadable: nothing here to look at, so the parent decides.
+    return undefined;
+  }
+}
+
+/**
+ * The entry in the way is the sandbox's placeholder, not something in the project: nothing real is
+ * there, or only the empty file bwrap leaves behind as the mount point.
+ */
+function onlyInSandbox(path: string) {
+  for (let entry = path; ; entry = dirname(entry)) {
+    const info = entryAt(entry);
+    if (info) return info.isDirectory() ? entry !== path : info.isFile() && info.size === 0;
+    if (dirname(entry) === entry) return false;
+  }
+}
+
 /**
  * Only paths that match this call's own deny rules count: a denial message alone may be a real
  * file permission problem, and calling that a sandbox block would invite a needless bypass.
@@ -148,6 +169,8 @@ function classifyPath(
  */
 export function classifySandboxBlock(input: {
   candidates: readonly string[];
+  /** Paths named by "not a directory" / "file exists"; only Linux placeholders among them count. */
+  covered?: readonly string[];
   signals?: readonly {
     kind: "network" | "system_service" | "local_service" | "other";
     rule: string;
@@ -254,6 +277,27 @@ export function classifySandboxBlock(input: {
       continue;
     if (item) push(item);
   }
+  if ((input.platform ?? process.platform) === "linux")
+    for (const candidate of input.covered ?? []) {
+      if (candidate.startsWith("~/")) continue;
+      const path = canonical(isAbsolute(candidate) ? resolve(candidate) : resolve(cwd, candidate));
+      const item = classifyPath(
+        path,
+        cwd,
+        allowWrite,
+        denyWrite,
+        input.platform,
+        input.profileCwd,
+        tempRoots,
+      );
+      if (
+        (item?.kind === "protected_name" ||
+          item?.kind === "protected_path" ||
+          item?.kind === "git_resource") &&
+        onlyInSandbox(path)
+      )
+        push(item);
+    }
   // Path-less signals come from fixed patterns of a command that failed inside the sandbox.
   // mach-register is a macOS Seatbelt rule: on Linux the same Chromium crash text ("No usable
   // sandbox", SIGTRAP) has another cause, and naming Mach ports there would mislead the person.

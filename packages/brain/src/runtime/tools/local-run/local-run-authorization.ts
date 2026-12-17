@@ -62,6 +62,7 @@ import {
   approvedUnchanged,
   authorizationSnapshot,
   toolFingerprint as fingerprint,
+  REMEMBERED_DIRECT_RUN,
 } from "../local-prepare.ts";
 import type { LocalRunOperations } from "../local-run.ts";
 import { policyWebsiteGuidance } from "../policy-website-notices.ts";
@@ -91,7 +92,7 @@ function editorTerminalScope(this: LocalRunOperations, prepared: PreparedTool) {
   };
 }
 
-/** Apply the explicit approval boundary of ACP and Windows targets; neither is ever a grant. */
+/** Apply the explicit approval boundary of ACP and Windows targets to a command that still asks. */
 export function applyExplicitUnisolatedTarget(
   this: LocalRunOperations,
   prepared: PreparedTool,
@@ -468,7 +469,10 @@ export async function authorizeStep(
     applyExplicitUnisolatedTarget.call(this, prepared, unisolatedReason);
     if (
       allowedByYolo(prepared.result) ||
-      (prepared.result.decision === "allow" && prepared.result.reason === WINDOWS_READ_ONLY)
+      (prepared.result.decision === "allow" &&
+        (prepared.result.reason === WINDOWS_READ_ONLY ||
+          (isolation.reason === "windows_unisolated" &&
+            REMEMBERED_DIRECT_RUN.has(prepared.result.reason))))
     )
       state.unisolatedApproved = true;
   }

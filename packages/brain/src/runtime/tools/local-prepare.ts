@@ -18,6 +18,7 @@ import {
   applyYolo,
   automaticOutsidePatterns,
   browserSecretPolicy,
+  CONVERSATION_COMMAND_REASON,
   type CommandIsolationKind,
   containsPath,
   DOCKER_PROJECT_SAFE_REASON,
@@ -1847,9 +1848,19 @@ export function approvedUnchanged(current: PreparedTool, original: PreparedTool,
 }
 
 /**
+ * Allowed by an answer the person gave earlier on a card that says the command runs directly on
+ * Windows: "always" for this kind, trust in this folder, or "in this conversation".
+ */
+export const REMEMBERED_DIRECT_RUN = new Set<string>([
+  "grant_matched",
+  PROJECT_TRUST_REASON,
+  CONVERSATION_COMMAND_REASON,
+]);
+
+/**
  * "Always allow", "allow in this conversation" or trusting the folder on a card for a command
- * outside the sandbox: judged again, the call is simply allowed, without the card's own note and
- * offer. The call as approved is returned when nothing else differs.
+ * outside the sandbox, or directly on Windows: judged again, the call is simply allowed, without
+ * the card's own note and offer. The call as approved is returned when nothing else differs.
  */
 function outsideRemembered(
   current: PreparedTool,
@@ -1857,13 +1868,11 @@ function outsideRemembered(
 ): PreparedTool | undefined {
   const { result } = original;
   const next = current.result;
-  if (
-    result.reason !== OUTSIDE_SANDBOX_REASON ||
-    result.risk !== "normal" ||
-    next.decision !== "allow" ||
-    !next.outsideAllowed
-  )
-    return undefined;
+  const remembered =
+    result.reason === OUTSIDE_SANDBOX_REASON
+      ? next.outsideAllowed
+      : result.reason === "windows_unisolated" && REMEMBERED_DIRECT_RUN.has(next.reason);
+  if (result.risk !== "normal" || next.decision !== "allow" || !remembered) return undefined;
   const facts = (value: PolicyResult) =>
     JSON.stringify(
       value.facts.filter((fact) => fact.kind !== "warning" || fact.value !== "outside_sandbox"),

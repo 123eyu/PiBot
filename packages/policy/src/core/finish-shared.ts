@@ -21,13 +21,19 @@ import {
   GIT_HOOKS_PATH_CONFIRMATION_REASON,
   OUTSIDE_WRITE_REASON,
   WINDOWS_FILE_READ_CONFIRMATION,
+  WINDOWS_ORDINARY_COMMAND,
   WINDOWS_READ_ONLY,
 } from "./confirmation-reasons.ts";
 import { deny } from "./deny.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { gitEntryDecision } from "./git-entry-policy.ts";
 import { effectiveLevel } from "./levels.ts";
-import { conversationCommand, type OutsideEffect, outsideEffect } from "./outside-effect.ts";
+import {
+  conversationCommand,
+  type OutsideEffect,
+  outsideEffect,
+  windowsLiteralAnalysis,
+} from "./outside-effect.ts";
 import { OUTSIDE_FILE_READ_REASON } from "./outside-read-reasons.ts";
 import {
   CONVERSATION_COMMAND_REASON,
@@ -717,12 +723,26 @@ export function finishShared(
   }
   if (category === "run_command" && !outside && result.risk === "normal" && result.cwd) {
     const effect = commandEffect(input, result, options.platform);
+    // Windows without a sandbox: every command already runs outside, so the second check gives the
+    // same answers there. Elsewhere the command is contained and has its own, narrower questions.
+    const unsandboxed =
+      options.platform === "win32" && !input.wslCommand && !isVerifiedSandbox(input.isolation);
+    // A routine's own pre-approval already names the exact command, so it keeps its rules.
+    if (unsandboxed && effect.kind === "risky" && !input.routineRun) {
+      result.decision = "ask";
+      result.risk = "danger";
+      result.canRemember = false;
+      delete result.grantScope;
+      return trace.result(result, "danger");
+    }
     const allowHere = (reason: string) => {
       result.decision = "allow";
       result.reason = reason;
       result.canRemember = false;
       delete result.grantScope;
-      result.commandNetwork = commandNetwork(input);
+      // Nothing enforces a site list without a sandbox, and execution refuses a run that asks for
+      // one; the card this answer came from already said the command can use the network.
+      if (!unsandboxed) result.commandNetwork = commandNetwork(input);
       return trace.result(result, "grant");
     };
     if (trustHolds(input, effect, false)) {
@@ -730,16 +750,31 @@ export function finishShared(
       // The card may offer folder trust only here, where giving it answers this very question.
       result.projectTrustHelps = true;
     }
-    // Windows without a sandbox: every command already runs outside, so its kind is remembered
-    // the same way. Elsewhere the command is contained and has its own, narrower questions.
-    const kind =
-      options.platform === "win32" && !input.wslCommand && !isVerifiedSandbox(input.isolation)
-        ? commandKind(effect)
-        : undefined;
+    const kind = unsandboxed ? commandKind(effect) : undefined;
     if (kind && !input.routineRun) {
       if (hasGrant(kind)) return allowHere("grant_matched");
       result.canRemember = true;
       result.grantScope = kind;
+    }
+    // Only lines the Windows scan found nothing special in, and nobody else's text is steering.
+    const command =
+      unsandboxed &&
+      effect.kind === "unknown" &&
+      result.reason === WINDOWS_ORDINARY_COMMAND &&
+      !input.routineRun &&
+      !input.afterUntrustedContent?.external &&
+      input.request.category === "run_command" &&
+      !input.request.background
+        ? conversationCommand(
+            windowsLiteralAnalysis(input.request.command),
+            result.cwd,
+            options.platform,
+          )
+        : undefined;
+    if (command) {
+      if (input.conversationCommands?.includes(command.key))
+        return allowHere(CONVERSATION_COMMAND_REASON);
+      result.conversationCommand = command;
     }
   }
   if (incomplete) {

@@ -168,9 +168,10 @@ export function wslHostCode(result: Pick<WslProcessResult, "stdout" | "stderr">)
 
 /** GetDriveType alone reports SUBST as local, so check SUBST separately before translating. */
 export async function localWslDrives(host: WslHost, signal: AbortSignal) {
-  const result = await host.run(
-    windowsPowerShell(host.systemRoot),
-    powerShellArgs(`
+  const read = () =>
+    host.run(
+      windowsPowerShell(host.systemRoot),
+      powerShellArgs(`
 $substitutes = @(& (Join-Path $PSHOME '..\\..\\subst.exe'))
 if ($LASTEXITCODE -ne 0) { exit 1 }
 if ($substitutes | Where-Object { $_ -notmatch '^[a-zA-Z]:\\\\: => ' }) { exit 1 }
@@ -184,8 +185,13 @@ $rows = @([IO.DriveInfo]::GetDrives() | Where-Object {
 })
 ConvertTo-Json -InputObject $rows -Compress
 `),
-    signal,
-  );
+      signal,
+    );
+  let result = await read();
+  // PowerShell did not finish in time on a busy computer. That says nothing about the
+  // drives, and calling them unsupported would move the command out of its isolation.
+  if (result.timedOut) result = await read();
+  if (result.timedOut) throw new WslError("wsl_unavailable");
   if (result.code === 0) {
     try {
       const drives = z

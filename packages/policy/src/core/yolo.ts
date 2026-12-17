@@ -81,7 +81,12 @@ export function applyWindowsCommandConsent(result: PolicyResult, consent: boolea
   )
     return result;
   const bounded = explainPolicyResult(
-    { ...result, reason: "windows_unisolated", canRemember: false },
+    {
+      ...result,
+      reason: "windows_unisolated",
+      // Only a kind of recoverable work in one folder may be remembered for later commands.
+      canRemember: result.canRemember && result.grantScope?.kind === "outside_command",
+    },
     "boundary",
     "windows_unisolated",
   );

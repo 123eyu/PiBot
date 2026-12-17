@@ -174,10 +174,7 @@ function literalCommands(
   analysis: CommandAnalysis | undefined,
   platform: Platform,
 ): readonly CommandInvocation[] | undefined {
-  if (platform === "win32")
-    return WINDOWS_DYNAMIC.test(command)
-      ? undefined
-      : analyzeWindowsSandboxedCommand(command, false).commands;
+  if (platform === "win32") return windowsLiteralAnalysis(command)?.commands;
   if (
     !analysis?.warnings.every((warning) => SYNTAX_KNOWN.has(warning)) ||
     analysis.fileRedirect ||
@@ -247,9 +244,20 @@ const ONE_ANSWER_EACH = new Set(
     "sudo doas su osascript open launchctl systemctl crontab defaults reg schtasks " +
     "rm rmdir unlink shred dd mv truncate find del erase rd format mkfs diskutil kill pkill killall " +
     "ssh scp sftp rsync curl wget nc gh glab aws gcloud az kubectl helm terraform vercel netlify " +
-    "wrangler docker docker-compose podman brew apt apt-get dnf yum pacman winget choco scoop"
+    "wrangler docker docker-compose podman brew apt apt-get dnf yum pacman winget choco scoop " +
+    // Windows: launchers, downloaders, file and system tools, and PowerShell's short names.
+    "wsl start call rundll32 regsvr32 mshta cscript wscript msiexec certutil bitsadmin net sc " +
+    "taskkill takeown icacls bcdedit diskpart vssadmin setx copy xcopy robocopy move ren rename " +
+    "iex icm iwr irm saps sajb spps kill ri rni mi ci cp cpi sc sp sal gcb gp"
   ).split(" "),
 );
+/** PowerShell's own commands (`Set-Content`) can reach any file, so the name promises nothing. */
+const CMDLET = /^[a-z]+-[a-z]+$/i;
+
+/** The programs of a Windows line whose words are exactly the words that run. */
+export function windowsLiteralAnalysis(command: string): CommandAnalysis | undefined {
+  return WINDOWS_DYNAMIC.test(command) ? undefined : analyzeWindowsSandboxedCommand(command, false);
+}
 
 /** Undefined where the program names cannot stand for the next command as well. */
 export function conversationCommand(
@@ -268,7 +276,12 @@ export function conversationCommand(
       const plain = (
         platform === "win32" ? name.replace(/\.(?:exe|cmd|bat|com|ps1)$/i, "") : name
       ).toLowerCase();
-      return !plain || /[\s$`%*?]/.test(program) || ONE_ANSWER_EACH.has(plain);
+      return (
+        !plain ||
+        /[\s$`%*?]/.test(program) ||
+        ONE_ANSWER_EACH.has(plain) ||
+        (platform === "win32" && CMDLET.test(plain))
+      );
     })
   )
     return undefined;
