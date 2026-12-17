@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { stallTolerantTimeout } from "../core/deadline.ts";
 import { ExecError } from "../core/types.ts";
-import { type SnapshotReporter, windowsSnapshot } from "./windows-snapshot.ts";
+import { type SnapshotReporter, warmWindowsSnapshot, windowsSnapshot } from "./windows-snapshot.ts";
 
 export type ProcessRow = { pid: number; parent: number; group: number; started: string };
 // Cold PowerShell startup on loaded Windows machines can exceed 10 seconds; warm requests
@@ -72,6 +72,15 @@ export async function snapshot(
       resolve(rows);
     });
   });
+}
+
+/** Lets the process monitor answer from a command's first moment; only Windows starts it slowly. */
+export async function warmProcessMonitor(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+  report?: SnapshotReporter,
+): Promise<void> {
+  if (platform === "win32") await warmWindowsSnapshot(env, SNAPSHOT_TIMEOUT_MS.win32, report);
 }
 
 /**

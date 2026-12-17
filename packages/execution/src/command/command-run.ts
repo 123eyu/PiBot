@@ -3,6 +3,7 @@ import { type BigIntStats, constants } from "node:fs";
 import { type FileHandle, open, realpath } from "node:fs/promises";
 import { win32 } from "node:path";
 import type { Writable } from "node:stream";
+import { withDeadline } from "../core/deadline.ts";
 import { sameFile } from "../core/file-identity.ts";
 import {
   type CommandResult,
@@ -62,6 +63,7 @@ import {
   ProcessCleanupError,
   type ProcessControl,
 } from "./process.ts";
+import { warmProcessMonitor } from "./process-tree.ts";
 import { createRollingCommandLog } from "./rolling-command-log.ts";
 import { verifyScriptInterpreters } from "./script-interpreters.ts";
 import { verifyScriptPins } from "./script-pins.ts";
@@ -386,8 +388,22 @@ async function executePhase(
         await wslProxy?.close();
       }
     }
+    const warming = warmProcessMonitor(
+      commandMonitorEnvironment(r.env, input.secretEnv),
+      deps.options.platform,
+      snapshotReporter(deps.options, input.runId),
+    );
+    // Bounded by itself and never rejects; the wait only adds that a stopped command stops at once.
+    const monitorReady = () =>
+      withDeadline(
+        warming,
+        60_000,
+        new ExecError("command_failed", "process_monitor_failed"),
+        signal,
+      );
     if (e.isolation.available && !directDocker && !outside) {
       const config = await phaseConfig(e, roots, phase);
+      await monitorReady();
       // SRT pins the ancestors of the host cwd's literal .git/hooks deny.
       // Anchor the fixed Git phases in scratch so that rule permits the setup mkdir.
       const hostCwd = phase && deps.options.platform === "darwin" ? r.temp : cwd;
@@ -585,6 +601,7 @@ async function executePhase(
       // command-home config can be edited by ordinary commands and is not in that plan.
       r.env.GIT_CONFIG_GLOBAL = win32.join(r.home, ".gitconfig");
     }
+    await monitorReady();
     e.state.stage = "dispatch";
     await dispatchReady(e, phase);
     // Outside the sandbox there is nothing to attribute a denial or a missing login to.
