@@ -11,7 +11,9 @@ import {
   useState,
 } from "react";
 import type { QuickAskScreenshot, QuickAskState } from "../../../shared/quick-ask.ts";
+import { BotMenu, QUICK_ASK_MENU_ID, quickAskOptionId } from "./BotMenu.tsx";
 import styles from "./quick-ask.module.css";
+import { useBotMention } from "./use-bot-mention.ts";
 
 const LAST_BOT_KEY = "pibot.quickAsk.botId";
 const OPEN_AFTER_SEND_KEY = "pibot.quickAsk.openAfterSend";
@@ -117,6 +119,15 @@ export function QuickAskSurface() {
     [state.bots, selectedBot?.id, chooseBot],
   );
 
+  const mention = useBotMention({
+    bots: state.bots,
+    text,
+    setText,
+    choose: chooseBot,
+    textarea: textareaRef,
+  });
+  const resetMention = mention.reset;
+
   // Keep outer floating window height synchronized with card content.
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -178,6 +189,7 @@ export function QuickAskSurface() {
     }
   }, [capturing, submitting, screenshot]);
 
+  const canPick = state.bots.length > 1;
   const canSend =
     state.ready &&
     Boolean(selectedBot) &&
@@ -209,6 +221,7 @@ export function QuickAskSurface() {
       });
       if (reply.ok) {
         setText("");
+        resetMention();
         setScreenshot(null);
         setErrorKey(null);
       } else {
@@ -219,10 +232,16 @@ export function QuickAskSurface() {
     } finally {
       setSubmitting(false);
     }
-  }, [canSend, selectedBot, text, openAfterSend, screenshot]);
+  }, [canSend, selectedBot, text, openAfterSend, screenshot, resetMention]);
 
   const onInputKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing) return;
+    if (!event.shiftKey && mention.onKey(event.key)) {
+      event.preventDefault();
+      // Esc closes the list only; the window's own Esc handler would hide the whole bar.
+      event.stopPropagation();
+      return;
+    }
     if (event.key === "Tab") {
       event.preventDefault();
       cycleBot(event.shiftKey ? -1 : 1);
@@ -238,47 +257,56 @@ export function QuickAskSurface() {
     <ThemeProvider theme={state.theme}>
       <div ref={frameRef} className={styles.frame}>
         <section className={styles.card} aria-label={t("quickAsk.label")}>
-          {state.bots.length > 0 && (
-            <fieldset className={styles.picker} aria-label={t("quickAsk.pickBot")}>
-              {state.bots.map((bot) => {
-                const selected = bot.id === selectedBot?.id;
-                return (
-                  <button
-                    key={bot.id}
-                    type="button"
-                    className={styles.botChip}
-                    data-selected={selected ? "true" : undefined}
-                    aria-pressed={selected}
-                    onClick={() => chooseBot(bot.id)}
-                  >
-                    <BotAvatar bot={bot} size={20} />
-                    <span className={styles.botName}>{bot.name}</span>
-                    {bot.kind === "agent" && (
-                      <span className={styles.agentTag}>{t("quickAsk.agentTag")}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </fieldset>
-          )}
-
           {!state.ready || !selectedBot ? (
             <p className={styles.unavailable} role="status">
               {t("quickAsk.unavailable")}
             </p>
           ) : (
             <div className={styles.inputWrap}>
-              <textarea
-                ref={textareaRef}
-                rows={1}
-                className={styles.textarea}
-                value={text}
-                disabled={submitting}
-                aria-label={t("quickAsk.label")}
-                placeholder={t("quickAsk.placeholder", { name: selectedBot.name })}
-                onChange={(event) => setText(event.target.value)}
-                onKeyDown={onInputKeyDown}
-              />
+              <div className={styles.askRow}>
+                <button
+                  type="button"
+                  className={styles.botChip}
+                  disabled={submitting || !canPick}
+                  aria-label={t("quickAsk.currentBot", { name: selectedBot.name })}
+                  aria-haspopup="listbox"
+                  aria-expanded={mention.open}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={mention.toggle}
+                >
+                  <BotAvatar bot={selectedBot} size={20} />
+                  <span className={styles.botName}>{selectedBot.name}</span>
+                </button>
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  className={styles.textarea}
+                  value={text}
+                  disabled={submitting}
+                  role="combobox"
+                  aria-label={t("quickAsk.label")}
+                  aria-autocomplete="list"
+                  aria-expanded={mention.open}
+                  aria-controls={mention.open ? QUICK_ASK_MENU_ID : undefined}
+                  aria-activedescendant={
+                    mention.open ? quickAskOptionId(mention.active) : undefined
+                  }
+                  placeholder={t(canPick ? "quickAsk.placeholderPick" : "quickAsk.placeholder", {
+                    name: selectedBot.name,
+                  })}
+                  onChange={(event) =>
+                    mention.onChange(event.target.value, event.target.selectionStart)
+                  }
+                  onCompositionStart={mention.onCompositionStart}
+                  onCompositionEnd={(event) =>
+                    mention.onCompositionEnd(
+                      event.currentTarget.value,
+                      event.currentTarget.selectionStart,
+                    )
+                  }
+                  onKeyDown={onInputKeyDown}
+                />
+              </div>
               {screenshot && (
                 <div className={styles.attachmentRow}>
                   <span className={styles.attachmentChip}>
@@ -303,6 +331,21 @@ export function QuickAskSurface() {
                 </div>
               )}
             </div>
+          )}
+
+          {mention.open && (
+            <BotMenu
+              bots={mention.choices}
+              active={mention.active}
+              onHover={mention.setActive}
+              onPick={mention.pick}
+              t={t}
+            />
+          )}
+          {mention.missing && canPick && (
+            <p className={styles.missing} role="status">
+              {t("quickAsk.noSuchBot", { name: mention.missing })}
+            </p>
           )}
 
           {errorKey && (
@@ -338,7 +381,15 @@ export function QuickAskSurface() {
               </label>
             </div>
             <div className={styles.footerRight}>
-              <span className={styles.hint}>{t("quickAsk.hint")}</span>
+              <span className={styles.hint}>
+                {t(
+                  mention.open
+                    ? "quickAsk.hintList"
+                    : canPick
+                      ? "quickAsk.hint"
+                      : "quickAsk.hintSingle",
+                )}
+              </span>
               <button
                 type="button"
                 className={styles.sendButton}

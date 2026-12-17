@@ -162,8 +162,8 @@ Click the gear at the bottom left to open Settings, and press Esc to return. You
 
 Press **Option + Space** (macOS) or **Alt + Space** (Windows, Linux) in any app and an input bar appears, so you can ask a Bot or external agent without switching to Pi Bot.
 
-1. Press Tab to switch Bots. It starts with the one you used last.
-2. Type your question and press Enter to send. Shift + Enter adds a line; Esc or the shortcut again closes the bar.
+1. It asks the Bot you used last; the name is shown left of the text. To ask another one, type @: keep typing to filter the list, choose with ↑ ↓ and press Enter. Clicking the name opens the same list.
+2. Type your question and press Enter to send. Shift + Enter adds a line; Esc or the shortcut again closes the bar (while the list is open, Esc closes the list first).
 
 - **Attach screen** captures the display the pointer is on and sends it with your message to the model that Bot uses. The capture includes every window and notification visible at that moment; you can remove it before sending. On macOS, Pi Bot needs the Screen Recording permission first.
 - **Open chat after sending** opens the main window for the reply and remembers your choice.

@@ -3,20 +3,27 @@ import { useNavigation, useRpc, useSettings, useWorkspace } from "@pibot/rendere
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { QuickAskBot, QuickAskState } from "../../../shared/quick-ask.ts";
 
+const firstLine = (value: string | undefined) =>
+  value?.trim().split("\n", 1)[0]?.trim().slice(0, 120) || undefined;
+
 function toQuickAskBots(bots: readonly Bot[]): QuickAskBot[] {
   return [...bots]
     .filter((bot) => !bot.archivedAt)
     .sort((a, b) => Number(b.isMain) - Number(a.isMain))
-    .map((bot) => ({
-      id: bot.id,
-      name: bot.name,
-      isMain: bot.isMain,
-      ...(bot.kind ? { kind: bot.kind } : {}),
-      avatarShape: bot.avatarShape,
-      avatarColor: bot.avatarColor,
-      avatarEyes: bot.avatarEyes,
-      ...(bot.avatarImage !== undefined ? { avatarImage: bot.avatarImage } : {}),
-    }));
+    .map((bot) => {
+      const description = firstLine(bot.description);
+      return {
+        id: bot.id,
+        name: bot.name,
+        isMain: bot.isMain,
+        ...(bot.kind ? { kind: bot.kind } : {}),
+        ...(description ? { description } : {}),
+        avatarShape: bot.avatarShape,
+        avatarColor: bot.avatarColor,
+        avatarEyes: bot.avatarEyes,
+        ...(bot.avatarImage !== undefined ? { avatarImage: bot.avatarImage } : {}),
+      };
+    });
 }
 
 /**

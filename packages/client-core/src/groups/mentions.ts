@@ -5,7 +5,10 @@ export function mentionQuery(text: string, caret: number): string | undefined {
   return /(?:^|[\s([{，。；：,;:])@([^@\n]*)$/u.exec(text.slice(0, caret))?.[1];
 }
 /** Current members whose name (or ID prefix) matches the typed `@query`. */
-export function mentionOptions(query: string, members: readonly Bot[]): Bot[] {
+export function mentionOptions<T extends Pick<Bot, "id" | "name" | "archivedAt">>(
+  query: string,
+  members: readonly T[],
+): T[] {
   const needle = query.toLocaleLowerCase();
   return members.filter(
     (b) => !b.archivedAt && (b.name.toLocaleLowerCase().includes(needle) || b.id.startsWith(query)),

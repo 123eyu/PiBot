@@ -24,23 +24,6 @@
   overflow: hidden;
 }
 
-.picker {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  margin: 0;
-  padding: 10px 12px 8px;
-  border: 0;
-  border-bottom: 1px solid var(--b1);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.picker::-webkit-scrollbar {
-  display: none;
-}
-
 .botChip {
   flex: none;
   display: inline-flex;
@@ -62,15 +45,12 @@
     color var(--dur-quick) var(--ease-out);
 }
 
-.botChip:hover {
+.botChip:hover:not(:disabled) {
   background: var(--hover);
 }
 
-.botChip[data-selected="true"] {
-  background: var(--prim);
-  border-color: var(--prim);
-  color: var(--onPrim);
-  font-weight: 600;
+.botChip:disabled {
+  cursor: default;
 }
 
 .botChip:focus-visible,
@@ -88,10 +68,76 @@
   white-space: nowrap;
 }
 
-.agentTag {
+.askRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+/* Lines the first line of text up with the 30px chip. */
+.askRow .textarea {
+  flex: 1;
+  min-width: 0;
+  margin-top: 1px;
+}
+
+.menu {
+  max-height: 252px;
+  padding: 6px;
+  border-top: 1px solid var(--b1);
+  overflow-y: auto;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.option[aria-selected="true"] {
+  background: var(--hover);
+}
+
+.optionName {
   flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.optionNote,
+.optionKey {
+  color: var(--text2);
+  font-family: inherit;
   font-size: var(--font-size-small);
-  opacity: 0.75;
+}
+
+.optionNote {
+  flex: 1;
+  min-width: 0;
+}
+
+.optionKey {
+  flex: none;
+}
+
+.missing {
+  margin: 0;
+  padding: 0 16px 10px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
 }
 
 .inputWrap {

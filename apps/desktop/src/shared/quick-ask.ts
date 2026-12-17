@@ -19,6 +19,8 @@ export const QuickAskBotSchema = z.strictObject({
   name: z.string().min(1).max(200),
   isMain: z.boolean(),
   kind: z.literal("agent").optional(),
+  /** First line of the Bot's own description, shown beside its name in the list. */
+  description: z.string().min(1).max(120).optional(),
   avatarShape: z.string().min(1).max(64),
   avatarColor: z.string().min(1).max(64),
   avatarEyes: z.string().min(1).max(64),
