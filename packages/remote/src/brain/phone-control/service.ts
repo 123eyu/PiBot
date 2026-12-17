@@ -9,6 +9,7 @@ import {
   type PhoneScreen,
 } from "@pibot/remote-contract";
 import type { PhoneControlSettingsRepo } from "../../store/index.ts";
+import { PhoneAppNames } from "./app-names.ts";
 
 /** A read this fresh is reused by the next judgement or step instead of asking the phone again. */
 const SCREEN_TTL_MS = 2_000;
@@ -35,6 +36,7 @@ export type PhoneChoice =
  * Pinky driver at start, the paired-app driver from its own module).
  */
 export class PhoneControlService {
+  readonly appNames = new PhoneAppNames();
   private readonly drivers = new Map<string, PhoneControlDriver>();
   private readonly screens = new Map<string, { screen: PhoneScreen; at: number }>();
   /** What each conversation was last shown of a phone: its element numbers mean that read. */
@@ -92,6 +94,7 @@ export class PhoneControlService {
 
   /** The Bot is about to read this screen's element numbers. */
   show(phone: string, conversation: string, screen: PhoneScreen) {
+    this.appNames.learn(phone, screen.app);
     const key = `${phone}\0${conversation}`;
     this.shown.delete(key);
     this.shown.set(key, screen);
@@ -214,6 +217,7 @@ export class PhoneControlService {
     );
     signal.throwIfAborted();
     const screen = hideBlockedApp(raw);
+    this.appNames.learn(choice.phone.id, screen.app);
     this.screens.set(choice.phone.id, { screen, at: Date.now() });
     // A driver may answer for "any phone" under the phone's real id.
     if (screen.phone !== choice.phone.id)

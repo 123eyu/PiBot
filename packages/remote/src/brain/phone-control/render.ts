@@ -7,6 +7,7 @@ import {
   type PhoneScreen,
 } from "@pibot/remote-contract";
 import { remoteEn, remoteZh } from "@pibot/remote-contract/i18n";
+import type { PhoneAppName } from "./app-names.ts";
 
 type Language = "zh" | "en";
 type Key = keyof typeof remoteZh & `remote.phoneControl.${string}`;
@@ -27,6 +28,8 @@ export function stepLabel(
   language: Language,
   step: PhoneAction,
   element: Pick<PhoneElement, "text" | "role"> | undefined,
+  /** What the app is called, when the step names it by its package id. */
+  appName?: PhoneAppName,
 ) {
   const target = clip(
     element?.text || (typeof step.target === "string" ? step.target : "") || element?.role || "?",
@@ -63,7 +66,7 @@ export function stepLabel(
       return phoneText(language, "remote.phoneControl.step.key", { key: step.key ?? "?" });
     case "open_app":
       return phoneText(language, "remote.phoneControl.step.openApp", {
-        app: clip(step.app ?? "?", 80),
+        app: clip(appName?.[language] ?? step.app ?? "?", 80),
       });
     case "back":
       return phoneText(language, "remote.phoneControl.step.back");

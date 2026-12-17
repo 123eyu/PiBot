@@ -342,7 +342,7 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
           `${UNTRUSTED}\n${statusLine(undefined, label, result)}${result.screen ? `\n${showScreen(context, choice.phone, result.screen)}` : ""}`,
         ),
         summary: ok
-          ? stepLabel(context.language, judgedStep.step, verdict.element)
+          ? stepLabel(context.language, judgedStep.step, verdict.element, judgedStep.appName)
           : say(context.language, "手机没有完成这一步", "The phone did not do this"),
         ...(ok ? {} : { isError: true }),
       };
@@ -525,7 +525,7 @@ function phoneCard(tool: PhoneTool, botName: (botId: string) => string): ToolCar
       ...steps.slice(0, 12).map(
         (step, index): ApprovalFact => ({
           kind: step.risks.length ? "warning" : "program",
-          value: stepLabel(language, step.step, step.element),
+          value: stepLabel(language, step.step, step.element, step.appName),
           ...(step.risks.length ? { risk: "danger" as const } : {}),
           label:
             steps.length > 1
@@ -553,7 +553,7 @@ function phoneCard(tool: PhoneTool, botName: (botId: string) => string): ToolCar
             },
           ]),
     ];
-    const listed = steps.map((step) => stepLabel(language, step.step, step.element));
+    const listed = steps.map((step) => stepLabel(language, step.step, step.element, step.appName));
     const why = [...new Set(steps.flatMap(({ step }) => (step.intent ? [step.intent] : [])))];
     return {
       step: phoneText(

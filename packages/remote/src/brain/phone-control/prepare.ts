@@ -19,6 +19,7 @@ import {
   phoneTools,
   resolvePhoneTarget,
 } from "@pibot/remote-contract";
+import type { PhoneAppName } from "./app-names.ts";
 import { phoneList } from "./render.ts";
 import type { PhoneChoice, PhoneControlService } from "./service.ts";
 
@@ -30,6 +31,8 @@ export interface JudgedStep {
   /** The element the step's target meant on the screen that was judged. */
   element?: Pick<PhoneElement, "id" | "role" | "text" | "at">;
   risks: PhoneRisk[];
+  /** For "open_app" with a package id: what the app is called. */
+  appName?: PhoneAppName;
 }
 
 /** What prepare saw; the card shows it and the executor compares the screen against it. */
@@ -275,7 +278,13 @@ export function phonePolicy(service: PhoneControlService) {
         ],
         prepared: {
           phone: choice.phone,
-          steps: verdict.steps,
+          steps: verdict.steps.map((step) => {
+            const appName =
+              step.step.action === "open_app"
+                ? service.appNames.find(choice.phone.id, step.step.app)
+                : undefined;
+            return appName ? { ...step, appName } : step;
+          }),
           risks: verdict.risks,
           app: screen.app,
           // An approval carries at most 1.4 MB of picture; a larger one is left off the card.
