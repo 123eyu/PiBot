@@ -334,7 +334,7 @@ export function createSandboxConfig(options: ExecOptions) {
       : [];
     // The self-check has no work folder and a short limit; the first real command opens them.
     if (isWinNative && roots.length)
-      await options.winNative?.openToolFolders?.(
+      await options.winNative?.openToolFolders(
         {
           folders: [
             ...automaticCommandPaths(

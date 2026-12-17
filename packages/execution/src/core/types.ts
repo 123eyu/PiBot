@@ -74,7 +74,8 @@ export interface ExecOptions {
   winNative?: {
     isEnabledForProbe(signal: AbortSignal): Promise<boolean>;
     onStageEvent?(event: import("../win-native/stage.ts").SrtWinStageEvent): void;
-    openToolFolders?(
+    /** Lets the sandbox account start the programs commands look for, once per folder. */
+    openToolFolders(
       request: { folders: readonly string[]; denyRead: readonly string[] },
       signal: AbortSignal,
     ): Promise<void>;

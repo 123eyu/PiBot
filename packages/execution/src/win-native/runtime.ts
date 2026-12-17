@@ -321,7 +321,7 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
       return withDeadline(
         granting,
         TOOL_FOLDERS_MS,
-        new ExecError("isolation_unavailable", "tool_folders_timeout"),
+        new ExecError("isolation_unavailable", "timeout"),
         signal,
       );
     },

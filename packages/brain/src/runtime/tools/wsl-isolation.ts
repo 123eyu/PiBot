@@ -96,6 +96,10 @@ export class WslIsolation {
     return this.native.isEnabledForProbe(signal);
   }
 
+  openNativeToolFolders(...args: Parameters<WslIsolation["native"]["openToolFolders"]>) {
+    return this.native.openToolFolders(...args);
+  }
+
   /** Synchronous snapshot of whether WSL2 isolation is currently verified active (populated at boot and on every status refresh). */
   isActiveSync(): boolean {
     return this.local.deps.platform === "win32" && this.lastStatus?.active === true;
