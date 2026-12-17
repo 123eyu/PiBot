@@ -740,7 +740,9 @@ export function finishShared(
       result.reason = reason;
       result.canRemember = false;
       delete result.grantScope;
-      result.commandNetwork = commandNetwork(input);
+      // Nothing enforces a site list without a sandbox, and execution refuses a run that asks for
+      // one; the card this answer came from already said the command can use the network.
+      if (!unsandboxed) result.commandNetwork = commandNetwork(input);
       return trace.result(result, "grant");
     };
     if (trustHolds(input, effect, false)) {
