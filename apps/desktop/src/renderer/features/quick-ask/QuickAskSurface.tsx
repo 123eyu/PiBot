@@ -99,6 +99,13 @@ export function QuickAskSurface() {
     );
   }, [state.bots, selectedBotId]);
 
+  // The first time, the window asks for focus before the Bot list has arrived and the input exists;
+  // after a failed send the input comes back from being disabled. Both need the cursor again.
+  const inputUsable = state.ready && Boolean(selectedBot) && !submitting;
+  useEffect(() => {
+    if (inputUsable) textareaRef.current?.focus();
+  }, [inputUsable]);
+
   const chooseBot = useCallback((botId: string) => {
     setSelectedBotId(botId);
     writeStorage(LAST_BOT_KEY, botId);
