@@ -165,7 +165,8 @@ This is a third-party program you install on the computer yourself; Pi Bot neith
 
 ### When you're asked, and how to stop
 
-- Each round starts with one question that names the Bot, the phone, what it will do and what it can see.
+- You're asked first: the card names the Bot, the phone and what this step does. After **Allow in this conversation**, ordinary steps by the same Bot on the same phone in the same conversation no longer ask.
+- To take it back, click the × on **Phone · not asking in this chat** by the message box on the computer, or tap the same line under **Tasks & controls** in the phone's chat. Tapping **Stop**, turning phone control off or restarting Pi Bot also ends it.
 - Sending, paying, ordering, deleting, calling, installing apps, opening external links and changing settings are each asked separately, and auto-approve mode doesn't answer them.
 - Bots never see or operate banking, wallet, payment, password manager or authenticator apps, and never type into password or verification code fields.
 - With the Android app, touching the screen pauses the Bot; tap **Continue** to go on, or **Stop** on the **Bot is operating this phone** bar at the top to end it.

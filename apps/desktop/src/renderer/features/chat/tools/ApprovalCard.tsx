@@ -679,8 +679,9 @@ function StandardApprovalCard({
     approval.risk !== "danger" &&
     !approval.connectorConsent &&
     !approval.searchDisclosure;
-  // The middle button is only ever "allow this round" (a phone's: this conversation); a folder, task or website scope is one of
-  // the "don't ask again" choices instead, so the card never has two ways to remember.
+  // The middle button is only ever "allow this round" (a phone's: this conversation); a folder,
+  // task or website scope is one of the "don't ask again" choices instead, so the card never has
+  // two ways to remember.
   const quickAllow =
     canQuickAllow && canAllowPhone
       ? {

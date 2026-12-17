@@ -82,6 +82,7 @@ Buttons:
 - **Allow**: allow just this once. To stop being asked about the same kind of action, tick **Remember this permission** first and pick the **Permission scope**, such as this folder or this website. Actions that must be confirmed every time don't offer it.
 - **Deny**: don't do it; the Bot finds another way or tells you it can't.
 - **Allow for this round** (for commands): don't ask again about this kind of action until this round ends. Risky, paid and sent-as-you steps still ask. Nothing is remembered.
+- **Allow in this conversation** (for operating a phone): in this conversation, this Bot no longer asks to read the screen, tap, type, swipe or open apps on this phone. Sending, paying, deleting, changing settings and similar steps still ask every time. To take it back, see [11 · Phone app](11-phone-app.md#let-a-bot-use-the-phone).
 
 ![Website approval card](../images/en/approval-web.png)
 
