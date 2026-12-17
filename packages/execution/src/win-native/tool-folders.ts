@@ -41,6 +41,18 @@ async function icacls(
 }
 
 /**
+ * Git for Windows puts only small starters on the search path (`…\\cmd`); the programs they start
+ * are in the folders beside it.
+ */
+async function programTree(path: string): Promise<string> {
+  if (win32.basename(path).toLowerCase() !== "cmd") return path;
+  const around = await readdir(win32.dirname(path)).catch(() => []);
+  return around.some((name) => /^(?:mingw64|mingw32|ucrt64|clangarm64)$/iu.test(name))
+    ? win32.dirname(path)
+    : path;
+}
+
+/**
  * Which folders of installed programs the sandbox account cannot read although commands look for
  * programs there: those inside the user's profile (Pi Bot's own Git and Node, Python's default
  * location, npm's global folder, nvm, …). Everything outside it is readable for every account.
@@ -57,7 +69,7 @@ export async function closedToolFolders(options: {
     if (found.size >= MAX_FOLDERS) break;
     // A version manager puts a link on the search path; the entry belongs on the real folder.
     const real = await realpath(folder).catch(() => undefined);
-    const path = real && normalizeLocalWindowsPath(real);
+    const path = real && normalizeLocalWindowsPath(await programTree(real));
     if (!path || found.has(path.toLowerCase())) continue;
     if (!isWindowsSameOrAncestor(profile, path)) continue;
     if (isProfileOrTempRoot(path, options.env) || isSystemOwnedWindowsPath(path, options.env))
@@ -70,7 +82,7 @@ export async function closedToolFolders(options: {
       )
     )
       continue;
-    const entries = await readdir(path).catch(() => []);
+    const entries = await readdir(real).catch(() => []);
     if (entries.some((name) => PROGRAM.test(name))) found.set(path.toLowerCase(), path);
   }
   return [...found.values()];

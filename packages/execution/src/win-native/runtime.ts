@@ -4,6 +4,7 @@ import { z } from "zod";
 import { withDeadline } from "../core/deadline.ts";
 import { ExecError } from "../core/types.ts";
 import { installWinNativeSandbox, uninstallWinNativeSandbox } from "./lifecycle.ts";
+import { markParentFolders, parentsInProfile } from "./parent-folders.ts";
 import type { SrtWinStageEvent } from "./stage.ts";
 import {
   inspectWinNativeSandbox,
@@ -17,6 +18,15 @@ import { closedToolFolders, grantToolFolder, revokeToolFolder } from "./tool-fol
 /** Several large folders on a slow disk; afterwards nothing is left to wait for. */
 const TOOL_FOLDERS_MS = 5 * 60_000;
 
+/** What one command needs to reach, before the sandbox's own per-command grants. */
+export interface CommandFolders {
+  /** The command search path. */
+  programs: readonly string[];
+  /** Work folders and other folders the command may read. */
+  roots: readonly string[];
+  denyRead: readonly string[];
+}
+
 const WinNativeStateSchema = z.strictObject({
   enabled: z.boolean().optional(),
   dismissed: z.boolean().optional(),
@@ -24,6 +34,8 @@ const WinNativeStateSchema = z.strictObject({
   lastError: z.string().optional(),
   /** Folders the sandbox account may read, so that turning the sandbox off can take it back. */
   toolFolders: z.array(z.string()).optional(),
+  /** Folders above those and above work folders, whose attributes it may see. */
+  parentFolders: z.array(z.string()).optional(),
 });
 
 type WinNativeState = z.infer<typeof WinNativeStateSchema>;
@@ -106,16 +118,25 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
   const ready = new Set<string>();
   let granting: Promise<void> = Promise.resolve();
   /**
-   * Opens the folders where commands find programs, once per folder. Isolation does not depend on
-   * it: without it a command only fails to find a program, so a refusal is recorded, not thrown.
+   * Opens the folders where commands find programs and marks the folders above everything a
+   * command may use, once per folder. Isolation does not depend on it: without it a command only
+   * fails to find a program or a script, so a refusal is recorded, not thrown.
    */
-  async function grantTools(request: { folders: readonly string[]; denyRead: readonly string[] }) {
+  async function prepareFolders(request: CommandFolders) {
     const env = options.env ?? process.env;
-    const folders = (await closedToolFolders({ env, ...request })).filter((it) => !ready.has(it));
-    if (!folders.length) return;
-    const finished = new Set((await readState(path)).toolFolders ?? []);
-    const before = finished.size;
-    for (const folder of folders) {
+    const tools = await closedToolFolders({
+      env,
+      folders: request.programs,
+      denyRead: request.denyRead,
+    });
+    const closed = tools.filter((folder) => !ready.has(folder));
+    const parents = parentsInProfile(env, [...request.roots, ...tools]).filter(
+      (folder) => !ready.has(folder),
+    );
+    if (!closed.length && !parents.length) return;
+    const state = await readState(path);
+    const finished = new Set(state.toolFolders ?? []);
+    for (const folder of closed) {
       try {
         await grantToolFolder(env, folder, finished.has(folder));
         finished.add(folder);
@@ -125,16 +146,32 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
       // A folder that refused once is not walked again before every command of this session.
       ready.add(folder);
     }
-    if (finished.size !== before)
-      await saveState(path, { ...(await readState(path)), toolFolders: [...finished] });
+    if (parents.length) {
+      await markParentFolders(env, parents, "add").catch(() =>
+        handleStageEvent({ kind: "failed", detail: "acl_failed" }),
+      );
+      for (const folder of parents) ready.add(folder);
+    }
+    const marked = new Set([...(state.parentFolders ?? []), ...parents]);
+    if (
+      finished.size !== (state.toolFolders?.length ?? 0) ||
+      marked.size !== (state.parentFolders?.length ?? 0)
+    )
+      await saveState(path, {
+        ...(await readState(path)),
+        toolFolders: [...finished],
+        parentFolders: [...marked],
+      });
   }
 
-  async function revokeTools(signal: AbortSignal) {
+  /** The folder may be gone; what is left names an account that is about to disappear. */
+  async function closeFolders(signal: AbortSignal) {
     const env = options.env ?? process.env;
-    for (const folder of (await readState(path)).toolFolders ?? [])
-      await revokeToolFolder(env, folder, signal).catch(() => {
-        // The folder may be gone; what is left names an account that is about to disappear.
-      });
+    const state = await readState(path);
+    for (const folder of state.toolFolders ?? [])
+      await revokeToolFolder(env, folder, signal).catch(() => undefined);
+    if (state.parentFolders?.length)
+      await markParentFolders(env, state.parentFolders, "remove", signal).catch(() => undefined);
     ready.clear();
   }
 
@@ -269,7 +306,7 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
       busy = true;
       try {
         // If the person then declines the Windows prompt, the next command grants them again.
-        await revokeTools(signal);
+        await closeFolders(signal);
         await uninstallWinNativeSandbox({
           platform: options.platform,
           resourcesDir: options.resourcesDir,
@@ -311,12 +348,9 @@ export function createWinNativeRuntime(options: WinNativeRuntimeOptions) {
      * Called while a command is prepared; only new folders cost anything. A cancelled command
      * stops waiting, but a started grant is finished: half of one would look complete.
      */
-    openToolFolders(
-      request: { folders: readonly string[]; denyRead: readonly string[] },
-      signal: AbortSignal,
-    ): Promise<void> {
+    openFolders(request: CommandFolders, signal: AbortSignal): Promise<void> {
       granting = granting
-        .then(() => grantTools(request))
+        .then(() => prepareFolders(request))
         .catch(() => handleStageEvent({ kind: "failed", detail: "acl_failed" }));
       return withDeadline(
         granting,

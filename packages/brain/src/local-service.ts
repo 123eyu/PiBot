@@ -535,8 +535,8 @@ export class LocalService {
                   isEnabledForProbe: (signal) =>
                     this.wslIsolation?.isNativeEnabledForProbe(signal) ?? Promise.resolve(false),
                   onStageEvent: (event) => this.wslIsolation?.recordNativeStageEvent(event),
-                  openToolFolders: (request, signal) =>
-                    this.wslIsolation?.openNativeToolFolders(request, signal) ?? Promise.resolve(),
+                  openFolders: (request, signal) =>
+                    this.wslIsolation?.openNativeFolders(request, signal) ?? Promise.resolve(),
                 },
               }
             : {}),

@@ -334,9 +334,9 @@ export function createSandboxConfig(options: ExecOptions) {
       : [];
     // The self-check has no work folder and a short limit; the first real command opens them.
     if (isWinNative && roots.length)
-      await options.winNative?.openToolFolders(
+      await options.winNative?.openFolders(
         {
-          folders: [
+          programs: [
             ...automaticCommandPaths(
               options.platform,
               options.env,
@@ -345,6 +345,7 @@ export function createSandboxConfig(options: ExecOptions) {
             ),
             ...(options.resourcesDir ? [join(options.resourcesDir, "bin")] : []),
           ],
+          roots: [...effectiveRoots, ...winAllowRead],
           denyRead: reads.denyRead,
         },
         signal,
