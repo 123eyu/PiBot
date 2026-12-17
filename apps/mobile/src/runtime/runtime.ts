@@ -34,7 +34,7 @@ import {
   StoredTopicsSchema,
   storeKeys,
 } from "../storage/phone-store.ts";
-import type { MobileStorage } from "../storage/state.ts";
+import { MAX_COMPUTERS, type MobileStorage } from "../storage/state.ts";
 import { ComputerSchema, PendingSchema } from "../storage/types.ts";
 import { reportLinkEvent } from "../transport/diagnostics.ts";
 import { createLenient } from "../transport/lenient.ts";
@@ -1176,6 +1176,9 @@ export class MobileRuntime {
   }
   async preparePair(qr: string, name: string) {
     this.cancelPair();
+    // Before the computer is contacted: it would list this phone as paired although the phone has
+    // no room left to save it.
+    if (this.state.devices.length >= MAX_COMPUTERS) throw new Error("device_limit");
     if (
       !this.foreground ||
       qr.length > 8192 ||

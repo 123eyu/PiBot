@@ -29,6 +29,7 @@ const pairingFailures = {
   identity_mismatch: "pairIdentityFailed",
   invalid_identity: "pairIdentityFailed",
   pair_cancelled: "pairWaiting",
+  device_limit: "deviceLimit",
 } as const;
 
 // The iOS Simulator has no camera feed, so use the same authenticated pairing code as a scan.
