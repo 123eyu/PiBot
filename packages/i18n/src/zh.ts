@@ -502,7 +502,7 @@ const common = {
   "settings.browserExtensionStatus.not_installed": "尚未检测到扩展",
   "settings.browserExtensionStatus.unsupported": "使用 Bot 浏览器",
   "settings.browserExtensionStatus.separate_data_dir":
-    "请在使用默认数据目录的已安装 Pi Bot 中注册浏览器扩展。",
+    "这是用单独数据目录运行的 Pi Bot（例如测试版），不会连接浏览器扩展。要用扩展，请打开正式安装的 Pi Bot。",
   "settings.browserExtensionStatus.other_instance":
     "浏览器扩展已连接到另一个 Pi Bot。点「在这里连接」可改为连接这里。",
   "settings.browserExtensionInstall": "打开商店页",

@@ -204,8 +204,8 @@ function buildSummary(
 }
 
 /**
- * Strict level-2 low-risk whitelist; never covers level 0/1/3, outside writes, arbitrary shell
- * commands, sends, trash, or danger. Sandboxed read-only/build-test commands are eligible only
+ * Strict level-2 low-risk whitelist; never covers level 0/1/3, outside writes, sends, trash, or
+ * danger. Sandboxed read-only/build-test commands are eligible only
  * when OS isolation is verified and there is no network, secret, or outside-workplace access.
  */
 function isAutoAllowEligible(
@@ -214,12 +214,21 @@ function isAutoAllowEligible(
   category: string,
   options?: { verifiedSandbox?: boolean; platform?: Platform },
 ): boolean {
+  // Outside the sandbox only the class rules cannot judge: policy marks it, and has already ruled
+  // out deleting, publishing, account tools, routines and anything read from other people.
+  const unknownOutside =
+    category === "run_command" &&
+    request.category === "run_command" &&
+    request.outsideSandbox === true &&
+    !!result.conversationCommand &&
+    !request.background &&
+    !request.stdin;
   const commandConfirm =
     category === "run_command" && result.reason === "sandbox_command_confirmation";
   if (
     result.decision !== "ask" ||
     result.risk !== "normal" ||
-    (result.reason !== "permission_ask" && !commandConfirm) ||
+    (result.reason !== "permission_ask" && !commandConfirm && !unknownOutside) ||
     result.outsideWrites?.length ||
     result.secretUses?.length ||
     result.facts.some((fact) => fact.risk === "danger") ||
@@ -244,6 +253,7 @@ function isAutoAllowEligible(
       !request.login &&
       !request.search
     );
+  if (unknownOutside) return true;
   if (category === "run_command")
     return (
       request.category === "run_command" &&
@@ -274,7 +284,9 @@ export const jev = Object.freeze({
       result.decision === "allow" &&
       (LEVEL_1_REASONS.has(result.reason) ||
         result.explanation.some((step) => step.axis === "intrinsic"));
-    if (isIntrinsicAllow) return result;
+    // A command that may leave the sandbox was proven harmless or allowed by the person; a second
+    // opinion must not bring back a question they already answered.
+    if (isIntrinsicAllow || (result.decision === "allow" && result.outsideAllowed)) return result;
     const isMandatoryConfirm =
       result.risk === "danger" ||
       result.reason === PUBLISH_COMMAND_REASON ||
@@ -290,7 +302,7 @@ export const jev = Object.freeze({
     if (LEVEL_1_REASONS.has(result.reason)) return result;
     // Pause optional auto-allow after reading untrusted content so injected instructions
     // cannot skip confirmation; warning labels and escalations remain active.
-    const afterUntrusted = options?.afterUntrusted === true;
+    const afterUntrusted = options?.afterUntrusted === true && !result.conversationCommand;
     try {
       const summary = buildSummary(request, result);
       const emptyAnswers: Record<string, JudgmentAnswer> = {};
@@ -399,6 +411,10 @@ export const jev = Object.freeze({
         };
         delete allowed.grantScope;
         delete allowed.scriptScope;
+        if (result.conversationCommand) {
+          allowed.outsideAllowed = true;
+          delete allowed.conversationCommand;
+        }
         return explainPolicyResult(allowed, "grant", JEV_AUTO_ALLOW_REASON, "allow");
       }
       const base =

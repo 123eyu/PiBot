@@ -80,6 +80,7 @@ export function createEvaluator(
       yolo: false,
       grants: [],
       conversationWebDomains: [],
+      conversationCommands: [],
       taskWebReadAllowed: false,
       rememberedWritePaths: undefined,
     });

@@ -44,6 +44,7 @@ export const permissionsZh = {
   "permissions.projectTrustScope": "信任项目文件夹 · {root}",
   "permissions.accountCliReadScope": "账号命令行只读（{program}）· {root}",
   "permissions.dockerProjectScope": "项目内容器运行 · {root}",
+  "permissions.outsideCommandScope": "不经沙箱运行 {command} · {root}",
   "permissions.outsideTlsScope": "Windows 沙箱外联网（{program}）· {root}",
   "approval.afterUntrusted": "这一步是在看了 {source} 之后要求的",
   "approval.concern.files": "文件",
@@ -267,6 +268,17 @@ export const permissionsZh = {
   "approval.allowStep": "只允许这一步",
   "approval.phoneConversationHint":
     "选「这个对话里都允许」后，这台手机上的看屏幕、点按、输入、滑动、打开 App 不再问你；发送、付款、删除、改设置仍然每次都问。",
+  "approval.allowKindAlways": "以后都允许",
+  "approval.allowJustOnce": "只允许这一次",
+  "approval.outsideCommandHint":
+    "选「以后都允许」后，这个 Bot 在这个文件夹里再运行 {command} 不再问你。可以在它的权限里收回。",
+  "approval.outsideCommandScripts": "项目或安装包里自带的脚本也会一起运行。",
+  "approval.commandConversationHint":
+    "Pi Bot 看不出它会改什么。它会用你的账号运行，能读写你的文件，也能联网。选「这个对话里都允许」后，同一个文件夹里用同样的程序不再问你；命令里直接写明的删除、发布仍然每次都问。",
+  "approval.commandConversationBadge": "沙箱外命令 · 本对话不再问",
+  "approval.commandConversationBadgeHint":
+    "{programs}：在沙箱外运行不再问你；命令里直接写明的删除、发布仍然每次都问。",
+  "approval.commandConversationAudit.takenBack": "收回了「这个对话里都允许在沙箱外运行」",
   "approval.phoneConversationTakeBack": "随时可以点输入框旁的标记收回。",
   "approval.phoneConversationTakeBackElsewhere": "随时可以在 Pi Bot 的这个对话里收回。",
   "approval.phoneConversationBadge": "手机操作 · 本对话不再问",
@@ -372,7 +384,7 @@ export const permissionsZh = {
     "自动批准开着，但这台电脑还没有同意直接运行普通命令。请在对话的自动批准说明中查看并确认这项同意。",
   "approval.yoloSkip.windowsCommand": "无法确认这条 Windows 命令的影响范围",
   "approval.yoloSkip.windowsRead": "这条 Windows 命令会读取工作文件夹之外的文件",
-  "approval.yoloSkip.other": "这类操作",
+  "approval.yoloSkip.other": "自动批准开着，但它不包括这类操作，所以要你点头。",
   "approval.connectorTitle": "{bot}想用 {name} 读取：{tool}",
   "approval.secretChanged": "密钥已在别处更新，需要重新确认。请刷新待审批请求。",
   "approval.error": "未能确认处理结果，请刷新后重试。",
@@ -860,6 +872,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "permissions.projectTrustScope": "Trusted project folder · {root}",
   "permissions.accountCliReadScope": "Signed-in CLI read-only ({program}) · {root}",
   "permissions.dockerProjectScope": "Project-only Docker · {root}",
+  "permissions.outsideCommandScope": "Run {command} without the sandbox · {root}",
   "permissions.outsideTlsScope": "Outside Windows sandbox ({program}) · {root}",
   "approval.afterUntrusted": "Requested after reading {source}",
   "approval.concern.files": "Files",
@@ -1096,6 +1109,19 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.allowStep": "Allow this step",
   "approval.phoneConversationHint":
     "With “Allow in this conversation”, reading the screen, tapping, typing, swiping and opening apps on this phone no longer ask. Sending, paying, deleting and changing settings still ask every time.",
+  "approval.allowKindAlways": "Always allow",
+  "approval.allowJustOnce": "Allow just once",
+  "approval.outsideCommandHint":
+    "With “Always allow”, this Bot no longer asks before running {command} in this folder. Take it back in its permissions.",
+  "approval.outsideCommandScripts":
+    "Scripts that come with the project or its packages run as well.",
+  "approval.commandConversationHint":
+    "Pi Bot can't tell what this changes. It runs as you: it can read and change your files and go online. With “Allow in this conversation”, the same programs in the same folder no longer ask. Deleting or publishing written in the command still asks every time.",
+  "approval.commandConversationBadge": "Commands · not asking in this chat",
+  "approval.commandConversationBadgeHint":
+    "{programs}: running outside the sandbox no longer asks. Deleting or publishing written in the command still asks every time.",
+  "approval.commandConversationAudit.takenBack":
+    "Took back “allow running outside the sandbox in this conversation”",
   "approval.phoneConversationTakeBack": "Take it back any time from the badge by the message box.",
   "approval.phoneConversationTakeBackElsewhere":
     "Take it back any time in this conversation in Pi Bot.",
@@ -1211,7 +1237,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "Auto-approve is on, but this computer has not agreed to run ordinary commands directly. Review this consent in the conversation’s Auto-approve confirmation.",
   "approval.yoloSkip.windowsCommand": "the effects of this Windows command cannot be verified",
   "approval.yoloSkip.windowsRead": "this Windows command reads files outside the working folders",
-  "approval.yoloSkip.other": "this kind of action",
+  "approval.yoloSkip.other":
+    "Auto-approve is on, but it does not cover this kind of action, so it needs your OK.",
   "approval.connectorTitle": "{bot} wants to use {name} to read: {tool}",
   "approval.secretChanged":
     "Secrets changed elsewhere and need confirmation again. Refresh pending approvals.",

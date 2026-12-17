@@ -254,6 +254,13 @@
   max-inline-size: 45%;
 }
 .composerModel:empty,
+/* Two chips may share this slot (auto-approve and a lasting answer): keep them apart when they wrap. */
+.composerYolo {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
 .composerYolo:empty {
   display: none;
 }

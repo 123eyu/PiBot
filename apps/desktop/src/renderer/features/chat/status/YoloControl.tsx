@@ -6,7 +6,7 @@ import { Button, Icon, IconButton, IconTile } from "@pibot/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { menuKeys, useMenuPopover } from "../../workspace/profile/use-menu-popover.ts";
 import { useGroupTopicArchive, useTopicArchive } from "../topics/use-topic-archive.ts";
-import { PhoneConsentBadge } from "./PhoneConsentBadge.tsx";
+import { ConversationConsentBadges } from "./ConversationConsentBadge.tsx";
 import { useConversationYolo } from "./use-conversation-yolo.ts";
 import { YoloBadgePlacement } from "./YoloBadgeHost.tsx";
 import { YoloConfirmation } from "./YoloConfirmation.tsx";
@@ -163,12 +163,15 @@ export function YoloControl({
   const [confirmingId, setConfirmingId] = useState<string>();
   const activeTargetId = conversationId ?? activeDraft?.draftId;
   const confirming = confirmingId !== undefined && confirmingId === activeTargetId;
-  // Auto-approve already covers ordinary phone steps; its own badge says so.
-  const phoneBadge = !state?.enabled && (
-    <PhoneConsentBadge peer={peer} conversationId={conversationId} />
+  const consentBadges = (
+    <ConversationConsentBadges
+      peer={peer}
+      conversationId={conversationId}
+      autoApprove={!!state?.enabled}
+    />
   );
   if (!state && !activeDraft && !archive.available && !confirming && !openProfile)
-    return phoneBadge || null;
+    return consentBadges;
   const enabled = state ? state.enabled : activeDraft ? activeDraft.enabled : undefined;
   const busy = action.busy || archive.busy || !!activeDraft?.disabled;
   const change = (next: boolean) => {
@@ -183,7 +186,7 @@ export function YoloControl({
   };
   return (
     <span className={styles.control}>
-      {phoneBadge}
+      {consentBadges}
       {enabled && (
         <YoloBadgePlacement>
           <span className={styles.badge} role="status" title={notice} data-yolo-badge>

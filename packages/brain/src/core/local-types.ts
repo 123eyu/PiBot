@@ -79,7 +79,12 @@ export interface ToolRunContext {
   /** Kernel-owned ingress boundary. Authorized contacts have no access to owner memory. */
   authorizedPerson?: boolean;
   /** Shared, monotonic runtime evidence, never accepted from model arguments. */
-  untrustedContent?: { seen: boolean; source?: string };
+  untrustedContent?: {
+    seen: boolean;
+    source?: string;
+    /** The run started with something other people wrote (a guest, a channel, a shared flow). */
+    external?: boolean;
+  };
   /** Personal folders of this computer, resolved once per run. */
   personalReadRoots?: Promise<readonly string[]>;
   /** What the conversation had read outside its folders when each pending call was first judged. */

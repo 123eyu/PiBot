@@ -91,6 +91,8 @@ export const policyExplanationZh = {
   "policy.reason.external_request_approval": "这是受授权联系人发起的操作，需要你确认这一次。",
   "policy.reason.external_request_owner_only": "只有主人可以执行此操作。请让主人在 Pi Bot 中操作。",
   "policy.reason.yolo_not_covered": "自动批准不管这一类，仍要你确认",
+  "policy.reason.conversation_command": "可以在这个对话里一次放行这类命令",
+  "policy.reason.conversation_command_allowed": "你已允许这个对话里在沙箱外运行这类命令",
   "policy.reason.conversation_phone": "可以在这个对话里一次放行这台手机的普通操作",
   "policy.reason.run_allowable": "这一类可以在这一轮里一次放行",
   "policy.reason.permission_always": "此类操作设为总是允许",
@@ -168,6 +170,7 @@ export const policyExplanationZh = {
     "检测到你的全局配置使用了私有软件源，首次使用需要你确认",
   "policy.reason.user_referenced": "这是你在本次对话里直接提供的文件（修改前已自动备份）",
   "policy.reason.task_preflight_granted": "已在本任务开始前的汇总卡片中批准（仅本次任务有效）",
+  "policy.reason.outside_look_only": "只查看，没有改动，在沙箱外运行",
   "policy.reason.project_folder_trusted":
     "你已允许这个 Bot 在该项目文件夹内自由工作（对外、付费和系统操作仍会问）",
   "policy.reason.workplace_artifact_open": "打开本次任务在工作文件夹里生成的产物文件",
@@ -499,6 +502,10 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.external_request_owner_only":
     "Only the owner can take this action. Ask the owner to do it in Pi Bot.",
   "policy.reason.yolo_not_covered": "Auto-approve does not cover this kind; it still needs you",
+  "policy.reason.conversation_command":
+    "Commands like this can be allowed for the rest of this conversation",
+  "policy.reason.conversation_command_allowed":
+    "You allowed commands like this outside the sandbox in this conversation",
   "policy.reason.conversation_phone":
     "Ordinary steps on this phone can be allowed for this conversation",
   "policy.reason.run_allowable": "This kind can be allowed for the rest of this round",
@@ -595,6 +602,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "File you directly shared in this task (automatically backed up before edits)",
   "policy.reason.task_preflight_granted":
     "Approved on this task’s upfront summary card (valid for this task only)",
+  "policy.reason.outside_look_only": "Only looked, changed nothing; ran outside the sandbox",
   "policy.reason.project_folder_trusted":
     "You trusted this Bot to work freely in this project folder (outward, paid, and system actions still ask)",
   "policy.reason.workplace_artifact_open":

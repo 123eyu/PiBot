@@ -547,6 +547,8 @@ export function auditSummary(
     case "yolo.changed":
       if (detail.reasonCode === "phone_conversation_taken_back")
         return t("approval.phoneConversationAudit.takenBack");
+      if (detail.reasonCode === "command_conversation_taken_back")
+        return t("approval.commandConversationAudit.takenBack");
       if (detail.reasonCode === "phone_conversation_stopped")
         return t("approval.phoneConversationAudit.stopped");
       if (detail.reasonCode === "yolo_unisolated_commands_on") return t("yolo.audit.unisolatedOn");

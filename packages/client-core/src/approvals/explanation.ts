@@ -1,5 +1,10 @@
 import { type createTranslator, policyReasonKey, type TranslationKey } from "@pibot/i18n";
-import { type Approval, CONVERSATION_PHONE, type PolicyStep } from "@pibot/protocol";
+import {
+  type Approval,
+  CONVERSATION_COMMAND,
+  CONVERSATION_PHONE,
+  type PolicyStep,
+} from "@pibot/protocol";
 import { auditReasonKeys } from "../audit/facts.ts";
 
 const reasonKeys: Record<string, TranslationKey> = {
@@ -43,6 +48,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   dispatch_auto_approve_offer: "policy.reason.dispatch_auto_approve_offer",
   yolo_not_covered: "policy.reason.yolo_not_covered",
   conversation_phone: "policy.reason.conversation_phone",
+  conversation_command: "policy.reason.conversation_command",
   run_allowable: "policy.reason.run_allowable",
   acp_create_confirm: "policy.reason.acp_create_confirm",
   settings_security_confirm: "policy.reason.settings_security_confirm",
@@ -119,6 +125,8 @@ const reasonKeys: Record<string, TranslationKey> = {
   user_referenced: "policy.reason.user_referenced",
   task_preflight_granted: "policy.reason.task_preflight_granted",
   project_folder_trusted: "policy.reason.project_folder_trusted",
+  conversation_command_allowed: "policy.reason.conversation_command_allowed",
+  outside_look_only: "policy.reason.outside_look_only",
   workplace_artifact_open: "policy.reason.workplace_artifact_open",
   after_untrusted_content: "policy.reason.after_untrusted_content",
   privilege_escalation_denied: "policy.reason.privilege_escalation_denied",
@@ -324,6 +332,20 @@ export function offersPhoneConversation(approval: Pick<Approval, "explanation" |
   );
 }
 
+/**
+ * What "allow in this conversation" on this card covers: operating the phone, or commands of this
+ * kind outside the sandbox. Undefined where it is not offered; old peers send neither mark.
+ */
+export function offersConversation(
+  approval: Pick<Approval, "explanation" | "risk">,
+): "phone" | "command" | undefined {
+  if (offersPhoneConversation(approval)) return "phone";
+  return approval.risk !== "danger" &&
+    approval.explanation?.some((step) => step.code === CONVERSATION_COMMAND)
+    ? "command"
+    : undefined;
+}
+
 export function approvalExplanation(
   approval: Pick<Approval, "explanation" | "draft"> &
     Partial<Pick<Approval, "isolation" | "windowsConsentOffer">>,
@@ -393,7 +415,8 @@ const WINDOWS_DELETE_SKIP_KEYS: ReadonlyArray<readonly [string, TranslationKey]>
  * of action auto-approve never answers, so the person does not think the switch is broken.
  */
 export function yoloNotCoveredText(
-  approval: Pick<Approval, "explanation" | "risk"> & Partial<Pick<Approval, "isolation">>,
+  approval: Pick<Approval, "explanation" | "risk"> &
+    Partial<Pick<Approval, "isolation" | "grantScope">>,
   t: ReturnType<typeof createTranslator>,
 ): string | undefined {
   const chain = approval.explanation ?? [];
@@ -401,8 +424,14 @@ export function yoloNotCoveredText(
   const codes = new Set(chain.map((step) => step.code));
   if (approval.risk !== "danger" && windowsMissingConsent(approval))
     return t("approval.yoloSkip.windowsConsent");
+  // A card that offers a lasting answer must not say the person is asked every time.
+  if (
+    approval.risk !== "danger" &&
+    (approval.grantScope?.kind === "outside_command" || offersConversation(approval))
+  )
+    return t("approval.yoloSkip.other");
   const deleteSkip = WINDOWS_DELETE_SKIP_KEYS.find(([code]) => codes.has(code))?.[1];
-  const kind: TranslationKey =
+  const kind: TranslationKey | undefined =
     deleteSkip ??
     (approval.risk === "danger"
       ? "approval.yoloSkip.danger"
@@ -422,6 +451,6 @@ export function yoloNotCoveredText(
                     ? "approval.yoloSkip.windowsCommand"
                     : codes.has("windows_unisolated") || codes.has("windows_ordinary_command")
                       ? "approval.yoloSkip.windows"
-                      : "approval.yoloSkip.other");
-  return t("approval.yoloSkip", { reason: t(kind) });
+                      : undefined);
+  return kind ? t("approval.yoloSkip", { reason: t(kind) }) : t("approval.yoloSkip.other");
 }

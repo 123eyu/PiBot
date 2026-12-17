@@ -83,6 +83,11 @@ function scopeText(
       });
     case "docker_project":
       return shared("permissions.dockerProjectScope", { root: scope.root });
+    case "outside_command":
+      return shared("permissions.outsideCommandScope", {
+        command: scope.shape,
+        root: scope.root,
+      });
     case "outside_tls":
       return shared("permissions.outsideTlsScope", {
         program: scope.program,

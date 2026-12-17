@@ -8,6 +8,7 @@ import { botLook } from "../conversations/model.ts";
 import { type ChatScope, scopeKey, scopeTarget } from "./controls/scope.ts";
 import { useBrowser } from "./controls/use-browser.ts";
 import { useChanges } from "./controls/use-changes.ts";
+import { useCommandConsent } from "./controls/use-command-consent.ts";
 import { useCompact } from "./controls/use-compact.ts";
 import { useGroupPlan, useGroupThreads } from "./controls/use-group-plan.ts";
 import { usePhoneConsent } from "./controls/use-phone-consent.ts";
@@ -39,6 +40,7 @@ export type ChatPage = {
   changes: ReturnType<typeof useChanges>;
   yolo: ReturnType<typeof useYolo>;
   phones: ReturnType<typeof usePhoneConsent>;
+  commands: ReturnType<typeof useCommandConsent>;
   mode: ReturnType<typeof useSendMode>;
   retry: ReturnType<typeof useRetry>;
   question: ReturnType<typeof useQuestion>;
@@ -82,6 +84,7 @@ export function useChatPage(kind: ChatScope["kind"], id: string, opened?: string
     changes = useChanges(scope),
     yolo = useYolo(scope, workplace.value?.folderId),
     phones = usePhoneConsent(scope),
+    commands = useCommandConsent(scope),
     mode = useSendMode(scope),
     retry = useRetry(scope),
     question = useQuestion(scope),
@@ -168,6 +171,7 @@ export function useChatPage(kind: ChatScope["kind"], id: string, opened?: string
     groupPlan.write.error,
     yolo.write.error,
     phones.write.error,
+    commands.write.error,
     mode.write.error,
     retry.action.error,
     question.action.error,
@@ -192,6 +196,7 @@ export function useChatPage(kind: ChatScope["kind"], id: string, opened?: string
     changes,
     yolo,
     phones,
+    commands,
     mode,
     retry,
     question,

@@ -1,13 +1,28 @@
 import type { ChatPeer } from "@pibot/client-core";
 import type { EventPayloads, Message } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import styles from "../chat.module.css";
 
 type Status = EventPayloads["chat.status"];
 interface Notice extends Pick<Status, "botId" | "conversationId" | "messageId" | "reconnecting"> {
   runId: string;
   part?: { current: number; total: number };
+}
+
+/**
+ * These notices sit above the message box, so each one moves the whole chat up by its height. Most
+ * clean-ups between two steps end within a fraction of a second: the line came and went before
+ * anyone could read it and the chat jumped twice.
+ */
+const SHOW_AFTER_MS = 600;
+function Lasting({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), SHOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return shown ? children : null;
 }
 
 // Capture before send returns IDs; display only after matching an actual visible message/run.
@@ -57,20 +72,17 @@ export function RunStatusNotice({ peer, messages }: { peer: ChatPeer; messages: 
         })
       : [];
   return visible.map((event) => (
-    <p
-      key={event.runId}
-      className={`${styles.notice} ${styles.band}`}
-      data-tone="info"
-      role="status"
-    >
-      {event.reconnecting
-        ? t("chat.reconnecting", {
-            attempt: event.reconnecting.attempt,
-            maxAttempts: event.reconnecting.maxAttempts,
-          })
-        : event.part
-          ? t("chat.compactingPart", event.part)
-          : t("chat.compacting")}
-    </p>
+    <Lasting key={event.runId}>
+      <p className={`${styles.notice} ${styles.band}`} data-tone="info" role="status">
+        {event.reconnecting
+          ? t("chat.reconnecting", {
+              attempt: event.reconnecting.attempt,
+              maxAttempts: event.reconnecting.maxAttempts,
+            })
+          : event.part
+            ? t("chat.compactingPart", event.part)
+            : t("chat.compacting")}
+      </p>
+    </Lasting>
   ));
 }

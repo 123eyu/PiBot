@@ -10,7 +10,7 @@ import {
   isolationReasonText,
   isWindowsDirectRunApproval,
   isWindowsRunDisclosureFact,
-  offersPhoneConversation,
+  offersConversation,
   systemServiceLabel,
   yoloNotCoveredText,
 } from "@pibot/client-core";
@@ -599,13 +599,22 @@ function StandardApprovalCard({
       false);
   const phoneStep = approval.category === "phone_control" && approval.risk !== "danger";
   // "Allow in this conversation" takes the place of the round on a phone card.
-  const canAllowPhone = !paused && offersPhoneConversation(approval);
+  const conversationOffer = paused ? undefined : offersConversation(approval);
+  const canAllowPhone = conversationOffer === "phone";
   const canAllowRound =
     !paused &&
-    !canAllowPhone &&
+    !conversationOffer &&
     approval.explanation?.some((step) => step.code === "run_allowable");
+  // Recoverable work outside the sandbox: "always" is a button of its own, not a checkbox.
+  const outsideCommand =
+    canRemember && approval.grantScope?.kind === "outside_command"
+      ? approval.grantScope
+      : undefined;
   const scopes = [
-    ...(!approval.connectorConsent && !approval.searchDisclosure && (canRemember || canPreauthorize)
+    ...(!approval.connectorConsent &&
+    !approval.searchDisclosure &&
+    !outsideCommand &&
+    (canRemember || canPreauthorize)
       ? [
           {
             id: "remember",
@@ -679,23 +688,29 @@ function StandardApprovalCard({
     approval.risk !== "danger" &&
     !approval.connectorConsent &&
     !approval.searchDisclosure;
-  // The middle button is only ever "allow this round" (a phone's: this conversation); a folder,
-  // task or website scope is one of the "don't ask again" choices instead, so the card never has
-  // two ways to remember.
+  // The middle button is "allow this round", "in this conversation" (a phone, or a command whose
+  // effect is unknown) or "always" (recoverable work outside the sandbox); a folder, task or
+  // website scope is one of the "don't ask again" choices instead.
   const quickAllow =
-    canQuickAllow && canAllowPhone
+    canQuickAllow && conversationOffer
       ? {
           label: t("approval.allowPhoneConversation"),
           disabled,
           onClick: () => void resolve("allow", false, true),
         }
-      : canQuickAllow && canAllowRound
+      : canQuickAllow && outsideCommand
         ? {
-            label: t("approval.allowRound"),
-            disabled: disabled || secretChanged || quoteChanged,
-            onClick: () => void resolve("allow", false, false, false, true),
+            label: t("approval.allowKindAlways"),
+            disabled,
+            onClick: () => void resolve("allow", true),
           }
-        : undefined;
+        : canQuickAllow && canAllowRound
+          ? {
+              label: t("approval.allowRound"),
+              disabled: disabled || secretChanged || quoteChanged,
+              onClick: () => void resolve("allow", false, false, false, true),
+            }
+          : undefined;
   const roundOnlyScope = scope?.id === "round";
   const allowLabel = t(
     retain && roundOnlyScope
@@ -708,7 +723,9 @@ function StandardApprovalCard({
             ? "routines.allowOnce"
             : canAllowPhone
               ? "approval.allowStep"
-              : "approval.allowOnce",
+              : conversationOffer
+                ? "approval.allowJustOnce"
+                : "approval.allowOnce",
   );
   const runAllow = () => void (retain && scope ? scope.run() : resolve("allow"));
   const displayTitle = hasPreflight
@@ -1097,6 +1114,20 @@ function StandardApprovalCard({
             {t("approval.phoneConversationTakeBack")}
           </p>
         )}
+        {conversationOffer === "command" && (
+          <p className={styles.context}>
+            {t("approval.commandConversationHint")}
+            {language === "zh" ? "" : " "}
+            {t("approval.phoneConversationTakeBack")}
+          </p>
+        )}
+        {outsideCommand && (
+          <p className={styles.context}>
+            {!outsideCommand.shape.startsWith("git ") &&
+              `${t("approval.outsideCommandScripts")}${language === "zh" ? "" : " "}`}
+            {t("approval.outsideCommandHint", { command: outsideCommand.shape })}
+          </p>
+        )}
         {!paused && !canAllowPhone && phoneStep && (
           <div className={styles.context}>
             <span>{t("approval.phoneControlAlwaysHint")}</span>{" "}
@@ -1118,8 +1149,10 @@ function StandardApprovalCard({
             {t(directRunRemember ? "approval.dangerReview" : "approval.danger")}
           </p>
         )}
-        {directRun && !windowsDirectRun && (
-          <p className={styles.risk}>{t("facts.value.outside_sandbox")}</p>
+        {directRun && !windowsDirectRun && conversationOffer !== "command" && (
+          <p className={approval.risk === "danger" ? styles.risk : styles.context}>
+            {t("facts.value.outside_sandbox")}
+          </p>
         )}
         {approval.searchDisclosure && (
           <p>
@@ -1247,7 +1280,7 @@ function StandardApprovalCard({
         {directRunRemember && (
           <small>{t("approval.directRunRememberHint", directRunRemember)}</small>
         )}
-        {!approval.connectorConsent && (canRemember || canPreauthorize) && (
+        {!approval.connectorConsent && !outsideCommand && (canRemember || canPreauthorize) && (
           <small>{approvalRememberHint(approval, canPreauthorize, t)}</small>
         )}
         {isRoutineCard && !canPreauthorize && approval.nonPreauthorizableReason && (

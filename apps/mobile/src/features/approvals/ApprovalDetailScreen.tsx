@@ -39,10 +39,11 @@ import { RiskTag } from "./RiskTag.tsx";
 import { SpecialApprovalControls } from "./SpecialApprovalControls.tsx";
 import { useApprovalDeadline } from "./use-approval-deadline.ts";
 import {
-  canAllowPhone,
+  CONVERSATION_HINT,
   canAllowRound,
   canPreauthorize,
   canRemember,
+  conversationOffer,
   needsSpecialReview,
   usePreflightSelection,
 } from "./use-approvals.ts";
@@ -225,7 +226,7 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
   const directRunRemember = deadline.paused ? undefined : approval.directRunRemember;
   const canFuture = !deadline.paused && canPreauthorize(approval);
   const canRound = canAllowRound(approval, deadline.paused);
-  const canPhone = canAllowPhone(approval, deadline.paused);
+  const offer = conversationOffer(approval, deadline.paused);
   const phoneStep = approval.category === "phone_control" && approval.risk !== "danger";
   // Comes with the round answer, so only where "allow this round" is offered.
   const consentOffer = canRound && approval.windowsConsentOffer === true;
@@ -277,7 +278,7 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                 paddingHorizontal: 16,
                 // Room for the floating glass bar, so the last line can scroll clear of it.
                 paddingBottom:
-                  132 + insets.bottom + (canRound || canPhone ? 48 : 0) + (canFuture ? 48 : 0),
+                  132 + insets.bottom + (canRound || offer ? 48 : 0) + (canFuture ? 48 : 0),
                 gap: 14,
               }}
             >
@@ -671,7 +672,7 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                       </View>
                     ) : canFuture ||
                       canRound ||
-                      canPhone ||
+                      offer ||
                       (!deadline.paused &&
                         (approval.conversationWebDomain || approval.taskWebRead)) ? null : (
                       <View
@@ -691,10 +692,10 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                         </Text>
                       </View>
                     )}
-                    {canPhone && (
+                    {offer && (
                       <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
                         <SheetText
-                          text={`${shared("approval.phoneConversationHint")}${language === "zh" ? "" : " "}${shared("approval.phoneConversationTakeBackElsewhere")}`}
+                          text={`${shared(CONVERSATION_HINT[offer])}${language === "zh" ? "" : " "}${shared("approval.phoneConversationTakeBackElsewhere")}`}
                         />
                       </View>
                     )}
@@ -761,7 +762,7 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                   onPress={() => void decide("allow", false, false, true)}
                 />
               )}
-              {canPhone && (
+              {offer && (
                 <Button
                   title={shared("approval.allowPhoneConversation")}
                   style={{ marginBottom: 8 }}
@@ -819,10 +820,8 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                             ? "approval.preflight.allowSelected"
                             : "approval.preflight.allowAll",
                         )
-                      : approval.connectorNetworkSite || canPhone
-                        ? shared(
-                            canPhone ? "approval.allowStep" : "connectors.network.allowRemember",
-                          )
+                      : approval.connectorNetworkSite || offer
+                        ? shared(offer ? "approval.allowStep" : "connectors.network.allowRemember")
                         : t(
                             remembered || deadline.paused || legacyDirectRun
                               ? "allow"

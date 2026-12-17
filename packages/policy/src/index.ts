@@ -135,6 +135,7 @@ export {
   type MemoryWriteOrigin,
   memoryWritePolicy,
 } from "./core/memory-write.ts";
+export { type ConversationCommand, outsideEffect } from "./core/outside-effect.ts";
 export { looksLikeKeyFile } from "./core/outside-read.ts";
 export {
   isLocalServiceHost,
@@ -147,11 +148,13 @@ export {
 export {
   automaticOutsidePatterns,
   automaticOutsideShape,
+  CONVERSATION_COMMAND_REASON,
   fixedOutsideCommand,
   LISTED_OUTSIDE_SANDBOX_REASON,
   type ListedFilter,
   LOCAL_SERVICE_REASON,
   listedOutsideFilters,
+  OUTSIDE_LOOK_REASON,
   OUTSIDE_SANDBOX_REASON,
   type OutsideSandboxFacts,
   soleInvokedProgram,

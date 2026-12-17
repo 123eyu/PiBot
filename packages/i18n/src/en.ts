@@ -542,7 +542,7 @@ const common = {
   "settings.browserExtensionStatus.not_installed": "Extension not detected yet",
   "settings.browserExtensionStatus.unsupported": "Uses Bot browser",
   "settings.browserExtensionStatus.separate_data_dir":
-    "The browser extension can be registered from the installed Pi Bot using its default data folder.",
+    "This Pi Bot runs with its own data folder (a test copy, for example), so it does not connect to the browser extension. To use the extension, open your installed Pi Bot.",
   "settings.browserExtensionStatus.other_instance":
     "The browser extension is connected to another Pi Bot. Choose Connect here to switch it to this one.",
   "settings.browserExtensionInstall": "Open store",

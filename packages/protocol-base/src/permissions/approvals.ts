@@ -293,9 +293,10 @@ export const ApprovalSchema = z
     (a) =>
       a.directRunRemember === undefined ||
       (a.category === "run_command" &&
-        a.risk === "danger" &&
-        !a.canRemember &&
-        (a.directRunRemember === false || (!a.routineRunId && !a.secretUses?.length))),
+        // Recoverable project work outside the sandbox may be remembered by kind instead.
+        (a.directRunRemember === false
+          ? !a.canRemember || a.risk === "normal"
+          : !a.canRemember && !a.routineRunId && !a.secretUses?.length)),
     "Invalid direct-run consent",
   )
   .refine(

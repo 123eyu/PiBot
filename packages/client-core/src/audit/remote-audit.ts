@@ -29,6 +29,7 @@ const phoneActions: Record<PhoneActionMethod, TranslationKey> = {
   "changes.checkpoints.restore": "activity.phone.restore",
   "conversations.yolo.set": "activity.phone.yolo",
   "conversations.phones.revoke": "activity.phone.phoneConsent",
+  "conversations.commands.revoke": "activity.phone.commandConsent",
   "topics.create": "activity.phone.topic",
   "topics.switch": "activity.phone.switchTopic",
   "topics.workplace.set": "activity.phone.workplace",

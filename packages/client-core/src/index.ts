@@ -1,5 +1,6 @@
 export {
   approvalExplanation,
+  offersConversation,
   offersPhoneConversation,
   policyStepText,
   yoloNotCoveredText,

@@ -140,6 +140,17 @@ export function TaskPanelSheet({
             />
           </>
         )}
+        {page.commands.allowed && (
+          <>
+            <Separator />
+            <OptionRow
+              title={shared("approval.commandConversationBadge")}
+              subtitle={shared("approval.phoneConversationRevoke")}
+              lead={<Icon name="terminal" color={colors.warn} size={18} />}
+              onPress={() => void page.commands.takeBack()}
+            />
+          </>
+        )}
         {page.workplace.enabled && (
           <>
             <Separator />

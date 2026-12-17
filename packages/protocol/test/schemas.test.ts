@@ -3854,6 +3854,18 @@ const methodCases = {
     badParams: { timeout: 100 },
     badResult: { running: "yes", baseUrl: custom.baseUrl, models: [] },
   },
+  "conversations.commands.get": {
+    params: { conversationId: id },
+    result: { conversationId: id, commands: [{ botId: id, programs: ["python"] }] },
+    badParams: { botId: id },
+    badResult: { conversationId: id, commands: [{ botId: id, programs: [] }] },
+  },
+  "conversations.commands.revoke": {
+    params: { conversationId: id },
+    result: { conversationId: id, commands: [] },
+    badParams: { botId: id },
+    badResult: { conversationId: id, commands: [{ botId: id, programs: [] }] },
+  },
   "conversations.phones.get": {
     params: { conversationId: id },
     result: { conversationId: id, phones: [{ botId: id, phoneId: "phone", phoneName: "Phone" }] },
@@ -5169,6 +5181,10 @@ const eventCases = {
   "providers.changed": { payload: {}, bad: { apiKey: "secret" } },
   "ui.navigate": { payload: { botId: id, tab: "permissions" }, bad: { botId: id, tab: "shell" } },
   "brain.status": { payload: { state: "ready" }, bad: { state: "running" } },
+  "conversations.commands.changed": {
+    payload: { conversationId: id, commands: [{ botId: id, programs: ["python"] }] },
+    bad: { conversationId: id, commands: [{ botId: id, programs: [] }] },
+  },
   "conversations.phones.changed": {
     payload: { conversationId: id, phones: [{ botId: id, phoneId: "phone", phoneName: "Phone" }] },
     bad: { conversationId: id, phones: [{ botId: id, phoneId: "" }] },

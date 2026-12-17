@@ -32,10 +32,11 @@ import {
 import { RiskTag } from "./RiskTag.tsx";
 import { useApprovalDeadline } from "./use-approval-deadline.ts";
 import {
-  canAllowPhone,
+  CONVERSATION_HINT,
   canAllowRound,
   canPreauthorize,
   canRemember,
+  conversationOffer,
   needsSpecialReview,
   usePreflightSelection,
 } from "./use-approvals.ts";
@@ -127,10 +128,10 @@ export function ApprovalCard({
 
   const secondaryLinks: { key: string; label: string; disabled?: boolean; onPress: () => void }[] =
     [];
-  const canPhone = !special && canAllowPhone(approval, deadline.paused);
+  const offer = special ? undefined : conversationOffer(approval, deadline.paused);
   // A tap or opening an app is neither undoable nor final, and the tag above names the phone.
   const phoneStep = approval.category === "phone_control" && approval.risk !== "danger";
-  if (canPhone) {
+  if (offer) {
     secondaryLinks.push({
       key: "phone",
       label: shared("approval.allowPhoneConversation"),
@@ -353,9 +354,9 @@ export function ApprovalCard({
             </View>
           )}
 
-          {canPhone && (
+          {offer && (
             <Text style={muted}>
-              {shared("approval.phoneConversationHint")}
+              {shared(CONVERSATION_HINT[offer])}
               {language === "zh" ? "" : " "}
               {shared("approval.phoneConversationTakeBackElsewhere")}
             </Text>
@@ -415,7 +416,7 @@ export function ApprovalCard({
           ) : (
             !!why &&
             !pi &&
-            !canPhone &&
+            !offer &&
             !approval.connectorNetworkSite && (
               <Text numberOfLines={3} style={muted}>
                 {why}
@@ -558,8 +559,8 @@ export function ApprovalCard({
                   numberOfLines={1}
                   style={[type.button, { color: colors.onPrim, fontWeight: "600" }]}
                 >
-                  {approval.connectorNetworkSite || canPhone
-                    ? shared(canPhone ? "approval.allowStep" : "connectors.network.allowRemember")
+                  {approval.connectorNetworkSite || offer
+                    ? shared(offer ? "approval.allowStep" : "connectors.network.allowRemember")
                     : t(
                         securitySettings
                           ? "approvalOpen"

@@ -280,6 +280,30 @@ export function outsideSandboxPermit(
       filters: [],
     });
   }
+  if (prepared.result.outsideAllowed && prepared.result.decision === "allow") {
+    // Policy allowed this run itself (folder trust, or a command that only looks).
+    if (
+      prepared.call.tool !== "run_command" ||
+      typeof input.command !== "string" ||
+      (input.cwd !== undefined && typeof input.cwd !== "string") ||
+      listing.strict
+    )
+      throw new ExecError("authorization_changed");
+    // A listed command has no block record; for any other the block it answers is spent now.
+    const filters = listedOutsideFilters(
+      input.command,
+      prepared.result.analysis,
+      listing.patterns,
+      listing.platform,
+    );
+    if (!filters && !registry?.consume({ command: input.command, cwd: input.cwd }, prepared.cwd))
+      throw new ExecError("authorization_changed");
+    return issueOutsideSandboxPermit({
+      command: input.command,
+      cwd: prepared.cwd,
+      filters: filters ?? [],
+    });
+  }
   const listed = prepared.result.reason === LISTED_OUTSIDE_SANDBOX_REASON;
   // Policy sends a program that needs the person's own login (gh, aws…) straight to
   // the outside-sandbox card. The person confirmed that outside run on the card, so it must not
@@ -296,8 +320,10 @@ export function outsideSandboxPermit(
     prepared.confirmedNow !== true ||
     prepared.result.decision !== "ask" ||
     (prepared.result.reason !== OUTSIDE_SANDBOX_REASON && !listed) ||
-    prepared.result.canRemember ||
-    prepared.result.grantScope ||
+    // Recoverable work may be remembered by its kind; nothing else on this card can be.
+    (prepared.result.grantScope
+      ? prepared.result.grantScope.kind !== "outside_command"
+      : prepared.result.canRemember) ||
     // A listed command has no block record to spend; its permit is still single-use.
     (!listed &&
       !fixed &&

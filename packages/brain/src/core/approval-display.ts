@@ -222,6 +222,14 @@ const warnings: Record<string, [string, string]> = {
     "已由本次任务开始前的一次确认覆盖",
     "Covered by the upfront confirmation for this task",
   ],
+  conversation_command_allowed: [
+    "你已允许这个对话里在沙箱外运行这类命令",
+    "You allowed commands like this outside the sandbox in this conversation",
+  ],
+  outside_look_only: [
+    "只查看，没有改动，在沙箱外运行",
+    "Only looked, changed nothing; ran outside the sandbox",
+  ],
   project_folder_trusted: ["已信任此项目文件夹的常规操作", "Covered by project folder trust"],
   workplace_artifact_open: [
     "打开当前工作文件夹内的产物文件",
@@ -631,7 +639,7 @@ function commandLeaf(program: string) {
  *   when substantive commands are present.
  */
 function describeCommandSequence(
-  commands: readonly { program: string }[],
+  commands: readonly { program: string; args?: readonly string[] }[],
 ): ApprovalPlainSummary["targetLabel"] {
   const nonEmpty = commands.filter((entry) => entry.program.trim().length > 0);
   if (!nonEmpty.length) return undefined;
@@ -639,7 +647,7 @@ function describeCommandSequence(
   const pool = nonDir.length ? nonDir : nonEmpty;
   const described = pool.map((entry) => ({
     leaf: commandLeaf(entry.program),
-    label: describeProgram(entry.program),
+    label: describeProgram(entry.program, entry.args),
   }));
   const unknown = described.find((entry) => !entry.label.known);
   if (unknown) {
