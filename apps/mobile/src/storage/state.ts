@@ -14,6 +14,9 @@ import { ComputerSchema, type LocalData, PendingSchema, type SecretData } from "
 const evidenceAuditKey = (id: string) => `outbox:${id}:evidence-export-audit`;
 const evidenceAuditQueue = z.array(GroupEvidenceExportSchema).max(100);
 
+/** Paired computers one phone keeps. */
+export const MAX_COMPUTERS = 16;
+
 export class MobileStorage {
   private tail: Promise<unknown> = Promise.resolve();
   readonly files: FileCache;
@@ -37,14 +40,14 @@ export class MobileStorage {
   async computers(): Promise<Computer[]> {
     return z
       .array(ComputerSchema)
-      .max(16)
+      .max(MAX_COMPUTERS)
       .parse((await this.data.get("registry")) ?? []);
   }
   savePair(pair: PairResult) {
     return this.serial(async () => {
       const computer = ComputerSchema.parse(pair.computer);
       const rows = await this.computers();
-      if (!rows.some((d) => d.id === computer.id) && rows.length >= 16)
+      if (!rows.some((d) => d.id === computer.id) && rows.length >= MAX_COMPUTERS)
         throw new Error("device_limit");
       // Do not overwrite a known identity with a new scan before its ownership is settled.
       if (rows.some((d) => d.id === computer.id)) throw new Error("pair_exists");
