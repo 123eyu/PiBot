@@ -135,7 +135,11 @@ export {
   type MemoryWriteOrigin,
   memoryWritePolicy,
 } from "./core/memory-write.ts";
-export { type ConversationCommand, outsideEffect } from "./core/outside-effect.ts";
+export {
+  type ConversationCommand,
+  outsideEffect,
+  windowsLiteralAnalysis,
+} from "./core/outside-effect.ts";
 export { looksLikeKeyFile } from "./core/outside-read.ts";
 export {
   isLocalServiceHost,

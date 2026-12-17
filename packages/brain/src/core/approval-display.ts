@@ -9,6 +9,9 @@ import {
   type PolicyResult,
   PUBLISH_COMMAND_REASON,
   USER_GLOBAL_REGISTRY_REASON,
+  WINDOWS_ORDINARY_COMMAND,
+  WINDOWS_REQUIRES_APPROVAL,
+  windowsLiteralAnalysis,
 } from "@pibot/policy";
 import {
   type Approval,
@@ -673,6 +676,33 @@ function describeCommandSequence(
   };
 }
 
+/** Runs on Windows itself, without a sandbox; the analysis then carries no program list. */
+function windowsDirect(result: PolicyResult) {
+  return (
+    result.reason === "windows_unisolated" ||
+    result.reason === WINDOWS_ORDINARY_COMMAND ||
+    result.reason === WINDOWS_REQUIRES_APPROVAL
+  );
+}
+
+/** Names what a direct Windows command does, or shows its own words where no name is known. */
+function describeWindowsCommand(
+  command: unknown,
+  redactor: { redact(text: string): string },
+): ApprovalPlainSummary["targetLabel"] {
+  if (typeof command !== "string") return undefined;
+  const commands = windowsLiteralAnalysis(command)?.commands;
+  if (
+    commands?.length &&
+    commands.every((entry) => describeProgram(entry.program, entry.args).known)
+  )
+    return describeCommandSequence(commands);
+  const line = redactor.redact(command).replace(/\s+/g, " ").trim();
+  if (!line) return undefined;
+  const shown = line.length > 160 ? `${line.slice(0, 160)}…` : line;
+  return { zh: shown, en: shown };
+}
+
 /** Builds a plain-language 4-concern summary shown above collapsible technical details. */
 export function buildApprovalPlainSummary(
   call: LocalToolCall,
@@ -769,7 +799,9 @@ export function buildApprovalPlainSummary(
     result.reason !== "outside_sandbox_once" &&
     result.reason !== "outside_sandbox_tls" &&
     result.reason !== "sandbox_outside_command" &&
-    result.reason !== "docker_access";
+    result.reason !== "docker_access" &&
+    // No snapshot covers what a program does elsewhere on this computer.
+    !(category === "run_command" && windowsDirect(result));
 
   const recommended: ApprovalPlainSummary["recommended"] =
     result.afterUntrustedSource && result.risk === "danger"
@@ -794,6 +826,8 @@ export function buildApprovalPlainSummary(
     };
   } else if (result.analysis?.commands.length) {
     targetLabel = describeCommandSequence(result.analysis.commands);
+  } else if (category === "run_command" && windowsDirect(result)) {
+    targetLabel = describeWindowsCommand(call.input.command, redactor);
   } else if (result.path?.path) {
     const leaf = auditLeaf(result.path.path, redactor).slice(0, 300);
     if (leaf) targetLabel = { zh: leaf, en: leaf };
