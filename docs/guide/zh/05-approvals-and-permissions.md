@@ -134,6 +134,10 @@ Bot 运行的命令默认关在沙箱里：只能写工作文件夹，看不到�
 | Linux | `bubblewrap` 和 `socat`，需要先装好（见 [1 · 安装](01-getting-started.md#linux)） |
 | Windows | 优先用 WSL2；开不了 WSL2 时用 Windows 原生沙箱；都用不了时不隔离，运行命令前多问你 |
 
+Linux 上缺少 `bubblewrap` 时，需要隔离的命令不会运行。打开 设置 › 权限，点「安装 bubblewrap」，装好后点「重新检测」。没有安装按钮时，请管理员先装好它：
+
+![Linux 上缺少 bubblewrap 时的权限页](../images/zh/linux-isolation-missing.png)
+
 命令被沙箱拦下时，Bot 会说明原因，并可以请你确认「直接运行一次（不受安全隔离限制）」。这类卡片每次都要你单独允许。不想看到这个选项，在 设置 › 权限 › 高级 打开「严格安全隔离」。打开后，以前保存的直接运行授权和清单暂不生效，外部 Agent 也不能不隔离运行。
 
 ![在沙箱外运行命令的危险操作确认卡](../images/zh/approval-outside-sandbox.png)
