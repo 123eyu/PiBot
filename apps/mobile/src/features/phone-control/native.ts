@@ -19,10 +19,17 @@ export interface PhoneControlStatus {
   accessibilityScreenshot: boolean;
   screenCaptureGranted: boolean;
   operating: boolean;
+  /**
+   * Android 13+ refuses the accessibility switch of apps installed from a file until the person
+   * allows "restricted settings". Judged by the install source, since the real flag is not readable.
+   */
+  restrictedSettings: "none" | "likely" | "unlikely";
 }
 
 export interface PhoneControlNative {
   status(signal?: AbortSignal): Promise<PhoneControlStatus>;
+  /** Android's App info page of Pi Bot. */
+  openAppDetails(): Promise<void>;
   openAccessibilitySettings(): Promise<void>;
   /**
    * `explain`: the person just turned the service on in Android Settings; say why it goes off
@@ -111,6 +118,7 @@ export function createNativePhoneControl(
     phoneControlStop,
     cancelPhoneControl,
     openAccessibilitySettings,
+    openAppDetails,
     disableAccessibilityService,
     requestScreenCapture,
     stopScreenCapture,
@@ -170,7 +178,14 @@ export function createNativePhoneControl(
         accessibilityScreenshot: raw.accessibilityScreenshot === true,
         screenCaptureGranted: raw.screenCaptureGranted === true,
         operating: raw.operating === true,
+        restrictedSettings:
+          raw.restrictedSettings === "likely" || raw.restrictedSettings === "unlikely"
+            ? raw.restrictedSettings
+            : "none",
       };
+    },
+    async openAppDetails() {
+      await openAppDetails?.();
     },
     async openAccessibilitySettings() {
       await openAccessibilitySettings?.();

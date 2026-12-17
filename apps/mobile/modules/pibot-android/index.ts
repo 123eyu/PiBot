@@ -68,7 +68,10 @@ export interface PibotAndroidModule {
     accessibilityScreenshot?: boolean;
     screenCaptureGranted: boolean;
     operating: boolean;
+    /** Android 13+: may the system refuse the accessibility switch until the person allows it? */
+    restrictedSettings?: "none" | "likely" | "unlikely";
   }>;
+  openAppDetails?(): Promise<void>;
   openAccessibilitySettings?(): Promise<void>;
   disableAccessibilityService?(hint: string | null, page: string | null): Promise<void>;
   requestScreenCapture?(

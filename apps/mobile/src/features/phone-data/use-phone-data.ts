@@ -1,6 +1,6 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { pibotAndroid } from "../../../modules/pibot-android/index.ts";
 import type { MobileKey } from "../../i18n/messages.ts";
 import { useMobileSelector, useRuntime } from "../../runtime/context.tsx";
@@ -17,6 +17,7 @@ import {
 import { nativeReadPages } from "./read-pages-native.ts";
 import { nativeSms, requestSmsRead } from "./sms-native.ts";
 import type { SmsShortcutStatus } from "./sms-shortcut.ts";
+import { useRestrictedGuide } from "./use-restricted-guide.ts";
 
 type SmsCaps = Awaited<ReturnType<NonNullable<typeof nativeSms>["capabilities"]>>;
 type ReadPageAccess = Record<"calls" | "notifications", "granted" | "denied" | "unsupported">;
@@ -45,42 +46,67 @@ export function usePhoneData() {
   const [shortcut, setShortcut] = useState<SmsShortcutStatus>();
   const [error, setError] = useState<MobileKey>();
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => {
-    if (!computerId) return;
-    let live = true;
-    void (async () => {
-      const [
-        nextPrefs,
-        nextLog,
-        nextMedia,
-        nextSms,
-        nextReadPages,
-        nextPhoneControl,
-        nextShortcut,
-      ] = await Promise.all([
-        readPhoneDataPrefs(runtime.storage.data, computerId),
-        readPhoneDataLog(runtime.storage.data, computerId),
-        nativeMedia.permission().catch(() => "denied" as const),
-        nativeSms?.capabilities().catch(() => undefined),
-        readPageAccess(),
-        runtime.phone.phoneControl?.status().catch(() => undefined),
-        runtime.phone.smsShortcut?.status().catch(() => undefined),
-      ]);
-      if (!live) return;
-      setPrefs(nextPrefs);
-      setLog(nextLog);
-      setMedia(nextMedia);
-      setSms(nextSms);
-      setReadPages(nextReadPages);
-      setPhoneControlState(nextPhoneControl);
-      setShortcut(nextShortcut);
-    })().catch(() => live && setError("phoneDataSaveFailed"));
-    return () => {
-      live = false;
-    };
-  }, [runtime, computerId]);
-  // Back from system Settings (photo access, SMS permission, notification access) shows the new state.
-  useFocusEffect(load);
+  const guide = useRestrictedGuide(),
+    guideReturned = guide.returned;
+  const load = useCallback(
+    (resumed = false) => {
+      if (!computerId) return;
+      let live = true;
+      void (async () => {
+        const [
+          nextPrefs,
+          nextLog,
+          nextMedia,
+          nextSms,
+          nextReadPages,
+          nextPhoneControl,
+          nextShortcut,
+        ] = await Promise.all([
+          readPhoneDataPrefs(runtime.storage.data, computerId),
+          readPhoneDataLog(runtime.storage.data, computerId),
+          nativeMedia.permission().catch(() => "denied" as const),
+          nativeSms?.capabilities().catch(() => undefined),
+          readPageAccess(),
+          runtime.phone.phoneControl?.status().catch(() => undefined),
+          runtime.phone.smsShortcut?.status().catch(() => undefined),
+        ]);
+        if (!live) return;
+        setPrefs(nextPrefs);
+        setLog(nextLog);
+        setMedia(nextMedia);
+        setSms(nextSms);
+        setReadPages(nextReadPages);
+        setPhoneControlState(nextPhoneControl);
+        if (resumed) guideReturned(nextPhoneControl);
+        setShortcut(nextShortcut);
+      })().catch(() => live && setError("phoneDataSaveFailed"));
+      return () => {
+        live = false;
+      };
+    },
+    [runtime, computerId, guideReturned],
+  );
+  // Back from system Settings (photo access, SMS permission, notification access) shows the new
+  // state. Settings is another app, so the screen keeps its focus and only AppState reports it.
+  useFocusEffect(
+    useCallback(() => {
+      let cancel = load();
+      const reload = (resumed: boolean) => {
+        cancel?.();
+        cancel = load(resumed);
+      };
+      const state = AppState.addEventListener("change", (next) => {
+        if (next === "active") reload(true);
+      });
+      // Android may connect the service a moment after the person is back.
+      const offConnected = runtime.phone.phoneControl?.onServiceConnected(() => reload(true));
+      return () => {
+        cancel?.();
+        state.remove();
+        offConnected?.();
+      };
+    }, [load, runtime]),
+  );
   const change = async (patch: Partial<PhoneDataPrefs>, ask?: () => Promise<boolean>) => {
     if (!computerId || busy) return;
     setBusy(true);
@@ -122,7 +148,10 @@ export function usePhoneData() {
           ? async () => {
               const pc = runtime.phone.phoneControl;
               if (!pc || !phoneControl?.supported) return false;
-              if (!phoneControl.accessibilityEnabled) await pc.openAccessibilitySettings();
+              if (!phoneControl.accessibilityEnabled) {
+                guide.leaveFor("accessibility");
+                await pc.openAccessibilitySettings();
+              }
               return true;
             }
           : async () => {
@@ -131,8 +160,20 @@ export function usePhoneData() {
               return true;
             },
       ),
-    openAccessibilitySettings: () =>
-      void runtime.phone.phoneControl?.openAccessibilitySettings().catch(() => undefined),
+    restrictedGuide: guide.view(phoneControl),
+    openRestrictedGuide: guide.open,
+    openAccessibilitySettings: () => {
+      guide.leaveFor("accessibility");
+      void runtime.phone.phoneControl
+        ?.openAccessibilitySettings()
+        .catch(() => setError("phoneDataSettingsFailed"));
+    },
+    openAppDetails: () => {
+      guide.leaveFor("app_info");
+      void runtime.phone.phoneControl
+        ?.openAppDetails()
+        .catch(() => setError("phoneDataSettingsFailed"));
+    },
     toggleScreenCapture: async () => {
       const pc = runtime.phone.phoneControl;
       if (!pc || busy) return;

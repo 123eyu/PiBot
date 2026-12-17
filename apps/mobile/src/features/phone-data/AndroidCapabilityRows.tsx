@@ -6,6 +6,7 @@ import { useText } from "../../runtime/context.tsx";
 import { useColors } from "../../theme/use-theme.ts";
 import { Button, Separator, Switch } from "../../ui/controls.tsx";
 import { SettingRow } from "../../ui/rows.tsx";
+import { RestrictedSettingsGuide } from "./RestrictedSettingsGuide.tsx";
 import type { usePhoneData } from "./use-phone-data.ts";
 
 // Each source says what it reads, not one shared sentence for both.
@@ -112,19 +113,30 @@ export function AndroidCapabilityRows({ data }: { data: ReturnType<typeof usePho
             alignItems: "flex-start",
           }}
         >
-          {!pc?.accessibilityEnabled && (
-            <Button
-              title={t("phoneControlOpenAccessibility")}
-              disabled={data.busy}
-              onPress={data.openAccessibilitySettings}
-            />
-          )}
+          {/* The expanded guide has its own buttons for both system pages. */}
+          {!pc?.accessibilityEnabled &&
+            (data.restrictedGuide === "hidden" || data.restrictedGuide === "link") && (
+              <Button
+                title={t("phoneControlOpenAccessibility")}
+                disabled={data.busy}
+                onPress={data.openAccessibilitySettings}
+              />
+            )}
+          <RestrictedSettingsGuide
+            step={data.restrictedGuide}
+            disabled={data.busy}
+            onOpen={data.openRestrictedGuide}
+            onAppInfo={data.openAppDetails}
+            onAccessibility={data.openAccessibilitySettings}
+          />
           {pc?.accessibilityScreenshot ? (
-            pc.accessibilityEnabled && (
-              <Text style={{ fontSize: 12.5, color: colors.text2 }}>
-                {t("phoneControlScreenshotAuto")}
-              </Text>
-            )
+            <Text style={{ fontSize: 12.5, color: colors.text2 }}>
+              {t(
+                pc.accessibilityEnabled
+                  ? "phoneControlScreenshotAuto"
+                  : "phoneControlScreenshotLater",
+              )}
+            </Text>
           ) : (
             <>
               <Text style={{ fontSize: 12.5, color: colors.text2 }}>

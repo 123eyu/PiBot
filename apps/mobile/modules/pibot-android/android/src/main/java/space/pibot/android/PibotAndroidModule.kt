@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -145,8 +146,14 @@ class PibotAndroidModule : Module() {
         "accessibilityScreenshot" to a11yShot,
         "screenCaptureGranted" to (if (a11yShot) enabled else PhoneScreenCapture.hasConsent()),
         "operating" to PibotAccessibilityService.isOperating(),
+        "restrictedSettings" to (if (enabled) "none" else restrictedSettings(ctx)),
       )
     }
+    // App info, where Android 13+ keeps "Allow restricted settings" for apps installed from a file.
+    AsyncFunction("openAppDetails") {
+      val details = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+      context.startActivity(details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("openAccessibilitySettings") {
       val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       context.startActivity(intent)
@@ -436,6 +443,24 @@ class PibotAndroidModule : Module() {
       false
     } catch (_: RuntimeException) {
       false
+    }
+  }
+
+  /**
+   * Whether Android may refuse to turn the accessibility service on ("Restricted setting"). The real
+   * flag is a hidden app-op that apps cannot read, so this goes by how Pi Bot was installed:
+   * "likely" from a file or an unknown source, "unlikely" from a store, "none" before Android 13.
+   */
+  private fun restrictedSettings(ctx: Context): String {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "none"
+    return try {
+      val source = ctx.packageManager.getInstallSourceInfo(ctx.packageName)
+      val store =
+        source.packageSource == PackageInstaller.PACKAGE_SOURCE_STORE ||
+          source.installingPackageName == "com.android.vending"
+      if (store) "unlikely" else "likely"
+    } catch (_: PackageManager.NameNotFoundException) {
+      "likely"
     }
   }
 
