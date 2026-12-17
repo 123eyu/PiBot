@@ -46,5 +46,9 @@ export function useConversationPhones(peer: ChatPeer | null | undefined, convers
     },
     [peer, conversationId],
   );
-  return { phones: state?.conversationId === conversationId ? state.phones : [], revoke };
+  // A draft chat has neither a conversation nor a state yet, so the two ids alone would "match".
+  return {
+    phones: state && state.conversationId === conversationId ? state.phones : [],
+    revoke,
+  };
 }
