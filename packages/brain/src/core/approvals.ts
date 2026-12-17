@@ -972,6 +972,7 @@ export class ApprovalService {
     const approval = transaction(deps.db, () => {
       const value = this.repo.create(
         redactValue(input, deps.redactor) as Parameters<ApprovalsRepo["create"]>[0],
+        card?.waitMs,
       );
       this.audit.append({
         botId: context.botId,

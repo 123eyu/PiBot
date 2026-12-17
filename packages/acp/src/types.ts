@@ -255,6 +255,7 @@ export interface AcpRuntimePort {
 
 export interface AcpClientPort {
   elicitation?: boolean;
-  request(method: string, params: unknown, signal?: AbortSignal): Promise<unknown>;
+  /** `waitMs`: how long a person may take, when the request outlives the usual limit. */
+  request(method: string, params: unknown, signal?: AbortSignal, waitMs?: number): Promise<unknown>;
   notify(notification: SessionNotification): Promise<void>;
 }

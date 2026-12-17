@@ -94,7 +94,7 @@ Buttons:
 
 ### If you didn't get to it
 
-If a card in a chat isn't answered within 10 minutes, the task pauses and waits for you (shortly before that, a paired phone gets one reminder), and continues from the same place once you answer. If a card is out of date, use **Ask … to redo it**; if it timed out, **Handle it now**. Both only put a sentence in the message box for you to send.
+If a card in a chat isn't answered within 10 minutes, the task pauses and waits for you (shortly before that, a paired phone gets one reminder), and continues from the same place once you answer. A request an external agent such as Codex or Claude Code makes in its own chat or group task waits up to 24 hours, and the agent carries on as soon as you answer. If a card is out of date, use **Ask … to redo it**; if it timed out, **Handle it now**. Both only put a sentence in the message box for you to send.
 
 Approvals from routines go to the Inbox and are denied automatically after 24 hours. A message you send while an approval is pending is sent as a new request once the approval is handled.
 

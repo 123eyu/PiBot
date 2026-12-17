@@ -11,6 +11,7 @@ import {
   type ChatRun,
   type ExternalAgentRunHost,
   type LocalService,
+  RoutineClock,
   resolveRunWorkplace,
   restrictRunMemory,
   runPermissions,
@@ -484,6 +485,7 @@ export async function runExternalAgent(
   let handback: import("../delegation/delegations.ts").DelegationOutcome | undefined;
   let watching = false;
   let budgeted = false;
+  let turnClock: RoutineClock | undefined;
   let promptingCodex = false;
   let processKey: { botId: string; conversationId: string } | undefined;
   let bridgeTurn: ReturnType<ExternalAgentsService["bridge"]["begin"]> | undefined;
@@ -971,12 +973,25 @@ export async function runExternalAgent(
     // execution limit; then it is cancelled like a stop and reported as the limit. A routine's
     // limit is its own clock (maximum duration, paused while an approval waits), which stops the
     // run like Stop and is reported by the routine as its time limit.
-    const deadline = run.routine
-      ? undefined
-      : AbortSignal.timeout(Math.max(60, limits.activeSeconds) * 1000);
-    const expired = new Promise<"expired">((resolve) =>
-      deadline?.addEventListener("abort", () => resolve("expired"), { once: true }),
-    );
+    // Waiting for the person's answer is not the agent's working time, so it stops this clock too.
+    const expired = new Promise<"expired">((resolve) => {
+      if (run.routine) return;
+      const clock = new RoutineClock(Math.max(60, limits.activeSeconds) * 1000, () =>
+        resolve("expired"),
+      );
+      turnClock = clock;
+      const budget = context.executionClock;
+      context.executionClock = {
+        pause: (reason) => {
+          budget?.pause(reason);
+          clock.pause(reason);
+        },
+        resume: (reason) => {
+          budget?.resume(reason);
+          clock.resume(reason);
+        },
+      };
+    });
     // Every prompt of this turn (the message, then each queued follow-up) stops the same way.
     const key = processKey;
     /** Every prompt's answer: tokens and cost add up over the message and its follow-ups. */
@@ -1323,6 +1338,7 @@ export async function runExternalAgent(
       // After the turn's changes were recorded; later calls with its token are refused.
       if (processKey && bridgeTurn) service.bridge.end(processKey, bridgeTurn);
       if (processKey) service.releaseProcess(processKey);
+      turnClock?.dispose();
       if (budgeted) local?.budgets.end(context);
       replies.interruptAdditions();
     } finally {

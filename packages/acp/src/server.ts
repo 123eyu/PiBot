@@ -226,7 +226,7 @@ export function createAcpAgent(options: AcpAgentOptions): {
     const caps = params.clientCapabilities;
     clientPort = {
       elicitation: caps?.elicitation?.form != null,
-      request: (method, value, requestSignal) => {
+      request: (method, value, requestSignal, waitMs) => {
         if (
           method !== methods.client.session.requestPermission &&
           method !== methods.client.elicitation.create
@@ -235,7 +235,7 @@ export function createAcpAgent(options: AcpAgentOptions): {
         const permissionSignal = AbortSignal.any([
           ...(requestSignal ? [requestSignal] : []),
           lifetime.signal,
-          AbortSignal.timeout(options.runTimeoutMs ?? 600_000),
+          AbortSignal.timeout(options.runTimeoutMs ?? waitMs ?? 600_000),
         ]);
         permissionSignal.throwIfAborted();
         const bytes = Buffer.byteLength(JSON.stringify(value));

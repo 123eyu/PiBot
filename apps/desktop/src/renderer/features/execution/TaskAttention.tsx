@@ -1,3 +1,4 @@
+import { approvalCountdown } from "@pibot/client-core";
 import { GroupWorkflowDecisionSchema, type InboxItem } from "@pibot/protocol";
 import { useNavigation, useSettings, useWorkspace } from "@pibot/renderer-kit";
 import { Button, Icon, OneLineText } from "@pibot/ui";
@@ -34,8 +35,11 @@ function TimeLeft({ expiresAt }: { expiresAt: string }) {
     return () => window.clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 1000));
-  const countdown = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  return <time dateTime={expiresAt}>{t("execution.attentionTime", { countdown })}</time>;
+  return (
+    <time dateTime={expiresAt}>
+      {t("execution.attentionTime", { countdown: approvalCountdown(seconds) })}
+    </time>
+  );
 }
 
 export function TaskAttention({

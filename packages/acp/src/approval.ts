@@ -18,6 +18,13 @@ export interface ApprovalBridge {
   turnSignal: AbortSignal;
 }
 
+/**
+ * Pi Bot ends its own card (answered elsewhere, expired, stopped) and that withdraws the editor's.
+ * This is only the longest a card can stay open; a shorter limit here failed the whole turn while
+ * an external agent's request was still waiting for the person.
+ */
+const APPROVAL_WAIT_MS = 86_400_000;
+
 export function pibotConfirmationUpdate(toolCallId: string, locale: "zh" | "en"): SessionUpdate {
   return {
     sessionUpdate: "tool_call_update",
@@ -69,6 +76,7 @@ export async function bridgeApproval(bridge: ApprovalBridge, approval: AcpApprov
           ],
         },
         permissionSignal,
+        APPROVAL_WAIT_MS,
       ),
     async (raw) => {
       const outcome = permissionOutcome.parse(raw);

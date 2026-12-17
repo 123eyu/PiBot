@@ -174,7 +174,11 @@ export async function authorizeDelegatedAction(
       undefined,
       undefined,
       undefined,
-      { title: options.title, facts: requestedFacts(call, result) },
+      {
+        title: options.title,
+        facts: requestedFacts(call, result),
+        ...ownTurnWait(context, options.cardContext),
+      },
     );
     if (status !== "allowed") return { allowed: false, reason: status };
     scope.signal.throwIfAborted();
@@ -375,7 +379,7 @@ export async function askForUnmappedAction(
       undefined,
       undefined,
       undefined,
-      { title: options.title },
+      { title: options.title, ...ownTurnWait(context, options.cardContext) },
     );
     if (status !== "allowed") return { allowed: false, reason: status };
     scope.signal.throwIfAborted();
@@ -384,6 +388,18 @@ export async function askForUnmappedAction(
       ? { allowed: false, reason: after.reason }
       : { allowed: true, reason: "approved" };
   });
+}
+
+const OWN_TURN_WAIT_MS = 86_400_000;
+
+/**
+ * A Pi Bot run pauses on an unanswered card and continues from the late answer. An agent cannot be
+ * resumed that way, but it waits inside its own request, so the card stays open as long as a
+ * routine's does instead of being refused while the person is away. A hand-off keeps the usual
+ * wait (it holds up the delegating run), and a routine has its own.
+ */
+function ownTurnWait(context: ToolRunContext, card: ToolRunContext | undefined) {
+  return card || context.routineRunId ? {} : { waitMs: OWN_TURN_WAIT_MS };
 }
 
 /**
