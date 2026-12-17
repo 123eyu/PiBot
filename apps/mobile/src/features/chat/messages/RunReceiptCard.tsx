@@ -52,6 +52,7 @@ function isQuietReceipt(receipt: RunReceipt) {
       actions.delegated ||
       actions.blocked ||
       actions.outsideSandbox ||
+      actions.outsideSandboxCommands ||
       actions.sandboxScanBlocked ||
       receipt.childTasks.total ||
       memories?.total

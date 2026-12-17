@@ -136,7 +136,10 @@ export async function executeRunCommand(
       secretEnv,
       ...(skillEnv ? { skillEnv } : {}),
       allowUnisolated,
-      auditFields: commandAudit,
+      auditFields: {
+        ...commandAudit,
+        ...(allowUnisolated || windowsUnisolated ? { isolated: false } : {}),
+      },
       signal,
     });
     return wslFallback ? { ...result, details: { ...result.details, isolated: false } } : result;
@@ -299,6 +302,7 @@ export async function executeRunCommand(
     runtime.auditCommand("finished", "Secret output withheld / 秘密输出已扣留", {
       ...commandAudit,
       exitCode: result.exitCode,
+      ...(allowUnisolated || windowsUnisolated ? { isolated: false } : {}),
       reasonCode: SECRET_OUTPUT_WITHHELD,
     });
     return { text: SECRET_OUTPUT_WITHHELD, isError: true };
@@ -316,9 +320,12 @@ export async function executeRunCommand(
       toolCallId: prepared.call.id,
       exitCode: result.exitCode,
       durationMs: result.durationMs,
+      // Keep outsideSandbox on the finished record too so receipts and activity tallies read it
+      // directly from exec.finished rather than missing commands that ran outside isolation.
+      ...(outsideSandbox ? { outsideSandbox: true as const } : {}),
       ...(result.isolationBackend === "wsl" || result.isolationBackend === "srt_win"
         ? { isolated: true, isolationBackend: result.isolationBackend }
-        : windowsUnisolated
+        : allowUnisolated || windowsUnisolated
           ? { isolated: false }
           : {}),
       timedOut: result.timedOut,

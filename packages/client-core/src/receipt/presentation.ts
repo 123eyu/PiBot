@@ -105,6 +105,7 @@ export function receiptMustShow(r: RunReceipt) {
     r.outcome !== "done" ||
     !!r.budgetRaise ||
     !!r.actions.outsideSandbox ||
+    !!r.actions.outsideSandboxCommands ||
     receiptAttention(r) > 0 ||
     (!!r.delivery && r.delivery.status !== "passed") ||
     (r.groupExecution?.kind === "plan" && !!r.groupExecution.acceptanceRelaxed) ||
@@ -174,7 +175,16 @@ export function receiptSummaryChips(r: RunReceipt, t: T): ReceiptChip[] {
   };
   add("files", r.outputs.filesTotal, "receipt.chip.files");
   add("commands", r.actions.commands, "receipt.chip.commands");
-  if ((r.actions.outsideSandbox ?? 0) > 0)
+  if ((r.actions.outsideSandboxCommands ?? 0) > 0) {
+    const outsideCount = r.actions.outsideSandboxCommands ?? 0;
+    chips.push({
+      id: "outsideSandbox",
+      text: t("receipt.lineOutsideCommands", {
+        count: outsideCount < 1000 ? outsideCount : grouped(outsideCount),
+      }),
+      tone: "warn",
+    });
+  } else if ((r.actions.outsideSandbox ?? 0) > 0)
     chips.push({ id: "outsideSandbox", text: t("receipt.chip.outsideSandbox"), tone: "warn" });
   add("approvals", r.approvals.asked, "receipt.chip.approvals");
   add("delivered", r.outputs.attachments, "receipt.chip.delivered");
@@ -250,7 +260,16 @@ export function receiptChips(r: RunReceipt, t: T): ReceiptChip[] {
   );
   add("files", r.outputs.filesTotal, "receipt.chip.files");
   add("commands", r.actions.commands, "receipt.chip.commands");
-  if ((r.actions.outsideSandbox ?? 0) > 0)
+  if ((r.actions.outsideSandboxCommands ?? 0) > 0) {
+    const outsideCount = r.actions.outsideSandboxCommands ?? 0;
+    chips.push({
+      id: "outsideSandbox",
+      text: t("receipt.lineOutsideCommands", {
+        count: outsideCount < 1000 ? outsideCount : grouped(outsideCount),
+      }),
+      tone: "warn",
+    });
+  } else if ((r.actions.outsideSandbox ?? 0) > 0)
     chips.push({ id: "outsideSandbox", text: t("receipt.chip.outsideSandbox"), tone: "warn" });
   add("approvals", r.approvals.asked, "receipt.chip.approvals");
   add("delivered", r.outputs.attachments, "receipt.chip.delivered");

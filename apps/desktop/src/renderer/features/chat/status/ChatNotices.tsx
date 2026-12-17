@@ -187,7 +187,7 @@ export const ChatNoticeLine = memo(function ChatNoticeLine({
       reason === "linux_socat_missing" ||
       reason === "linux_userns_restricted"
     )
-      return <CommandProtectionCard reason={reason} />;
+      return <CommandProtectionCard reason={reason} className={styles.noticeCard} />;
     return (
       <section className={approvalStyles.approval} aria-label={t("office.convertHelp.title")}>
         <header>

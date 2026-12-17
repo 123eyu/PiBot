@@ -56,6 +56,7 @@ export function quietReceipt(receipt: RunReceipt) {
       actions.delegated ||
       actions.blocked ||
       actions.outsideSandbox ||
+      actions.outsideSandboxCommands ||
       actions.sandboxScanBlocked ||
       receipt.childTasks.total ||
       memories?.total
@@ -169,6 +170,15 @@ export function receiptLine(
           ? groupExecutionText(receipt.groupExecution, t)
           : undefined,
       extra: true,
+    },
+    {
+      key: "outsideSandbox",
+      // Kept non-extra so outside-sandbox runs stay visible in the one-line summary at every width.
+      text: receipt.actions.outsideSandboxCommands
+        ? t("receipt.lineOutsideCommands", { count: receipt.actions.outsideSandboxCommands })
+        : receipt.actions.outsideSandbox
+          ? t("receipt.chip.outsideSandbox")
+          : undefined,
     },
     { key: "cost", text: cost ? t("receipt.lineApprox", { cost }) : undefined },
   ].filter((part): part is typeof part & { text: string } => !!part.text);

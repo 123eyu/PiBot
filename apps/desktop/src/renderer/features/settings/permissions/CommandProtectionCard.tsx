@@ -11,9 +11,11 @@ const APPARMOR_RELOAD = "sudo apparmor_parser -r /etc/apparmor.d/bwrap";
 export function CommandProtectionCard({
   reason,
   refreshed,
+  className,
 }: {
   reason: string;
   refreshed?(status: Status): void;
+  className?: string;
 }) {
   const t = useT();
   const { peer } = useRpc();
@@ -55,7 +57,10 @@ export function CommandProtectionCard({
   const appArmor = currentReason === "linux_userns_restricted";
   const manualCommand = appArmor ? APPARMOR_RELOAD : status?.manualCommand;
   return (
-    <section className={layoutStyles.banner} aria-label={t("commandProtection.title")}>
+    <section
+      className={className ? `${layoutStyles.banner} ${className}` : layoutStyles.banner}
+      aria-label={t("commandProtection.title")}
+    >
       <div>
         <strong>{t("commandProtection.title")}</strong>
         {!status?.available && <p>{t("commandProtection.blocked")}</p>}

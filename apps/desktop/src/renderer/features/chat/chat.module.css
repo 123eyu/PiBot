@@ -1190,6 +1190,22 @@
   overflow-wrap: anywhere;
 }
 
+/* Starts where assistant message content starts (28px avatar column + 10px gap of `.assistant`),
+   matching other in-chat notice cards so a collapsed step-only avatar never covers the card title. */
+.noticeCard {
+  align-self: flex-start;
+  box-sizing: border-box;
+  width: min(560px, calc(100% - 38px));
+  min-width: 0;
+  margin-block: 0;
+  margin-inline: 38px 0;
+  overflow-wrap: anywhere;
+}
+.noticeCard > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .sandboxLine {
   box-sizing: border-box;
   align-self: stretch;

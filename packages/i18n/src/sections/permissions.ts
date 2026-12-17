@@ -1624,7 +1624,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.sandboxSeePermissions": "View permission settings",
   "tool.sandboxRecoveryPrompt":
     "Safety isolation blocked this step. Adjust permissions or outside-sandbox rules, then retry.",
-  "tool.sandboxAllowOutside": "Allow outside-sandbox retry",
+  "tool.sandboxAllowOutside": "Open outside-sandbox settings",
   "tool.sandboxHardLimit": "Always protected; no rule or approval can open it",
   "tool.sandboxAllowNetwork": "Allow in Network permissions",
   "tool.sandboxBotPermissions": "Open Bot permissions",
