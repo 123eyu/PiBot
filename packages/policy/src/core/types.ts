@@ -403,6 +403,8 @@ export interface EvaluationInput {
   hostSsh?: HostSshFacts;
   /** Ephemeral, user-approved public GET sites of this Bot and conversation only. */
   conversationWebDomains?: readonly string[];
+  /** Keys of the commands this conversation lets this Bot run outside the sandbox. */
+  conversationCommands?: readonly string[];
   /** Trusted ephemeral consent for the current live group task/plan, never a durable grant. */
   taskWebReadAllowed?: boolean;
   /** Trusted ordinary DM owner; absent for routines, groups and delegated work. */
@@ -543,6 +545,8 @@ export interface PolicyResult {
    * without a person's answer to this very call.
    */
   outsideAllowed?: true;
+  /** A card for this command may offer "allow in this conversation" for exactly this. */
+  conversationCommand?: ConversationCommand;
   /** Trusting the current project folder would have allowed this command instead of asking. */
   projectTrustHelps?: true;
   /**

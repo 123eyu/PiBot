@@ -302,6 +302,7 @@ function ChatView({
   const panelAlert =
     page.yolo.enabled ||
     page.phones.allowed ||
+    page.commands.allowed ||
     !!page.groupPlan.view?.retryable.size ||
     page.browser.takeover;
   const panelActive =

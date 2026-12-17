@@ -392,20 +392,18 @@ export async function generateRun(
   let tools: ReturnType<LocalService["run"]> | undefined;
   let delivery: DeliveryRun | undefined;
   let resourceGroupId: string | undefined;
+  const startsWithForeignContent =
+    !!run.externalRequest ||
+    channelUntrustedContext(deps.db, run.runId) ||
+    (!!run.workflow && run.workflow.provenance !== "own" && run.workflow.provenance !== "builtin");
   const toolContext: ToolRunContext = {
     externalRequest: run.externalRequest,
     currentReplyText: () => replies.runContent,
     memoryQuery,
     authorizedPerson,
     untrustedContent: {
-      seen:
-        !!run.externalRequest ||
-        channelUntrustedContext(deps.db, run.runId) ||
-        !!run.backgroundResults ||
-        images.length > 0 ||
-        (!!run.workflow &&
-          run.workflow.provenance !== "own" &&
-          run.workflow.provenance !== "builtin"),
+      seen: startsWithForeignContent || !!run.backgroundResults || images.length > 0,
+      external: startsWithForeignContent,
     },
     ...(run.workflow ? workflowReadRoots(run.workflow) : {}),
     quality: workQualityFacts(),

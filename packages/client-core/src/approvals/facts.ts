@@ -212,6 +212,8 @@ const warnings: Record<string, TranslationKey> = {
   user_referenced: "policy.reason.user_referenced",
   task_preflight_granted: "policy.reason.task_preflight_granted",
   project_folder_trusted: "policy.reason.project_folder_trusted",
+  conversation_command: "policy.reason.conversation_command",
+  conversation_command_allowed: "policy.reason.conversation_command_allowed",
   outside_look_only: "policy.reason.outside_look_only",
   workplace_artifact_open: "policy.reason.workplace_artifact_open",
   after_untrusted_content: "policy.reason.after_untrusted_content",

@@ -48,6 +48,8 @@ import {
   ChatRecoveryMethods,
   ChatRouteFields,
   ChatTargetSchema,
+  CommandConsentEvents,
+  CommandConsentMethods,
   ConnectorImportHostMethods,
   ContinuationEvents,
   ContinuationMethods,
@@ -169,6 +171,7 @@ export const KernelEvents = {
   ...BackgroundCommandEvents,
   ...YoloEvents,
   ...PhoneConsentEvents,
+  ...CommandConsentEvents,
   ...AutoCheckEvents,
   ...BotHooksEvents,
   "ui.navigate": UiNavigationSchema,
@@ -269,6 +272,7 @@ export const KernelEventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("backgroundCommands.changed"),
   eventSchema("conversations.yolo.changed"),
   eventSchema("conversations.phones.changed"),
+  eventSchema("conversations.commands.changed"),
   eventSchema("autoCheck.changed"),
 ]);
 
@@ -326,6 +330,7 @@ export const KernelMethods = {
   ...BackgroundCommandMethods,
   ...YoloMethods,
   ...PhoneConsentMethods,
+  ...CommandConsentMethods,
   ...AutoCheckMethods,
   ...BotHooksMethods,
   ...AppProfileMethods,

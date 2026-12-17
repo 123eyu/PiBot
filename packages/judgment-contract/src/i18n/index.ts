@@ -13,7 +13,7 @@ export const judgmentEn = {
     "When enabled, selected checks can send small excerpts of messages, draft text, tool descriptions or page summaries to TypeSafe in the United States. TypeSafe says customer requests are not used to train models. Screenshots are not sent. Turn this switch off at any time to stop requests.",
   "judgment.autoAllow": "Automatically allow low-risk operations",
   "judgment.autoDisclosure":
-    "When enabled, low-risk reads, writes inside the Bot's own topic folder, reads of allowed websites, and read-only or build/test commands confined inside the sandbox may skip confirmation when Jev is highly confident and finds no side-effect risk. Every auto-allowed step is logged in Records and shown on the work receipt with a one-click option to ask again. Outside-workplace writes, arbitrary shell commands, deletion, publishing, payments, installation, system settings, and protected operations are never auto-allowed. Turn this switch off here at any time.",
+    "When enabled, low-risk reads, writes inside the Bot's own topic folder, reads of allowed websites, read-only or build/test commands confined inside the sandbox, and commands that must run outside the sandbox and whose effect Pi Bot can't tell (such as a script) may skip confirmation when Jev is highly confident and finds no side-effect risk. Jev sees only the program names, website domains and a few traits, never the full command, paths or script contents. Every auto-allowed step is logged in Records and shown on the work receipt with a one-click option to ask again. After reading web pages or messages, commands outside the sandbox always ask. Outside-workplace writes, deletion, publishing, payments, installation, system settings, and protected operations are never auto-allowed. Turn this switch off here at any time.",
   "judgment.screenshots": "Send screenshots for judgment",
   "judgment.screenshotDisclosure":
     "Screen checks may send images of your computer or phone screen to TypeSafe. Screens can include private information. Turn this switch off here at any time.",
@@ -126,7 +126,7 @@ export const judgmentZh: { [K in keyof typeof judgmentEn]: string } = {
     "启用后，选定场景可能会把少量消息、草稿、工具说明或网页摘要发送至美国 TypeSafe。TypeSafe 表示不使用客户请求训练模型。不会发送截图。随时关闭此开关即可停止请求。",
   "judgment.autoAllow": "低风险操作自动放行",
   "judgment.autoDisclosure":
-    "开启后，低风险读取、Bot 自己话题文件夹内写入、已允许网站读取，以及完全限制在沙箱内的无外网只读/测试命令，在 Jev 高置信且无副作用风险时可跳过确认；每次自动放行都会写入记录并在工作收据里显示，可一键恢复每次询问。工作区外写入、任意命令、删除、发布、付款、安装软件、改系统设置和受保护操作绝不会自动放行。可随时在此关闭。",
+    "开启后，低风险读取、Bot 自己话题文件夹内写入、已允许网站读取，完全限制在沙箱内的无外网只读/测试命令，以及必须在沙箱外运行、Pi Bot 看不出会改什么的命令（比如脚本），在 Jev 高置信且无副作用风险时可跳过确认。Jev 只看到程序名、网站域名和几项特征，看不到命令全文、路径和脚本内容。每次自动放行都会写入记录并在工作收据里显示，可一键恢复每次询问。看过网页或消息之后，沙箱外的命令一律先问。工作区外写入、删除、发布、付款、安装软件、改系统设置和受保护操作绝不会自动放行。可随时在此关闭。",
   "judgment.screenshots": "发送截图用于判断",
   "judgment.screenshotDisclosure":
     "画面判断可能把电脑或手机的截图发送给 TypeSafe，截图可能含有隐私。可在此随时关闭。",

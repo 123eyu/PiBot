@@ -863,7 +863,9 @@ async function prepareToolCurrent(
   const afterUntrustedContent = context.untrustedContent?.seen
     ? {
         source: context.untrustedContent.source,
-        ...(outsideAccess.external ? { external: true as const } : {}),
+        ...(outsideAccess.external || context.untrustedContent.external
+          ? { external: true as const }
+          : {}),
         ...(outsideAccess.projectChanged ? { projectChanged: true as const } : {}),
       }
     : undefined;
@@ -979,6 +981,7 @@ async function prepareToolCurrent(
         }
       : {}),
     conversationWebDomains: local.approvals.webDomains(context),
+    conversationCommands: local.approvals.commands.keys(context),
     taskWebReadAllowed: local.approvals.taskWebAllowed(context),
     workplace: policyWorkplace,
     ...(windowsCommandHome ? { commandHome: windowsCommandHome } : {}),

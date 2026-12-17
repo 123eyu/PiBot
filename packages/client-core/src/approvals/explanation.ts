@@ -1,5 +1,10 @@
 import { type createTranslator, policyReasonKey, type TranslationKey } from "@pibot/i18n";
-import { type Approval, CONVERSATION_PHONE, type PolicyStep } from "@pibot/protocol";
+import {
+  type Approval,
+  CONVERSATION_COMMAND,
+  CONVERSATION_PHONE,
+  type PolicyStep,
+} from "@pibot/protocol";
 import { auditReasonKeys } from "../audit/facts.ts";
 
 const reasonKeys: Record<string, TranslationKey> = {
@@ -43,6 +48,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   dispatch_auto_approve_offer: "policy.reason.dispatch_auto_approve_offer",
   yolo_not_covered: "policy.reason.yolo_not_covered",
   conversation_phone: "policy.reason.conversation_phone",
+  conversation_command: "policy.reason.conversation_command",
   run_allowable: "policy.reason.run_allowable",
   acp_create_confirm: "policy.reason.acp_create_confirm",
   settings_security_confirm: "policy.reason.settings_security_confirm",
@@ -119,6 +125,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   user_referenced: "policy.reason.user_referenced",
   task_preflight_granted: "policy.reason.task_preflight_granted",
   project_folder_trusted: "policy.reason.project_folder_trusted",
+  conversation_command_allowed: "policy.reason.conversation_command_allowed",
   outside_look_only: "policy.reason.outside_look_only",
   workplace_artifact_open: "policy.reason.workplace_artifact_open",
   after_untrusted_content: "policy.reason.after_untrusted_content",
@@ -323,6 +330,20 @@ export function offersPhoneConversation(approval: Pick<Approval, "explanation" |
     approval.risk !== "danger" &&
     !!approval.explanation?.some((step) => step.code === CONVERSATION_PHONE)
   );
+}
+
+/**
+ * What "allow in this conversation" on this card covers: operating the phone, or commands of this
+ * kind outside the sandbox. Undefined where it is not offered; old peers send neither mark.
+ */
+export function offersConversation(
+  approval: Pick<Approval, "explanation" | "risk">,
+): "phone" | "command" | undefined {
+  if (offersPhoneConversation(approval)) return "phone";
+  return approval.risk !== "danger" &&
+    approval.explanation?.some((step) => step.code === CONVERSATION_COMMAND)
+    ? "command"
+    : undefined;
 }
 
 export function approvalExplanation(

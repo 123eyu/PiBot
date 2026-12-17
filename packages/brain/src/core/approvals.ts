@@ -22,6 +22,7 @@ import {
   type ApprovalFinalStatus,
   type ApprovalModelOption,
   type ApprovalPreflightItem,
+  CONVERSATION_COMMAND,
   CONVERSATION_PHONE,
   type ComputerApprovalRequest,
   credentialSiteLabel,
@@ -62,6 +63,7 @@ import {
 } from "./approval-notification.ts";
 import { approvalCallHash, approvalFactsHash } from "./approval-pause.ts";
 import { auditLeaf, auditText, auditToolFields } from "./audit-fields.ts";
+import { CommandConsents } from "./command-consent.ts";
 import { isolationView } from "./isolation-view.ts";
 import type { LocalDependencies, ToolRunContext } from "./local-types.ts";
 import { resolvePersonaLanguage } from "./personas/language.ts";
@@ -228,6 +230,24 @@ export class ApprovalService {
         },
       });
   }
+  private offersCommand(approval: Approval): boolean {
+    return !!approval.explanation?.some((item) => item.code === CONVERSATION_COMMAND);
+  }
+  /** Takes the conversation's command consents back; a command already being judged is rechecked. */
+  revokeCommands(conversationId: string) {
+    for (const consent of this.commands.revoke(conversationId))
+      this.audit.append({
+        botId: consent.botId,
+        kind: "yolo.changed",
+        summary: "Commands outside the sandbox ask again / 沙箱外的命令恢复询问",
+        detail: {
+          actor: "user",
+          reasonCode: "command_conversation_taken_back",
+          target: consent.conversationId,
+          botName: auditText(this.bots.get(consent.botId)?.name ?? "Bot", this.deps.redactor),
+        },
+      });
+  }
   runAllowsDirect(context: ToolRunContext): boolean {
     return !this.isExternalRequest(context) && this.runDirect.has(context.runId);
   }
@@ -279,6 +299,7 @@ export class ApprovalService {
   }
   clearWebDomains() {
     this.phones.clear();
+    this.commands.clear();
     this.runCategories.clear();
     this.runDirect.clear();
     this.runCardCounts.clear();
@@ -291,6 +312,8 @@ export class ApprovalService {
   readonly grants: GrantsRepo;
   /** "Allow in this conversation" for operating a phone. */
   readonly phones: PhoneConsents;
+  /** "Allow in this conversation" for commands outside the sandbox. */
+  readonly commands: CommandConsents;
   private readonly bots: BotsRepo;
   private readonly settings: SettingsRepo;
   private readonly waiting = new Map<string, Waiting>();
@@ -311,6 +334,7 @@ export class ApprovalService {
     this.bots = new BotsRepo(deps.db);
     this.settings = new SettingsRepo(deps.db);
     this.phones = new PhoneConsents(deps);
+    this.commands = new CommandConsents(deps);
   }
   recover() {
     for (;;) {
@@ -738,6 +762,8 @@ export class ApprovalService {
       return zh && en ? { zh, en } : undefined;
     };
     const phoneAllowable = roundAllowable && !!this.phones.scope(context, result);
+    const commandAllowable =
+      !guest && !result.secretUses?.length && !!this.commands.scope(context, result);
     const plainSummary = buildApprovalPlainSummary(
       call,
       result,
@@ -880,6 +906,9 @@ export class ApprovalService {
         ...(result.explanation ?? []),
         ...(phoneAllowable
           ? [{ axis: "grant" as const, code: CONVERSATION_PHONE, effect: "info" as const }]
+          : []),
+        ...(commandAllowable
+          ? [{ axis: "grant" as const, code: CONVERSATION_COMMAND, effect: "info" as const }]
           : []),
         ...(roundAllowable
           ? [{ axis: "grant" as const, code: RUN_ALLOWABLE, effect: "info" as const }]
@@ -1305,7 +1334,9 @@ export class ApprovalService {
                 ? {
                     reasonCode: this.offersPhone(approval)
                       ? CONVERSATION_PHONE
-                      : "conversation_web_read",
+                      : this.offersCommand(approval)
+                        ? CONVERSATION_COMMAND
+                        : "conversation_web_read",
                   }
                 : {}),
               ...(allowSession ? { reasonCode: "editor_session_command" } : {}),
@@ -1683,6 +1714,7 @@ export class ApprovalService {
       (!waiter ||
         !(
           this.offersPhone(waiter.approval) ||
+          this.offersCommand(waiter.approval) ||
           (waiter.approval.conversationWebDomain && this.webScope(waiter.context))
         ) ||
         (by !== "user" && by !== "acp") ||
@@ -1796,7 +1828,8 @@ export class ApprovalService {
       allowConversation &&
       (result.risk !== "normal" ||
         result.conversationWebDomain !== waiter.approval.conversationWebDomain ||
-        (this.offersPhone(waiter.approval) && !this.phones.scope(waiter.context, result)))
+        (this.offersPhone(waiter.approval) && !this.phones.scope(waiter.context, result)) ||
+        (this.offersCommand(waiter.approval) && !this.commands.scope(waiter.context, result)))
     )
       throw new RpcError(-32602, "Conversation consent changed");
     if (
@@ -1834,7 +1867,7 @@ export class ApprovalService {
       rememberDirectRun &&
       (result.decision !== "ask" ||
         result.reason !== OUTSIDE_SANDBOX_REASON ||
-        result.risk !== "danger" ||
+        !result.conversationCommand ||
         result.secretUses?.length)
     )
       throw new RpcError(-32602, "Direct-run consent changed");
@@ -1932,6 +1965,11 @@ export class ApprovalService {
           ? this.phones.scope(waiter.context, result)
           : undefined;
       if (phone) this.phones.grant(phone);
+      const command =
+        allowConversation && this.offersCommand(waiter.approval)
+          ? this.commands.scope(waiter.context, result)
+          : undefined;
+      if (command) this.commands.grant(command);
       if (allowConversation) {
         const key = this.webScope(waiter.context);
         if (key && result.conversationWebDomain) {

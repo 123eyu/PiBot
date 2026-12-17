@@ -682,7 +682,8 @@ export async function authorizeStep(
     let rememberDirectRun = false;
     const directRunPattern =
       original.result.reason === OUTSIDE_SANDBOX_REASON &&
-      original.result.grantScope?.kind !== "outside_command" &&
+      // Only where one answer may cover the next command; risky ones ask every time.
+      original.result.conversationCommand &&
       !this.context.routineRunId &&
       !this.context.permissionGroupId &&
       !this.context.groupId &&

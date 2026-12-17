@@ -229,3 +229,45 @@ export function outsideEffect(input: {
     runsProjectCode: shapes.some((shape) => !shape.startsWith("git ")),
   };
 }
+
+/** What "allow in this conversation" covers: these programs, run from this folder. */
+export interface ConversationCommand {
+  key: string;
+  root: string;
+  programs: string[];
+}
+
+/**
+ * Programs whose name says nothing about the effect (shells, launchers), that delete, or that act
+ * with an account or on another computer: one answer must not cover their next command.
+ */
+const ONE_ANSWER_EACH = new Set(
+  (
+    "sh bash zsh dash ksh fish csh tcsh powershell pwsh cmd eval exec source . env xargs nohup time " +
+    "sudo doas su osascript open launchctl systemctl crontab defaults reg schtasks " +
+    "rm rmdir unlink shred dd mv truncate find del erase rd format mkfs diskutil kill pkill killall " +
+    "ssh scp sftp rsync curl wget nc gh glab aws gcloud az kubectl helm terraform vercel netlify " +
+    "wrangler docker docker-compose podman brew apt apt-get dnf yum pacman winget choco scoop"
+  ).split(" "),
+);
+
+/** Undefined where the program names cannot stand for the next command as well. */
+export function conversationCommand(
+  analysis: CommandAnalysis | undefined,
+  root: string | undefined,
+  platform: Platform,
+): ConversationCommand | undefined {
+  const programs = [...new Set(analysis?.programs ?? [])].sort();
+  if (!root || !programs.length || programs.length > 8) return undefined;
+  if (
+    programs.some((program) => {
+      const name = program.split(/[\\/]/).at(-1) ?? "";
+      const plain = (
+        platform === "win32" ? name.replace(/\.(?:exe|cmd|bat|com|ps1)$/i, "") : name
+      ).toLowerCase();
+      return !plain || /[\s$`%*?]/.test(program) || ONE_ANSWER_EACH.has(plain);
+    })
+  )
+    return undefined;
+  return { key: JSON.stringify([root, ...programs]), root, programs };
+}

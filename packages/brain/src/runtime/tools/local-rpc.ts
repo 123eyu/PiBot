@@ -154,6 +154,13 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
     approvals.revokePhones((consent) => consent.conversationId === conversationId, "taken_back");
     return approvals.phones.list(conversationId);
   });
+  handle("conversations.commands.get", async ({ conversationId }) =>
+    approvals.commands.list(conversationId),
+  );
+  handle("conversations.commands.revoke", async ({ conversationId }) => {
+    approvals.revokeCommands(conversationId);
+    return approvals.commands.list(conversationId);
+  });
   handle("autoCheck.get", async ({ botId }) => local.autoCheck.get(botId));
   handle("autoCheck.set", async ({ botId, enabled, rounds }) =>
     local.autoCheck.set(botId, { enabled, rounds }),

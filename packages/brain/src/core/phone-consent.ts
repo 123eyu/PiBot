@@ -37,7 +37,7 @@ export class PhoneConsents {
     )
       return undefined;
     return {
-      conversationId: this.holder(context.conversationId),
+      conversationId: consentConversation(this.conversations, context.conversationId),
       botId: context.botId,
       phoneId: result.phone.id,
       phoneName: result.phone.name,
@@ -88,14 +88,17 @@ export class PhoneConsents {
   private changed(conversationId: string) {
     this.deps.peer.emit("conversations.phones.changed", this.list(conversationId));
   }
+}
 
-  /** A group task thread shows its group conversation's controls. */
-  private holder(conversationId: string): string {
-    const conversation = this.conversations.get(conversationId);
-    return conversation?.kind === "thread" && conversation.threadOf
-      ? conversation.threadOf
-      : conversationId;
-  }
+/** A group task thread shows its group conversation's controls. */
+export function consentConversation(
+  conversations: Pick<ConversationsRepo, "get">,
+  conversationId: string,
+): string {
+  const conversation = conversations.get(conversationId);
+  return conversation?.kind === "thread" && conversation.threadOf
+    ? conversation.threadOf
+    : conversationId;
 }
 
 const key = ({ conversationId, botId, phoneId }: PhoneConsent) =>

@@ -95,6 +95,7 @@ export * from "../office/office.ts";
 export * from "../permissions/approvals.ts";
 export * from "../permissions/audit.ts";
 export * from "../permissions/auth-interaction.ts";
+export * from "../permissions/command-consent.ts";
 export * from "../permissions/grants.ts";
 export * from "../permissions/phone-consent.ts";
 export * from "../permissions/policy-explain.ts";

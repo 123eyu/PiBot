@@ -222,6 +222,10 @@ const warnings: Record<string, [string, string]> = {
     "已由本次任务开始前的一次确认覆盖",
     "Covered by the upfront confirmation for this task",
   ],
+  conversation_command_allowed: [
+    "你已允许这个对话里在沙箱外运行这类命令",
+    "You allowed commands like this outside the sandbox in this conversation",
+  ],
   outside_look_only: [
     "只查看，没有改动，在沙箱外运行",
     "Only looked, changed nothing; ran outside the sandbox",

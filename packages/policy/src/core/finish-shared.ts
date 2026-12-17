@@ -27,9 +27,10 @@ import { deny } from "./deny.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { gitEntryDecision } from "./git-entry-policy.ts";
 import { effectiveLevel } from "./levels.ts";
-import { type OutsideEffect, outsideEffect } from "./outside-effect.ts";
+import { conversationCommand, type OutsideEffect, outsideEffect } from "./outside-effect.ts";
 import { OUTSIDE_FILE_READ_REASON } from "./outside-read-reasons.ts";
 import {
+  CONVERSATION_COMMAND_REASON,
   fixedOutsideCommand,
   LOCAL_SERVICE_REASON,
   listedOutsideCommand,
@@ -507,6 +508,23 @@ export function finishShared(
           result.facts.push({ kind: "warning", value: "outside_sandbox" });
           return trace.result(result, "boundary");
         }
+        // What other people wrote may be choosing the script, so one answer stops covering it.
+        const command =
+          effect.kind === "unknown" && !input.afterUntrustedContent?.external
+            ? conversationCommand(result.analysis, result.cwd, options.platform)
+            : undefined;
+        if (command && input.conversationCommands?.includes(command.key))
+          return allowOutside(CONVERSATION_COMMAND_REASON, "grant");
+        if (command) {
+          result.decision = "ask";
+          result.reason = outside.reason;
+          result.risk = "normal";
+          result.canRemember = false;
+          result.conversationCommand = command;
+          result.facts.push({ kind: "warning", value: "outside_sandbox" });
+          delete result.grantScope;
+          return trace.result(result, "boundary");
+        }
       }
       result.decision = "ask";
       result.reason = outside.reason;
@@ -894,12 +912,12 @@ function commandEffect(
 }
 /**
  * What folder trust covers: recoverable work always. Commands whose effect is unknown only where
- * there is no sandbox to leave and the run has read nothing that could be steering them.
+ * there is no sandbox to leave and nothing written by other people could be steering them.
  */
 function trustHolds(input: EvaluationInput, effect: OutsideEffect, leavesSandbox: boolean) {
   return (
     effect.kind === "ordinary" ||
-    (effect.kind === "unknown" && !leavesSandbox && !input.afterUntrustedContent)
+    (effect.kind === "unknown" && !leavesSandbox && !input.afterUntrustedContent?.external)
   );
 }
 function outputWriteScope(
