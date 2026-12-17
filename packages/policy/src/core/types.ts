@@ -208,6 +208,8 @@ export type PolicyRequest =
   | {
       category: "phone_control";
       operation: "screen" | "act" | "run" | "shortcut";
+      /** The phone the step would run on; a conversation consent is bound to it. */
+      phone?: { id: string; name: string };
       risks?: import("./phone-control.ts").PhoneControlRisk[];
       blocked?: "finance_app" | "protected_app" | "secret_field" | "unsafe_link";
     }
@@ -491,6 +493,8 @@ export interface PolicyResult {
   commandNetwork?: { allowAll: boolean; domains: string[] };
   /** Present only for a safely scoped public GET, never browser or search calls. */
   conversationWebDomain?: string;
+  /** The phone an ordinary step would operate; never set on a step that commits to anything. */
+  phone?: { id: string; name: string };
   taskWebReadAvailable?: boolean;
   explanation: PolicyStep[];
   /** A target-derived permission category; the underlying tool identity stays intact. */

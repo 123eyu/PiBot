@@ -96,6 +96,7 @@ export * from "../permissions/approvals.ts";
 export * from "../permissions/audit.ts";
 export * from "../permissions/auth-interaction.ts";
 export * from "../permissions/grants.ts";
+export * from "../permissions/phone-consent.ts";
 export * from "../permissions/policy-explain.ts";
 export * from "../permissions/settings.ts";
 export * from "../permissions/unattended-preauth.ts";

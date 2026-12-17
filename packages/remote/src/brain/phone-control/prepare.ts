@@ -214,10 +214,15 @@ export function phonePolicy(service: PhoneControlService) {
         "Another Bot is operating this phone right now, so nothing was done. Wait a little and try again, or do something else first. / 另一个 Bot 正在操作这台手机，没有执行；稍等片刻再试，或先做别的。",
       );
     const operation = tool === "phone_screen" ? "screen" : tool === "phone_act" ? "act" : "run";
+    // "Any connected phone" may turn out to be another one next time, so it names none.
+    const named =
+      choice.phone.id === "pinky:*"
+        ? {}
+        : { phone: { id: choice.phone.id, name: choice.phone.name.slice(0, 200) } };
     if (tool === "phone_screen")
       return {
         primary: true,
-        requests: [{ category: "phone_control", operation }],
+        requests: [{ category: "phone_control", operation, ...named }],
         prepared: { phone: choice.phone, steps: [], risks: [] },
         binding: choice.phone.id,
       };
@@ -264,6 +269,7 @@ export function phonePolicy(service: PhoneControlService) {
           {
             category: "phone_control",
             operation,
+            ...named,
             ...(verdict.risks.length ? { risks: verdict.risks } : {}),
           },
         ],

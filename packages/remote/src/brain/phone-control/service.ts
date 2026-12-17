@@ -49,6 +49,8 @@ export class PhoneControlService {
     private readonly warn: (code: string, driver: string) => void,
     /** Ends a Bot run the person stopped from the phone, as the Stop button in chat would. */
     private readonly endRun: (runId: string) => void = () => undefined,
+    /** Stop or the switch on the phone: later steps ask again, in every conversation. */
+    private readonly askAgain: (phone: string) => void = () => undefined,
   ) {}
 
   register(driver: PhoneControlDriver) {
@@ -119,6 +121,8 @@ export class PhoneControlService {
       if (now - at < OPERATING_MS) runs.add(id);
     this.operating.delete(phone);
     this.changed(phone);
+    // A touch only takes the screen over for now; Stop and the switch withdraw the permission.
+    if (reason !== "user_touch") this.askAgain(phone);
     for (const id of runs) {
       if (this.stoppedRuns.has(id)) continue;
       this.stoppedRuns.set(id, reason);

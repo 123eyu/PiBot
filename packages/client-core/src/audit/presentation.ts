@@ -545,6 +545,10 @@ export function auditSummary(
         return t("policy.reason.workspace_folder_added");
       return t("audit.describe.blocked", { operation, reason: auditReason(detail, t) });
     case "yolo.changed":
+      if (detail.reasonCode === "phone_conversation_taken_back")
+        return t("approval.phoneConversationAudit.takenBack");
+      if (detail.reasonCode === "phone_conversation_stopped")
+        return t("approval.phoneConversationAudit.stopped");
       if (detail.reasonCode === "yolo_unisolated_commands_on") return t("yolo.audit.unisolatedOn");
       if (detail.reasonCode === "yolo_unisolated_commands_off")
         return t("yolo.audit.unisolatedOff");

@@ -56,6 +56,7 @@ export function externalRequestDecision(
   delete bounded.grantScope;
   delete bounded.scriptScope;
   delete bounded.conversationWebDomain;
+  delete bounded.phone;
   delete bounded.taskWebReadAvailable;
   delete bounded.editorSessionShape;
   return explainPolicyResult(bounded, "boundary", "external_request_approval");

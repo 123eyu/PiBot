@@ -39,6 +39,7 @@ import { RiskTag } from "./RiskTag.tsx";
 import { SpecialApprovalControls } from "./SpecialApprovalControls.tsx";
 import { useApprovalDeadline } from "./use-approval-deadline.ts";
 import {
+  canAllowPhone,
   canAllowRound,
   canPreauthorize,
   canRemember,
@@ -224,6 +225,8 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
   const directRunRemember = deadline.paused ? undefined : approval.directRunRemember;
   const canFuture = !deadline.paused && canPreauthorize(approval);
   const canRound = canAllowRound(approval, deadline.paused);
+  const canPhone = canAllowPhone(approval, deadline.paused);
+  const phoneStep = approval.category === "phone_control" && approval.risk !== "danger";
   // Comes with the round answer, so only where "allow this round" is offered.
   const consentOffer = canRound && approval.windowsConsentOffer === true;
   const canRememberStandard = !deadline.paused && !special && canRemember(approval);
@@ -273,7 +276,8 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                 paddingTop: 12,
                 paddingHorizontal: 16,
                 // Room for the floating glass bar, so the last line can scroll clear of it.
-                paddingBottom: 132 + insets.bottom + (canRound ? 48 : 0) + (canFuture ? 48 : 0),
+                paddingBottom:
+                  132 + insets.bottom + (canRound || canPhone ? 48 : 0) + (canFuture ? 48 : 0),
                 gap: 14,
               }}
             >
@@ -371,7 +375,14 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                 )}
                 {plainSummary && !hasPreflight && (
                   <View style={{ marginHorizontal: 16, marginBottom: 12, gap: 6 }}>
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                    <View
+                      style={{
+                        display: phoneStep ? "none" : "flex",
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        gap: 6,
+                      }}
+                    >
                       {plainSummary.concerns.map((concern) => (
                         <View
                           key={concern}
@@ -660,6 +671,7 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                       </View>
                     ) : canFuture ||
                       canRound ||
+                      canPhone ||
                       (!deadline.paused &&
                         (approval.conversationWebDomain || approval.taskWebRead)) ? null : (
                       <View
@@ -677,6 +689,13 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                         <Text style={{ flex: 1, fontSize: 14, color: colors.text2 }}>
                           {t(approval.risk === "danger" ? "rememberDanger" : "rememberNo")}
                         </Text>
+                      </View>
+                    )}
+                    {canPhone && (
+                      <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+                        <SheetText
+                          text={`${shared("approval.phoneConversationHint")}${language === "zh" ? "" : " "}${shared("approval.phoneConversationTakeBackElsewhere")}`}
+                        />
                       </View>
                     )}
                     {canRound && (
@@ -742,6 +761,14 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                   onPress={() => void decide("allow", false, false, true)}
                 />
               )}
+              {canPhone && (
+                <Button
+                  title={shared("approval.allowPhoneConversation")}
+                  style={{ marginBottom: 8 }}
+                  disabled={disabled}
+                  onPress={() => void decide("allow", true)}
+                />
+              )}
               {canRound && (
                 <Button
                   title={shared("approval.allowRound")}
@@ -792,8 +819,10 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                             ? "approval.preflight.allowSelected"
                             : "approval.preflight.allowAll",
                         )
-                      : approval.connectorNetworkSite
-                        ? shared("connectors.network.allowRemember")
+                      : approval.connectorNetworkSite || canPhone
+                        ? shared(
+                            canPhone ? "approval.allowStep" : "connectors.network.allowRemember",
+                          )
                         : t(
                             remembered || deadline.paused || legacyDirectRun
                               ? "allow"

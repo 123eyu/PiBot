@@ -675,6 +675,9 @@ export function buildApprovalPlainSummary(
     preflightItems?: Approval["preflightItems"];
     hasLogin?: boolean;
     hasComputer?: boolean;
+    /** A capability card's own words for this step, and why the Bot wants it. */
+    step?: { zh: string; en: string };
+    why?: { zh: string; en: string };
   } = {},
 ): ApprovalPlainSummary {
   // A task's upfront card lists its own items; it is not about the files of one call.
@@ -712,7 +715,6 @@ export function buildApprovalPlainSummary(
     add("account_money");
   if (
     category === "computer" ||
-    category === "phone_control" ||
     category === "settings_change" ||
     options.hasComputer ||
     options.preflightItems?.some((item) => item.kind === "outside_program") ||
@@ -739,7 +741,8 @@ export function buildApprovalPlainSummary(
     options.preflightItems?.some((item) => item.kind === "domain")
   )
     add("privacy");
-  if (!concerns.size) {
+  // A phone step is not about this computer or its files; the card's title names the phone.
+  if (!concerns.size && category !== "phone_control") {
     if (category === "run_command") add("computer");
     else add("files");
   }
@@ -771,7 +774,7 @@ export function buildApprovalPlainSummary(
         ? "allow_once"
         : "allow";
 
-  let targetLabel = files?.target ?? describePublishTarget(result, redactor);
+  let targetLabel = files?.target ?? options.step ?? describePublishTarget(result, redactor);
   if (targetLabel) {
     // The headline already says what happens.
   } else if (result.domain) {
@@ -853,8 +856,10 @@ export function buildApprovalPlainSummary(
       zh: `将向网站 ${host} 发起网络请求。`,
       en: `Makes a network request to ${host}.`,
     };
-  }
+  } else if (options.why) dataExposure = options.why;
 
+  // An ordinary phone step's card is about what each answer covers; "denied means not done" is noise.
+  const ordinaryPhone = category === "phone_control" && result.risk !== "danger";
   const denyImpact: ApprovalPlainSummary["denyImpact"] = options.preflightItems?.length
     ? {
         zh: "拒绝后不会提前开放这些权限；需要时每一步仍会单独向你确认。",
@@ -871,6 +876,6 @@ export function buildApprovalPlainSummary(
     recommended,
     ...(targetLabel ? { targetLabel } : {}),
     ...(dataExposure ? { dataExposure } : {}),
-    denyImpact,
+    ...(ordinaryPhone ? {} : { denyImpact }),
   };
 }

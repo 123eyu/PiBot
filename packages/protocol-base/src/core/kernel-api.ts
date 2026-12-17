@@ -101,6 +101,8 @@ import {
   PermissionEvents,
   PermissionMethods,
   PersonalTodoMethods,
+  PhoneConsentEvents,
+  PhoneConsentMethods,
   PreviewMethods,
   ReviewExecutionMethods,
   RunEventMethods,
@@ -166,6 +168,7 @@ export const KernelEvents = {
   ...ChatNoticeEvents,
   ...BackgroundCommandEvents,
   ...YoloEvents,
+  ...PhoneConsentEvents,
   ...AutoCheckEvents,
   ...BotHooksEvents,
   "ui.navigate": UiNavigationSchema,
@@ -265,6 +268,7 @@ export const KernelEventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("chat.dependencyNotice"),
   eventSchema("backgroundCommands.changed"),
   eventSchema("conversations.yolo.changed"),
+  eventSchema("conversations.phones.changed"),
   eventSchema("autoCheck.changed"),
 ]);
 
@@ -321,6 +325,7 @@ export const KernelMethods = {
   ...ChatNoticeMethods,
   ...BackgroundCommandMethods,
   ...YoloMethods,
+  ...PhoneConsentMethods,
   ...AutoCheckMethods,
   ...BotHooksMethods,
   ...AppProfileMethods,

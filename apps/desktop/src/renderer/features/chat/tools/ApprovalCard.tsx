@@ -10,6 +10,7 @@ import {
   isolationReasonText,
   isWindowsDirectRunApproval,
   isWindowsRunDisclosureFact,
+  offersPhoneConversation,
   systemServiceLabel,
   yoloNotCoveredText,
 } from "@pibot/client-core";
@@ -596,8 +597,13 @@ function StandardApprovalCard({
       (fact) => fact.kind === "warning" && /^Execution device:\s/.test(fact.value),
     ) ??
       false);
+  const phoneStep = approval.category === "phone_control" && approval.risk !== "danger";
+  // "Allow in this conversation" takes the place of the round on a phone card.
+  const canAllowPhone = !paused && offersPhoneConversation(approval);
   const canAllowRound =
-    !paused && approval.explanation?.some((step) => step.code === "run_allowable");
+    !paused &&
+    !canAllowPhone &&
+    approval.explanation?.some((step) => step.code === "run_allowable");
   const scopes = [
     ...(!approval.connectorConsent && !approval.searchDisclosure && (canRemember || canPreauthorize)
       ? [
@@ -673,16 +679,22 @@ function StandardApprovalCard({
     approval.risk !== "danger" &&
     !approval.connectorConsent &&
     !approval.searchDisclosure;
-  // The middle button is only ever "allow this round"; a folder, task or website scope is one of
+  // The middle button is only ever "allow this round" (a phone's: this conversation); a folder, task or website scope is one of
   // the "don't ask again" choices instead, so the card never has two ways to remember.
   const quickAllow =
-    canQuickAllow && canAllowRound
+    canQuickAllow && canAllowPhone
       ? {
-          label: t("approval.allowRound"),
-          disabled: disabled || secretChanged || quoteChanged,
-          onClick: () => void resolve("allow", false, false, false, true),
+          label: t("approval.allowPhoneConversation"),
+          disabled,
+          onClick: () => void resolve("allow", false, true),
         }
-      : undefined;
+      : canQuickAllow && canAllowRound
+        ? {
+            label: t("approval.allowRound"),
+            disabled: disabled || secretChanged || quoteChanged,
+            onClick: () => void resolve("allow", false, false, false, true),
+          }
+        : undefined;
   const roundOnlyScope = scope?.id === "round";
   const allowLabel = t(
     retain && roundOnlyScope
@@ -693,7 +705,9 @@ function StandardApprovalCard({
           ? "search.allow"
           : isRoutineCard
             ? "routines.allowOnce"
-            : "approval.allowOnce",
+            : canAllowPhone
+              ? "approval.allowStep"
+              : "approval.allowOnce",
   );
   const runAllow = () => void (retain && scope ? scope.run() : resolve("allow"));
   const displayTitle = hasPreflight
@@ -861,13 +875,15 @@ function StandardApprovalCard({
             name={
               approval.risk === "danger"
                 ? "warning"
-                : tokenCard
-                  ? "key"
-                  : ["write_file", "read_file", "list_dir"].includes(approval.category)
-                    ? "file"
-                    : ["connector", "web"].includes(approval.category)
-                      ? "link"
-                      : "terminal"
+                : approval.category === "phone_control"
+                  ? "phone"
+                  : tokenCard
+                    ? "key"
+                    : ["write_file", "read_file", "list_dir"].includes(approval.category)
+                      ? "file"
+                      : ["connector", "web"].includes(approval.category)
+                        ? "link"
+                        : "terminal"
             }
           />
         }
@@ -989,7 +1005,12 @@ function StandardApprovalCard({
                   {t(`approval.concern.${concern}`)}
                 </Chip>
               ))}
-              {!hasPreflight && (
+              {approval.category === "phone_control" && (
+                <Chip tone={approval.risk === "danger" ? "danger" : "neutral"}>
+                  {t("approval.concern.phone")}
+                </Chip>
+              )}
+              {!hasPreflight && !phoneStep && (
                 <Chip tone={plainSummary.undoable ? "ok" : "warn"}>
                   {t(plainSummary.undoable ? "approval.undoable" : "approval.notUndoable")}
                 </Chip>
@@ -1065,9 +1086,17 @@ function StandardApprovalCard({
         {commandLead && <p className={deleteRisk ? styles.risk : styles.context}>{commandLead}</p>}
         {!commandLead &&
           (originalModel || approval.category === "phone_control") &&
+          !canAllowPhone &&
           "lead" in text &&
           text.lead && <p className={styles.context}>{text.lead}</p>}
-        {!paused && approval.category === "phone_control" && approval.risk !== "danger" && (
+        {canAllowPhone && (
+          <p className={styles.context}>
+            {t("approval.phoneConversationHint")}
+            {language === "zh" ? "" : " "}
+            {t("approval.phoneConversationTakeBack")}
+          </p>
+        )}
+        {!paused && !canAllowPhone && phoneStep && (
           <div className={styles.context}>
             <span>{t("approval.phoneControlAlwaysHint")}</span>{" "}
             <Button variant="ghost" onClick={() => openSettings("permissions")}>

@@ -128,6 +128,7 @@ const labelKeys: Record<string, TranslationKey> = {
 const decisions: Record<string, { key: TranslationKey; tone: Tone }> = {
   once: { key: "audit.channel.decision.once", tone: "ok" },
   round: { key: "audit.channel.decision.round", tone: "ok" },
+  conversation: { key: "audit.channel.decision.conversation", tone: "ok" },
   always: { key: "audit.channel.decision.always", tone: "warn" },
   deny: { key: "audit.channel.decision.deny", tone: "danger" },
 };

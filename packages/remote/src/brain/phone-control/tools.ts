@@ -553,7 +553,28 @@ function phoneCard(tool: PhoneTool, botName: (botId: string) => string): ToolCar
             },
           ]),
     ];
+    const listed = steps.map((step) => stepLabel(language, step.step, step.element));
+    const why = [...new Set(steps.flatMap(({ step }) => (step.intent ? [step.intent] : [])))];
     return {
+      step: phoneText(
+        language,
+        listed.length > 1
+          ? "remote.phoneControl.card.theseSteps"
+          : "remote.phoneControl.card.thisStep",
+        {
+          step: listed.length
+            ? listed.join(phoneText(language, "remote.phoneControl.joiner"))
+            : phoneText(language, "remote.phoneControl.card.readScreen"),
+        },
+      ),
+      // The Bot's own sentence, labelled as such: what it says is not what policy checked.
+      ...(why.length
+        ? {
+            why: phoneText(language, "remote.phoneControl.card.why", {
+              why: why.slice(0, 3).join(language === "zh" ? "；" : "; "),
+            }),
+          }
+        : {}),
       title: risks.length
         ? phoneText(language, "remote.phoneControl.card.risky", {
             bot,
