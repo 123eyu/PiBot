@@ -1,6 +1,6 @@
 import { type ExecutionTopic, nextReply, readGroupApprovals } from "@pibot/client-core";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol";
-import { type Dispatch, type SetStateAction, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLinkState, useRuntime } from "../../runtime/context.tsx";
 import { useApprovals } from "../approvals/approvals-context.tsx";
 import { useConversations } from "../conversations/conversations-context.tsx";
@@ -56,7 +56,8 @@ export type ChatPage = {
   refreshGroupApprovals: ReturnType<typeof useRemoteValue>["load"];
   error: ReturnType<typeof useRemoteValue>["action"]["error"];
   stopNotice: boolean;
-  setStopNotice: Dispatch<SetStateAction<boolean>>;
+  /** Shows the notice for a run just stopped here, until the conversation goes on. */
+  noteStopped: (runId: string) => void;
   suggestion: NonNullable<ReturnType<typeof nextReply>> | undefined;
   dismissSuggestion: () => void;
   lookFor: (botId: string | null | undefined) => ReturnType<typeof botLook> | undefined;
@@ -100,7 +101,7 @@ export function useChatPage(kind: ChatScope["kind"], id: string, opened?: string
     [kind, entry?.memberIds, conversations.bots],
   );
   const composer = useComposer(scope, chat.runId, mode.busyMode, members);
-  const [stopNotice, setStopNotice] = useState(false);
+  const [stopped, setStopped] = useState<{ runId: string; latestRequest?: string }>();
   const [dismissed, setDismissed] = useState<string>();
   const key = scopeKey(scope);
   const groupTopicId = scope?.kind === "group" ? scope.topicId : undefined;
@@ -127,8 +128,17 @@ export function useChatPage(kind: ChatScope["kind"], id: string, opened?: string
   const timelineApprovals = timeline?.topicId === groupTopicId ? timeline?.items : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: page-local notices belong to one topic.
   useEffect(() => {
-    setStopNotice(false);
+    setStopped(undefined);
   }, [key]);
+  const latestRequest = useMemo(
+    () => chat.messages.findLast((message) => message.role === "user"),
+    [chat.messages],
+  );
+  // A request newer than the stop means the user has moved on. The stopped run's own request and
+  // additions carry its id: they may load only after the stop and do not count.
+  const stopNotice =
+    !!stopped &&
+    (latestRequest?.id === stopped.latestRequest || latestRequest?.runId === stopped.runId);
   const online = mobile.status === "online",
     connecting = mobile.status === "connecting",
     // A live link that dropped and is coming back (not a first connect).
@@ -212,7 +222,7 @@ export function useChatPage(kind: ChatScope["kind"], id: string, opened?: string
     refreshGroupApprovals: groupApprovals.load,
     error,
     stopNotice,
-    setStopNotice,
+    noteStopped: (runId) => setStopped({ runId, latestRequest: latestRequest?.id }),
     suggestion: showSuggestion ? suggestion : undefined,
     dismissSuggestion: () => setDismissed(suggestion?.id),
     lookFor: (botId: string | null | undefined) => {

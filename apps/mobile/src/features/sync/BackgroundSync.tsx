@@ -135,7 +135,7 @@ export function BackgroundSync() {
         }, EVENT_DELAY_MS),
       );
     };
-    const replyDone = (event: { botId?: string; groupId?: string }) => {
+    const replyEnded = (event: { botId?: string; groupId?: string }) => {
       touched(event);
       const row = event.groupId
         ? rows.current.find((item) => item.kind === "group" && item.id === event.groupId)
@@ -143,7 +143,9 @@ export function BackgroundSync() {
       recordsTouched({ audit: true, ...(row ? { chats: [row] } : {}) });
     };
     const off = [
-      peer.on("chat.done", replyDone),
+      peer.on("chat.done", replyEnded),
+      // Stopped and failed replies end here; their records would stay "running" otherwise.
+      peer.on("chat.error", replyEnded),
       peer.on("chat.message", touched),
       peer.on("routine.run", () => recordsTouched({ routines: true, audit: true })),
       peer.on("routines.changed", () => recordsTouched({ audit: true })),

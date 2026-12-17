@@ -16,7 +16,7 @@ export const phoneDataZh = {
   phoneDataAdapterMissing: "此设备或此版本不支持；系统授权或控制端开关不会启用它。",
   phoneDataEntryHint: "照片和视频、短信验证码；默认都关闭",
   phoneDataLead:
-    "这里只设置电脑「{name}」对应的手机本地开关。读取还需控制端开启该能力并完成本次连接确认，以及手机系统授权。Pi Bot 在后台 30 秒后断开；每次读取都记在下面。",
+    "这里只设置电脑「{name}」对应的手机本地开关。读取还需控制端开启该能力并完成本次连接确认，以及手机系统授权。Pi Bot 退到后台后最多 30 秒就断开；每次读取都记在下面。",
   phoneDataMedia: "照片和视频",
   phoneDataMediaHint: "Bot 可列出拍摄时间、尺寸，查看缩小后的照片或视频封面；不含位置坐标。",
   phoneDataLimited: "只开放了你选的照片，Bot 只能看到这些。可以随时选择更多。",
@@ -120,7 +120,7 @@ export const phoneDataEn: Record<keyof typeof phoneDataZh, string> = {
     "Not supported on this device or build; an OS permission or a control endpoint switch will not enable it.",
   phoneDataEntryHint: "Photos and videos, SMS codes; all off by default",
   phoneDataLead:
-    "These are local phone switches for “{name}”. Reading also requires the capability to be enabled on the control endpoint, confirmed for this connection, and permitted by the phone system. The link ends 30 seconds after the app leaves the screen. Every read is listed below.",
+    "These are local phone switches for “{name}”. Reading also requires the capability to be enabled on the control endpoint, confirmed for this connection, and permitted by the phone system. The link ends within 30 seconds of the app leaving the screen. Every read is listed below.",
   phoneDataMedia: "Photos and videos",
   phoneDataMediaHint:
     "Bots can list when and how large items are, and view a downscaled photo or video cover. Never location coordinates.",
