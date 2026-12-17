@@ -160,7 +160,32 @@ export class PhoneControlService {
 
   /** The phone a call names (id or name), or the only operable one when it names none. */
   async choose(requested: string | undefined, signal: AbortSignal): Promise<PhoneChoice> {
-    const phones = await this.phones(signal);
+    const first = this.pick(requested, await this.phones(signal));
+    const away = this.awayPhone(first);
+    if (!away) return first;
+    // Phones freeze apps in the background, so a link that dropped while the Bot was thinking or
+    // waiting for an answer usually comes back once the phone is woken.
+    await this.drivers.get(away.driver)?.reconnect?.(away.id, signal);
+    signal.throwIfAborted();
+    return this.pick(requested, await this.phones(signal));
+  }
+
+  /** The one phone this call is about, when it is allowed and merely offline. */
+  private awayPhone(choice: PhoneChoice): ControlledPhone | undefined {
+    const candidates =
+      "driver" in choice
+        ? [choice.phone]
+        : choice.problem === "none"
+          ? choice.phones.filter(({ allowed }) => allowed).map(({ phone }) => phone)
+          : [];
+    const away = candidates.filter((phone) => !phone.online && phone.noteCode === "offline");
+    return away.length === 1 ? away[0] : undefined;
+  }
+
+  private pick(
+    requested: string | undefined,
+    phones: { phone: ControlledPhone; allowed: boolean }[],
+  ): PhoneChoice {
     const pick = (phone: ControlledPhone): PhoneChoice => {
       const driver = this.drivers.get(phone.driver);
       return driver ? { phone, driver } : { problem: "unknown", phones };

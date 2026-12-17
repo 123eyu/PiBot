@@ -283,6 +283,11 @@ export interface PhoneControlDriver {
    * screen): the common layer ends the runs that were operating it. Returns an unsubscribe.
    */
   onStopped?(listener: (phone: string, reason: PhoneControlStopReason) => void): () => void;
+  /**
+   * Tries to bring back a phone that `list` reports offline and settles within half a minute.
+   * The caller lists again afterwards; a phone that stays away is not an error.
+   */
+  reconnect?(phone: string, signal: AbortSignal): Promise<void>;
   /** Releases processes, leases and connections the driver holds. */
   dispose?(): Promise<void>;
 }
