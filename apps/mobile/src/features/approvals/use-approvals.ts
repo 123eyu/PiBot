@@ -1,4 +1,4 @@
-import { approvalDeadline } from "@pibot/client-core";
+import { approvalDeadline, offersPhoneConversation } from "@pibot/client-core";
 import {
   type Approval,
   isPiManagerCategory,
@@ -44,8 +44,13 @@ export function canAllowRound(approval: Approval, paused: boolean) {
     !needsSpecialReview(approval) &&
     !isPiManagerCategory(approval.category) &&
     !approval.connectorNetworkSite &&
+    !canAllowPhone(approval, paused) &&
     !!approval.explanation?.some((step) => step.code === "run_allowable")
   );
+}
+/** Operating a phone: the conversation answer takes the place of the round where it is offered. */
+export function canAllowPhone(approval: Approval, paused: boolean) {
+  return !paused && approval.status === "pending" && offersPhoneConversation(approval);
 }
 export function canPreauthorize(approval: Approval) {
   return (

@@ -342,7 +342,7 @@ export function phoneControlTools(ctx: CapabilityContext, service: PhoneControlS
           `${UNTRUSTED}\n${statusLine(undefined, label, result)}${result.screen ? `\n${showScreen(context, choice.phone, result.screen)}` : ""}`,
         ),
         summary: ok
-          ? stepLabel(context.language, judgedStep.step, verdict.element)
+          ? stepLabel(context.language, judgedStep.step, verdict.element, judgedStep.appName)
           : say(context.language, "手机没有完成这一步", "The phone did not do this"),
         ...(ok ? {} : { isError: true }),
       };
@@ -525,7 +525,7 @@ function phoneCard(tool: PhoneTool, botName: (botId: string) => string): ToolCar
       ...steps.slice(0, 12).map(
         (step, index): ApprovalFact => ({
           kind: step.risks.length ? "warning" : "program",
-          value: stepLabel(language, step.step, step.element),
+          value: stepLabel(language, step.step, step.element, step.appName),
           ...(step.risks.length ? { risk: "danger" as const } : {}),
           label:
             steps.length > 1
@@ -553,7 +553,28 @@ function phoneCard(tool: PhoneTool, botName: (botId: string) => string): ToolCar
             },
           ]),
     ];
+    const listed = steps.map((step) => stepLabel(language, step.step, step.element, step.appName));
+    const why = [...new Set(steps.flatMap(({ step }) => (step.intent ? [step.intent] : [])))];
     return {
+      step: phoneText(
+        language,
+        listed.length > 1
+          ? "remote.phoneControl.card.theseSteps"
+          : "remote.phoneControl.card.thisStep",
+        {
+          step: listed.length
+            ? listed.join(phoneText(language, "remote.phoneControl.joiner"))
+            : phoneText(language, "remote.phoneControl.card.readScreen"),
+        },
+      ),
+      // The Bot's own sentence, labelled as such: what it says is not what policy checked.
+      ...(why.length
+        ? {
+            why: phoneText(language, "remote.phoneControl.card.why", {
+              why: why.slice(0, 3).join(language === "zh" ? "；" : "; "),
+            }),
+          }
+        : {}),
       title: risks.length
         ? phoneText(language, "remote.phoneControl.card.risky", {
             bot,

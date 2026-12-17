@@ -22,6 +22,7 @@ import {
   type ApprovalFinalStatus,
   type ApprovalModelOption,
   type ApprovalPreflightItem,
+  CONVERSATION_PHONE,
   type ComputerApprovalRequest,
   credentialSiteLabel,
   isPiManagerCategory,
@@ -64,6 +65,7 @@ import { auditLeaf, auditText, auditToolFields } from "./audit-fields.ts";
 import { isolationView } from "./isolation-view.ts";
 import type { LocalDependencies, ToolRunContext } from "./local-types.ts";
 import { resolvePersonaLanguage } from "./personas/language.ts";
+import { PhoneConsents } from "./phone-consent.ts";
 import { redactValue } from "./privacy.ts";
 import { toolPermissionCategory } from "./tool-category.ts";
 
@@ -202,6 +204,30 @@ export class ApprovalService {
   private readonly runDirect = new Set<string>();
   /** Number of interactive approval cards shown per run (drives the 3rd+ card suggestion). */
   private readonly runCardCounts = new Map<string, number>();
+  private offersPhone(approval: Approval): boolean {
+    return !!approval.explanation?.some((item) => item.code === CONVERSATION_PHONE);
+  }
+  /**
+   * Takes phone consents back and records it (`stopped`: Stop on the phone or its switch).
+   * Later steps ask again; a step already being judged is checked once more before it runs.
+   */
+  revokePhones(
+    matches: (consent: { conversationId: string; phoneId: string }) => boolean,
+    reason: "taken_back" | "stopped",
+  ) {
+    for (const consent of this.phones.revoke(matches))
+      this.audit.append({
+        botId: consent.botId,
+        kind: "yolo.changed",
+        summary: "Phone steps ask again / 操作手机恢复询问",
+        detail: {
+          actor: "user",
+          reasonCode: `phone_conversation_${reason}`,
+          target: consent.conversationId,
+          botName: auditText(this.bots.get(consent.botId)?.name ?? "Bot", this.deps.redactor),
+        },
+      });
+  }
   runAllowsDirect(context: ToolRunContext): boolean {
     return !this.isExternalRequest(context) && this.runDirect.has(context.runId);
   }
@@ -252,6 +278,7 @@ export class ApprovalService {
     );
   }
   clearWebDomains() {
+    this.phones.clear();
     this.runCategories.clear();
     this.runDirect.clear();
     this.runCardCounts.clear();
@@ -262,6 +289,8 @@ export class ApprovalService {
   readonly repo: ApprovalsRepo;
   readonly audit: AuditRepo;
   readonly grants: GrantsRepo;
+  /** "Allow in this conversation" for operating a phone. */
+  readonly phones: PhoneConsents;
   private readonly bots: BotsRepo;
   private readonly settings: SettingsRepo;
   private readonly waiting = new Map<string, Waiting>();
@@ -281,6 +310,7 @@ export class ApprovalService {
     this.grants = new GrantsRepo(deps.db);
     this.bots = new BotsRepo(deps.db);
     this.settings = new SettingsRepo(deps.db);
+    this.phones = new PhoneConsents(deps);
   }
   recover() {
     for (;;) {
@@ -400,6 +430,8 @@ export class ApprovalService {
         facts: ApprovalFact[];
         taskAutoApprove?: true;
         screenshot?: Approval["screenshot"];
+        step?: string;
+        why?: string;
       };
       modelOptions?: ApprovalModelOption[];
       evaluateModel?: Waiting["evaluateModel"];
@@ -693,6 +725,15 @@ export class ApprovalService {
     const windowsWithoutConsent =
       deps.platform === "win32" && this.settings.get().yoloUnisolatedCommands !== true;
     const category = this.cardCategory(call, result);
+    const step = (language: "zh" | "en", part: "step" | "why") => {
+      const value = card?.text?.(language)[part];
+      return value ? auditText(value, deps.redactor, 300) : undefined;
+    };
+    const described = (part: "step" | "why") => {
+      const [zh, en] = [step("zh", part), step("en", part)];
+      return zh && en ? { zh, en } : undefined;
+    };
+    const phoneAllowable = roundAllowable && !!this.phones.scope(context, result);
     const plainSummary = buildApprovalPlainSummary(
       call,
       result,
@@ -702,6 +743,8 @@ export class ApprovalService {
         preflightItems: card?.preflightItems,
         hasLogin: !!card?.login,
         hasComputer: !!card?.computer,
+        step: described("step"),
+        why: described("why"),
       },
     );
     let repeatSuggestion: Approval["repeatSuggestion"];
@@ -824,9 +867,17 @@ export class ApprovalService {
       facts,
       ...(result.videoModel ? { videoModel: result.videoModel } : {}),
       ...(card?.modelOptions ? { modelOptions: card.modelOptions } : {}),
-      explanation: roundAllowable
-        ? [...(result.explanation ?? []), { axis: "grant", code: RUN_ALLOWABLE, effect: "info" }]
-        : result.explanation,
+      // A phone card offers the conversation; the round stays on it for older clients, which do
+      // not know the conversation answer and would otherwise have to confirm every single step.
+      explanation: [
+        ...(result.explanation ?? []),
+        ...(phoneAllowable
+          ? [{ axis: "grant" as const, code: CONVERSATION_PHONE, effect: "info" as const }]
+          : []),
+        ...(roundAllowable
+          ? [{ axis: "grant" as const, code: RUN_ALLOWABLE, effect: "info" as const }]
+          : []),
+      ],
       ...(!guest && result.canRemember && result.grantScope
         ? { grantScope: result.grantScope }
         : {}),
@@ -1243,7 +1294,13 @@ export class ApprovalService {
               decision: status === "allowed" ? "allow" : "deny",
               ...(rememberDirectRun ? {} : { remember }),
               ...(rememberDirectRun ? { reasonCode: "sandbox_outside_remember_requested" } : {}),
-              ...(allowConversation ? { reasonCode: "conversation_web_read" } : {}),
+              ...(allowConversation
+                ? {
+                    reasonCode: this.offersPhone(approval)
+                      ? CONVERSATION_PHONE
+                      : "conversation_web_read",
+                  }
+                : {}),
               ...(allowSession ? { reasonCode: "editor_session_command" } : {}),
               ...(allowRun ? { reasonCode: RUN_ALLOWABLE } : {}),
               ...(trustProjectFolder ? { reasonCode: PROJECT_TRUST_REASON } : {}),
@@ -1616,8 +1673,11 @@ export class ApprovalService {
       throw new RpcError(-32602, "Invalid connector consent");
     if (
       allowConversation &&
-      (!waiter?.approval.conversationWebDomain ||
-        !this.webScope(waiter.context) ||
+      (!waiter ||
+        !(
+          this.offersPhone(waiter.approval) ||
+          (waiter.approval.conversationWebDomain && this.webScope(waiter.context))
+        ) ||
         (by !== "user" && by !== "acp") ||
         decision !== "allow" ||
         remember ||
@@ -1728,9 +1788,10 @@ export class ApprovalService {
     if (
       allowConversation &&
       (result.risk !== "normal" ||
-        result.conversationWebDomain !== waiter.approval.conversationWebDomain)
+        result.conversationWebDomain !== waiter.approval.conversationWebDomain ||
+        (this.offersPhone(waiter.approval) && !this.phones.scope(waiter.context, result)))
     )
-      throw new RpcError(-32602, "Conversation website consent changed");
+      throw new RpcError(-32602, "Conversation consent changed");
     if (
       allowTaskWeb &&
       (!result.taskWebReadAvailable ||
@@ -1859,6 +1920,11 @@ export class ApprovalService {
           });
         }
       }
+      const phone =
+        allowConversation && this.offersPhone(waiter.approval)
+          ? this.phones.scope(waiter.context, result)
+          : undefined;
+      if (phone) this.phones.grant(phone);
       if (allowConversation) {
         const key = this.webScope(waiter.context);
         if (key && result.conversationWebDomain) {

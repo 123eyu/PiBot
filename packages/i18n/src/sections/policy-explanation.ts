@@ -91,6 +91,7 @@ export const policyExplanationZh = {
   "policy.reason.external_request_approval": "这是受授权联系人发起的操作，需要你确认这一次。",
   "policy.reason.external_request_owner_only": "只有主人可以执行此操作。请让主人在 Pi Bot 中操作。",
   "policy.reason.yolo_not_covered": "自动批准不管这一类，仍要你确认",
+  "policy.reason.conversation_phone": "可以在这个对话里一次放行这台手机的普通操作",
   "policy.reason.run_allowable": "这一类可以在这一轮里一次放行",
   "policy.reason.permission_always": "此类操作设为总是允许",
   "policy.reason.group_output_write":
@@ -498,6 +499,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.external_request_owner_only":
     "Only the owner can take this action. Ask the owner to do it in Pi Bot.",
   "policy.reason.yolo_not_covered": "Auto-approve does not cover this kind; it still needs you",
+  "policy.reason.conversation_phone":
+    "Ordinary steps on this phone can be allowed for this conversation",
   "policy.reason.run_allowable": "This kind can be allowed for the rest of this round",
   "policy.reason.permission_always": "This operation is set to Always allow",
   "policy.reason.group_output_write":

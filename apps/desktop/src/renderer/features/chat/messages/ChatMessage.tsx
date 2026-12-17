@@ -51,7 +51,7 @@ import { BackgroundFinished } from "../status/BackgroundFinished.tsx";
 import { BackgroundCommandLine } from "../status/BackgroundLine.tsx";
 import { InterruptedRecovery } from "../status/InterruptedRecovery.tsx";
 import { ModelRecovery } from "../status/ModelRecovery.tsx";
-import { RunActivityLine } from "../status/RunActivityLine.tsx";
+import { LiveActivityLine, RunActivityLine } from "../status/RunActivityLine.tsx";
 import { StoppedContinue } from "../status/StoppedContinue.tsx";
 import { useBackgroundRun } from "../status/use-background-run.ts";
 import type { ApprovalDecision } from "../tools/ApprovalCard.tsx";
@@ -648,8 +648,8 @@ export const ChatMessage = memo(function ChatMessage({
               receipt={runId ? receipt : undefined}
             />
           ))}
-        {hasContent && !waiting && liveRunActivity && (
-          <RunActivityLine activity={liveRunActivity} />
+        {!preview && streaming && hasContent && !waiting && (
+          <LiveActivityLine activity={liveRunActivity} />
         )}
         {answeredOnPhone(message.usage) && (
           <p className={styles.notice}>{t("chat.answeredOnPhone")}</p>

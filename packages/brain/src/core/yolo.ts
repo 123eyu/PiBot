@@ -8,6 +8,7 @@ import {
   YOLO_REASON,
 } from "@pibot/policy";
 import {
+  CONVERSATION_PHONE,
   type ConversationYolo,
   type ConversationYoloState,
   RpcError,
@@ -43,9 +44,9 @@ export function runYolo(local: LocalService, context: ToolRunContext): boolean {
 }
 
 /**
- * YOLO for one decision: the conversation's switch, or the user's "allow this kind for the rest
- * of this round" for the decision's category, with YOLO's exceptions. A round consent that does
- * not cover the decision leaves it untouched, so its card never claims auto-approve is on.
+ * YOLO for one decision: the conversation's switch, or the user's narrower consent (this kind for
+ * the rest of the round, this phone in the conversation), with YOLO's exceptions. A consent that
+ * does not cover the decision leaves it untouched, so its card never claims auto-approve is on.
  */
 export function applyRunYolo(
   local: LocalService,
@@ -54,10 +55,7 @@ export function applyRunYolo(
   call: Pick<LocalToolCall, "tool">,
 ): PolicyResult {
   if (runYolo(local, context)) return applyYolo(result, true);
-  if (
-    result.decision !== "ask" ||
-    !local.approvals.runAllows(context, local.approvals.cardCategory(call, result))
-  )
+  if (result.decision !== "ask" || !consented(local, context, result, call))
     return applyYolo(result, false);
   const applied = applyYolo(result, true);
   return applied.decision === "allow" ? applied : result;
@@ -65,7 +63,7 @@ export function applyRunYolo(
 
 /**
  * Whether what let a call through without a card still holds right before it runs: the
- * conversation's switch, or this round's consent for the call's card category.
+ * conversation's switch, or the narrower consent that covers the call.
  */
 export function runYoloStillAllows(
   local: LocalService,
@@ -73,9 +71,19 @@ export function runYoloStillAllows(
   result: PolicyResult,
   call: Pick<LocalToolCall, "tool">,
 ): boolean {
+  return runYolo(local, context) || consented(local, context, result, call);
+}
+
+/** "Allow this round" for the card's category, or "allow in this conversation" for the phone. */
+function consented(
+  local: LocalService,
+  context: ToolRunContext,
+  result: PolicyResult,
+  call: Pick<LocalToolCall, "tool">,
+): boolean {
   return (
-    runYolo(local, context) ||
-    local.approvals.runAllows(context, local.approvals.cardCategory(call, result))
+    local.approvals.runAllows(context, local.approvals.cardCategory(call, result)) ||
+    local.approvals.phones.allows(context, result)
   );
 }
 
@@ -94,15 +102,19 @@ export function auditYolo(
   result: PolicyResult,
 ) {
   const { redactor } = local.deps;
-  // Not the conversation's switch: the user allowed this kind for the rest of the round.
+  // Not the conversation's switch: the user allowed this phone in the conversation, or this kind
+  // for the rest of the round.
   const round = !runYolo(local, context);
+  const phone = round && local.approvals.phones.allows(context, result);
   local.approvals.audit.append({
     botId: context.botId,
     runId: context.runId,
     kind: "approval.resolved",
-    summary: round
-      ? "Allowed for this round / 本轮已允许同类操作"
-      : "Allowed by YOLO / YOLO 自动允许",
+    summary: phone
+      ? "Phone allowed in this conversation / 这个对话里已允许操作这台手机"
+      : round
+        ? "Allowed for this round / 本轮已允许同类操作"
+        : "Allowed by YOLO / YOLO 自动允许",
     detail: {
       ...auditToolFields(call, redactor, result, local.deps.capabilityTools),
       botName: auditText(new BotsRepo(local.deps.db).get(context.botId)?.name ?? "Bot", redactor),
@@ -111,7 +123,7 @@ export function auditYolo(
       decision: "allow",
       remember: false,
       actor: "automatic",
-      reasonCode: round ? "run_allowable" : YOLO_REASON,
+      reasonCode: phone ? CONVERSATION_PHONE : round ? "run_allowable" : YOLO_REASON,
       risk: result.risk,
       ...(context.groupId ? { groupId: context.groupId } : {}),
     },

@@ -24,6 +24,7 @@ export const phoneActionMethods = [
   "continuations.resume",
   "changes.checkpoints.restore",
   "conversations.yolo.set",
+  "conversations.phones.revoke",
   "topics.create",
   "topics.switch",
   "topics.workplace.set",

@@ -147,6 +147,13 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
   handle("conversations.yolo.set", ({ conversationId, enabled }) =>
     local.yolo.set(conversationId, enabled),
   );
+  handle("conversations.phones.get", async ({ conversationId }) =>
+    approvals.phones.list(conversationId),
+  );
+  handle("conversations.phones.revoke", async ({ conversationId }) => {
+    approvals.revokePhones((consent) => consent.conversationId === conversationId, "taken_back");
+    return approvals.phones.list(conversationId);
+  });
   handle("autoCheck.get", async ({ botId }) => local.autoCheck.get(botId));
   handle("autoCheck.set", async ({ botId, enabled, rounds }) =>
     local.autoCheck.set(botId, { enabled, rounds }),

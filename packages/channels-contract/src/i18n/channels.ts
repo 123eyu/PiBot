@@ -293,6 +293,7 @@ export const channelsZh = {
   "channels.im.approval.title": "{bot} 需要你确认",
   "channels.im.approval.once": "允许",
   "channels.im.approval.round": "这一轮都允许",
+  "channels.im.approval.phoneConversation": "这个对话里都允许",
   "channels.im.approval.deny": "拒绝",
   "channels.im.approval.localOnly": "这一步需要到 Pi Bot 里处理（电脑或手机端）。",
   "channels.im.approval.ownerOnly": "只有主人能审批。",
@@ -657,6 +658,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.im.approval.title": "{bot} needs your OK",
   "channels.im.approval.once": "Allow",
   "channels.im.approval.round": "Allow for this round",
+  "channels.im.approval.phoneConversation": "Allow in this conversation",
   "channels.im.approval.deny": "Deny",
   "channels.im.approval.localOnly":
     "Please handle this step in Pi Bot (on your computer or phone).",

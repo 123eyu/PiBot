@@ -3854,6 +3854,18 @@ const methodCases = {
     badParams: { timeout: 100 },
     badResult: { running: "yes", baseUrl: custom.baseUrl, models: [] },
   },
+  "conversations.phones.get": {
+    params: { conversationId: id },
+    result: { conversationId: id, phones: [{ botId: id, phoneId: "phone", phoneName: "Phone" }] },
+    badParams: { botId: id },
+    badResult: { conversationId: id, phones: [{ botId: id, phoneId: "" }] },
+  },
+  "conversations.phones.revoke": {
+    params: { conversationId: id },
+    result: { conversationId: id, phones: [] },
+    badParams: { botId: id },
+    badResult: { conversationId: id, phones: [{ botId: id, phoneId: "" }] },
+  },
   "conversations.yolo.get": {
     params: { conversationId: id },
     result: { conversationId: id, enabled: false, enabledAt: null, isolation: { available: true } },
@@ -5157,6 +5169,10 @@ const eventCases = {
   "providers.changed": { payload: {}, bad: { apiKey: "secret" } },
   "ui.navigate": { payload: { botId: id, tab: "permissions" }, bad: { botId: id, tab: "shell" } },
   "brain.status": { payload: { state: "ready" }, bad: { state: "running" } },
+  "conversations.phones.changed": {
+    payload: { conversationId: id, phones: [{ botId: id, phoneId: "phone", phoneName: "Phone" }] },
+    bad: { conversationId: id, phones: [{ botId: id, phoneId: "" }] },
+  },
   "conversations.yolo.changed": {
     payload: { conversationId: id, enabled: true, enabledAt: date },
     bad: { conversationId: id, enabled: true },

@@ -456,13 +456,17 @@ export const remoteEn = {
     "{bot} wants to do {count} steps on the phone \u201c{phone}\u201d",
   "remote.phoneControl.card.risky": "{bot} wants to {risks} on the phone \u201c{phone}\u201d",
   "remote.phoneControl.card.lead":
-    "If you allow it, for this round the Bot can see what is on this phone's screen and tap, type, swipe and open apps; sending, paying, deleting and similar steps still ask you separately. You can stop the round in Pi Bot at any time, or turn this off in Settings \u2192 Remote access \u2192 Bots operating phones.",
+    "Allows only the step above; the Bot sees what is on this phone's screen. Sending, paying, deleting and similar steps still ask you separately.",
   "remote.phoneControl.card.riskLead":
     "This step will {risks}, which always needs your confirmation. Check the target against the screenshot; after you allow it Pi Bot reads the screen again and does nothing if it changed.",
   "remote.phoneControl.card.connectionTool":
     "This phone uses the phone connection tool on this computer. The third-party tool may ask again about payments in its own window, where you answer it yourself.",
   "remote.phoneControl.card.phone": "Phone",
   "remote.phoneControl.card.step": "Step",
+  "remote.phoneControl.card.thisStep": "This step: {step}",
+  "remote.phoneControl.card.theseSteps": "These steps: {step}",
+  "remote.phoneControl.card.readScreen": "look at the phone's current screen",
+  "remote.phoneControl.card.why": "Bot's note: {why}",
   "remote.phoneControl.card.stepN": "Step {n}",
   "remote.phoneControl.card.needs": "Needs confirmation",
   "remote.phoneControl.card.sees": "Can see",

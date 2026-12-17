@@ -261,7 +261,22 @@ export const permissionsZh = {
   "approval.dontAskAgain": "以后不用问",
   "approval.dontAskThisRound": "本轮不再询问",
   "approval.phoneControlAlwaysHint":
-    "想以后常规操作不再每轮询问，可在权限设置中将「操作手机」设为始终允许（发送、付款、删除仍每次确认）。",
+    "想以后常规操作都不再询问，可在权限设置中将「操作手机」设为始终允许（发送、付款、删除仍每次确认）。",
+  "approval.concern.phone": "手机",
+  "approval.allowPhoneConversation": "这个对话里都允许",
+  "approval.allowStep": "只允许这一步",
+  "approval.phoneConversationHint":
+    "选「这个对话里都允许」后，这台手机上的看屏幕、点按、输入、滑动、打开 App 不再问你；发送、付款、删除、改设置仍然每次都问。",
+  "approval.phoneConversationTakeBack": "随时可以点输入框旁的标记收回。",
+  "approval.phoneConversationTakeBackElsewhere": "随时可以在 Pi Bot 的这个对话里收回。",
+  "approval.phoneConversationBadge": "手机操作 · 本对话不再问",
+  "approval.phoneConversationBadgeHint":
+    "{phones}：看屏幕、点按、输入、滑动、打开 App 不再问你；发送、付款、删除、改设置仍然每次都问。",
+  "approval.phoneConversationRevoke": "收回，恢复每次询问",
+  "approval.phoneConversationRevokeFailed": "没能收回，请重试。",
+  "approval.phoneConversationAudit.takenBack": "收回了「这个对话里都允许操作手机」",
+  "approval.phoneConversationAudit.stopped":
+    "手机上停止或关闭后，「这个对话里都允许操作手机」已失效",
   "approval.openPermissionsSettings": "前往权限设置",
   "approval.rememberScope": "记住的范围",
   "approval.scope.routine": "这个例行任务",
@@ -1075,7 +1090,24 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.dontAskAgain": "Remember this permission",
   "approval.dontAskThisRound": "Don't ask again this round",
   "approval.phoneControlAlwaysHint":
-    "To skip per-round prompts for routine phone steps, set Operate phone to Always allow in Permissions (send, pay, and delete still ask every time).",
+    "To stop being asked about routine phone steps anywhere, set Operate phones to Always allow in Permissions (send, pay, and delete still ask every time).",
+  "approval.concern.phone": "Phone",
+  "approval.allowPhoneConversation": "Allow in this conversation",
+  "approval.allowStep": "Allow this step",
+  "approval.phoneConversationHint":
+    "With “Allow in this conversation”, reading the screen, tapping, typing, swiping and opening apps on this phone no longer ask. Sending, paying, deleting and changing settings still ask every time.",
+  "approval.phoneConversationTakeBack": "Take it back any time from the badge by the message box.",
+  "approval.phoneConversationTakeBackElsewhere":
+    "Take it back any time in this conversation in Pi Bot.",
+  "approval.phoneConversationBadge": "Phone · not asking in this chat",
+  "approval.phoneConversationBadgeHint":
+    "{phones}: reading the screen, tapping, typing, swiping and opening apps no longer ask. Sending, paying, deleting and changing settings still ask every time.",
+  "approval.phoneConversationRevoke": "Take back and ask every time again",
+  "approval.phoneConversationRevokeFailed": "Couldn't take it back. Try again.",
+  "approval.phoneConversationAudit.takenBack":
+    "Took back “allow operating the phone in this conversation”",
+  "approval.phoneConversationAudit.stopped":
+    "“Allow operating the phone in this conversation” ended: stopped or turned off on the phone",
   "approval.openPermissionsSettings": "Open Permissions",
   "approval.rememberScope": "Permission scope",
   "approval.scope.routine": "This routine",

@@ -21,11 +21,12 @@ type PhoneControlRequest = Extract<EvaluationInput["request"], { category: "phon
 
 /**
  * Operating a phone, judged like operating the computer: "never" refuses, "ask" asks (the card's
- * "allow this round" then covers the run's ordinary steps), "always" lets ordinary steps through.
+ * "allow in this conversation" then covers this Bot's ordinary steps on this phone), "always" lets
+ * ordinary steps through.
  * Banking / wallet / password apps, password and code fields and unsafe links are refused at
  * every level. A step that sends, pays, orders, deletes, calls, installs, follows a link out of
- * the app or changes settings is dangerous: it asks every time, and neither YOLO, the round
- * consent nor a remembered answer covers it.
+ * the app or changes settings is dangerous: it asks every time, and neither YOLO, the
+ * conversation consent nor a remembered answer covers it.
  */
 export function phoneControlPolicy(
   input: EvaluationInput & { request: PhoneControlRequest },
@@ -60,5 +61,8 @@ export function phoneControlPolicy(
   if (request.operation !== "screen" && request.risks?.length)
     return result("ask", PHONE_COMMIT_CONFIRMATION, "boundary", "danger");
   if (level === "always") return result("allow", "permission_always", "level");
-  return result("ask", "permission_ask", "level");
+  return Object.assign(
+    result("ask", "permission_ask", "level"),
+    request.phone ? { phone: request.phone } : {},
+  );
 }

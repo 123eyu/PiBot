@@ -419,13 +419,17 @@ export const remoteZh = {
   "remote.phoneControl.card.run": "{bot} 想在手机「{phone}」上连续做 {count} 步",
   "remote.phoneControl.card.risky": "{bot} 想在手机「{phone}」上{risks}",
   "remote.phoneControl.card.lead":
-    "批准后，这一轮里 Bot 能看到这台手机屏幕上的内容，并点按、输入、滑动、打开 App；发送、付款、删除这类步骤还会单独问你。随时可以在 Pi Bot 里停止这一轮，或在 设置 › 远程访问 › Bot 操作手机 里关掉。",
+    "只允许上面这一步，Bot 会看到这台手机屏幕上的内容；发送、付款、删除这类步骤还会单独问你。",
   "remote.phoneControl.card.riskLead":
     "这一步会{risks}，每次都要你确认。请对照截图看清目标；批准后 Pi Bot 会重新读屏，屏幕变了就不执行。",
   "remote.phoneControl.card.connectionTool":
     "这台手机由电脑上的手机连接工具操作。付款时，这个第三方工具可能在自己的窗口里再问一次，需要你亲自确认。",
   "remote.phoneControl.card.phone": "手机",
   "remote.phoneControl.card.step": "步骤",
+  "remote.phoneControl.card.thisStep": "这一步：{step}",
+  "remote.phoneControl.card.theseSteps": "这几步：{step}",
+  "remote.phoneControl.card.readScreen": "查看手机现在的屏幕",
+  "remote.phoneControl.card.why": "Bot 的说明：{why}",
   "remote.phoneControl.card.stepN": "第 {n} 步",
   "remote.phoneControl.card.needs": "需要确认",
   "remote.phoneControl.card.sees": "看得到",

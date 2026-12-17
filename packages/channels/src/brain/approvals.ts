@@ -1,7 +1,7 @@
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { approvalFactText } from "@pibot/client-core";
 import { createTranslator } from "@pibot/i18n";
-import { ApprovalFactSchema, ApprovalSchema } from "@pibot/protocol-base";
+import { ApprovalFactSchema, ApprovalSchema, CONVERSATION_PHONE } from "@pibot/protocol-base";
 import { z } from "zod";
 import {
   type ChannelConversationRecord,
@@ -54,6 +54,10 @@ const Approval = RememberFields.extend({
 type Approval = z.infer<typeof Approval>;
 const Resolved = z.object({ id: z.string(), status: z.string() });
 const CHOICES = { o: "once", r: "round", a: "always", d: "deny" } as const;
+/** The kernel's mark on a card that offers "allow operating this phone in this conversation". */
+const offersPhone = (approval: Approval) =>
+  approval.risk !== "danger" &&
+  !!approval.explanation?.some((step) => step.code === CONVERSATION_PHONE);
 type ApprovalChoice = (typeof CHOICES)[keyof typeof CHOICES];
 /** Platforms without buttons answer by number (spec §6a): fixed, so a number never changes meaning. */
 const NUMBERS: Record<string, keyof typeof CHOICES> = { "1": "o", "2": "r", "3": "a", "0": "d" };
@@ -74,6 +78,8 @@ export class ApprovalCards {
   private readonly answeredHere = new Map<string, string>();
   /** Card text for editing in this process. The button's scope is stored with the delivery. */
   private readonly open = new Map<string, string>();
+  /** Cards whose wider answer is the conversation (operating a phone) instead of the round. */
+  private readonly phoneCards = new Set<string>();
   private readonly posting = new Map<string, Promise<void>>();
   constructor(
     private readonly repos: ChannelRepos,
@@ -89,7 +95,7 @@ export class ApprovalCards {
     private readonly answered: (
       accountId: string,
       approvalId: string,
-      decision: ApprovalChoice,
+      decision: ApprovalChoice | "conversation",
     ) => void,
     private readonly remindBeforeMs = DEFAULT_REMIND_BEFORE_MS,
   ) {}
@@ -135,6 +141,9 @@ export class ApprovalCards {
     const lines = await this.lines(approval, remember);
     const markdown = lines.join("\n");
     this.open.set(approval.id, markdown);
+    if (allowRun && offersPhone(approval)) this.phoneCards.add(approval.id);
+    if (this.phoneCards.size > 200)
+      this.phoneCards.delete(this.phoneCards.values().next().value as string);
     // Approvals pause after minutes; a long outage could otherwise grow this without bound.
     if (this.open.size > 200) this.open.delete(this.open.keys().next().value as string);
     for (const chat of this.targets()) {
@@ -221,27 +230,38 @@ export class ApprovalCards {
             : `⚠️ External content from ${approval.afterUntrustedSource} was just read; this action requires confirmation.`,
         ]
       : [];
+    // A phone card words its own step and reason; the generic labels do not fit them.
+    const phone = approval.category === "phone_control";
     const summaryLines = approval.plainSummary
       ? [
           ...(approval.plainSummary.targetLabel
             ? [
-                `• ${lang === "zh" ? "目标" : "Target"}: ${approval.plainSummary.targetLabel[lang].slice(0, 200)}`,
+                phone
+                  ? `• ${approval.plainSummary.targetLabel[lang].slice(0, 300)}`
+                  : `• ${lang === "zh" ? "目标" : "Target"}: ${approval.plainSummary.targetLabel[lang].slice(0, 200)}`,
               ]
             : []),
           ...(approval.plainSummary.dataExposure
             ? [
-                `• ${lang === "zh" ? "影响" : "Impact"}: ${approval.plainSummary.dataExposure[lang].slice(0, 240)}`,
+                phone
+                  ? `• ${approval.plainSummary.dataExposure[lang].slice(0, 300)}`
+                  : `• ${lang === "zh" ? "影响" : "Impact"}: ${approval.plainSummary.dataExposure[lang].slice(0, 240)}`,
               ]
             : []),
-          `• ${
-            lang === "zh"
-              ? approval.plainSummary.undoable
-                ? "可撤销"
-                : "不可直接撤销"
-              : approval.plainSummary.undoable
-                ? "Undoable"
-                : "Not directly undoable"
-          }`,
+          // An ordinary phone step (a tap, opening an app) is neither: claiming it misleads.
+          ...(phone && approval.risk !== "danger"
+            ? []
+            : [
+                `• ${
+                  lang === "zh"
+                    ? approval.plainSummary.undoable
+                      ? "可撤销"
+                      : "不可直接撤销"
+                    : approval.plainSummary.undoable
+                      ? "Undoable"
+                      : "Not directly undoable"
+                }`,
+              ]),
           ...(approval.plainSummary.denyImpact
             ? [
                 `• ${lang === "zh" ? "拒绝后" : "If denied"}: ${approval.plainSummary.denyImpact[lang].slice(0, 200)}`,
@@ -268,7 +288,14 @@ export class ApprovalCards {
     return [
       `**${t["channels.im.approval.title"].replace("{bot}", bot)}**`,
       text.title,
-      ...(text.lead ? [text.lead] : []),
+      // Where the conversation answer is offered, say what it covers instead of the card's own lead.
+      ...(offersPhone(approval) && !this.localOnly(approval)
+        ? [
+            `${factText("approval.phoneConversationHint")}${lang === "zh" ? "" : " "}${factText("approval.phoneConversationTakeBackElsewhere")}`,
+          ]
+        : text.lead
+          ? [text.lead]
+          : []),
       ...untrustedLine,
       ...summaryLines,
       // The desktop card's words for each fact: warning codes become plain text, unknown ones a
@@ -328,7 +355,16 @@ export class ApprovalCards {
     const options: [keyof typeof CHOICES, string][] = [
       ["o", t["channels.im.approval.once"]],
       ...(allowRun
-        ? [["r", t["channels.im.approval.round"]] as [keyof typeof CHOICES, string]]
+        ? [
+            [
+              "r",
+              t[
+                offersPhone(approval)
+                  ? "channels.im.approval.phoneConversation"
+                  : "channels.im.approval.round"
+              ],
+            ] as [keyof typeof CHOICES, string],
+          ]
         : []),
       ...(remember ? [["a", rememberLabel(approval, lang)] as [keyof typeof CHOICES, string]] : []),
       ["d", t["channels.im.approval.deny"]],
@@ -398,6 +434,7 @@ export class ApprovalCards {
     )
       return "channels.im.approval.expired";
     this.answeredHere.set(id, this.platformName(accountId));
+    const phone = this.phoneCards.has(id);
     const owner = this.repos.people.owner(accountId);
     try {
       await this.kernel.dispatch(
@@ -408,7 +445,7 @@ export class ApprovalCards {
           // The desktop's "Always allow": remember this card's own scope, nothing wider.
           remember: choice === "always",
           ...(conversationId ? { conversationId } : {}),
-          ...(choice === "round" ? { allowRun: true } : {}),
+          ...(choice === "round" ? (phone ? { allowConversation: true } : { allowRun: true }) : {}),
         },
         {
           deviceId: `channel:${accountId}`,
@@ -419,7 +456,7 @@ export class ApprovalCards {
             : undefined,
         },
       );
-      this.answered(accountId, id, choice);
+      this.answered(accountId, id, choice === "round" && phone ? "conversation" : choice);
       return undefined;
     } catch (error) {
       // Already answered elsewhere, paused or gone: the card is refreshed by `approval.resolved`.
@@ -547,6 +584,7 @@ export class ApprovalCards {
     this.answeredHere.delete(id);
     const original = this.open.get(id);
     this.open.delete(id);
+    this.phoneCards.delete(id);
     const line = place
       ? t["channels.im.approval.resolved"].replace("{place}", place).replace("{decision}", decision)
       : t["channels.im.approval.done"].replace("{decision}", decision);

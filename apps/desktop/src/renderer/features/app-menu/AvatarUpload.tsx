@@ -1,7 +1,7 @@
 import { type UserAvatarColor, UserAvatarColorSchema } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "./app-menu.module.css";
 import { normalizeAvatar } from "./avatar-image.ts";
 import { UserAvatar } from "./UserAvatar.tsx";
@@ -11,12 +11,17 @@ export function AvatarUpload({
   color = "blue",
   changeColor,
   disabled,
+  label,
+  draw,
   change,
 }: {
   image?: string | null;
   color?: UserAvatarColor;
   changeColor?(color: UserAvatarColor): Promise<void>;
   disabled?: boolean;
+  label?: string;
+  /** Draws the avatar this control edits: a Bot's own look instead of the person's. */
+  draw?(image: string | null, size: number): ReactNode;
   change(image: string | null): Promise<boolean>;
 }) {
   const t = useT(),
@@ -72,6 +77,8 @@ export function AvatarUpload({
   };
   const displayed = preview ?? image;
   const usingDefault = !displayed;
+  const avatar = (size: number, shown: string | null | undefined) =>
+    draw ? draw(shown ?? null, size) : <UserAvatar size={size} image={shown} color={color} />;
   return (
     <div className={styles.avatarPicker}>
       <input
@@ -88,9 +95,9 @@ export function AvatarUpload({
       />
       <section
         className={styles.avatarPreviewStage}
-        aria-label={preview ? t("appMenu.avatarPreview") : t("appMenu.profile")}
+        aria-label={preview ? t("appMenu.avatarPreview") : (label ?? t("appMenu.profile"))}
       >
-        <UserAvatar size={88} image={displayed} color={color} />
+        {avatar(88, displayed)}
       </section>
       <div className={styles.avatarChoices}>
         <button
@@ -104,7 +111,7 @@ export function AvatarUpload({
             else if (image) void apply();
           }}
         >
-          <UserAvatar size={36} color={color} />
+          {avatar(36, null)}
         </button>
         <button
           type="button"
@@ -115,7 +122,7 @@ export function AvatarUpload({
           onClick={() => input.current?.click()}
         >
           {displayed ? (
-            <UserAvatar size={36} image={displayed} />
+            avatar(36, displayed)
           ) : (
             <span className={styles.avatarPhotoIcon}>
               <Icon name="image" size={18} />

@@ -1,5 +1,5 @@
 import { type createTranslator, policyReasonKey, type TranslationKey } from "@pibot/i18n";
-import type { Approval, PolicyStep } from "@pibot/protocol";
+import { type Approval, CONVERSATION_PHONE, type PolicyStep } from "@pibot/protocol";
 import { auditReasonKeys } from "../audit/facts.ts";
 
 const reasonKeys: Record<string, TranslationKey> = {
@@ -42,6 +42,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   pi_repair_confirm: "policy.reason.pi_repair_confirm",
   dispatch_auto_approve_offer: "policy.reason.dispatch_auto_approve_offer",
   yolo_not_covered: "policy.reason.yolo_not_covered",
+  conversation_phone: "policy.reason.conversation_phone",
   run_allowable: "policy.reason.run_allowable",
   acp_create_confirm: "policy.reason.acp_create_confirm",
   settings_security_confirm: "policy.reason.settings_security_confirm",
@@ -315,12 +316,24 @@ function windowsMissingConsent(
   );
 }
 
+/** Whether this card offers "allow operating this phone in this conversation". Old peers omit it. */
+export function offersPhoneConversation(approval: Pick<Approval, "explanation" | "risk">) {
+  return (
+    approval.risk !== "danger" &&
+    !!approval.explanation?.some((step) => step.code === CONVERSATION_PHONE)
+  );
+}
+
 export function approvalExplanation(
   approval: Pick<Approval, "explanation" | "draft"> &
     Partial<Pick<Approval, "isolation" | "windowsConsentOffer">>,
   t: ReturnType<typeof createTranslator>,
 ) {
-  const chain = approval.explanation ?? [];
+  const all = approval.explanation ?? [];
+  // The card offers the conversation instead of the round, which stays only for older clients.
+  const chain = all.some((step) => step.code === CONVERSATION_PHONE)
+    ? all.filter((step) => step.code !== "run_allowable")
+    : all;
   const explain = (step: PolicyStep) =>
     approval.draft?.operation === "calendar_create" &&
     [

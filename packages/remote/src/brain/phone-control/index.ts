@@ -22,11 +22,19 @@ export function registerPhoneControl(ctx: CapabilityContext) {
   const bots = new BotsRepo(ctx.db);
   const warn = (code: string, driver: string) =>
     ctx.logger.warn(JSON.stringify({ module: "remote", event: "phone_control", driver, code }));
-  const service = new PhoneControlService(settings, warn, (runId) => {
-    // The person stopped from the phone: the same stop as the chat's Stop button (audited
-    // there). Not awaited: the stop must not wait for the run it ends.
-    void ctx.chat.userStop(runId).catch(() => warn("run_stop_failed", "phone"));
-  });
+  const service = new PhoneControlService(
+    settings,
+    warn,
+    (runId) => {
+      // The person stopped from the phone: the same stop as the chat's Stop button (audited
+      // there). Not awaited: the stop must not wait for the run it ends.
+      void ctx.chat.userStop(runId).catch(() => warn("run_stop_failed", "phone"));
+    },
+    (phone) => askAgain((id) => id === phone),
+  );
+  // Stop on the phone or a switch turned off also ends "allow in this conversation" for it.
+  const askAgain = (matches: (phone: string) => boolean) =>
+    ctx.local.approvals.revokePhones(({ phoneId }) => matches(phoneId), "stopped");
   ctx.ports.provide<PhoneControlDrivers>(PHONE_CONTROL_DRIVERS_PORT, {
     register: (driver) => service.register(driver),
   });
@@ -66,6 +74,7 @@ export function registerPhoneControl(ctx: CapabilityContext) {
     if ("pinky" in params) {
       settings.setPinky(params.allowed);
       changed("phone_control.pinky", params.allowed);
+      if (!params.allowed) askAgain((phone) => phone.startsWith("pinky:"));
       // Turning it off ends Pinky's leases and process now, not at the idle timeout.
       if (!params.allowed) await pinky.stop();
       return view(signal);
@@ -88,6 +97,7 @@ export function registerPhoneControl(ctx: CapabilityContext) {
         : undefined);
     if (!known) throw new RpcError(RpcErrorCodes.invalidParams, "phone_unknown");
     settings.setPhone(known, params.allowed);
+    if (!params.allowed) askAgain((phone) => phone === params.phone);
     changed(`phone_control.${known.driver}`, params.allowed);
     return view(signal);
   });

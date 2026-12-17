@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -130,7 +131,7 @@ class PibotAndroidModule : Module() {
       Permissions.askForPermissionsWithPermissionsManager(appContext.permissions, promise, Manifest.permission.READ_CALL_LOG)
     }
     AsyncFunction("openNotificationAccess") {
-      context.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      openSystemPage(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"))
     }.runOnQueue(Queues.MAIN)
 
     // Phone control (Accessibility Service + Accessibility screenshots on Android 11+, MediaProjection on Android 10).
@@ -145,11 +146,15 @@ class PibotAndroidModule : Module() {
         "accessibilityScreenshot" to a11yShot,
         "screenCaptureGranted" to (if (a11yShot) enabled else PhoneScreenCapture.hasConsent()),
         "operating" to PibotAccessibilityService.isOperating(),
+        "restrictedSettings" to (if (enabled) "none" else restrictedSettings(ctx)),
       )
     }
+    // App info, where Android 13+ keeps "Allow restricted settings" for apps installed from a file.
+    AsyncFunction("openAppDetails") {
+      openSystemPage(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("openAccessibilitySettings") {
-      val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      context.startActivity(intent)
+      openSystemPage(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("disableAccessibilityService") { hint: String?, page: String? ->
       PibotAccessibilityService.disableSelfNow(hint, page)
@@ -264,16 +269,11 @@ class PibotAndroidModule : Module() {
       val details =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", ctx.packageName, null))
       val list = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-      val activity = appContext.currentActivity
-      val open = { target: Intent ->
-        if (activity != null) activity.startActivity(target)
-        else ctx.startActivity(target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-      }
       // resolveActivity is subject to package visibility; just try the details page first.
       try {
-        open(details)
+        openSystemPage(details)
       } catch (_: android.content.ActivityNotFoundException) {
-        open(list)
+        openSystemPage(list)
       }
     }.runOnQueue(Queues.MAIN)
 
@@ -436,6 +436,34 @@ class PibotAndroidModule : Module() {
       false
     } catch (_: RuntimeException) {
       false
+    }
+  }
+
+  /**
+   * Opens a page of the system Settings on top of Pi Bot, so Back returns here. In a task of its own
+   * Android may bring an older Settings page back to the front instead of opening the one asked for.
+   */
+  private fun openSystemPage(page: Intent) {
+    val activity = appContext.currentActivity
+    if (activity != null) activity.startActivity(page)
+    else context.startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+  }
+
+  /**
+   * Whether Android may refuse to turn the accessibility service on ("Restricted setting"). The real
+   * flag is a hidden app-op that apps cannot read, so this goes by how Pi Bot was installed:
+   * "likely" from a file or an unknown source, "unlikely" from a store, "none" before Android 13.
+   */
+  private fun restrictedSettings(ctx: Context): String {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return "none"
+    return try {
+      val source = ctx.packageManager.getInstallSourceInfo(ctx.packageName)
+      val store =
+        source.packageSource == PackageInstaller.PACKAGE_SOURCE_STORE ||
+          source.installingPackageName == "com.android.vending"
+      if (store) "unlikely" else "likely"
+    } catch (_: PackageManager.NameNotFoundException) {
+      "likely"
     }
   }
 

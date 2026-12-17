@@ -39,6 +39,7 @@ export function TaskPanelSheet({
   onClose: () => void;
 }) {
   const t = useText(),
+    shared = useSharedText(),
     colors = useColors();
   const chevron = <Icon name="chevronRight" color={colors.text2} size={16} />;
   const folderName =
@@ -128,6 +129,17 @@ export function TaskPanelSheet({
           right={page.yolo.enabled ? <StateTag kind="wait" label={t("status")} /> : chevron}
           onPress={() => open("yolo")}
         />
+        {page.phones.allowed && !page.yolo.enabled && (
+          <>
+            <Separator />
+            <OptionRow
+              title={shared("approval.phoneConversationBadge")}
+              subtitle={shared("approval.phoneConversationRevoke")}
+              lead={<Icon name="phone" color={colors.warn} size={18} />}
+              onPress={() => void page.phones.takeBack()}
+            />
+          </>
+        )}
         {page.workplace.enabled && (
           <>
             <Separator />

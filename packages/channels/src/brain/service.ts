@@ -50,7 +50,7 @@ export interface ChannelAuditFacts {
   contentLength?: number;
   conversationId?: string;
   fileCount?: number;
-  decision?: "once" | "round" | "always" | "deny";
+  decision?: "once" | "round" | "conversation" | "always" | "deny";
   personId?: string;
   role?: "owner" | "authorized";
   scopeCount?: number | "all";

@@ -32,6 +32,7 @@ import {
 import { RiskTag } from "./RiskTag.tsx";
 import { useApprovalDeadline } from "./use-approval-deadline.ts";
 import {
+  canAllowPhone,
   canAllowRound,
   canPreauthorize,
   canRemember,
@@ -92,8 +93,12 @@ export function ApprovalCard({
     ? pickLocalized(plainSummary.dataExposure, language)
     : undefined;
   const rememberText = pi ? piRememberText(approval, shared) : t("remember");
-  const decide = async (decision: "allow" | "deny", allowRun = false) => {
-    const outcome = await approvals.resolve(approval, decision, { allowRun });
+  const decide = async (
+    decision: "allow" | "deny",
+    allowRun = false,
+    allowConversation = false,
+  ) => {
+    const outcome = await approvals.resolve(approval, decision, { allowRun, allowConversation });
     if (outcome === undefined) return;
     toast(
       t(
@@ -122,6 +127,17 @@ export function ApprovalCard({
 
   const secondaryLinks: { key: string; label: string; disabled?: boolean; onPress: () => void }[] =
     [];
+  const canPhone = !special && canAllowPhone(approval, deadline.paused);
+  // A tap or opening an app is neither undoable nor final, and the tag above names the phone.
+  const phoneStep = approval.category === "phone_control" && approval.risk !== "danger";
+  if (canPhone) {
+    secondaryLinks.push({
+      key: "phone",
+      label: shared("approval.allowPhoneConversation"),
+      disabled,
+      onPress: () => void decide("allow", false, true),
+    });
+  }
   if (!special && canAllowRound(approval, deadline.paused)) {
     secondaryLinks.push({
       key: "round",
@@ -269,7 +285,14 @@ export function ApprovalCard({
 
           {plainSummary && !hasPreflight && (
             <View style={{ gap: 6 }}>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              <View
+                style={{
+                  display: phoneStep ? "none" : "flex",
+                  flexDirection: "row",
+                  flexWrap: "wrap",
+                  gap: 6,
+                }}
+              >
                 {plainSummary.concerns.map((concern) => (
                   <View
                     key={concern}
@@ -330,6 +353,14 @@ export function ApprovalCard({
             </View>
           )}
 
+          {canPhone && (
+            <Text style={muted}>
+              {shared("approval.phoneConversationHint")}
+              {language === "zh" ? "" : " "}
+              {shared("approval.phoneConversationTakeBackElsewhere")}
+            </Text>
+          )}
+
           {approval.connectorNetworkSite && (
             <ConnectorNetworkDestination host={approval.connectorNetworkSite} />
           )}
@@ -384,6 +415,7 @@ export function ApprovalCard({
           ) : (
             !!why &&
             !pi &&
+            !canPhone &&
             !approval.connectorNetworkSite && (
               <Text numberOfLines={3} style={muted}>
                 {why}
@@ -526,8 +558,8 @@ export function ApprovalCard({
                   numberOfLines={1}
                   style={[type.button, { color: colors.onPrim, fontWeight: "600" }]}
                 >
-                  {approval.connectorNetworkSite
-                    ? shared("connectors.network.allowRemember")
+                  {approval.connectorNetworkSite || canPhone
+                    ? shared(canPhone ? "approval.allowStep" : "connectors.network.allowRemember")
                     : t(
                         securitySettings
                           ? "approvalOpen"
