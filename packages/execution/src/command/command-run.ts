@@ -534,6 +534,7 @@ async function executePhase(
           result.exitCode === 133)
           ? classifySandboxBlock({
               candidates: denials?.paths ?? [],
+              covered: denials?.covered ?? [],
               signals: [
                 ...(denials?.signals ?? []),
                 ...namespaced,
