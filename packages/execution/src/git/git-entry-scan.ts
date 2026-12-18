@@ -1,5 +1,6 @@
 import { readdirSync } from "node:fs";
 import { isAbsolute, join, resolve, win32 } from "node:path";
+import { attributeDriver, attributeDrivers } from "./git-entry-attributes.ts";
 import {
   type ConfigEntry,
   type ConfigSource,
@@ -121,6 +122,8 @@ function configEntries(
   subcommand: string,
   rest: readonly string[],
   collector: Collector,
+  /** Drivers the repository's attributes name; undefined (or no function) counts every driver. */
+  drivers?: () => Set<string> | undefined,
 ) {
   for (const entry of inline)
     if (keyRunsFor(entry.key, entry.value, subcommand, rest)) throw new Refused("dynamic");
@@ -130,13 +133,15 @@ function configEntries(
       const alias = key === `alias.${subcommand.toLowerCase()}` && !builtinSubcommand(subcommand);
       // A plain alias expands into Git arguments this scan never saw.
       if (alias && !(entry.value ?? "").startsWith("!")) throw new Refused("dynamic");
-      if (alias || keyRunsFor(key, entry.value, subcommand, rest))
-        addEntry(collector, {
-          kind: "config",
-          name: displayKey(entry.key),
-          source: item.bound.path,
-          sha256: sha(`${entry.key}\0${entry.value ?? ""}`),
-        });
+      if (!alias && !keyRunsFor(key, entry.value, subcommand, rest)) continue;
+      const driver = attributeDriver(entry.key);
+      if (driver && drivers && drivers()?.has(driver) === false) continue;
+      addEntry(collector, {
+        kind: "config",
+        name: displayKey(entry.key),
+        source: item.bound.path,
+        sha256: sha(`${entry.key}\0${entry.value ?? ""}`),
+      });
     }
 }
 
@@ -250,7 +255,12 @@ async function scanInvocation(
   }
   const push = subcommand === "push";
   const sources = await repositorySources(repository, collector, push);
-  configEntries(sources, inline, subcommand, rest, collector);
+  let drivers: Set<string> | undefined | null = null;
+  configEntries(sources, inline, subcommand, rest, collector, () => {
+    if (drivers === null)
+      drivers = attributeDrivers(repository, sources, subcommand, rest, collector);
+    return drivers;
+  });
   const hooks = hooksDirectory(repository, sources, inline, collector.botHome);
   scanHooks(hooks, subcommand, rest, collector, bind, addEntry);
   const recurse =
