@@ -237,12 +237,12 @@ Thank you to everyone who has contributed to Pi Bot. See the
       <td align="center" valign="top"><a href="https://github.com/coolpope"><img src="https://github.com/coolpope.png?size=96" width="64" height="64" alt="@coolpope" /><br /><sub><b>@coolpope</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/Burakceliks"><img src="https://github.com/Burakceliks.png?size=96" width="64" height="64" alt="@Burakceliks" /><br /><sub><b>@Burakceliks</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/eltociear"><img src="https://github.com/eltociear.png?size=96" width="64" height="64" alt="@eltociear" /><br /><sub><b>@eltociear</b></sub></a></td>
+      <td align="center" valign="top"><a href="https://github.com/peJoJo"><img src="https://github.com/peJoJo.png?size=96" width="64" height="64" alt="@peJoJo" /><br /><sub><b>@peJoJo</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/KGKallasmaa"><img src="https://github.com/KGKallasmaa.png?size=96" width="64" height="64" alt="@KGKallasmaa" /><br /><sub><b>@KGKallasmaa</b></sub></a></td>
-      <td align="center" valign="top"><a href="https://github.com/Suyog007"><img src="https://github.com/Suyog007.png?size=96" width="64" height="64" alt="@Suyog007" /><br /><sub><b>@Suyog007</b></sub></a></td>
     </tr>
     <tr>
+      <td align="center" valign="top"><a href="https://github.com/Suyog007"><img src="https://github.com/Suyog007.png?size=96" width="64" height="64" alt="@Suyog007" /><br /><sub><b>@Suyog007</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/wshuai190"><img src="https://github.com/wshuai190.png?size=96" width="64" height="64" alt="@wshuai190" /><br /><sub><b>@wshuai190</b></sub></a></td>
-      <td align="center" valign="top"><a href="https://github.com/peJoJo"><img src="https://github.com/peJoJo.png?size=96" width="64" height="64" alt="@peJoJo" /><br /><sub><b>@peJoJo</b></sub></a></td>
     </tr>
   </tbody>
 </table>
