@@ -108,6 +108,9 @@ function OutputOptions({
     </OptionRow>
   );
 }
+// Only the scheme typed so far (or prefilled): not an address yet, so no error while typing.
+const SCHEME_ONLY_URL = /^https?:\/\/$/i;
+
 function WebhookDeliveryOptions({
   draft,
   change,
@@ -131,7 +134,9 @@ function WebhookDeliveryOptions({
   const parsed = delivery
     ? RoutineWebhookDeliverySchema.safeParse({ ...delivery, url: urlInput })
     : null;
-  const urlInvalid = enabled && urlInput.trim() !== "" && !parsed?.success;
+  const trimmedUrl = urlInput.trim();
+  const hasUrlBody = trimmedUrl !== "" && !SCHEME_ONLY_URL.test(trimmedUrl);
+  const urlInvalid = enabled && hasUrlBody && !parsed?.success;
 
   const runTest = async () => {
     if (!peer || !parsed?.success) return;
