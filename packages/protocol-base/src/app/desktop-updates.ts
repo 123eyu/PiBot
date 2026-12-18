@@ -53,7 +53,9 @@ export const DesktopUpdateStateSchema = z.strictObject({
   reason: DesktopUpdateReasonSchema.optional(),
   /** Whole percent while downloading. */
   percent: z.number().int().min(0).max(100).optional(),
-  error: z.enum(["network", "download", "install", "unsupported"]).optional(),
+  /** Download / installer size in bytes when provided by the update feed. */
+  sizeBytes: z.number().int().positive().safe().optional(),
+  error: z.enum(["network", "download", "install", "unsupported", "signature"]).optional(),
   /** What the newer version changes, when its feed carries notes. */
   notes: ReleaseNotesSchema.optional(),
   /**

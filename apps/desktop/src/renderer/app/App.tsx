@@ -1,6 +1,14 @@
+import { AgentIsolationProvider } from "@pibot/external-agents/ui";
 import { en, zh } from "@pibot/i18n";
-import { useNavigation, useRpc, useSettings, useT, useWorkspace } from "@pibot/renderer-kit";
-import { RoutineOverlay, routineTarget } from "@pibot/routines/ui";
+import {
+  LayoutHintsProvider,
+  useNavigation,
+  useRpc,
+  useSettings,
+  useT,
+  useWorkspace,
+} from "@pibot/renderer-kit";
+import { RoutineOverlay, routineTarget, useRoutineNavigation } from "@pibot/routines/ui";
 import { TeamOverlays } from "@pibot/teams/ui";
 import { Card, Logo, ThemeProvider } from "@pibot/ui";
 import { RestoreRequestProvider } from "@pibot/workspaces/ui";
@@ -11,24 +19,30 @@ import { AboutYouDialog } from "../features/app-menu/AboutYouDialog.tsx";
 import { AppDialog } from "../features/app-menu/AppDialog.tsx";
 import { AboutPanel } from "../features/app-menu/AppPanels.tsx";
 import { ProviderImportDialog } from "../features/app-menu/ProviderImportDialog.tsx";
-import { UpdateNotice, UpdatesPanel } from "../features/app-menu/UpdatesPanel.tsx";
+import { UpdatesPanel, WhatsNewDialog } from "../features/app-menu/UpdatesPanel.tsx";
 import { UpdatesProvider } from "../features/app-menu/updates.tsx";
-import { ComposerDraftProvider } from "../features/chat/composer/composer-drafts.tsx";
+import { ComposerDraftProvider, useDraftFill } from "../features/chat/composer/composer-drafts.tsx";
 import { ChatScreen } from "../features/chat/index.tsx";
 import { TaskInputProvider } from "../features/execution/task-inputs.tsx";
+import { GlobalStatus } from "../features/global-state/GlobalStatus.tsx";
+import { OfflineSendsProvider } from "../features/global-state/offline-sends.tsx";
+import { QuickAskBridge } from "../features/quick-ask/QuickAskBridge.tsx";
 import { WelcomeFlow } from "../features/welcome/index.tsx";
 import { WorkspaceProvider } from "../features/workspace/data.tsx";
 import { ProjectMemoryDialog } from "../features/workspace/memory/project/ProjectMemory.tsx";
 import { NewChatDialogs } from "../features/workspace/new-chat/NewChatDialogs.tsx";
 import { newChatDialog } from "../features/workspace/new-chat/new-chat-dialog.ts";
+import { WslIsolationProvider } from "../features/wsl-isolation/use-wsl-isolation.tsx";
 import styles from "../page.module.css";
 import { BrowserPorts } from "./browser-ports.tsx";
 import { ConnectorsPorts } from "./connectors-ports.tsx";
+import { DisplaySizeProvider } from "./display-size.tsx";
 import { NavigationProvider } from "./navigation.tsx";
 import { RoutinesPorts } from "./routines-ports.tsx";
 import { RpcProvider } from "./rpc.tsx";
 import { SettingsProvider } from "./settings.tsx";
 import { SkillsPorts } from "./skills-ports.tsx";
+import { useRendererStallWatchdog } from "./stall-watchdog.ts";
 import { StartupCapture } from "./startup-capture.tsx";
 import { useStartupCover } from "./startup-cover.ts";
 import { StartupDisplayProvider, useStartupDisplay } from "./startup-display.tsx";
@@ -54,7 +68,7 @@ function BrainStatusScreen() {
       <Card className={styles.card}>
         <Logo size={72} />
         <h1>{t("app.name")}</h1>
-        <p role="status">{t(`brain.${state}`)}</p>
+        {state === "failed" ? <GlobalStatus outside /> : <p role="status">{t(`brain.${state}`)}</p>}
       </Card>
     </main>
   );
@@ -63,6 +77,8 @@ function BrainStatusScreen() {
 function Routes() {
   const { state, peer, navigation, consumeNavigation } = useRpc();
   const { settings, update, t } = useSettings();
+  const { openRoutines } = useRoutineNavigation();
+  const fillDraft = useDraftFill();
   const {
     settingsOverlay,
     dialog,
@@ -76,6 +92,7 @@ function Routes() {
   } = useNavigation();
   const [appPanel, setAppPanel] = useState<"about" | "updates">();
   const [navigationFailed, setNavigationFailed] = useState(false);
+  useRendererStallWatchdog(view.name);
   const workspace = useWorkspace();
   const display = useStartupDisplay();
   // Only a successful first screen counts toward the startup timing; a failed read still ends
@@ -100,6 +117,28 @@ function Routes() {
     return () => clearTimeout(timer);
   }, [screenReady]);
   useEffect(() => {
+    if (state !== "ready" || !peer) return;
+    // Pre-warm Jev's TLS socket in the background after returning from >30 s idle.
+    let idleSince = 0;
+    const onBlur = () => {
+      idleSince = Date.now();
+    };
+    const onFocus = () => {
+      if (idleSince > 0 && Date.now() - idleSince >= 30_000) {
+        idleSince = 0;
+        void peer.call("judgment.warm", undefined).catch(() => {
+          // Best-effort warm-up never surfaces an error to the user.
+        });
+      }
+    };
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [peer, state]);
+  useEffect(() => {
     if (state !== "ready" || settings?.onboardingCompleted === undefined || !navigation) return;
     if (
       !settings.onboardingCompleted &&
@@ -111,9 +150,28 @@ function Routes() {
     if ("view" in navigation) {
       // Tray / menu-bar entries. "New chat" starts a fresh topic with the main Bot, the same as
       // the chat header's new-topic button; without a main Bot it opens "New Bot".
+      if (navigation.view === "settings") {
+        if (document.querySelector("[data-settings-screen]")) {
+          window.dispatchEvent(new Event("pibot:close-settings"));
+        } else {
+          openSettings("general");
+        }
+        consumeNavigation(navigation);
+        return () => owner.abort();
+      }
       closeSettings();
-      if (navigation.view === "inbox") openWorkspace({ name: "inbox" });
-      else if (navigation.view === "settings") openSettings("general");
+      if (navigation.view === "inbox")
+        openWorkspace({
+          name: "inbox",
+          approvalId: navigation.approvalId,
+          cursor: navigation.cursor,
+        });
+      else if (navigation.view === "routines") openRoutines(navigation.routineId);
+      else if (navigation.view === "audit")
+        navigate({
+          name: "audit",
+          ...(navigation.botId ? { auditBotId: navigation.botId } : {}),
+        });
       else if (navigation.view === "about" || navigation.view === "updates")
         setAppPanel(navigation.view);
       else if (navigation.view === "provider-import") {
@@ -185,6 +243,7 @@ function Routes() {
     openBotPanel,
     openSettings,
     openWorkspace,
+    openRoutines,
     showDialog,
   ]);
   const showCache = !!display?.snapshot && covering;
@@ -211,16 +270,60 @@ function Routes() {
           systemLocale={display.systemLocale}
         />
       )}
+      {settings.onboardingCompleted && state !== "ready" && !showCache && <GlobalStatus outside />}
       <div inert={state !== "ready" || !peer || showCache}>
         {settings.onboardingCompleted ? (
           <ChatScreen />
         ) : (
-          <WelcomeFlow onDone={() => void update({ onboardingCompleted: true })} />
+          <WelcomeFlow
+            onDone={async (result) => {
+              if (result?.botId) {
+                if (result.initialPrompt && peer) {
+                  const sent = await peer
+                    .call("chat.send", { botId: result.botId, text: result.initialPrompt })
+                    .then(() => true)
+                    .catch(() => false);
+                  if (sent) {
+                    navigate({ name: "chat", botId: result.botId });
+                  } else {
+                    // External agents require a working folder before sending; keep the starter
+                    // prompt ready in the composer instead of dropping it.
+                    const draftId = crypto.randomUUID();
+                    fillDraft(
+                      peer,
+                      JSON.stringify(["dm", result.botId, draftId]),
+                      result.initialPrompt,
+                    );
+                    navigate({ name: "chat", botId: result.botId, draftId });
+                  }
+                } else {
+                  navigate({ name: "chat", botId: result.botId });
+                }
+                await update({ onboardingCompleted: true });
+                return;
+              }
+              await update({ onboardingCompleted: true });
+              if (!result?.initialPrompt || !peer) return;
+              const bots = await peer.call("bots.list", undefined).catch(() => []);
+              const main = bots.find((bot) => bot.isMain);
+              if (!main) return;
+              navigate({ name: "chat", botId: main.id });
+              await peer
+                .call("chat.send", { botId: main.id, text: result.initialPrompt })
+                .catch(() => {
+                  // Opening chat still succeeds even if sending the starter hits an error.
+                });
+            }}
+          />
         )}
         {settings.onboardingCompleted && <TeamOverlays />}
         {appPanel && (
           <AppDialog title={t(`appMenu.${appPanel}`)} close={() => setAppPanel(undefined)}>
-            {appPanel === "about" ? <AboutPanel /> : <UpdatesPanel />}
+            {appPanel === "about" ? (
+              <AboutPanel openUpdates={() => setAppPanel("updates")} />
+            ) : (
+              <UpdatesPanel />
+            )}
           </AppDialog>
         )}
         {navigationFailed && <p role="alert">{t("routines.navigationFailed")}</p>}
@@ -237,15 +340,17 @@ function Routes() {
         {settings.onboardingCompleted && <AboutYouDialog />}
         {settings.onboardingCompleted && <ProjectMemoryDialog />}
         {settings.onboardingCompleted && <NewChatDialogs />}
+        {settings.onboardingCompleted && (
+          <WhatsNewDialog suppressed={Boolean(settingsOverlay || dialog || appPanel)} />
+        )}
         <ProviderImportDialog />
-        {settings.onboardingCompleted && <UpdateNotice />}
       </div>
     </>
   );
 }
 
 function Themed() {
-  const { theme } = useSettings();
+  const { theme, settings } = useSettings();
   return (
     <ThemeProvider theme={theme}>
       <NavigationProvider>
@@ -256,7 +361,14 @@ function Themed() {
                 <ConnectorsPorts>
                   <TeamsPorts>
                     <UpdatesProvider>
-                      <Routes />
+                      <DisplaySizeProvider>
+                        <OfflineSendsProvider>
+                          <AgentIsolationProvider strict={settings?.strictSandbox === true}>
+                            <QuickAskBridge />
+                            <Routes />
+                          </AgentIsolationProvider>
+                        </OfflineSendsProvider>
+                      </DisplaySizeProvider>
                     </UpdatesProvider>
                   </TeamsPorts>
                 </ConnectorsPorts>
@@ -279,17 +391,21 @@ export function App({
   return (
     <StartupDisplayProvider initial={snapshot} systemLocale={systemLocale}>
       <RpcProvider>
-        <SettingsProvider>
-          <WorkspacesPorts>
-            <RestoreRequestProvider>
-              <TaskInputProvider>
-                <ComposerDraftProvider>
-                  <Themed />
-                </ComposerDraftProvider>
-              </TaskInputProvider>
-            </RestoreRequestProvider>
-          </WorkspacesPorts>
-        </SettingsProvider>
+        <WslIsolationProvider>
+          <SettingsProvider>
+            <WorkspacesPorts>
+              <RestoreRequestProvider>
+                <TaskInputProvider>
+                  <ComposerDraftProvider>
+                    <LayoutHintsProvider existing={!!snapshot}>
+                      <Themed />
+                    </LayoutHintsProvider>
+                  </ComposerDraftProvider>
+                </TaskInputProvider>
+              </RestoreRequestProvider>
+            </WorkspacesPorts>
+          </SettingsProvider>
+        </WslIsolationProvider>
       </RpcProvider>
     </StartupDisplayProvider>
   );

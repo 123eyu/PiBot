@@ -6,6 +6,8 @@ export const CategorySchema = z.enum([
   "run_command",
   "connector",
   "computer",
+  // Operating a phone (phone_screen / phone_act / phone_run); same defaults as the computer.
+  "phone_control",
   "read_file",
   "list_dir",
   "write_file",
@@ -41,12 +43,17 @@ export function isPiManagerCategory(value: string): value is PiManagerCategory {
   return (PI_MANAGER_CATEGORIES as readonly string[]).includes(value);
 }
 export const LevelSchema = z.enum(["never", "ask", "always"]);
+/** Controls how commands inside a verified sandbox behave when run_command is at "ask". */
+export const SandboxCommandModeSchema = z.enum(["allow", "readonly_and_build", "ask"]);
+export type SandboxCommandMode = z.infer<typeof SandboxCommandModeSchema>;
 // A strict shape keeps unsupported categories out of persisted settings and RPC patches.
 export const PermissionLevelsSchema = z.strictObject({
   run_command: LevelSchema,
   // Existing persisted settings predate connectors; absence keeps the conservative ask default.
   connector: LevelSchema.default("ask"),
   computer: LevelSchema,
+  // Settings saved before it have no entry; absence asks, the computer's default.
+  phone_control: LevelSchema.default("ask"),
   read_file: LevelSchema,
   list_dir: LevelSchema,
   write_file: LevelSchema,
@@ -62,8 +69,42 @@ export const PermissionLevelsSchema = z.strictObject({
   pi_repair: LevelSchema.default("ask"),
   settings_change: LevelSchema.default("ask"),
 });
+export const DEFAULT_PERMISSION_LEVELS = Object.freeze({
+  connector: "ask",
+  run_command: "ask",
+  // Opens the category; "ask" is the global default ("always allow" needs an explicit list).
+  computer: "ask",
+  // Operating a phone starts like operating the computer.
+  phone_control: "ask",
+  read_file: "always",
+  list_dir: "always",
+  // Owner decision 2026-10-23: writes inside the workplace are checkpointed and can be undone,
+  // so they no longer ask by default; outside writes stay refused (OUTSIDE_WORKPLACE_LEVELS).
+  // Stored settings are full snapshots and cannot tell an explicit "ask" from the old default,
+  // so only installs that never saved permissions pick this up (no migration).
+  write_file: "always",
+  read_ai_config: "ask",
+  // Migrates the old global "never" once; Bot/group overrides stay independent.
+  read_messages: "always",
+  send_out: "ask",
+  // Maintainers 2026-11-19: visiting and reading websites no longer asks. The first automatic login
+  // and the first form submission per site, paid image generation and a search service's
+  // first use still ask at this level; like write_file above, only installs that never saved
+  // permissions pick it up.
+  web: "always",
+  // Each hand-off to an external agent asks until the user allows it for good.
+  agent_delegation: "ask",
+  bot_contact: "ask",
+  // Only the default Pi's own override is ever changed; the default asks every time.
+  bot_management: "ask",
+  work_dispatch: "ask",
+  pi_repair: "ask",
+  settings_change: "ask",
+} satisfies PermissionLevels);
+
 export const PermissionOverridesSchema = PermissionLevelsSchema.omit({
   connector: true,
+  phone_control: true,
   agent_delegation: true,
   bot_contact: true,
   bot_management: true,
@@ -74,6 +115,7 @@ export const PermissionOverridesSchema = PermissionLevelsSchema.omit({
   .partial()
   .extend({
     connector: LevelSchema.optional(),
+    phone_control: LevelSchema.optional(),
     agent_delegation: LevelSchema.optional(),
     bot_contact: LevelSchema.optional(),
     bot_management: LevelSchema.optional(),
@@ -167,6 +209,8 @@ export const PermissionsSettingsSchema = z.strictObject({
   pathEntries: z.array(text).max(200).optional(),
   dockerRuntime: DockerRuntimeSchema.optional(),
   sshHosts: SshHostsSettingsSchema.optional(),
+  /** Absent on older persisted settings; defaults to "allow" inside a verified sandbox. */
+  sandboxCommandMode: SandboxCommandModeSchema.optional(),
 });
 export const PermissionsPatchSchema = z.strictObject({
   levels: PermissionOverridesSchema.optional(),
@@ -174,12 +218,15 @@ export const PermissionsPatchSchema = z.strictObject({
   pathEntries: z.array(text).max(200).optional(),
   dockerRuntime: DockerRuntimeSchema.optional(),
   sshHosts: SshHostsSettingsSchema.optional(),
+  sandboxCommandMode: SandboxCommandModeSchema.optional(),
 });
 export const PermissionsSchema = PermissionsSettingsSchema.extend({
   isolation: IsolationSchema,
   botId: IdSchema.optional(),
   groupId: IdSchema.optional(),
-  overrides: BotPermissionOverridesSchema.optional(),
+  overrides: BotPermissionOverridesSchema.extend({
+    sandboxCommandMode: SandboxCommandModeSchema.optional(),
+  }).optional(),
   effective: PermissionsSettingsSchema.optional(),
 });
 // Defaults migrate full settings, never partial updates to unrelated categories.
@@ -209,6 +256,7 @@ export const PermissionsSetSchema = z
     pathEntries: z.array(text).max(200).optional(),
     dockerRuntime: DockerRuntimeSchema.optional(),
     sshHosts: SshHostsSettingsSchema.optional(),
+    sandboxCommandMode: SandboxCommandModeSchema.nullable().optional(),
   })
   .refine((value) => !(value.botId && value.groupId), "Choose one permission scope");
 export const PermissionEvents = {
@@ -259,6 +307,19 @@ export const PermissionMethods = {
       paths: z.array(text).max(200),
       source: z.enum(["process", "terminal", "windows"]),
       shell: text.optional(),
+    }),
+  },
+  /** Local-only approval summary over the recent window (counts and categories only, never content). */
+  "permissions.stats": {
+    params: z.union([
+      z.undefined(),
+      z.strictObject({ days: z.number().int().min(1).max(90).optional() }),
+    ]),
+    result: z.strictObject({
+      days: z.number().int().positive(),
+      totalAsked: z.number().int().nonnegative(),
+      topCategory: CategorySchema.nullable(),
+      byCategory: z.record(z.string(), z.number().int().nonnegative()),
     }),
   },
 } as const;

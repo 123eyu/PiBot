@@ -11,6 +11,7 @@ export const RoutineProposeInputSchema = RoutinePartialDraftSchema.omit({
   botId: true,
   workflow: true,
   imDelivery: true,
+  webhookDelivery: true,
 }).extend({
   routineId: IdSchema.optional(),
   triggers: z

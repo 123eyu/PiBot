@@ -1,4 +1,4 @@
-import type { ChatPeer } from "@pibot/client-core";
+import { type ChatPeer, errorTextKey } from "@pibot/client-core";
 import { type Bot, type GroupTask, RpcError, RpcErrorCodes } from "@pibot/protocol";
 import { useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
@@ -90,7 +90,7 @@ export function TaskRecovery({
         {t("group.failedNamed", { name: bot?.name ?? t("group.member") })}
       </strong>
       <span className={styles.taskFailureTitle}>{task.title}</span>
-      <p>{t(`errors.${failure.code}`)}</p>
+      <p>{t(errorTextKey(failure.code))}</p>
       {receipt.data?.budgetRaise && (
         <BudgetRaise
           receipt={receipt.data}

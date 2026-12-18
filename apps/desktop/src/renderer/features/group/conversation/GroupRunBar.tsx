@@ -1,7 +1,8 @@
 import type { Bot, Group, MethodResults } from "@pibot/protocol";
-import { useNavigation, useRpc, useT } from "@pibot/renderer-kit";
+import { LayoutHint, useLayoutHintFlight, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
 import { Icon } from "@pibot/ui";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { chatHeaderOrigin } from "../../chat/composer/header-origin.ts";
 import type { PublicRun } from "../data.ts";
 import styles from "../group.module.css";
 
@@ -9,25 +10,20 @@ type Current = MethodResults["groups.plan.current"];
 type Progress = MethodResults["groups.plan.progress"];
 const POLL_MS = 4_000;
 
-/**
- * Maintainers 2026-11-20: above the input, a
- * running plan or automatic back-and-forth shows what is happening and a pause button; a paused
- * group shows what is held and a continue button. It is the same pause as the header switch and
- * the chat words 「暂停 / 继续」 (`toggle` is the header's own handler), and it renders nothing when
- * there is nothing to pause or continue.
- */
 export function GroupRunBar({
   group,
   bots,
   runs,
   busy,
   toggle,
+  rounds,
 }: {
   group: Group;
   bots: readonly Bot[];
   runs: readonly PublicRun[];
   busy: boolean;
   toggle(): void;
+  rounds: ReactNode;
 }) {
   const t = useT();
   const { peer } = useRpc();
@@ -35,6 +31,9 @@ export function GroupRunBar({
   const [current, setCurrent] = useState<Current>(null);
   const [progress, setProgress] = useState<Progress>();
   const [revision, setRevision] = useState(0);
+  const bar = useRef<HTMLDivElement>(null);
+  // Rounds and pause used to sit at the right of the group header.
+  useLayoutHintFlight("groupRunBar", bar, () => chatHeaderOrigin("end"));
   useEffect(() => {
     if (!peer) return;
     const reload = (groupId: string) => {
@@ -69,7 +68,7 @@ export function GroupRunBar({
         );
         if (!controller.signal.aborted) setProgress(value);
       } catch {
-        // The bar is a shortcut; the task panel and header switch still show and change the state.
+        // The bar is a shortcut; its controls remain available when plan progress cannot be read.
         if (!controller.signal.aborted) setProgress(undefined);
       }
     })();
@@ -100,7 +99,9 @@ export function GroupRunBar({
 
   let lead: string | undefined;
   let detail = "";
-  if (group.paused) {
+  if (group.paused && runs.some((run) => run.automatic && run.status === "running")) {
+    lead = t("group.bar.finishingRound");
+  } else if (group.paused) {
     const held = progress?.steps.filter((step) => step.paused) ?? [];
     const first = held[0];
     lead = t(busy ? "group.bar.resumeSubmitting" : "group.bar.pausedLead");
@@ -152,7 +153,7 @@ export function GroupRunBar({
       detail = names(ids);
     }
   }
-  if (!lead) return null;
+
   const waitingChoice = !group.paused && planLive && !!progress?.choice;
   const planMessageId = planLive ? current?.messageId : undefined;
   const jumpToPlan = () => {
@@ -172,44 +173,48 @@ export function GroupRunBar({
     </span>
   );
   return (
-    <div
-      className={styles.runBar}
-      data-paused={group.paused || undefined}
-      data-choice={waitingChoice || undefined}
-      role="status"
-    >
-      {planMessageId ? (
+    <>
+      <div
+        ref={bar}
+        className={styles.runBar}
+        data-group-run-bar
+        data-paused={group.paused || undefined}
+        data-choice={waitingChoice || undefined}
+        role="status"
+      >
+        {rounds}
+        {planMessageId && lead ? (
+          <button
+            type="button"
+            className={styles.runBarJump}
+            title={t(waitingChoice ? "group.bar.jumpToChoice" : "group.bar.jumpToPlan")}
+            onClick={jumpToPlan}
+          >
+            {indicator}
+            {label}
+            <Icon name="chevronRight" size={14} className={styles.runBarChevron} />
+          </button>
+        ) : (
+          lead && (
+            <>
+              {indicator}
+              {label}
+            </>
+          )
+        )}
         <button
           type="button"
-          className={styles.runBarJump}
-          title={t(waitingChoice ? "group.bar.jumpToChoice" : "group.bar.jumpToPlan")}
-          onClick={jumpToPlan}
+          className={group.paused ? styles.runBarContinue : styles.runBarPause}
+          aria-label={t(group.paused ? "group.bar.continue" : "group.bar.finishRound")}
+          title={t(group.paused ? "group.bar.continue" : "group.bar.finishRound")}
+          disabled={busy}
+          onClick={toggle}
         >
-          {indicator}
-          {label}
-          <Icon name="chevronRight" size={14} className={styles.runBarChevron} />
+          <Icon name={group.paused ? "play" : "pause"} size={13} />
+          <span>{t(group.paused ? "group.bar.continue" : "group.bar.finishRound")}</span>
         </button>
-      ) : (
-        <>
-          {indicator}
-          {label}
-        </>
-      )}
-      <button
-        type="button"
-        className={group.paused ? styles.runBarContinue : styles.runBarPause}
-        disabled={busy}
-        onClick={toggle}
-      >
-        <Icon name={group.paused ? "play" : "pause"} size={13} />
-        {t(
-          group.paused
-            ? busy
-              ? "group.bar.resumeSubmitting"
-              : "group.bar.continue"
-            : "group.bar.pause",
-        )}
-      </button>
-    </div>
+      </div>
+      <LayoutHint kind="groupRunBar" />
+    </>
   );
 }

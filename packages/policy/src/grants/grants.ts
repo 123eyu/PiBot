@@ -48,6 +48,39 @@ export function matchesGrant(grant: Grant, candidate: GrantCandidate, platform: 
     return held.botId === wanted.botId && held.access === wanted.access;
   if (held.kind === "paid_image" && wanted.kind === "paid_image")
     return held.provider === wanted.provider && held.model === wanted.model;
+  if (held.kind === "project_trust" && wanted.kind === "project_trust")
+    return (
+      sameExecutionTarget(held.target, wanted.target) &&
+      containsPath(held.root, wanted.root, platform) &&
+      containsPath(wanted.root, held.root, platform)
+    );
+  if (held.kind === "account_cli_read" && wanted.kind === "account_cli_read")
+    return (
+      sameExecutionTarget(held.target, wanted.target) &&
+      held.program === wanted.program &&
+      containsPath(held.root, wanted.root, platform) &&
+      containsPath(wanted.root, held.root, platform)
+    );
+  if (held.kind === "docker_project" && wanted.kind === "docker_project")
+    return (
+      sameExecutionTarget(held.target, wanted.target) &&
+      containsPath(held.root, wanted.root, platform) &&
+      containsPath(wanted.root, held.root, platform)
+    );
+  if (held.kind === "outside_command" && wanted.kind === "outside_command")
+    return (
+      sameExecutionTarget(held.target, wanted.target) &&
+      held.shape === wanted.shape &&
+      containsPath(held.root, wanted.root, platform) &&
+      containsPath(wanted.root, held.root, platform)
+    );
+  if (held.kind === "outside_tls" && wanted.kind === "outside_tls")
+    return (
+      sameExecutionTarget(held.target, wanted.target) &&
+      held.program === wanted.program &&
+      containsPath(held.root, wanted.root, platform) &&
+      containsPath(wanted.root, held.root, platform)
+    );
   if (held.kind === "folder" && wanted.kind === "folder")
     return (
       sameExecutionTarget(held.target, wanted.target) &&

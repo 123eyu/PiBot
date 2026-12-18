@@ -51,7 +51,7 @@ export function useSandboxNotices() {
 
 export function SandboxBlockLine({ notices }: { notices: readonly BlockWarning[] }) {
   const t = useT();
-  const { openSettings } = useNavigation();
+  const { openSettings, openBotPermissions } = useNavigation();
   const approvals = useContext(SandboxApprovalsContext);
   return notices.map((notice) => {
     const block = notice.sandbox;
@@ -72,6 +72,8 @@ export function SandboxBlockLine({ notices }: { notices: readonly BlockWarning[]
         ? ` (${block.program})`
         : "";
     const localService = block.kind === "local_service" || block.kind === "system_service";
+    // Nothing the person can change opens these, so no settings button: only the explanation.
+    const hardLimit = block.kind === "protected_read" || block.kind === "protected_path";
     const service =
       block.kind === "system_service"
         ? systemServiceLabel(block.target, t)
@@ -135,7 +137,42 @@ export function SandboxBlockLine({ notices }: { notices: readonly BlockWarning[]
             </button>
           </>
         )}
-        {!block.website && !approval && block.rerun !== "done" && (
+        {hardLimit && !block.rerun && <> · {t("tool.sandboxHardLimit")}</>}
+        {!block.website && !approval && !block.rerun && !hardLimit && (
+          <div className={styles.sandboxRecovery}>
+            <span>{t("tool.sandboxRecoveryPrompt")}</span>
+            <span className={styles.sandboxRecoveryActions}>
+              <button
+                type="button"
+                className={styles.sandboxRecoveryBtn}
+                onClick={() =>
+                  openSettings(
+                    "permissions",
+                    block.kind === "network" || block.rule === "domain_not_allowed"
+                      ? "permissions-network"
+                      : "direct-runs",
+                  )
+                }
+              >
+                {t(
+                  block.kind === "network" || block.rule === "domain_not_allowed"
+                    ? "tool.sandboxAllowNetwork"
+                    : "tool.sandboxAllowOutside",
+                )}
+              </button>
+              {notice.botId && (
+                <button
+                  type="button"
+                  className={styles.sandboxLink}
+                  onClick={() => openBotPermissions(notice.botId)}
+                >
+                  {t("tool.sandboxBotPermissions")}
+                </button>
+              )}
+            </span>
+          </div>
+        )}
+        {!block.website && !approval && block.rerun && block.rerun !== "done" && (
           <>
             {" · "}
             <button

@@ -131,7 +131,13 @@ export class GroupCompletion {
       : calledTools?.includes("finish_task");
     if (
       finishAttempted ||
-      service.deps.local.approvals.repo.blocksTaskCompletion(context.runId) ||
+      // An external agent's finished turn is never continued by a late answer. Keeping its task
+      // open for one left the whole group waiting with nothing to click, so it goes back to the
+      // coordinator with what the agent said, as after a refusal.
+      service.deps.local.approvals.repo.blocksTaskCompletion(
+        context.runId,
+        context.auditSource === "external_agent",
+      ) ||
       service.deps.local.tasks.hasPendingChildren(context) ||
       service.tasks.hasPendingChildren(task.id) ||
       service.deps.chat.queue.pendingTaskReplies(task.id, context.runId)

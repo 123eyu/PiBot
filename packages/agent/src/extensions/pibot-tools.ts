@@ -3,6 +3,7 @@ import {
   isOfficeToolName,
   normalizeComputerInput,
   normalizeOfficeInput,
+  normalizePhoneInput,
   normalizeTodoPauseInput,
 } from "@pibot/protocol-base";
 import { Type } from "typebox";
@@ -67,18 +68,25 @@ export function toolsExtension(
                 prepareArguments: (args: unknown) =>
                   normalizeComputerInput(tool.name, args) as Record<string, unknown>,
               }
-            : isOfficeToolName(tool.name)
+            : tool.name === "phone_act" || tool.name === "phone_run"
               ? {
-                  // Placeholder fields from strict-mode providers; write tools keep expectedRevision strict.
+                  // Placeholder fields and numeric-vs-string target normalisation; authorization,
+                  // policy and the permit all see the normalised call.
                   prepareArguments: (args: unknown) =>
-                    normalizeOfficeInput(tool.name, args) as Record<string, unknown>,
+                    normalizePhoneInput(tool.name, args) as Record<string, unknown>,
                 }
-              : tool.jsonTextArguments?.length
+              : isOfficeToolName(tool.name)
                 ? {
+                    // Placeholder fields from strict-mode providers; write tools keep expectedRevision strict.
                     prepareArguments: (args: unknown) =>
-                      parseJsonTextArguments(args, tool.jsonTextArguments ?? []),
+                      normalizeOfficeInput(tool.name, args) as Record<string, unknown>,
                   }
-                : {}),
+                : tool.jsonTextArguments?.length
+                  ? {
+                      prepareArguments: (args: unknown) =>
+                        parseJsonTextArguments(args, tool.jsonTextArguments ?? []),
+                    }
+                  : {}),
         async execute(id, input, sdkSignal, update, ctx) {
           const signal = sdkSignal ? AbortSignal.any([sdkSignal, ports.signal]) : ports.signal;
           const permit = permits.get(id);

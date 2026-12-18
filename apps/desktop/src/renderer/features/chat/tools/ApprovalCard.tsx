@@ -10,6 +10,7 @@ import {
   isolationReasonText,
   isWindowsDirectRunApproval,
   isWindowsRunDisclosureFact,
+  offersConversation,
   systemServiceLabel,
   yoloNotCoveredText,
 } from "@pibot/client-core";
@@ -24,10 +25,11 @@ import {
   useNavigation,
   useRpc,
   useSettings,
-  useT,
 } from "@pibot/renderer-kit";
-import { Button, Combobox, Icon } from "@pibot/ui";
-import { useEffect, useRef, useState } from "react";
+import { ActionCard, Button, Chip, Combobox, Icon } from "@pibot/ui";
+import { useContext, useEffect, useRef, useState } from "react";
+import { useWslIsolation } from "../../wsl-isolation/use-wsl-isolation.tsx";
+import { AdditionContext } from "../composer/SendOptions.tsx";
 import { ConnectorApprovalScope } from "./ConnectorApprovalScope.tsx";
 import { DraftCard } from "./DraftCard.tsx";
 import lively from "./lively.module.css";
@@ -41,24 +43,57 @@ const isServiceApproval = (approval: Pick<Approval, "explanation">) =>
   ) ?? false;
 
 type Result = NonNullable<ToolCallRecord["approval"]>;
-export function ApprovalResult({ result, botId }: { result: Result; botId?: string }) {
-  const t = useT();
+export function ApprovalResult({ result, botId }: { result: Result | Approval; botId?: string }) {
+  const { t, language } = useSettings();
   const { openBotPermissions, openSettings } = useNavigation();
+  const { prefill, botName } = useContext(AdditionContext);
   const service = isServiceApproval(result);
   const directRun = result.explanation?.some((step) => step.code === "outside_sandbox_once");
+  const title = "title" in result ? result.title : undefined;
+  // A closed card is not a dead end: an out-of-date or expired step is asked for again in the
+  // composer (the person still presses send), since no run can take this card's answer any more.
+  const redo =
+    prefill && botName && (result.superseded || result.status === "expired")
+      ? {
+          label: result.superseded
+            ? t("approval.redoAction", { name: botName })
+            : t("approval.handleNow"),
+          text: title ? t("approval.redoPrompt", { title }) : t("approval.redoPromptPlain"),
+        }
+      : undefined;
   return (
-    <div className={result.status === "allowed" ? styles.success : styles.result} role="status">
+    <div
+      className={result.status === "allowed" ? styles.success : styles.result}
+      role="status"
+      data-approval-result={result.status}
+    >
       {/* Out of date is not a failure: the conversation went on and this step no longer applies. */}
       {result.superseded ? t("approval.superseded") : t(`approval.${result.status}`)}
-      <ApprovalExplanation {...approvalExplanation(result, t)} />
+      {"resolvedAt" in result && result.resolvedAt && (
+        <time dateTime={result.resolvedAt}>
+          {" · "}
+          {new Intl.DateTimeFormat(language, { timeStyle: "short" }).format(
+            new Date(result.resolvedAt),
+          )}
+        </time>
+      )}
+      <ApprovalExplanation
+        {...approvalExplanation(result, t)}
+        collapsedTitle={t("approval.reviewDetails")}
+      />
+      {redo && (
+        <Button variant="ghost" onClick={() => prefill?.(redo.text)}>
+          {redo.label}
+        </Button>
+      )}
       {result.remembered &&
         (directRun ? (
           <Button variant="ghost" onClick={() => openSettings("permissions", "direct-runs")}>
-            {t("approval.manageDirectRun")}
+            {t("approval.revokeHint")}
           </Button>
         ) : service ? (
           <Button variant="ghost" onClick={() => openSettings("permissions")}>
-            {t("approval.revokeServiceHint")}
+            {t("approval.revokeHint")}
           </Button>
         ) : (
           botId && (
@@ -83,12 +118,14 @@ interface ApprovalCardProps {
   refresh(): Promise<void>;
   decide: ApprovalDecision;
   inbox?: boolean;
+  mirror?: boolean;
   context?: { botName: string; groupName: string };
 }
 export function ApprovalCard(props: ApprovalCardProps) {
   if (props.approval.draft)
     return (
       <DraftCard
+        key={props.approval.id}
         conversationId={props.approval.conversationId ?? props.conversationId}
         approval={props.approval}
         refresh={props.refresh}
@@ -113,6 +150,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
   if (login && props.approval.status === "pending")
     return (
       <LoginApprovalCard
+        key={props.approval.id}
         approval={props.approval}
         request={login}
         refresh={props.refresh}
@@ -123,6 +161,7 @@ export function ApprovalCard(props: ApprovalCardProps) {
   if (props.approval.status === "pending" && isPiManagerCategory(props.approval.category))
     return (
       <ManagerApprovalCard
+        key={props.approval.id}
         approval={props.approval}
         refresh={props.refresh}
         decide={props.decide}
@@ -136,6 +175,7 @@ function StandardApprovalCard({
   refresh,
   decide,
   inbox = false,
+  mirror = false,
   context,
   conversationId,
 }: ApprovalCardProps) {
@@ -146,16 +186,24 @@ function StandardApprovalCard({
   const { openSettings } = useNavigation();
   const [resolving, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const [drainingError, setDrainingError] = useState(false);
   const [modelOptionId, setModelOptionId] = useState("");
   const [quoteChanged, setQuoteChanged] = useState(false);
   const [secretChanged, setSecretChanged] = useState(false);
   const [connectorChoice, setConnectorChoice] = useState<"once" | "bot" | "all">("once");
   const [consenting, setConsenting] = useState(false);
+  const [retain, setRetain] = useState(false);
+  const [networkRemember, setNetworkRemember] = useState(false);
+  const [selectedScope, setSelectedScope] = useState("");
+  const [selectedPreflight, setSelectedPreflight] = useState<number[]>(() =>
+    (approval.preflightItems ?? []).map((_, index) => index),
+  );
   const choiceApproval = useRef(approval.id);
   if (choiceApproval.current !== approval.id) {
     choiceApproval.current = approval.id;
     setConnectorChoice("once");
     setConsenting(false);
+    setSelectedPreflight((approval.preflightItems ?? []).map((_, index) => index));
   }
   const secretVersion = JSON.stringify(approval.secretUses ?? []);
   const secretKey = `${approval.id}:${secretVersion}`;
@@ -181,7 +229,14 @@ function StandardApprovalCard({
       active.current = false;
     };
   }, []);
-  const { remaining, pauses, paused, expired } = approvalDeadline(approval, now);
+  const { remaining, paused, expired } = approvalDeadline(approval, now);
+  const wslIsolation = useWslIsolation();
+  const winNativeOffer =
+    !paused &&
+    approval.winNativeSandboxOffer === true &&
+    wslIsolation !== undefined &&
+    wslIsolation.status?.active !== true &&
+    wslIsolation.status?.nativeSandbox?.active !== true;
   // The offer comes with the round answer, so it shows only where "allow this round" does.
   const windowsConsentOffer =
     !paused &&
@@ -220,7 +275,6 @@ function StandardApprovalCard({
     approval.source === "routine" &&
     !!approval.canPreauthorize &&
     approval.risk !== "danger";
-  const preauthorizePrimary = canPreauthorize && approval.preauthorizeDefault === true;
   const isRoutineCard = approval.source === "routine" || approval.source === "trial";
   useEffect(() => {
     if (approval.status !== "pending") return;
@@ -255,6 +309,7 @@ function StandardApprovalCard({
     locked.current = true;
     setBusy(true);
     setError(false);
+    setDrainingError(false);
     try {
       if (directRunRemember && decision === "allow" && always) {
         await peer.call("approvals.resolve", {
@@ -311,12 +366,12 @@ function StandardApprovalCard({
           decision === "allow" && canPreauthorize && always,
           decision === "allow" && canRememberSecrets && rememberSecrets ? secretNames : undefined,
         );
-      if (decision === "deny" && approval.searchDisclosure && active.current)
-        openSettings("models");
       await refresh();
     } catch (cause) {
       if (active.current) {
         setError(true);
+        if (typeof cause === "object" && cause !== null && "code" in cause && cause.code === -32011)
+          setDrainingError(true);
         if (
           modelOption &&
           cause instanceof Error &&
@@ -345,13 +400,68 @@ function StandardApprovalCard({
       if (active.current) setBusy(false);
     }
   };
+  const resolvePreflight = async (approved?: number[]) => {
+    if (!peer || locked.current || expired) return;
+    locked.current = true;
+    setBusy(true);
+    setError(false);
+    const convId = approval.conversationId ?? conversationId;
+    try {
+      await peer.call("approvals.resolve", {
+        id: approval.id,
+        decision: "allow",
+        remember: false,
+        ...(approved !== undefined ? { preflightApproved: approved } : {}),
+        ...(convId ? { conversationId: convId } : {}),
+      });
+      await refresh();
+    } catch {
+      if (active.current) setError(true);
+      try {
+        await refresh();
+      } catch {
+        if (active.current) setError(true);
+      }
+    } finally {
+      locked.current = false;
+      if (active.current) setBusy(false);
+    }
+  };
+  const resolveTrustProjectFolder = async () => {
+    if (!peer || locked.current || expired) return;
+    locked.current = true;
+    setBusy(true);
+    setError(false);
+    const convId = approval.conversationId ?? conversationId;
+    try {
+      await peer.call("approvals.resolve", {
+        id: approval.id,
+        decision: "allow",
+        remember: false,
+        trustProjectFolder: true,
+        ...(convId ? { conversationId: convId } : {}),
+      });
+      await refresh();
+    } catch {
+      if (active.current) setError(true);
+      try {
+        await refresh();
+      } catch {
+        if (active.current) setError(true);
+      }
+    } finally {
+      locked.current = false;
+      if (active.current) setBusy(false);
+    }
+  };
   if (approval.connectorNetworkSite)
     return (
       <section
         tabIndex={-1}
-        id={`approval-${approval.id}`}
+        id={mirror ? undefined : `approval-${approval.id}`}
         className={`${styles.approval} ${inbox ? styles.inbox : lively.card}`}
         aria-label={t("approval.label")}
+        data-chat-awaiting
       >
         <header>
           <span aria-hidden="true">
@@ -365,6 +475,15 @@ function StandardApprovalCard({
         </div>
         {error && <p role="alert">{t("approval.error")}</p>}
         <footer>
+          <label className={styles.check}>
+            <input
+              type="checkbox"
+              checked={networkRemember}
+              disabled={!peer || busy || expired}
+              onChange={(event) => setNetworkRemember(event.currentTarget.checked)}
+            />
+            {t("approval.scope.network", { host: approval.connectorNetworkSite })}
+          </label>
           <div className={styles.actions}>
             <Button
               variant="secondary"
@@ -375,7 +494,7 @@ function StandardApprovalCard({
             </Button>
             <Button
               loading={busy}
-              disabled={!peer || expired}
+              disabled={!peer || expired || !networkRemember}
               onClick={() => void resolve("allow")}
             >
               {t("connectors.network.allowRemember")}
@@ -423,8 +542,25 @@ function StandardApprovalCard({
         (fact.value === "outside_sandbox" || fact.value === t("facts.value.outside_sandbox"))
       ) &&
       !(windowsDirectRun && isWindowsRunDisclosureFact(fact, t)) &&
-      !(fact.kind === "program" && fact.value.startsWith("script-file:")),
+      !(
+        fact.kind === "program" &&
+        (fact.value.startsWith("script-file:") || fact.value === approval.command)
+      ),
   );
+  const writes = facts.filter((fact) => fact.kind === "write");
+  const deleteRisk =
+    approval.facts.some(
+      (fact) => fact.kind === "warning" && /delete|remove_workplace_root/.test(fact.value),
+    ) || approval.explanation?.some((step) => /delete|remove_workplace_root/.test(step.code));
+  // The summary already names what the command touches; only the delete warning adds to it.
+  const commandLead =
+    approval.command &&
+    (("lead" in text && text.lead) ||
+      (deleteRisk
+        ? t("approval.commandDeleteLead")
+        : approval.plainSummary?.targetLabel
+          ? undefined
+          : t(writes.length ? "approval.commandWriteLead" : "approval.commandLead")));
   const sandboxService = isServiceApproval(approval);
   const serviceTarget = approval.facts.findLast((fact) => fact.kind === "network")?.value;
   const systemService = (approval.explanation ?? []).some(
@@ -461,112 +597,166 @@ function StandardApprovalCard({
       (fact) => fact.kind === "warning" && /^Execution device:\s/.test(fact.value),
     ) ??
       false);
-  return (
-    <section
-      tabIndex={-1}
-      id={`approval-${approval.id}`}
-      className={`${styles.approval} ${inbox ? styles.inbox : lively.card} ${approval.risk === "danger" ? styles.danger : ""}`}
-      data-tone={approval.risk === "danger" ? "red" : undefined}
-      aria-label={t("approval.label")}
-    >
-      {context && (
-        <p className={styles.context}>
-          {t("group.approvalContext", { name: context.botName, group: context.groupName })}
-        </p>
-      )}
-      {yoloSkip && <p className={styles.warning}>{yoloSkip}</p>}
-      {!approval.isolation.available &&
-        (windowsDirectRun ||
-          approval.isolation.reason !== "windows_unisolated" ||
-          approval.command) && (
-          <p className={styles.warning}>
-            {windowsDirectRun
-              ? t("facts.value.windows_unisolated")
-              : [
-                  t(remoteTarget ? "isolation.warning.device" : "isolation.warning"),
-                  isolationReasonText(
-                    approval.isolation.reason,
-                    t,
-                    approval.isolation.windowsYoloConsent,
-                  ),
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-          </p>
-        )}
-      {!inbox && (
-        <header>
-          <span aria-hidden="true">
-            {approval.category === "web" ? (
-              <svg
-                aria-hidden="true"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <ellipse cx="12" cy="12" rx="4" ry="9" />
-                <path d="M3 12h18" />
-              </svg>
-            ) : approval.risk === "danger" ? (
-              <Icon name="warning" />
-            ) : tokenCard ? (
-              <Icon name="key" />
-            ) : (
-              // A file request under a terminal icon read like a command approval.
-              <Icon
-                name={
-                  ["write_file", "read_file", "list_dir"].includes(approval.category)
-                    ? "file"
-                    : approval.category === "connector"
-                      ? "link"
-                      : "terminal"
-                }
-              />
-            )}
+  const phoneStep = approval.category === "phone_control" && approval.risk !== "danger";
+  // "Allow in this conversation" takes the place of the round on a phone card.
+  const conversationOffer = paused ? undefined : offersConversation(approval);
+  const canAllowPhone = conversationOffer === "phone";
+  const canAllowRound =
+    !paused &&
+    !conversationOffer &&
+    approval.explanation?.some((step) => step.code === "run_allowable");
+  // Recoverable work outside the sandbox: "always" is a button of its own, not a checkbox.
+  const outsideCommand =
+    canRemember && approval.grantScope?.kind === "outside_command"
+      ? approval.grantScope
+      : undefined;
+  const scopes = [
+    ...(!approval.connectorConsent &&
+    !approval.searchDisclosure &&
+    !outsideCommand &&
+    (canRemember || canPreauthorize)
+      ? [
+          {
+            id: "remember",
+            text: t(
+              canPreauthorize
+                ? "approval.scope.routine"
+                : approval.grantScope?.kind === "folder" ||
+                    approval.grantScope?.kind === "workplace"
+                  ? "approval.scope.folder"
+                  : "approval.scope.future",
+            ),
+            run: () => resolve("allow", true),
+          },
+        ]
+      : []),
+    ...(directRunRemember
+      ? [
+          {
+            id: "command",
+            text: t("approval.scope.command"),
+            run: () => resolve("allow", true),
+          },
+        ]
+      : []),
+    ...(canRememberSecrets
+      ? [
+          {
+            id: "tokens",
+            text: t("approval.scope.tokens", {
+              names: secretNames.join(t("tool.group.separator")),
+            }),
+            run: () => resolve("allow", false, false, true),
+          },
+        ]
+      : []),
+    ...(canAllowRound
+      ? [
+          {
+            id: "round",
+            text: t("approval.scope.round"),
+            run: () => resolve("allow", false, false, false, true),
+          },
+        ]
+      : []),
+    ...(!paused && (approval.conversationWebDomain || approval.taskWebRead)
+      ? [
+          {
+            id: "web",
+            text: t(
+              approval.taskWebRead ? "approval.scope.taskWeb" : "approval.scope.conversationWeb",
+            ),
+            run: () => resolve("allow", false, true),
+          },
+        ]
+      : []),
+  ];
+  const scope = scopes.find((option) => option.id === selectedScope) ?? scopes[0];
+  const disabled = !peer || busy || expired;
+  const preflightItems = approval.preflightItems;
+  const hasPreflight = !!preflightItems?.length;
+  const plainSummary = approval.plainSummary;
+  const recommendDeny = !hasPreflight && plainSummary?.recommended === "deny";
+  const collapseTechnical = !!plainSummary && !tokenCard && !modelOptions && !hasPreflight;
+  const canQuickAllow =
+    !hasPreflight &&
+    !recommendDeny &&
+    !error &&
+    !expired &&
+    !paused &&
+    !retain &&
+    approval.risk !== "danger" &&
+    !approval.connectorConsent &&
+    !approval.searchDisclosure;
+  // The middle button is "allow this round", "in this conversation" (a phone, or a command whose
+  // effect is unknown) or "always" (recoverable work outside the sandbox); a folder, task or
+  // website scope is one of the "don't ask again" choices instead.
+  const quickAllow =
+    canQuickAllow && conversationOffer
+      ? {
+          label: t("approval.allowPhoneConversation"),
+          disabled,
+          onClick: () => void resolve("allow", false, true),
+        }
+      : canQuickAllow && outsideCommand
+        ? {
+            label: t("approval.allowKindAlways"),
+            disabled,
+            onClick: () => void resolve("allow", true),
+          }
+        : canQuickAllow && canAllowRound
+          ? {
+              label: t("approval.allowRound"),
+              disabled: disabled || secretChanged || quoteChanged,
+              onClick: () => void resolve("allow", false, false, false, true),
+            }
+          : undefined;
+  const roundOnlyScope = scope?.id === "round";
+  const allowLabel = t(
+    retain && roundOnlyScope
+      ? "approval.allowRound"
+      : (retain && scope) || connectorChoice !== "once"
+        ? "approval.allowRemember"
+        : approval.searchDisclosure
+          ? "search.allow"
+          : isRoutineCard
+            ? "routines.allowOnce"
+            : canAllowPhone
+              ? "approval.allowStep"
+              : conversationOffer
+                ? "approval.allowJustOnce"
+                : "approval.allowOnce",
+  );
+  const runAllow = () => void (retain && scope ? scope.run() : resolve("allow"));
+  const displayTitle = hasPreflight
+    ? t("approval.preflight.title")
+    : approval.searchDisclosure
+      ? t(
+          approval.searchDisclosure.provider === "keyless"
+            ? "search.keylessDisclosure"
+            : approval.searchDisclosure.provider === "bing"
+              ? "search.bingDisclosure"
+              : "search.chatDisclosure",
+        )
+      : title;
+  const countdown =
+    remaining > 0 ? (
+      <small
+        role="timer"
+        className={lively.approvalTimer}
+        data-closing={remaining <= 60 || undefined}
+        aria-label={t("approval.countdown", { time: approvalCountdown(remaining) })}
+      >
+        {t("approval.waitTime", { time: approvalCountdown(remaining) })}
+        {remaining <= 60 && (
+          <span className={lively.visuallyHidden} role="status">
+            {t("approval.minuteLeft")}
           </span>
-          <strong>
-            {approval.searchDisclosure
-              ? t(
-                  approval.searchDisclosure?.provider === "keyless"
-                    ? "search.keylessDisclosure"
-                    : approval.searchDisclosure?.provider === "bing"
-                      ? "search.bingDisclosure"
-                      : "search.chatDisclosure",
-                )
-              : title}
-          </strong>
-        </header>
-      )}
-      {originalModel && "lead" in text && text.lead && (
-        <p className={styles.context}>{text.lead}</p>
-      )}
-      {approval.risk === "danger" && (
-        <p className={styles.risk}>
-          {t(directRunRemember ? "approval.dangerReview" : "approval.danger")}
-        </p>
-      )}
-      {directRun && !windowsDirectRun && (
-        <p className={styles.risk}>{t("facts.value.outside_sandbox")}</p>
-      )}
-      {approval.searchDisclosure && (
-        <p>
-          {t(
-            approval.searchDisclosure?.provider === "keyless"
-              ? "search.keylessDisclosure"
-              : approval.searchDisclosure?.provider === "bing"
-                ? "search.bingDisclosure"
-                : "search.chatDisclosure",
-          )}
-          <br />
-          {t("search.querySummary", { query: approval.searchDisclosure.querySummary })}
-        </p>
-      )}
+        )}
+      </small>
+    ) : undefined;
+  const technicalBlock = (
+    <>
       {tokenCard ? (
         <>
           <dl className={styles.facts}>
@@ -581,7 +771,9 @@ function StandardApprovalCard({
             <div>
               <dt>{t("approval.row.tokens")}</dt>
               <dd>
-                {t("approval.tokensHidden", { names: secretNames.join(t("tool.group.separator")) })}
+                {t("approval.tokensHidden", {
+                  names: secretNames.join(t("tool.group.separator")),
+                })}
               </dd>
             </div>
             {tokenCwd && (
@@ -622,7 +814,11 @@ function StandardApprovalCard({
         {facts.map((fact) => (
           <div
             key={JSON.stringify(fact)}
-            className={fact.risk === "danger" ? styles.risk : undefined}
+            className={
+              fact.risk === "danger" || (deleteRisk && fact.kind === "write")
+                ? styles.risk
+                : undefined
+            }
           >
             <dt>{fact.label ?? t(`facts.${fact.labelKey ?? fact.kind}`)}</dt>
             <dd style={fact.kind === "write" ? { whiteSpace: "pre-wrap" } : undefined}>
@@ -659,67 +855,436 @@ function StandardApprovalCard({
           </div>
         ))}
       </dl>
-      {/* The lasting way is the topic's folder (like /add-dir), never this card. */}
-      {outsideWrite && (
-        <div className={styles.context}>
-          <p>{t("approval.outsideWriteFolderHint")}</p>
-          {!paused && approval.canAddWritableFolder && (
-            <Button
-              variant="secondary"
-              disabled={!peer || busy || expired}
-              loading={folder.picking}
-              onClick={() => void folder.add()}
-            >
-              {t("approval.addWritableFolder")}
-            </Button>
-          )}
-          {folder.picking && <p role="status">{t("folders.picking")}</p>}
-          {folder.error && <p role="alert">{t(folder.error)}</p>}
-        </div>
-      )}
-      {context &&
-        canRemember &&
-        approval.category === "write_file" &&
-        approval.grantScope?.kind === "workplace" && (
-          <p className={styles.context}>{t("approval.groupWriteHint")}</p>
+    </>
+  );
+  return (
+    <section
+      tabIndex={-1}
+      data-command-approval={!!approval.command || undefined}
+      id={mirror ? undefined : `approval-${approval.id}`}
+      aria-label={t("approval.label")}
+      data-chat-awaiting
+      onKeyDown={(event) => {
+        if (
+          event.target !== event.currentTarget ||
+          event.key !== "Enter" ||
+          disabled ||
+          secretChanged ||
+          quoteChanged ||
+          recommendDeny ||
+          hasPreflight ||
+          event.repeat
+        )
+          return;
+        event.preventDefault();
+        runAllow();
+      }}
+    >
+      <span role="status" className={lively.visuallyHidden}>
+        {displayTitle}
+      </span>
+      <ActionCard
+        className={lively.approvalCard}
+        title={displayTitle}
+        tone={approval.risk === "danger" ? "danger" : "confirmation"}
+        variant={inbox ? "compact" : "chat"}
+        icon={
+          <Icon
+            name={
+              approval.risk === "danger"
+                ? "warning"
+                : approval.category === "phone_control"
+                  ? "phone"
+                  : tokenCard
+                    ? "key"
+                    : ["write_file", "read_file", "list_dir"].includes(approval.category)
+                      ? "file"
+                      : ["connector", "web"].includes(approval.category)
+                        ? "link"
+                        : "terminal"
+            }
+          />
+        }
+        headerEnd={countdown}
+        dismiss={
+          recommendDeny
+            ? error || expired
+              ? { label: t("common.retry"), onClick: () => void refresh() }
+              : undefined
+            : {
+                label: t("approval.deny"),
+                disabled,
+                onClick: () => void resolve("deny"),
+              }
+        }
+        alternate={
+          hasPreflight
+            ? {
+                label: t("approval.preflight.allowSelected"),
+                disabled: disabled || selectedPreflight.length === 0,
+                onClick: () => void resolvePreflight([...selectedPreflight].sort((a, b) => a - b)),
+              }
+            : recommendDeny
+              ? {
+                  label: allowLabel,
+                  loading: busy,
+                  disabled: disabled || secretChanged || quoteChanged,
+                  onClick: runAllow,
+                }
+              : error || expired
+                ? { label: t("common.retry"), onClick: () => void refresh() }
+                : quickAllow
+        }
+        primary={
+          hasPreflight
+            ? {
+                label: t("approval.preflight.allowAll"),
+                loading: busy,
+                disabled,
+                onClick: () => void resolvePreflight(undefined),
+              }
+            : recommendDeny
+              ? {
+                  label: t("approval.deny"),
+                  disabled,
+                  onClick: () => void resolve("deny"),
+                }
+              : {
+                  label: allowLabel,
+                  loading: busy,
+                  disabled: disabled || secretChanged || quoteChanged,
+                  onClick: runAllow,
+                }
+        }
+        supplementary={
+          !hasPreflight &&
+          scope && (
+            <div className={lively.scope}>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={retain}
+                  disabled={disabled}
+                  onChange={(event) => setRetain(event.currentTarget.checked)}
+                />
+                {t(
+                  scopes.length === 1 && roundOnlyScope
+                    ? "approval.dontAskThisRound"
+                    : "approval.dontAskAgain",
+                )}
+              </label>
+              {scopes.length === 1 ? (
+                roundOnlyScope ? null : (
+                  <small>{scope.text}</small>
+                )
+              ) : (
+                <select
+                  aria-label={t("approval.rememberScope")}
+                  value={scope.id}
+                  disabled={disabled}
+                  onChange={(event) => setSelectedScope(event.currentTarget.value)}
+                >
+                  {scopes.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.text}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )
+        }
+      >
+        {context && (
+          <p className={styles.context}>
+            {t("group.approvalContext", { name: context.botName, group: context.groupName })}
+          </p>
         )}
-      {!paused && approval.connectorConsent && (
-        <ConnectorApprovalScope
-          request={approval.connectorConsent}
-          choice={connectorChoice}
-          setChoice={setConnectorChoice}
-          disabled={busy || expired}
-        />
-      )}
+        {approval.afterUntrustedSource && (
+          <p role="note" className={lively.untrustedBanner}>
+            <Icon name="warning" size={14} />
+            <span>{t("approval.afterUntrusted", { source: approval.afterUntrustedSource })}</span>
+          </p>
+        )}
+        {plainSummary && (
+          <div className={lively.plainSummary}>
+            <div className={lively.plainChips}>
+              {plainSummary.concerns.map((concern) => (
+                <Chip
+                  key={concern}
+                  tone={
+                    approval.risk === "danger"
+                      ? "danger"
+                      : concern === "account_money" || concern === "privacy"
+                        ? "warn"
+                        : "neutral"
+                  }
+                >
+                  {t(`approval.concern.${concern}`)}
+                </Chip>
+              ))}
+              {approval.category === "phone_control" && (
+                <Chip tone={approval.risk === "danger" ? "danger" : "neutral"}>
+                  {t("approval.concern.phone")}
+                </Chip>
+              )}
+              {!hasPreflight && !phoneStep && (
+                <Chip tone={plainSummary.undoable ? "ok" : "warn"}>
+                  {t(plainSummary.undoable ? "approval.undoable" : "approval.notUndoable")}
+                </Chip>
+              )}
+            </div>
+            {plainSummary.targetLabel && (
+              <p className={lively.plainTarget}>
+                {pickLocalized(plainSummary.targetLabel, language)}
+              </p>
+            )}
+            {plainSummary.dataExposure && (
+              <p className={lively.plainNote}>
+                {pickLocalized(plainSummary.dataExposure, language)}
+              </p>
+            )}
+            {plainSummary.denyImpact && (
+              <p className={lively.plainNote}>{pickLocalized(plainSummary.denyImpact, language)}</p>
+            )}
+          </div>
+        )}
+        {hasPreflight && preflightItems && (
+          <ul className={lively.preflightList}>
+            {preflightItems.map((item, index) => {
+              const checked = selectedPreflight.includes(index);
+              return (
+                <li key={`${item.kind}:${item.target}`} className={lively.preflightItem}>
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={disabled}
+                    aria-label={item.target}
+                    onChange={(event) => {
+                      const nextChecked = event.currentTarget.checked;
+                      setSelectedPreflight((previous) =>
+                        nextChecked
+                          ? [...new Set([...previous, index])]
+                          : previous.filter((value) => value !== index),
+                      );
+                    }}
+                  />
+                  <div className={lively.preflightItemText}>
+                    <div className={lively.preflightItemHead}>
+                      <Chip>{t(`approval.preflight.kind.${item.kind}`)}</Chip>
+                      <strong>{item.target}</strong>
+                    </div>
+                    {item.why && <small>{item.why}</small>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {yoloSkip && <p className={styles.warning}>{yoloSkip}</p>}
+        {!approval.isolation.available &&
+          (windowsDirectRun ||
+            approval.isolation.reason !== "windows_unisolated" ||
+            approval.command) && (
+            <p className={styles.warning}>
+              {windowsDirectRun
+                ? t("facts.value.windows_unisolated")
+                : [
+                    t(remoteTarget ? "isolation.warning.device" : "isolation.warning"),
+                    isolationReasonText(
+                      approval.isolation.reason,
+                      t,
+                      approval.isolation.windowsYoloConsent,
+                    ),
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+            </p>
+          )}
+        {commandLead && <p className={deleteRisk ? styles.risk : styles.context}>{commandLead}</p>}
+        {!commandLead &&
+          (originalModel || approval.category === "phone_control") &&
+          !canAllowPhone &&
+          "lead" in text &&
+          text.lead && <p className={styles.context}>{text.lead}</p>}
+        {canAllowPhone && (
+          <p className={styles.context}>
+            {t("approval.phoneConversationHint")}
+            {language === "zh" ? "" : " "}
+            {t("approval.phoneConversationTakeBack")}
+          </p>
+        )}
+        {conversationOffer === "command" && (
+          <p className={styles.context}>
+            {t("approval.commandConversationHint")}
+            {language === "zh" ? "" : " "}
+            {t("approval.phoneConversationTakeBack")}
+          </p>
+        )}
+        {outsideCommand && (
+          <p className={styles.context}>
+            {!outsideCommand.shape.startsWith("git ") &&
+              `${t("approval.outsideCommandScripts")}${language === "zh" ? "" : " "}`}
+            {t("approval.outsideCommandHint", { command: outsideCommand.shape })}
+          </p>
+        )}
+        {!paused && !canAllowPhone && phoneStep && (
+          <div className={styles.context}>
+            <span>{t("approval.phoneControlAlwaysHint")}</span>{" "}
+            <Button variant="ghost" onClick={() => openSettings("permissions")}>
+              {t("approval.openPermissionsSettings")}
+            </Button>
+          </div>
+        )}
+        {approval.screenshot && (
+          // The phone screen the step was judged on, so the person can check its target.
+          <img
+            className={lively.phoneShot}
+            src={`data:${approval.screenshot.mimeType};base64,${approval.screenshot.data}`}
+            alt={t("approval.phoneScreenshot")}
+          />
+        )}
+        {approval.risk === "danger" && (
+          <p className={styles.risk}>
+            {t(directRunRemember ? "approval.dangerReview" : "approval.danger")}
+          </p>
+        )}
+        {directRun && !windowsDirectRun && conversationOffer !== "command" && (
+          <p className={approval.risk === "danger" ? styles.risk : styles.context}>
+            {t("facts.value.outside_sandbox")}
+          </p>
+        )}
+        {approval.searchDisclosure && (
+          <p>
+            {t(
+              approval.searchDisclosure?.provider === "keyless"
+                ? "search.keylessDisclosure"
+                : approval.searchDisclosure?.provider === "bing"
+                  ? "search.bingDisclosure"
+                  : "search.chatDisclosure",
+            )}
+            <br />
+            {t("search.querySummary", { query: approval.searchDisclosure.querySummary })}
+          </p>
+        )}
+        {collapseTechnical ? (
+          <details className={lively.technicalDetails}>
+            <summary>{t("approval.technicalDetails")}</summary>
+            <div className={lively.technicalDetailsBody}>{technicalBlock}</div>
+          </details>
+        ) : (
+          technicalBlock
+        )}
+        {!paused && approval.repeatSuggestion && (
+          <div className={lively.repeatBanner}>
+            {approval.repeatSuggestion.projectFolder ? (
+              <>
+                <p>
+                  {t("approval.repeat.projectFolder", {
+                    count: approval.repeatSuggestion.count,
+                  })}
+                </p>
+                <Button
+                  variant="secondary"
+                  disabled={disabled}
+                  loading={busy}
+                  onClick={() => void resolveTrustProjectFolder()}
+                >
+                  {t("approval.repeat.trustProjectFolder")}
+                </Button>
+              </>
+            ) : (
+              <p>
+                {t("approval.repeat.rememberTip", {
+                  count: approval.repeatSuggestion.count,
+                })}
+              </p>
+            )}
+          </div>
+        )}
+        {/* The lasting way is the topic's folder (like /add-dir), never this card. */}
+        {outsideWrite && (
+          <div className={styles.context}>
+            <p>{t("approval.outsideWriteFolderHint")}</p>
+            {!paused && approval.canAddWritableFolder && (
+              <Button
+                variant="secondary"
+                disabled={!peer || busy || expired}
+                loading={folder.picking}
+                onClick={() => void folder.add()}
+              >
+                {t("approval.addWritableFolder")}
+              </Button>
+            )}
+            {folder.picking && <p role="status">{t("folders.picking")}</p>}
+            {folder.error && <p role="alert">{t(folder.error)}</p>}
+          </div>
+        )}
+        {context &&
+          canRemember &&
+          approval.category === "write_file" &&
+          approval.grantScope?.kind === "workplace" && (
+            <p className={styles.context}>{t("approval.groupWriteHint")}</p>
+          )}
+        {!paused && approval.connectorConsent && (
+          <ConnectorApprovalScope
+            request={approval.connectorConsent}
+            choice={connectorChoice}
+            setChoice={setConnectorChoice}
+            disabled={busy || expired}
+          />
+        )}
 
-      {!paused && windowsConsentOffer && consenting && (
-        <WindowsConsentPanel
-          busy={busy}
-          disabled={!peer || busy || expired}
-          cancel={() => setConsenting(false)}
-          agree={() => void resolve("allow", false, false, false, true, true)}
-        />
-      )}
-      {!paused && approval.taskWebRead && <p>{t("approval.taskWebsiteHint")}</p>}
-      {!paused && approval.conversationWebDomain && (
-        <p>{t("approval.conversationWebsiteHint", { domain: approval.conversationWebDomain })}</p>
-      )}
-      <footer>
+        {winNativeOffer && (
+          <div className={styles.context}>
+            <p>{t("permissions.wsl.nativeCardPrompt")}</p>
+            <div>
+              <Button
+                variant="secondary"
+                disabled={disabled || wslIsolation.busy}
+                onClick={() => void wslIsolation.run({ action: "installNative", confirm: true })}
+              >
+                {t("permissions.wsl.nativeCardAction")}
+              </Button>
+            </div>
+          </div>
+        )}
+        {windowsConsentOffer && !consenting && (
+          <details>
+            <summary>{t("approval.reviewDetails")}</summary>
+            <Button variant="ghost" disabled={disabled} onClick={() => setConsenting(true)}>
+              {t("approval.windowsConsentAgree")}
+            </Button>
+          </details>
+        )}
+        {approval.searchDisclosure && (
+          <details>
+            <summary>{t("approval.reviewDetails")}</summary>
+            <Button variant="ghost" onClick={() => openSettings("models")}>
+              {t("search.changeService")}
+            </Button>
+          </details>
+        )}
+        {windowsConsentOffer && consenting && (
+          <WindowsConsentPanel
+            busy={busy}
+            disabled={!peer || busy || expired}
+            cancel={() => setConsenting(false)}
+            agree={() => void resolve("allow", false, false, false, true, true)}
+          />
+        )}
+        {!paused && approval.taskWebRead && <p>{t("approval.taskWebsiteHint")}</p>}
+        {!paused && approval.conversationWebDomain && (
+          <p>{t("approval.conversationWebsiteHint", { domain: approval.conversationWebDomain })}</p>
+        )}
         {directRunRemember && (
           <small>{t("approval.directRunRememberHint", directRunRemember)}</small>
         )}
-        {!approval.connectorConsent && (canRemember || canPreauthorize) && (
+        {!approval.connectorConsent && !outsideCommand && (canRemember || canPreauthorize) && (
           <small>{approvalRememberHint(approval, canPreauthorize, t)}</small>
         )}
         {isRoutineCard && !canPreauthorize && approval.nonPreauthorizableReason && (
           <small>{t(`routines.nonRememberable.${approval.nonPreauthorizableReason}`)}</small>
-        )}
-        {remaining > 0 && (
-          <small role="timer">
-            {t(pauses ? "approval.chatCountdown" : "approval.countdown", {
-              time: approvalCountdown(remaining),
-            })}
-          </small>
         )}
         {remaining === 0 && (
           <p role="status">{t(paused ? "approval.paused" : "approval.awaitingExpiry")}</p>
@@ -731,114 +1296,13 @@ function StandardApprovalCard({
                 ? "errors.video_approval_changed"
                 : secretChanged
                   ? "approval.secretChanged"
-                  : "approval.error",
+                  : drainingError
+                    ? "approval.errorDraining"
+                    : "approval.error",
             )}
           </p>
         )}
-        <div className={styles.actions}>
-          <Button
-            variant="secondary"
-            disabled={!peer || busy || expired}
-            onClick={() => void resolve("deny")}
-          >
-            {t(approval.searchDisclosure ? "search.changeService" : "approval.deny")}
-          </Button>
-          <Button
-            variant={
-              (!approval.connectorConsent && (canRemember || preauthorizePrimary)) ||
-              canRememberSecrets
-                ? "secondary"
-                : undefined
-            }
-            loading={busy}
-            disabled={!peer || expired || secretChanged || quoteChanged}
-            onClick={() => void resolve("allow")}
-          >
-            {t(
-              approval.connectorConsent
-                ? "approval.connectorAllow"
-                : approval.searchDisclosure
-                  ? "search.allow"
-                  : isRoutineCard
-                    ? "routines.allowOnce"
-                    : "approval.allowOnce",
-            )}
-          </Button>
-          {!approval.connectorConsent &&
-            (canRemember || canPreauthorize) &&
-            !approval.searchDisclosure && (
-              <Button
-                variant={canPreauthorize && !preauthorizePrimary ? "secondary" : undefined}
-                disabled={!peer || busy || expired}
-                onClick={() => void resolve("allow", true)}
-              >
-                {t(
-                  canPreauthorize
-                    ? "routines.allowFuture"
-                    : sandboxService
-                      ? "approval.sandboxRemember"
-                      : approval.category === "connector"
-                        ? "approval.allowFuture"
-                        : "approval.allowAlways",
-                )}
-              </Button>
-            )}
-          {directRunRemember && (
-            <Button
-              variant="secondary"
-              disabled={!peer || busy || expired}
-              onClick={() => void resolve("allow", true)}
-            >
-              {t("approval.directRunRemember")}
-            </Button>
-          )}
-          {canRememberSecrets && (
-            <Button
-              disabled={!peer || busy || expired || secretChanged || quoteChanged}
-              onClick={() => void resolve("allow", false, false, true)}
-            >
-              {t(
-                secretNames.length === 1
-                  ? "approval.allowTokenAlways"
-                  : "approval.allowTokensAlways",
-              )}
-            </Button>
-          )}
-          {!paused && approval.explanation?.some((step) => step.code === "run_allowable") && (
-            <Button
-              variant="secondary"
-              title={t("approval.allowRoundHint")}
-              disabled={!peer || busy || expired}
-              onClick={() => void resolve("allow", false, false, false, true)}
-            >
-              {t("approval.allowRound")}
-            </Button>
-          )}
-          {windowsConsentOffer && !consenting && (
-            <Button
-              variant="secondary"
-              disabled={!peer || busy || expired}
-              onClick={() => setConsenting(true)}
-            >
-              {t("approval.windowsConsentAgree")}
-            </Button>
-          )}
-          {!paused && (approval.conversationWebDomain || approval.taskWebRead) && (
-            <Button
-              variant="secondary"
-              disabled={!peer || busy || expired}
-              onClick={() => void resolve("allow", false, true)}
-            >
-              {t(approval.taskWebRead ? "approval.allowTaskWeb" : "approval.allowConversation")}
-            </Button>
-          )}
-          {(error || expired) && (
-            <Button variant="ghost" onClick={() => void refresh()}>
-              {t("common.retry")}
-            </Button>
-          )}
-        </div>
-      </footer>
+      </ActionCard>
     </section>
   );
 }

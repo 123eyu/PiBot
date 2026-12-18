@@ -17,6 +17,7 @@ import {
   CategorySchema,
   PermissionLevelsSchema,
 } from "../../../packages/protocol-base/src/index.ts";
+import { sandboxFirstCases } from "./sandbox-first.ts";
 import { type ScriptCase, scriptScenarios } from "./scripts.ts";
 import { windowsRuntimeCases } from "./windows-runtime.ts";
 
@@ -527,6 +528,7 @@ for (const platform of platforms) {
     return result;
   };
   try {
+    await sandboxFirstCases(platform);
     if (platform === "win32") {
       await windowsGitScopeCases();
       await windowsApprovalCases(evaluate, remoteBoundary);

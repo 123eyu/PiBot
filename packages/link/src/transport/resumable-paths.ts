@@ -66,6 +66,8 @@ export interface ResumablePathState {
   kind?: PathKind;
   ipv6?: true;
   suspended: boolean;
+  /** True when the peer has already been silent past KEEPALIVE_DEAD_MS (no extra offline grace needed). */
+  stale?: true;
 }
 
 export interface ResumablePathSessionOptions {
@@ -120,6 +122,9 @@ export class ResumablePathSession {
   private pendingRelayProbes = new Map<number, number>();
   private pendingDirectProbes = new Map<number, number>();
   private probeSeq = 0;
+  /** Newest probe the peer answered, and since when one has gone unanswered, per wire. */
+  private answeredProbe: Record<WireSlot, number> = { relay: 0, direct: 0 };
+  private unansweredSince: Partial<Record<WireSlot, number>> = {};
   private ticks = 1;
   private keepalive?: ReturnType<typeof setInterval>;
   private externalClock = false;
@@ -134,7 +139,11 @@ export class ResumablePathSession {
 
   private relayReconnecting = false;
   private relayWake = new AbortController();
+  /** Wall-clock deadline of the current reconnect backoff so native background ticks can wake it. */
+  private relayRetryAt?: number;
   private manualSuspended = false;
+  /** Responder / relay-only peer absence reported by the relay or peer background suspend. */
+  private peerAbsent = false;
   private suspendedSince?: number;
   private suspendReason = "relay_lost";
   private rotating = false;
@@ -233,9 +242,13 @@ export class ResumablePathSession {
         suspended: false,
       };
     }
+    const suspended = active === undefined || this.manualSuspended || this.peerAbsent;
+    const stale =
+      suspended && this.now() - Math.max(this.relayHeard, this.directHeard) >= KEEPALIVE_DEAD_MS;
     return {
       path: "relay",
-      suspended: active === undefined || this.manualSuspended,
+      suspended,
+      ...(stale ? { stale: true as const } : {}),
     };
   }
 
@@ -275,7 +288,18 @@ export class ResumablePathSession {
   }
 
   pulse() {
-    if (!this.closed.aborted) this.tick();
+    if (this.closed.aborted) return;
+    this.tick();
+    // React Native suspends JS setTimeout while backgrounded (e.g. while operating another app).
+    // Native ticks wake the relay retry loop once its wall-clock backoff has elapsed.
+    if (this.manualSuspended || this.session.hasWire("relay")) return;
+    if (this.relayReconnecting) {
+      if (this.relayRetryAt !== undefined && this.now() >= this.relayRetryAt) {
+        this.wakeRelayLoop();
+      }
+    } else {
+      void this.ensureRelayLoop();
+    }
   }
 
   /** Responder: accepts a 1-RTT resume arriving on a newly opened relay room transport. */
@@ -325,7 +349,12 @@ export class ResumablePathSession {
     void this.ensureRelayLoop();
   }
 
-  /** Proactively verifies the active path and standby relay after host wake or foreground return. */
+  /**
+   * Proactively verifies the active path and standby relay after host wake or foreground return.
+   * Only the answer to this probe counts: a wire can keep delivering what the peer sends while
+   * nothing sent here arrives (phone test: requests reached the computer 51 s late, and the phone
+   * called that link healthy because the computer's own events still came in).
+   */
   async probe(timeoutMs = 3000): Promise<boolean> {
     if (this.closed.aborted || this.manualSuspended) return false;
     const slot = this.session.activeWire();
@@ -333,12 +362,10 @@ export class ResumablePathSession {
       this.wakeRelayLoop();
       return false;
     }
-    const before = slot === "direct" ? this.directHeard : this.relayHeard;
-    this.sendProbe(slot);
+    const seq = this.sendProbe(slot);
     const deadline = this.now() + timeoutMs;
     while (!this.closed.aborted && this.now() < deadline) {
-      const heard = slot === "direct" ? this.directHeard : this.relayHeard;
-      if (heard > before) return true;
+      if (seq !== undefined && this.answeredProbe[slot] >= seq) return true;
       await pathDelay(this.closed, 50);
     }
     if (!this.closed.aborted) {
@@ -392,7 +419,7 @@ export class ResumablePathSession {
     // bouncing active traffic back onto a stale direct wire before ICE restart proves it.
     if (this.options.role === "initiator") {
       const oldRelay = this.relay;
-      this.session.detachWire("relay", "network_change", false, false);
+      this.session.detachWire("relay", "network_change", false);
       this.clearRelayMeta();
       await oldRelay?.close().catch(() => {});
       this.wakeRelayLoop();
@@ -406,8 +433,7 @@ export class ResumablePathSession {
       }
     } else if (this.relay?.probe) {
       const ok = await this.relay.probe(2000).catch(() => false);
-      if (!ok && !this.closed.aborted)
-        this.session.detachWire("relay", "network_change", false, false);
+      if (!ok && !this.closed.aborted) this.session.detachWire("relay", "network_change", false);
     }
   }
 
@@ -450,6 +476,7 @@ export class ResumablePathSession {
     this.clearRelayMeta();
     this.relay = relay;
     this.relayHeard = this.now();
+    this.unansweredSince.relay = undefined;
     if (relay.onRtt) {
       this.relayOffs.push(
         relay.onRtt((ms) => {
@@ -467,8 +494,13 @@ export class ResumablePathSession {
             this.suspendReason = "peer_gone";
             this.suspendedSince ??= this.now();
             this.session.notePeerAbsent();
+            if (!this.peerAbsent) {
+              this.peerAbsent = true;
+              this.emitState();
+            }
           } else {
             this.session.notePeerPresent();
+            this.peerReturned();
           }
         }),
       );
@@ -554,6 +586,8 @@ export class ResumablePathSession {
     const recoveryMs =
       this.suspendedSince !== undefined ? Math.max(0, this.now() - this.suspendedSince) : info.ms;
     this.suspendedSince = undefined;
+    this.peerAbsent = false;
+    this.relayHeard = this.now();
     if (!info.standby) {
       this.emitEvent({
         event: "resumed",
@@ -588,7 +622,9 @@ export class ResumablePathSession {
           break;
         }
         if (delay > 0) {
+          this.relayRetryAt = this.now() + delay;
           await pathDelay(AbortSignal.any([this.closed, this.relayWake.signal]), delay);
+          this.relayRetryAt = undefined;
           if (this.closed.aborted || this.manualSuspended || this.session.hasWire("relay")) break;
         }
         const attempt = new AbortController();
@@ -645,6 +681,7 @@ export class ResumablePathSession {
         }
       }
     } finally {
+      this.relayRetryAt = undefined;
       this.relayReconnecting = false;
     }
   }
@@ -705,8 +742,8 @@ export class ResumablePathSession {
     this.sendProbe(this.options.initialDirect ? "direct" : "relay");
   }
 
-  private sendProbe(slot: WireSlot) {
-    if (!this.session.hasWire(slot)) return;
+  private sendProbe(slot: WireSlot): number | undefined {
+    if (!this.session.hasWire(slot)) return undefined;
     const map = slot === "direct" ? this.pendingDirectProbes : this.pendingRelayProbes;
     const now = monotonicNow();
     for (const [seq, sentAt] of map) if (now - sentAt > MAX_RTT_SAMPLE_MS) map.delete(seq);
@@ -722,8 +759,29 @@ export class ResumablePathSession {
         method: "link.keepalive",
         params: { probe: true, seq, rotate: 1 },
       })
-    )
+    ) {
       map.delete(seq);
+      return undefined;
+    }
+    this.unansweredSince[slot] ??= this.now();
+    return seq;
+  }
+
+  /** Probes sent while the peer was away had nobody to answer them, so they prove nothing now. */
+  private peerReturned() {
+    if (!this.peerAbsent) return;
+    this.peerAbsent = false;
+    this.relayHeard = this.now();
+    this.unansweredSince.relay = undefined;
+    this.emitState();
+  }
+
+  /** Nothing heard, or the peer is heard but has not answered: sending no longer gets through. */
+  private wireDead(slot: WireSlot, now: number): string | undefined {
+    if (now - (slot === "direct" ? this.directHeard : this.relayHeard) > KEEPALIVE_DEAD_MS)
+      return "heartbeat_timeout";
+    const since = this.unansweredSince[slot];
+    return since !== undefined && now - since > KEEPALIVE_DEAD_MS ? "probe_timeout" : undefined;
   }
 
   private tick() {
@@ -731,7 +789,8 @@ export class ResumablePathSession {
     const now = this.now();
     const probe = this.ticks++ % 3 === 0;
     if (this.session.hasWire("direct")) {
-      if (now - this.directHeard > KEEPALIVE_DEAD_MS) this.retireDirect("heartbeat_timeout");
+      const dead = this.wireDead("direct", now);
+      if (dead) this.retireDirect(dead);
       else if (probe) this.sendProbe("direct");
       else
         this.session.sendControl("direct", {
@@ -742,9 +801,10 @@ export class ResumablePathSession {
     }
     if (this.session.hasWire("relay")) {
       // Only enforce keepalive dead timer on relay while peer is present (not waiting in mailbox mode).
-      if (!this.session.isSuspended() && now - this.relayHeard > KEEPALIVE_DEAD_MS) {
-        if (this.session.activeWire() === "relay")
-          this.session.detachWire("relay", "heartbeat_timeout");
+      const dead =
+        this.session.isSuspended() || this.peerAbsent ? undefined : this.wireDead("relay", now);
+      if (dead) {
+        if (this.session.activeWire() === "relay") this.session.detachWire("relay", dead);
       } else if (probe) {
         this.sendProbe("relay");
       } else {
@@ -760,7 +820,13 @@ export class ResumablePathSession {
   private handleControl(slot: WireSlot, message: Record<string, unknown>) {
     const now = this.now();
     if (slot === "direct") this.directHeard = now;
-    else this.relayHeard = now;
+    else {
+      this.relayHeard = now;
+      if (this.peerAbsent && message.method !== "link.keepalive") {
+        this.session.notePeerPresent();
+        this.peerReturned();
+      }
+    }
 
     if (message.method === "link.keepalive") {
       const parsed = KeepaliveSchema.safeParse(message);
@@ -773,6 +839,8 @@ export class ResumablePathSession {
           params: { ...(params.seq !== undefined ? { ack: params.seq } : {}), rotate: 1 },
         });
       } else if (params?.ack !== undefined) {
+        this.answeredProbe[slot] = Math.max(this.answeredProbe[slot], params.ack);
+        this.unansweredSince[slot] = undefined;
         const map = slot === "direct" ? this.pendingDirectProbes : this.pendingRelayProbes;
         const sentAt = map.get(params.ack);
         if (sentAt !== undefined) {
@@ -791,6 +859,10 @@ export class ResumablePathSession {
           this.suspendReason = "peer_background";
           this.suspendedSince ??= this.now();
           this.session.notePeerAbsent();
+          if (!this.peerAbsent) {
+            this.peerAbsent = true;
+            this.emitState();
+          }
           return;
         }
         const safe = (PATH_BYE_REASONS as readonly string[]).includes(params.bye)
@@ -916,6 +988,7 @@ export class ResumablePathSession {
       }
       this.direct = wire;
       this.directHeard = this.now();
+      this.unansweredSince.direct = undefined;
       this.directRtt.reset();
       this.session.attachDirectWire(wire.transport, wire.channel);
       if (this.options.role === "initiator") {

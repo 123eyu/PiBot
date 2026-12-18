@@ -19,11 +19,13 @@ Click "+" at the top of the sidebar and choose **New Bot** (⌘1 / Ctrl+1).
 
 ![New menu](../images/en/new-menu.png)
 
+Start by describing what it should do; Pi Bot highlights the closest roles below. Pick a role for ready-made norms and skills, or click **Create from description** if none fits.
+
 ### From a role
 
 ![Pick a role](../images/en/role-picker.png)
 
-"Pick a role" lists the roles you can use; filter by category (Engineering, Product & design, Data & research, Content & marketing, Office & operations, General) or search. A role brings working norms, skills and default permissions. All roles:
+Filter by category (Engineering, Product & design, Data & research, Content & marketing, Office & operations, General) or search. A role brings working norms, skills and default permissions. All roles:
 
 - **Engineering**: Backend Developer, Frontend Developer, Full-stack Developer, Code Reviewer, DevOps / Ops, QA Engineer, Technical Writer, Plugin Builder
 - **Product & design**: Product Manager, UI / UX Designer, Image Designer
@@ -32,36 +34,42 @@ Click "+" at the top of the sidebar and choose **New Bot** (⌘1 / Ctrl+1).
 - **Office & operations**: Personal Assistant, Project Manager, Recruiter / HR, Proactive Assistant
 - **General**: General Assistant
 
-The installer ships the common ones (such as Full-stack Developer, QA Engineer, Code Reviewer, Researcher, Social Media Manager, Presentation Designer and Plugin Builder), which work offline. The other roles and group templates live in the **role library**: they appear next to the bundled ones and are downloaded the first time you pick them, after their official signature is checked. **Check role library** and **Refresh role library** above the list fetch the latest roles and new versions. You can also browse every role and group template in the [role library](https://pibot.space/en/roles/) on the website and click **Open in Pi Bot** to add one (needs Pi Bot 0.0.3 or later; the app asks you before adding it).
+The installer ships the common ones (such as Full-stack Developer, QA Engineer, Code Reviewer, Researcher, Social Media Manager, Presentation Designer and Plugin Builder), which work offline. The other roles and group templates live in the **role library**: they appear next to the bundled ones and are downloaded the first time you pick them, after their official signature is checked. **Check for new roles** above the list fetches the latest roles and new versions. You can also browse every role and group template in the [role library](https://pibot.space/en/roles/) on the website and click **Open in Pi Bot** to add one (needs Pi Bot 0.0.3 or later; the app asks you before adding it).
 
 The **Proactive Assistant** (Wren) checks your calendar and to-dos on the schedule you set and only alerts you when something needs you; otherwise it stays quiet. It only reads and organizes, and never replies or changes your calendar for you. A mail connection comes in a later version.
 
 The Image Designer needs a model that can generate images, set up in Settings › Models & API keys; until then it can't be created.
 
-After you click a role you can change the name and add an extra description (for example which project it covers; this is reference, not instructions), and see its model, default permissions, built-in skills and working norms. Click **Create Bot**.
+After you click a role you get a page to confirm: change the name or the model, and open **What it can do**, **Built-in skills** and **Working norms** to look inside. An extra description (for example which project it covers; this is reference, not instructions) can be added in the profile later. Click **Create & start chatting**. Limits that come with a role, such as never making payments or changing your account passwords, can't be lifted in its permissions.
 
 ![New Bot from a role](../images/en/new-bot-from-role.png)
 
 ### Describe your own
 
-The last item, **General (describe it yourself)**: write a job description and Pi Bot generates a name and persona.
+After you click **Create from description**, the name and avatar are filled in for you and you can change them; **Persona & working norms** is optional.
+
+- **It mainly generates images**: the Bot answers with an image model and draws on every reply. This can't be changed after creation.
+- If there is no model that can generate images yet, Pi Bot takes you to set one up first.
+
+If someone shared a `.pibot` file with you, click **Import**; you preview it before importing.
 
 ## The Bot profile panel
 
-Click the Bot's name or avatar at the top of the chat to open its profile on the right. The panel has four tabs: Profile, Topics, Skills, Permissions. Changes save when you leave a field.
+Click the Bot's name or avatar at the top of the chat to open its profile on the right. The panel has five tabs: Profile, Topics, Skills, Memory, Permissions. Changes save when you leave a field.
 
 ### Profile
 
 ![Profile](../images/en/bot-profile.png)
 
-- **Name, Its job**: shown in the sidebar and in chats.
-- **Model, Thinking level**: a new Bot starts with the default model in Settings › Models & API keys. Each Bot can use its own model. The available levels are Off, Low, Medium, High, Extra high and Max, depending on the model. Phone apps on 0.1.2 or earlier don't know Extra high and Max and show them as High; changing the Bot's other settings from such a phone keeps the level saved on the computer.
-- **From role**: Bots created from a role show the role and its version.
+- **Avatar, name, its job**: click to edit; shown in the sidebar and in chats.
+- **Who it is**: persona and working norms, edited separately.
+- **Model**: the model and thinking level. A new Bot starts with the default model in Settings › Models & API keys. Each Bot can use its own model. The available levels are Off, Low, Medium, High, Extra high and Max, depending on the model. You can switch for one topic below the message box. Image and video models are picked here too.
+- **Work habits**: automatic checks, code review, formatting after writing (still approved per your permissions) and a notification on completion (without chat text).
 - **Code review**: **Default reviewer** decides which Bot handles "Ask … to review" in the changes panel (automatic recommendation looks for a Code Reviewer Bot first, then a Bot on a different model). **Ask for a review after changing code** only applies to turns that changed files; reviews are read-only.
-- **Automatic actions**: run formatting after writing (still approved per your permissions); notify on completion (no chat text in the notification).
-- **Persona & working norms**: edited separately.
-- **Used folders**: folders this Bot has worked in. Folders belong to topics and are picked at the top of the chat.
-- **Where to find me**: when messaging apps are connected, set a lowercase alias (letters, digits, underscores, such as `xiaoyan`) for `/switch` and quick mentions (see [17 · Messaging apps](17-messaging-apps.md)).
+- **Automatic check**: runs your checks after this Bot changes code (see [4 · Working folders and changes](04-folders-and-changes.md#automatic-check-commands)).
+- **From role**: Bots created from a role show the role and its version.
+- **Folders this Bot has used**: folders belong to topics and are picked below the message box. You can also mark a folder as sensitive here.
+- **Messaging app alias**: when messaging apps are connected, set a lowercase alias (letters, digits, underscores, such as `xiaoyan`) for `/switch` and quick mentions (see [17 · Messaging apps](17-messaging-apps.md)).
 - **Command log retention**: days to keep and a size cap, per Bot.
 - **Run limits (including the cost cap)**: limits for the next run.
 
@@ -73,18 +81,23 @@ This Bot's routines (you can create one here with **New routine**) and all its t
 
 ### Skills
 
-![Skills and memory](../images/en/bot-skills-memory.png)
+![Skills](../images/en/bot-skills-memory.png)
 
 - **Skills**: the skills this Bot can use, with on/off switches. Mention the task in chat and the Bot uses the matching skill; disabled skills stay out of its prompt. **Add** gives it more skills.
 - **Saved plans**: a group plan whose steps all passed can be saved with **Save as a reusable plan** on its completion message and run again directly.
 - **Connections it can use**: apps and MCP servers it has access to.
-- **Memory**: see below.
+
+### Memory tab
+
+![Bot memory tab](../images/en/bot-memory.png)
+
+This Bot's memory has two parts: **Every chat** notes are sent with each conversation, and **When relevant** notes are brought up only when a chat touches on them. You can move notes between the two. For the kinds of memory and how to add to them, see [Memory](#memory) below.
 
 ### Permissions
 
 ![Permissions](../images/en/bot-permissions.png)
 
-By default a Bot follows the global permissions in Settings › Permissions. Anything changed is marked **Set for this Bot**; **Reset** returns it to the global setting. You can also toggle the Bot browser's **Google compatibility mode**, **Clear browsing data**, and **View activity log**. What each permission means: [5 · Approvals and permissions](05-approvals-and-permissions.md).
+By default a Bot follows the global permissions in Settings › Permissions. Anything changed is marked **Set for this Bot**, and **Show only overrides** lists just those; **Reset** returns it to the global setting. You can also toggle the Bot browser's **Google compatibility mode**, **Clear browsing data**, and **View activity log**. What each permission means: [5 · Approvals and permissions](05-approvals-and-permissions.md).
 
 ## Memory
 
@@ -93,11 +106,11 @@ Bots remember your preferences and agreements and use them next time. There are 
 | Memory | Who uses it | What goes in | Where to see and edit it |
 |---|---|---|---|
 | **User memory** (About you) | Every Bot, in group chats too | Facts about you: who you are, personal preferences, habits, how you like to communicate | Avatar menu › **About you** |
-| **Bot memory** | Only this Bot | This Bot's work, its ways of working, task progress | The **Skills** tab of the Bot's profile panel |
-| **Group memory** | Only this group | The group's roles, agreements and work | The **Skills** tab of the group's profile panel |
-| **Project memory** | Every Bot and group working in this folder | The project's conventions, build commands and layout | The folder menu at the top of the chat › **Project memory for this folder** |
+| **Bot memory** | Only this Bot | This Bot's work, its ways of working, task progress | The **Memory** tab of the Bot's profile panel |
+| **Group memory** | Only this group | The group's roles, agreements and work | The **Memory** tab of the group's profile panel |
+| **Project memory** | Every Bot and group working in this folder | The project's conventions, build commands and layout | The folder menu below the message box › **Project memory for this folder** |
 
-Project memory belongs to the working folder: only a project folder you chose has it; a Bot's own folder and folders on a runner don't. Before a new project note is saved, the Bot asks you on a card (in every memory mode). When you choose **Remember**, it is written into this folder's `AGENTS.md`, in a section marked "Pi Bot 记下的项目背景" (project background noted by Pi Bot), and the rest of the file is left as you wrote it. The note then travels with the project: Bots, groups and other coding tools working in this folder can read it. Lines you add to that section become project notes; to drop a note, delete its line from the file. Personal preferences, secrets and short-lived task progress are never written to project files.
+Project memory belongs to the working folder: only a project folder you chose has it; a Bot's own folder and folders on another work location don't. Before a new project note is saved, the Bot asks you on a card (in every memory mode). When you choose **Remember**, it is written into this folder's `AGENTS.md`, in a section marked "Pi Bot 记下的项目背景" (project background noted by Pi Bot), and the rest of the file is left as you wrote it. The note then travels with the project: Bots, groups and other coding tools working in this folder can read it. Lines you add to that section become project notes; to drop a note, delete its line from the file. Personal preferences, secrets and short-lived task progress are never written to project files.
 
 When a Bot saves a memory it picks the kind itself: facts about you go to user memory, project conventions to project memory (only while it works in a project folder), and other work to Bot memory in a direct chat or group memory in a group.
 
@@ -115,7 +128,7 @@ When you mention a lasting fact about yourself in chat (your job, a standing pre
 
 ![Plain-language memory approval card](../images/en/memory-approval.png)
 
-Local memory in 0.2.0 also adds:
+Local memory also offers:
 
 - **Organize without a model & semantic search on-device**: you can organize memories without calling a cloud model and search by meaning with the built-in on-device model or Ollama.
 - **Memory graph**: switch About you or the memory panel to the graph view to inspect memories by type (Preference, Fact, Experience, Method, Constraint) and relationship (revised, same source, used together, similar meaning, possible conflict).
@@ -127,18 +140,48 @@ Memory is stored only on this computer and can be edited or deleted any time. Ea
 
 ## External agents
 
-Coding agents already installed on your computer (Codex, Claude Agent, Cursor, OpenCode, Antigravity, DeepSeek Harness (a developer preview), or any agent that supports ACP) can join Pi Bot as Bots. In "Pick a role", choose the **External agents** category: Pi Bot checks which ones are installed (only their paths and versions; it never reads their accounts or chats). Pick one and follow **Add … as a Bot**.
+Coding agents already installed on your computer can join Pi Bot as Bots, and work with your other Bots in direct chats, groups and routines. Supported: Codex, Claude Agent, Cursor, OpenCode, Antigravity, GitHub Copilot, Kimi Code, Qwen Code, Cline and DeepSeek Harness (a developer preview).
 
-- It uses its own sign-in and billing; Pi Bot never reads or stores its tokens.
-- It runs in Pi Bot's sandbox and can only write to the topic's working folder. Windows has no command sandbox, so the card is marked **Runs without sandbox**.
+### Add one
+
+![External agents in Pick a role](../images/en/external-agents.png)
+
+When you create a Bot, choose **External agents**: Pi Bot lists the ones installed on this computer (it checks only their paths and versions, never their accounts or chats). Pick one and follow **Add … as a Bot**. Codex and Claude Agent need a small adapter the first time; its size is shown before the download.
+
+- If several versions are installed, Pi Bot uses **Use the newest version automatically**. To pin one, choose it under **Installation to use** in the Bot's profile. If a version is too old, you are asked to update it.
+- **Community presets** are ready-made settings for other common agents, marked "Community configuration. Pi Bot hasn't tested every preset."
+- **Custom ACP**: for an agent that isn't listed but supports ACP (a common protocol for connecting agents to other software), enter the command yourself.
+- **Agents in WSL** (Windows): Pi Bot looks inside WSL only after you click **Look inside WSL**, and reads only paths and versions. The distro needs Linux Node.js, and the working folder has to be on a local drive.
+
+### Model, reasoning effort and speed
+
+These sit below the message box. The choices come from the agent itself, so anything it doesn't offer isn't shown. A change in one topic becomes the default for new topics; other topics already started keep theirs.
+
+### What it can do
+
+- It uses its own sign-in and billing, and your conversation goes to its own service. Pi Bot never reads or stores its tokens, and never hands it the keys Pi Bot keeps.
 - It gets the same Pi Bot tools as an ordinary Bot: files, browser, memory, routines and so on. Creating a routine shows a card for you to confirm; Claude Code's own scheduler stays off.
-- Every request it makes is judged by Pi Bot's permission rules, every Codex and DeepSeek Harness command goes through Pi Bot's approval cards, and the commands it runs go into the activity records. When isolation blocks a command, Pi Bot asks whether to run it once outside the sandbox, or writes files outside the working folder for the agent after you allow it and reports back. A command blocked only because it tried to reach a website is rerun inside Pi Bot's own sandbox instead, reaching only the websites it names, under your usual website rules and cards.
-- **DeepSeek Harness** (DeepSeek's `dsh`): models you set up in dsh web, such as OpenRouter, are available to the Bot too. Save each provider's key in dsh web (Settings › Models); Pi Bot doesn't pass your terminal's environment variables to it, so if a key lives only there, the chat tells you how to save it in dsh web, then send again.
-- The `/` menu also lists Pi Bot's apps, MCP tools and skills; usage reported by the external agent (steps, commands, files changed, approvals — counts only) is recorded in the work receipt.
+- Typing `/` also lists Pi Bot's apps, MCP tools and skills for it to use.
+- Its usage (steps, commands, files changed, approvals; counts only) is recorded in the work receipt.
+- While it is working, new messages wait until the current turn ends; you can't interrupt it midway.
+- **DeepSeek Harness** (DeepSeek's `dsh`): models you set up in dsh web, such as OpenRouter, are available to the Bot too. Save each provider's key in dsh web (Settings › Models); Pi Bot doesn't pass your terminal's environment variables to it.
+
+### Isolation and approvals
+
+- **macOS and Linux**: it runs in Pi Bot's sandbox by default, can write only to the topic's working folder, and reaches only the websites its own service needs.
+- **Windows**: external agents run directly as you, without isolation, and you confirm this before the first use. Only agents installed inside Pi Bot's own WSL2 isolation are isolated.
+- Every request it makes is judged by Pi Bot's permission rules, with approval cards when needed, which you can also answer on your phone. The commands it runs go into the log.
+- When the sandbox blocks something, Pi Bot asks whether to run it once outside the sandbox, or writes files outside the working folder for the agent after you allow it. A command blocked only because it tried to reach a website is rerun inside Pi Bot's own sandbox instead, under your usual website rules.
 
 ![External coding agent (Codex) command approval card](../images/en/codex-approval.png)
-- Before you switch it to a mode that stops asking (in its settings, under **Mode**), Pi Bot asks you to confirm: in that mode it edits files and runs commands without asking Pi Bot first, so approval cards can't stop those actions, though its commands and changes are still recorded. On macOS and Linux it stays in the sandbox; Windows has no sandbox, so it acts on this computer's files and programs as you. You can switch back at any time.
-- Sign-in or plan problems show up early: the profile and chat show **Sign in needed** or **Plan limited** with the sign-in command to run in a terminal (**Copy command**). Fix it, then click **Check again**, instead of finding out when a run fails.
+
+**Run without isolation (macOS and Linux)**: some agents can't work in the sandbox; GitHub Copilot on macOS, for example, keeps its sign-in in the Keychain. On the computer, you can allow this one Bot to run without isolation. Before you turn it on, Pi Bot spells out what it can touch: it can read and change files, go online and use your sign-ins just as you can. It then always shows **Unisolated**, and you can switch back in its profile at any time. This isn't available while strict isolation is on, and a phone can only withdraw it, not turn it on.
+
+**Modes that stop asking**: before you switch its **Mode** to one that stops asking, Pi Bot asks you to confirm. In that mode it edits files and runs commands without asking, so approval cards can't stop those actions, though its commands and changes are still recorded. If it also runs outside the sandbox, it can change anything on your computer without asking you. You can switch back at any time.
+
+### Sign-in expired or plan used up
+
+The profile and chat show **Sign in needed** or **Plan limited** with the sign-in command to run in a terminal (**Copy command**). Fix it, then click **Check again**. When Codex can't use its current model, the error lets you retry with another one.
 
 ## Import and sidebar groups
 
@@ -155,7 +198,7 @@ The default Pi is your chief of staff. In your direct chat with Pi, describe the
 - Pi's **Permissions** tab starts with **Manage, assign, repair and configure · Pi only**: **Manage Bots and groups**, **Assign work to Bots and groups**, **Check and repair stuck state** and **Change settings** can each be **Never**, **Ask** (default) or **Always**. No other Bot has these rows or the tools behind them.
 - Pi can archive and restore Bots or groups. Deleting them is unavailable. For settings and permissions, see [Let Pi change settings](#let-pi-change-settings).
 - Assigned work opens a new topic marked **From Pi** at the receiver, which works under its own permissions; a group plans it through its coordinator as usual. When it finishes, fails, stops or needs you, a receipt card appears in Pi's chat (result, summary, outputs, **Open topic**) and Pi tells you in a sentence or two.
-- **Auto-approve this task** on the hand-off card is ticked by default: the Bot that takes the task doesn't ask you step by step in it, while raising privileges and changing Pi Bot's own data are still blocked. The task topic's header shows **Auto-approve · not asking**, and you can turn it off there at any time. The card's model line names the provider.
+- **Auto-approve this task** on the hand-off card is ticked by default: the Bot that takes the task doesn't ask you step by step in it, while raising privileges and changing Pi Bot's own data are still blocked. The task topic shows **Auto-approve · not asking**, and you can turn it off there at any time. The card's model line names the provider.
 - For small jobs that need only one reply, Pi answers itself instead of handing them out; when you install a Bot from the role library, Pi waits until you have picked one.
 - When handing off work, you can tell Pi which folder the receiver should work in; it applies once you confirm. That folder is used only for the topic opened for this task and does not replace the folder the receiver uses for its later topics.
 - At most 3 hand-offs per turn; a Bot or group working on Pi's task cannot hand work on, or back to Pi.
@@ -167,11 +210,11 @@ In your direct chat with the default Pi, ask it to check or change a setting, su
 
 - **Ordinary settings** include language, appearance, chat text size, live island, tray icon, routine sleep and away rules, automatic memory Dream and memory budgets. Pi can also change a Bot's model, thinking level, memory options and current working folder. It can change the generation mode for image Bots and editable, non-secret fields on installed connections. To switch to a project folder, the topic must be idle and the folder must already be set up for the Bot on this computer.
 - **Ordinary approvals** follow Pi's **Change settings** permission. **Ask** is the default. When allowing a card, tick **Allow Pi to change ordinary settings next time** to switch to **Always**. **Always** or auto-approve mode in Pi's topic lets ordinary changes go through without a card.
-- **Security settings** include global and per-Bot permission levels, command network access and allowed websites, revoking a Bot's remembered permissions, and asking each time a Bot sends something out. Pi can also change sandbox settings on supported systems, phone link settings, browser extension controls and whether memory Dream uses only a local model. For connections, Pi can change access, confirmation rules, allowed domains and tool permissions. Pi can propose changing auto-approve mode for its current topic. To change auto-approve mode in another topic, use that topic's header.
+- **Security settings** include global and per-Bot permission levels, command network access and allowed websites, revoking a Bot's remembered permissions, and asking each time a Bot sends something out. Pi can also change sandbox settings on supported systems, phone link settings, browser extension controls and whether memory Dream uses only a local model. For connections, Pi can change access, confirmation rules, allowed domains and tool permissions. Pi can propose changing auto-approve mode for its current topic. To change auto-approve mode in another topic, use "⋯" at the top right of that topic.
 - **Security approvals** show one change and a risk note per card. Confirm each one yourself. **Always** and auto-approve mode do not skip these cards, and you cannot save the approval for next time.
 - Set **Change settings** to **Never** to block all changes through this feature. Pi can still read the supported settings, including whether model credentials are set. The feature gives Pi no access to read or change keys, passwords, tokens or saved sign-ins. Manage those in Settings. On desktop, a credential refusal can include an **Open Settings** button.
 - Pi can remove remembered sandbox exceptions or withdraw the Windows auto-approve consent. Adding remembered exceptions and granting the Windows auto-approve consent require the app's own controls. Pi can only propose settings changes from its allowed list.
-- Pi checks the proposed change against the current values again before saving. If they have changed, it stops. Use this feature on the computer or on a connected, paired phone. It is unavailable in the phone's offline mode, an ACP editor, group chats, routines, unattended runs or on a runner.
+- Pi checks the proposed change against the current values again before saving. If they have changed, it stops. Use this feature on the computer or on a connected, paired phone. It is unavailable in the phone's offline mode, an ACP editor, group chats, routines, unattended runs or on another work location.
 
 ## Let Pi check for and repair stuck state
 

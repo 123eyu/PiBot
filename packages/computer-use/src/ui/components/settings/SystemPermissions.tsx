@@ -93,9 +93,11 @@ function StatusTag({ item }: { item: Item }) {
 export function SystemPermissionRows({
   compact = false,
   onboarding,
+  onIssuesChange,
 }: {
   compact?: boolean;
   onboarding?: { onReady(ready: boolean): void };
+  onIssuesChange?(count: number): void;
 }) {
   const t = useT();
   const state = useSystemPermissions();
@@ -110,14 +112,20 @@ export function SystemPermissionRows({
   const missingCore = items.filter((item) => item.kind !== "automation" && missing(item));
   const permissionIssue =
     missingCore.length > 0 || state.data?.unavailableReason === "permission_missing";
+  const issues = state.error
+    ? 1
+    : Math.max(missingCore.length, Number(Boolean(state.data?.unavailableReason)));
+  useEffect(() => {
+    onIssuesChange?.(issues);
+  }, [issues, onIssuesChange]);
   const preferredPane: "accessibility" | "screen" =
     missingCore[0]?.kind === "screen" ? "screen" : "accessibility";
   const reset = usePermissionReset({
     pane: preferredPane,
     onResetComplete: state.reload,
   });
-  const openPreferredSettings =
-    platform === "darwin" ? () => void state.open(preferredPane) : undefined;
+  const canOpenSettings = platform === "darwin" || platform === "win32" || platform === "linux";
+  const openPreferredSettings = canOpenSettings ? () => void state.open(preferredPane) : undefined;
   const onReady = onboarding?.onReady;
   useEffect(() => {
     const data = state.data;
@@ -152,7 +160,7 @@ export function SystemPermissionRows({
             />
             <span className={styles.permLabel}>{t(`computerUse.permission.${item.kind}`)}</span>
             <StatusTag item={item} />
-            {platform === "darwin" && (
+            {canOpenSettings && (
               <Button
                 variant="secondary"
                 disabled={state.opening}
@@ -201,7 +209,7 @@ export function SystemPermissionRows({
                 <Chip tone={statusTone(item) ?? "neutral"}>
                   {t(`computerUse.permissionStatus.${item.status}`)}
                 </Chip>
-                {missing(item) && platform === "darwin" && (
+                {missing(item) && canOpenSettings && (
                   <Button
                     variant="pill"
                     disabled={state.opening}
@@ -274,7 +282,7 @@ export function SystemPermissionRows({
           label={t(`computerUse.permission.${item.kind}`)}
           note={t(`computerUse.permission.${item.kind}Note`)}
         >
-          {missing(item) && platform === "darwin" ? (
+          {missing(item) && canOpenSettings ? (
             <Button
               variant="secondary"
               disabled={state.opening}

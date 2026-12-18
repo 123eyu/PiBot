@@ -57,6 +57,7 @@ export async function withPublicDownload<T>(
     proxy?: NetworkProxy;
     /** Signed query strings are allowed only on GitHub asset redirects from a fixed uv release. */
     uvRelease?: true;
+    workLocationRelease?: true;
   },
   consume: (response: Response) => Promise<T>,
 ): Promise<T> {
@@ -70,6 +71,13 @@ export async function withPublicDownload<T>(
       /^\/(?:astral-sh|github)\/uv\/releases\/download\/\d+\.\d+\.\d+\/uv-[a-z0-9_-]+\.(?:zip|tar\.gz)$/.test(
         url.pathname,
       );
+    const pinnedRelease =
+      uvRelease ||
+      (options.workLocationRelease === true &&
+        url.hostname === "github.com" &&
+        /^\/pibotspace\/PiBot\/releases\/download\/v\d+\.\d+\.\d+(?:-rc\.\d+)?\/PiBot-Work-Location-\d+\.\d+\.\d+(?:-rc\.\d+)?-(?:darwin|linux)-(?:x64|arm64)-[a-f0-9]{64}\.tar\.gz$/i.test(
+          url.pathname,
+        ));
     for (let hop = 0; hop <= 5; hop++) {
       const { signal, proxy } = options;
       signal.throwIfAborted();
@@ -115,7 +123,8 @@ export async function withPublicDownload<T>(
             credentials: "omit",
             headers: {
               "User-Agent": options.video ? "Pi Bot" : "Pi Bot skill import",
-              Accept: options.video || uvRelease ? "application/octet-stream" : "application/zip",
+              Accept:
+                options.video || pinnedRelease ? "application/octet-stream" : "application/zip",
               "Accept-Encoding": "identity",
             },
           }),
@@ -124,7 +133,7 @@ export async function withPublicDownload<T>(
         if ([301, 302, 303, 307, 308].includes(response.status)) {
           const location = response.headers.get("location");
           if (!location || hop === 5) throw new PublicDownloadError("redirect_limit");
-          url = target(new URL(location, url).href, uvRelease, options.video);
+          url = target(new URL(location, url).href, pinnedRelease, options.video);
           continue;
         }
         return await consume(response);

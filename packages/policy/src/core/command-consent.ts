@@ -1,32 +1,53 @@
+import {
+  isSandboxDefaultAllowedHost,
+  isTelemetryHost,
+  SANDBOX_DEFAULT_ALLOWED_HOSTS,
+} from "../targets/network-lists.ts";
 import { isNetworkProgram } from "../targets/private-network.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { effectiveLevel } from "./levels.ts";
+import { isLocalServiceHost } from "./outside-read-reasons.ts";
+import { isVerifiedSandbox, USER_GLOBAL_REGISTRY_REASON } from "./sandbox-level1.ts";
 import type { CommandAnalysis, EvaluationInput, PolicyResult } from "./types.ts";
 
 // A script's network use is opaque. Automatic execution uses a bounded list even with allowAll.
 // The local sandbox checks private-network consent separately from this domain list.
-export const COMMAND_PACKAGE_DOMAINS = [
-  "registry.npmjs.org",
-  "pypi.org",
-  "files.pythonhosted.org",
-] as const;
+export const COMMAND_PACKAGE_DOMAINS = SANDBOX_DEFAULT_ALLOWED_HOSTS;
+
+export function isSensitiveWorkplace(
+  input: Partial<Pick<EvaluationInput, "sensitiveFolder" | "workplace">>,
+): boolean {
+  return (
+    input.sensitiveFolder === true ||
+    input.workplace?.folders.some((folder) => folder.sensitive === true) === true
+  );
+}
 
 export function commandNetwork(
-  input: Pick<EvaluationInput, "boundary" | "settings" | "botOverrides" | "routineAllowedDomains">,
+  input: Pick<EvaluationInput, "boundary" | "settings" | "botOverrides" | "routineAllowedDomains"> &
+    Partial<Pick<EvaluationInput, "sensitiveFolder" | "workplace" | "grants" | "isolation">>,
 ) {
   const local = !input.boundary?.location || input.boundary.location.target === "local";
-  const routineDomains =
-    local && effectiveLevel(input.settings.levels.web, input.botOverrides?.web) !== "never"
-      ? (input.routineAllowedDomains ?? [])
-      : [];
+  const sensitive = isSensitiveWorkplace(input);
+  const webAllowed = effectiveLevel(input.settings.levels.web, input.botOverrides?.web) !== "never";
+  const routineDomains = local && webAllowed ? (input.routineAllowedDomains ?? []) : [];
+  const grantedDomains = (input.grants ?? [])
+    .filter((grant) => grant.revokedAt === null && grant.scope.kind === "domain")
+    .map((grant) => (grant.scope.kind === "domain" ? grant.scope.domain : ""))
+    .filter(Boolean);
+  const includeDefaultHosts =
+    !sensitive &&
+    webAllowed &&
+    (input.settings.network.allowAll || isVerifiedSandbox(input.isolation));
   return {
     allowAll: false,
     domains: [
       ...new Set([
-        ...(input.settings.network.allowAll ? COMMAND_PACKAGE_DOMAINS : []),
+        ...(includeDefaultHosts ? SANDBOX_DEFAULT_ALLOWED_HOSTS : []),
         ...input.settings.network.domains.filter(
-          (domain) => local || COMMAND_PACKAGE_DOMAINS.some((host) => host === domain),
+          (domain) => local || (!sensitive && isSandboxDefaultAllowedHost(domain)),
         ),
+        ...(local ? grantedDomains : []),
         ...routineDomains,
       ]),
     ],
@@ -37,6 +58,7 @@ export function commandConfirmation(input: EvaluationInput, result: PolicyResult
   const request = input.request;
   const analysis = result.analysis;
   if (request.category !== "run_command" || !analysis) return undefined;
+  const sensitive = isSensitiveWorkplace(input);
   const install = analysis.commands.some(({ program, args }) => {
     const name = program
       .split(/[\\/]/)
@@ -73,7 +95,41 @@ export function commandConfirmation(input: EvaluationInput, result: PolicyResult
         ))
     );
   });
-  if (install) return "command_install_confirmation";
+  const allowedDomains = new Set(commandNetwork(input).domains);
+  const grantedDomains = new Set(
+    (input.grants ?? [])
+      .filter((grant) => grant.revokedAt === null && grant.scope.kind === "domain")
+      .map((grant) => (grant.scope.kind === "domain" ? grant.scope.domain : ""))
+      .filter(Boolean),
+  );
+  // A local port is not a website: the sandbox refuses it or offers its own one-port card.
+  const localPort = (domain: string) =>
+    !!input.outsideReads &&
+    isVerifiedSandbox(input.isolation) &&
+    request.outsideSandbox !== true &&
+    isLocalServiceHost(domain);
+  const nonTelemetryDomains = analysis.domains.filter(
+    (domain) => !isTelemetryHost(domain) && !localPort(domain),
+  );
+  const unknownGlobalRegistry = nonTelemetryDomains
+    .map((domain) =>
+      input.userGlobalRegistries?.find(
+        (entry) => entry.host === domain && !allowedDomains.has(domain),
+      ),
+    )
+    .find(Boolean);
+  if (unknownGlobalRegistry) {
+    result.userGlobalRegistry = unknownGlobalRegistry;
+    result.domain = unknownGlobalRegistry.host;
+    return USER_GLOBAL_REGISTRY_REASON;
+  }
+  const domainAutoAllowed = (domain: string) =>
+    (!sensitive && isSandboxDefaultAllowedHost(domain)) || grantedDomains.has(domain);
+  const hasUnallowedDomain = nonTelemetryDomains.some((domain) => !domainAutoAllowed(domain));
+  if (install) {
+    if (hasUnallowedDomain) return "command_network_confirmation";
+    return "command_install_confirmation";
+  }
   if (
     request.background ||
     analysis.warnings.includes("background_command") ||
@@ -85,8 +141,7 @@ export function commandConfirmation(input: EvaluationInput, result: PolicyResult
   if (
     analysis.network &&
     !readonlyDownload(input, analysis) &&
-    (!analysis.domains.length ||
-      analysis.domains.some((domain) => !COMMAND_PACKAGE_DOMAINS.some((host) => host === domain)))
+    ((analysis.domains.length === 0 && !nonTelemetryDomains.length) || hasUnallowedDomain)
   )
     return "command_network_confirmation";
   return undefined;

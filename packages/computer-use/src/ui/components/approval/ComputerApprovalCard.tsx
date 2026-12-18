@@ -7,10 +7,17 @@ import {
 import type {
   Approval,
   ComputerApprovalRequest,
-  ComputerGrantDuration,
+  ComputerGrantChoiceDuration,
 } from "@pibot/computer-use-contract/full";
-import { ApprovalExplanation, approvalStyles, useRpc, useSettings } from "@pibot/renderer-kit";
-import { Button, SegmentedControl } from "@pibot/ui";
+import {
+  ApprovalExplanation,
+  approvalStyles,
+  BotAvatar,
+  useRpc,
+  useSettings,
+  useWorkspace,
+} from "@pibot/renderer-kit";
+import { ActionCard, Icon, SegmentedControl } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import styles from "../computer.module.css";
 import { computerErrorKey, isDesktopApp } from "../presentation.ts";
@@ -52,9 +59,49 @@ function initialSelection(request: Request) {
   );
 }
 
+function LockIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      className={styles.lockIcon}
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
+function CountdownRing({ remaining, total }: { remaining: number; total: number }) {
+  const ratio = total > 0 ? Math.max(0, Math.min(1, remaining / total)) : 0;
+  const r = 7;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg aria-hidden="true" className={styles.countdownRing} viewBox="0 0 18 18">
+      <circle cx="9" cy="9" r={r} className={styles.ringTrack} />
+      <circle
+        cx="9"
+        cy="9"
+        r={r}
+        className={styles.ringFill}
+        strokeDasharray={c}
+        strokeDashoffset={c * (1 - ratio)}
+        transform="rotate(-90 9 9)"
+      />
+    </svg>
+  );
+}
+
 /**
  * "Wants to use your computer" card. Resolves through `computer.grant.resolve`, not
- * `approvals.resolve`, so the extended choices (apps, duration, foreground, coordinates, always)
+ * `approvals.resolve`, so the extended choices (apps, duration, foreground, coordinates)
  * reach brain in one call; the backend's event/read remains the only proof of the outcome.
  */
 export function ComputerApprovalCard({
@@ -70,11 +117,13 @@ export function ComputerApprovalCard({
 }) {
   const { t, language } = useSettings();
   const { peer } = useRpc();
+  const bot = useWorkspace().bots.find((item) => item.id === approval.botId);
   const [selected, setSelected] = useState(() => initialSelection(request));
-  const [duration, setDuration] = useState<ComputerGrantDuration>("task");
+  const [duration, setDuration] = useState<ComputerGrantChoiceDuration>("task");
   const [foregroundAsk, setForegroundAsk] = useState(true);
-  // D8: always off by default, even when this request is specifically about coordinates.
+  // Always off by default, even when this request is specifically about coordinates.
   const [coordinates, setCoordinates] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReturnType<typeof computerErrorKey>>();
   const [now, setNow] = useState(Date.now);
@@ -87,6 +136,10 @@ export function ComputerApprovalCard({
     };
   }, []);
   const { remaining, pauses, paused, expired } = approvalDeadline(approval, now);
+  const totalWindowMs = Math.max(
+    60_000,
+    (Date.parse(approval.expiresAt) || Date.now()) - (Date.parse(approval.createdAt) || Date.now()),
+  );
   useEffect(() => {
     if (approval.status !== "pending") return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -107,7 +160,9 @@ export function ComputerApprovalCard({
     !!approval.canPreauthorize &&
     approval.risk !== "danger" &&
     !(acceptsImages && coordinates);
-  const preauthorizePrimary = canPreauthorize && approval.preauthorizeDefault === true;
+  const canChooseAlways = !paused && !external && (!isRoutineCard || canPreauthorize);
+  const effectiveDuration: ComputerGrantChoiceDuration =
+    duration === "always" && !canChooseAlways ? "task" : duration;
   const nonPreauthReason =
     isRoutineCard && !canPreauthorize
       ? acceptsImages && coordinates
@@ -117,7 +172,7 @@ export function ComputerApprovalCard({
   const inAlways = (id: string) =>
     request.alwaysAppIds.some((always) => always.toLowerCase() === id.toLowerCase());
   // Chat "always" adds checked apps to the Bot's always-list; routine "always" preauthorizes only this routine.
-  const resolve = async (decision: "allow" | "deny", always = false) => {
+  const resolve = async (decision: "allow" | "deny") => {
     if (!peer || locked.current || expired) return;
     if (decision === "allow" && selected.size === 0) return;
     locked.current = true;
@@ -131,11 +186,9 @@ export function ComputerApprovalCard({
               approvalId: approval.id,
               decision,
               apps: [...selected],
-              duration,
+              duration: effectiveDuration,
               foregroundAsk,
               allowCoordinates: acceptsImages && coordinates,
-              ...(!paused && always && !isRoutineCard ? { always: true } : {}),
-              ...(!paused && always && canPreauthorize ? { preauthorize: true } : {}),
             }
           : { approvalId: approval.id, decision },
       );
@@ -154,127 +207,192 @@ export function ComputerApprovalCard({
   };
   const disabled = !peer || busy || expired;
   const reasonKey = `computerUse.card.reason.${request.reason}` as const;
+  const durationOptions: { value: ComputerGrantChoiceDuration; label: string }[] = [
+    { value: "task", label: t("computerUse.duration.task") },
+    { value: "today", label: t("computerUse.duration.today") },
+    ...(canChooseAlways
+      ? [{ value: "always" as const, label: t("computerUse.duration.always") }]
+      : []),
+  ];
+  const screenNotice = acceptsImages
+    ? request.providerName
+      ? t("computerUse.card.noticeProvider", { provider: request.providerName })
+      : t("computerUse.card.noticeLocal")
+    : t("computerUse.card.noticeNoImages");
+  const subtitle =
+    request.reason === "first" || (!acceptsImages && request.reason === "coordinates")
+      ? t("computerUse.card.subtitle")
+      : t(reasonKey);
+  const countdown =
+    remaining > 0 ? (
+      <span className={styles.countdownInline} role="timer">
+        <CountdownRing remaining={remaining} total={totalWindowMs} />
+        {t(pauses ? "approval.chatCountdown" : "approval.countdown", {
+          time: approvalCountdown(remaining),
+        })}
+      </span>
+    ) : (
+      <span role="status" className={styles.countdownInline}>
+        {t(paused ? "approval.paused" : "approval.awaitingExpiry")}
+      </span>
+    );
   return (
     <section
       tabIndex={-1}
       id={`approval-${approval.id}`}
-      className={`${approvalStyles.approval} ${inbox ? approvalStyles.inbox : styles.card}`}
-      data-tone="pink"
+      data-chat-awaiting="true"
       aria-label={t("computerUse.card.label")}
     >
-      <header>
-        <span aria-hidden="true">
-          <MonitorIcon />
-        </span>
-        <strong>{approvalText(approval, language).title}</strong>
-      </header>
-      <ApprovalExplanation {...approvalExplanation(approval, t)} />
-      <p className={styles.subtitle}>
-        {request.reason === "first" || (!acceptsImages && request.reason === "coordinates")
-          ? t("computerUse.card.subtitle")
-          : t(reasonKey)}
-      </p>
-      <SystemPermissionRows compact />
-      {apps.map((app) => {
-        const locked = app.blocked;
-        const always = inAlways(app.id);
-        return (
-          <label key={app.id} className={styles.appRow} data-locked={locked || undefined}>
-            <input
-              type="checkbox"
-              checked={!locked && selected.has(app.id)}
-              disabled={disabled || locked}
-              onChange={(event) => {
-                const checked = event.currentTarget.checked;
-                setSelected((old) => {
-                  const next = new Set(old);
-                  if (checked) next.add(app.id);
-                  else next.delete(app.id);
-                  return next;
-                });
-              }}
+      <ActionCard
+        variant={inbox ? "compact" : "chat"}
+        tone="confirmation"
+        title={approvalText(approval, language).title}
+        description={subtitle}
+        icon={
+          bot ? (
+            <BotAvatar bot={bot} size={26} label={bot.name} />
+          ) : (
+            <span aria-hidden="true">
+              <MonitorIcon />
+            </span>
+          )
+        }
+        headerEnd={countdown}
+        supplementary={
+          <button
+            type="button"
+            className={styles.moreToggle}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((open) => !open)}
+          >
+            {t(moreOpen ? "computerUse.card.hideDetails" : "computerUse.card.moreDetails")}
+            <Icon
+              name="chevron"
+              size={12}
+              className={moreOpen ? styles.chevronOpen : styles.chevronClosed}
             />
-            <span className={styles.appName}>{app.name}</span>
-            {locked ? (
-              <span className={styles.hint} data-tone="danger">
-                {t("computerUse.card.blocked")}
-              </span>
-            ) : always ? (
-              <span className={styles.hint} data-tone="muted">
-                {t("computerUse.card.inAlways")}
-              </span>
-            ) : (
-              app.suggested && (
-                <span className={styles.hint}>{t("computerUse.card.suggested")}</span>
-              )
-            )}
-          </label>
-        );
-      })}
-      <div className={styles.durationRow}>
-        <span>{t("computerUse.card.duration")}</span>
-        <SegmentedControl<ComputerGrantDuration>
-          label={t("computerUse.card.duration")}
-          value={duration}
-          disabled={disabled}
-          options={[
-            { value: "task", label: t("computerUse.duration.task") },
-            { value: "today", label: t("computerUse.duration.today") },
-          ]}
-          onValueChange={setDuration}
-        />
-      </div>
-      <label className={styles.optionRow}>
-        <input
-          type="checkbox"
-          checked={foregroundAsk}
-          disabled={disabled}
-          onChange={(event) => setForegroundAsk(event.currentTarget.checked)}
-        />
-        <span className={styles.optionText}>{t("computerUse.card.foregroundAsk")}</span>
-      </label>
-      {acceptsImages && (
-        <label className={styles.optionRow}>
-          <input
-            type="checkbox"
-            checked={coordinates}
+          </button>
+        }
+        dismiss={{
+          label: t("approval.deny"),
+          disabled,
+          onClick: () => void resolve("deny"),
+        }}
+        alternate={
+          error || expired ? { label: t("common.retry"), onClick: () => void refresh() } : undefined
+        }
+        primary={{
+          label: t("approval.allow"),
+          loading: busy,
+          disabled: !peer || expired || selected.size === 0,
+          onClick: () => void resolve("allow"),
+        }}
+      >
+        <ApprovalExplanation {...approvalExplanation(approval, t)} />
+        <SystemPermissionRows compact />
+        <div className={styles.appPills}>
+          {apps.map((app) => {
+            const isLocked = app.blocked;
+            const always = inAlways(app.id);
+            if (isLocked) {
+              return (
+                <span key={app.id} className={styles.appPill} data-locked>
+                  <LockIcon />
+                  <span className={styles.appPillName}>{app.name}</span>
+                  <span className={styles.pillHint} data-tone="danger">
+                    {t("computerUse.card.blocked")}
+                  </span>
+                </span>
+              );
+            }
+            return (
+              <label key={app.id} className={styles.appPill}>
+                <input
+                  type="checkbox"
+                  checked={selected.has(app.id)}
+                  disabled={disabled}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    setSelected((old) => {
+                      const next = new Set(old);
+                      if (checked) next.add(app.id);
+                      else next.delete(app.id);
+                      return next;
+                    });
+                  }}
+                />
+                <span className={styles.appPillName}>{app.name}</span>
+                {always ? (
+                  <span className={styles.pillHint} data-tone="muted">
+                    {t("computerUse.card.inAlways")}
+                  </span>
+                ) : (
+                  app.suggested && (
+                    <span className={styles.pillHint}>{t("computerUse.card.suggested")}</span>
+                  )
+                )}
+              </label>
+            );
+          })}
+        </div>
+        <div className={styles.durationRow}>
+          <span>{t("computerUse.card.duration")}</span>
+          <SegmentedControl<ComputerGrantChoiceDuration>
+            label={t("computerUse.card.duration")}
+            value={effectiveDuration}
             disabled={disabled}
-            onChange={(event) => setCoordinates(event.currentTarget.checked)}
+            options={durationOptions}
+            onValueChange={setDuration}
           />
-          <span className={styles.optionText}>
-            <span>{t("computerUse.card.coordinates")}</span>
-            <small>{t("computerUse.card.coordinatesNote")}</small>
-            {request.coordinatesRequested && (
-              <small>{t("computerUse.card.coordinatesRequested")}</small>
+        </div>
+        <ul className={styles.cardNotices}>
+          <li>
+            <Icon name="image" size={13} />
+            <span>{screenNotice}</span>
+          </li>
+          <li>
+            <Icon name="shield" size={13} />
+            <span>{t("computerUse.card.noticePassword")}</span>
+          </li>
+        </ul>
+        {moreOpen && (
+          <div className={styles.morePanel}>
+            <label className={styles.optionRow}>
+              <input
+                type="checkbox"
+                checked={foregroundAsk}
+                disabled={disabled}
+                onChange={(event) => setForegroundAsk(event.currentTarget.checked)}
+              />
+              <span className={styles.optionText}>{t("computerUse.card.foregroundAsk")}</span>
+            </label>
+            {acceptsImages && (
+              <label className={styles.optionRow}>
+                <input
+                  type="checkbox"
+                  checked={coordinates}
+                  disabled={disabled}
+                  onChange={(event) => setCoordinates(event.currentTarget.checked)}
+                />
+                <span className={styles.optionText}>
+                  <span>{t("computerUse.card.coordinates")}</span>
+                  <small>{t("computerUse.card.coordinatesNote")}</small>
+                  {request.coordinatesRequested && (
+                    <small>{t("computerUse.card.coordinatesRequested")}</small>
+                  )}
+                </span>
+              </label>
             )}
-          </span>
-        </label>
-      )}
-      {/* The four notices read as pills rather than one long dotted line. */}
-      <ul className={styles.cardNotes}>
-        {[
-          acceptsImages
-            ? request.providerName
-              ? t("computerUse.card.noticeProvider", { provider: request.providerName })
-              : t("computerUse.card.noticeLocal")
-            : t("computerUse.card.noticeNoImages"),
-          t("computerUse.card.noticeScope"),
-          t("computerUse.card.noticePassword"),
-          t("computerUse.card.noticeRecord"),
-        ].map((note) => (
-          <li key={note}>{note}</li>
-        ))}
-      </ul>
-      <footer>
-        {remaining > 0 && (
-          <small role="timer">
-            {t(pauses ? "approval.chatCountdown" : "approval.countdown", {
-              time: approvalCountdown(remaining),
-            })}
-          </small>
-        )}
-        {remaining === 0 && (
-          <p role="status">{t(paused ? "approval.paused" : "approval.awaitingExpiry")}</p>
+            {!paused && !external && !isRoutineCard && (
+              <p className={styles.moreNote}>{t("computerUse.card.alwaysNote")}</p>
+            )}
+            {!paused && canPreauthorize && (
+              <p className={styles.moreNote}>{t("routines.computerPreauth.allowApps")}</p>
+            )}
+            {nonPreauthReason && (
+              <p className={styles.moreNote}>{t(`routines.nonRememberable.${nonPreauthReason}`)}</p>
+            )}
+          </div>
         )}
         {selected.size === 0 && remaining > 0 && (
           <p role="status" className={approvalStyles.note}>
@@ -286,42 +404,7 @@ export function ComputerApprovalCard({
             {t(error)}
           </p>
         )}
-        {!paused && !external && !isRoutineCard && (
-          <small>{t("computerUse.card.alwaysNote")}</small>
-        )}
-        {!paused && canPreauthorize && <small>{t("routines.computerPreauth.allowApps")}</small>}
-        {nonPreauthReason && <small>{t(`routines.nonRememberable.${nonPreauthReason}`)}</small>}
-        <div className={approvalStyles.actions}>
-          <Button variant="secondary" disabled={disabled} onClick={() => void resolve("deny")}>
-            {t("approval.deny")}
-          </Button>
-          <Button
-            variant={!isRoutineCard || preauthorizePrimary ? "secondary" : undefined}
-            loading={busy}
-            disabled={!peer || expired || selected.size === 0}
-            onClick={() => void resolve("allow")}
-          >
-            {t(isRoutineCard ? "routines.allowOnce" : "approval.allowOnce")}
-          </Button>
-          {!paused && !external && (!isRoutineCard || canPreauthorize) && (
-            <Button
-              variant={isRoutineCard && !preauthorizePrimary ? "secondary" : undefined}
-              className={
-                inbox || (isRoutineCard && !preauthorizePrimary) ? undefined : styles.primary
-              }
-              disabled={!peer || busy || expired || selected.size === 0}
-              onClick={() => void resolve("allow", true)}
-            >
-              {t(isRoutineCard ? "routines.allowFuture" : "approval.allowAlways")}
-            </Button>
-          )}
-          {(error || expired) && (
-            <Button variant="ghost" onClick={() => void refresh()}>
-              {t("common.retry")}
-            </Button>
-          )}
-        </div>
-      </footer>
+      </ActionCard>
     </section>
   );
 }

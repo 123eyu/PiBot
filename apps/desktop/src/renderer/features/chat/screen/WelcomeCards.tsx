@@ -48,7 +48,8 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
   const t = useT();
   const { openSettings } = useNavigation();
   const { openRoutines } = useRoutineNavigation();
-  const { state, busy, sendingBlocked, editText, textarea, send, folders, name } = screen;
+  const { state, busy, sendingBlocked, editText, textarea, send, folders, name, controller } =
+    screen;
   const [step, setStep] = useState<Step>();
   const [picking, setPicking] = useState(false);
   const [pickError, setPickError] = useState<TranslationKey>();
@@ -73,18 +74,26 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
   const tidy = async (start: "downloads" | "desktop") => {
     setPicking(true);
     setPickError(undefined);
-    const result = await folders.pickStart(start);
-    setPicking(false);
-    // Cancelling the dialog changes nothing; a refused folder says why and the step stays open.
-    if (!result) return;
-    if ("error" in result) {
-      setPickError(result.error);
-      return;
+    try {
+      const result = await folders.pickStart(start);
+      if (!result) return;
+      if ("error" in result) {
+        setPickError(result.error);
+        return;
+      }
+      const prompt = t("welcomeCards.tidy.prompt", { folder: result.folder.name });
+      if (await send(prompt, [], undefined, true)) {
+        setStep(undefined);
+      } else {
+        setPickError(
+          controller.getSnapshot().requestError === "no_model"
+            ? "chat.noModel"
+            : "welcomeCards.tidy.sendFailed",
+        );
+      }
+    } finally {
+      setPicking(false);
     }
-    setStep(undefined);
-    const prompt = t("welcomeCards.tidy.prompt", { folder: result.folder.name });
-    if (sendingBlocked) prefill(prompt);
-    else void send(prompt);
   };
 
   const cards: {
@@ -153,13 +162,18 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
           <button
             key={card.id}
             type="button"
-            className={starter.card}
+            className={`${starter.card} ${styles.card}`}
             style={{ "--starter-c": `var(--avatar-${card.tone})` } as CSSProperties}
             disabled={disabled}
             aria-expanded={card.id === "routine" ? undefined : step === card.id}
             onClick={card.pick}
           >
-            <IconTile icon={card.icon} tone={card.tone} size="lg" className={starter.tile} />
+            <IconTile
+              icon={card.icon}
+              tone={card.tone}
+              size="lg"
+              className={`${starter.tile} ${styles.tile}`}
+            />
             <span className={styles.text}>
               <span className={styles.title}>{card.title}</span>
               <span className={styles.detail}>{card.detail}</span>
@@ -173,6 +187,18 @@ export function WelcomeCards({ screen }: { screen: ChatScreenModel }) {
           {pickError && (
             <p className={styles.failure} role="alert">
               {t(pickError)}
+              {pickError === "chat.noModel" && (
+                <Button
+                  variant="ghost"
+                  onClick={
+                    screen.state.models.length > 0 && screen.state.bot
+                      ? screen.modelsSettings
+                      : screen.credentialsSettings
+                  }
+                >
+                  {t("chat.configureModel")}
+                </Button>
+              )}
             </p>
           )}
           <div className={styles.actions}>

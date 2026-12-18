@@ -47,7 +47,7 @@ export function AgentBotProfile({ botId }: { botId: string }) {
     <div className={styles.stack}>
       <p className={styles.note}>{t("externalAgents.profile.kind", { vendor })}</p>
       {/* W5: an unisolated agent says so wherever it appears. */}
-      <UnisolatedBadge />
+      <UnisolatedBadge botId={bot.botId} />
       <p className={styles.note}>{t("externalAgents.panel.moved", { name })}</p>
     </div>
   );

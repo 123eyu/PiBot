@@ -1,7 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
+  ApprovalSchema,
+  isSimpleIslandApproval,
   type LiveActivityItem,
   LiveActivityItemSchema,
+  type LiveIslandApproval,
+  type LiveIslandHandoff,
   type NowRunning,
   type NowUpcoming,
   type UiNavigation,
@@ -70,6 +74,7 @@ const QUEUED_GROUP_WORK = `SELECT * FROM (
 ) ORDER BY queuedAt,id LIMIT ?`;
 
 const APPROVALS = `SELECT a.id,a.bot_id AS botId,a.run_id AS runId,a.message_id AS messageId,a.created_at AS startedAt,
+  a.expires_at AS expiresAt,a.request AS requestJson,
   COALESCE(source.id,a.conversation_id,r.conversation_id) AS conversationId,${BOT},${PLACE},d.name AS runnerName,
   json_extract(a.request,'$.title') AS title,
   json_extract(a.request,'$.localized.zh.title') AS titleZh,
@@ -81,14 +86,130 @@ const APPROVALS = `SELECT a.id,a.bot_id AS botId,a.run_id AS runId,a.message_id 
   ${RUNNER}
   WHERE a.status='pending' ORDER BY a.created_at,a.id LIMIT ${MAX_ITEMS}`;
 
+const HANDOFFS = `SELECT n.id,n.bot_id AS botId,n.conversation_id AS conversationId,n.created_at AS startedAt,
+  n.detail AS detailJson,${BOT},${PLACE}
+  FROM chat_notices n JOIN bots b ON b.id=n.bot_id AND b.archived_at IS NULL
+  LEFT JOIN conversations c ON c.id=n.conversation_id
+  LEFT JOIN task_instances child ON child.id=c.internal_task_id
+    AND child.archived_at IS NULL AND child.deleted_at IS NULL
+  LEFT JOIN conversations source ON source.id=child.source_conversation_id AND source.archived_at IS NULL
+    AND source.kind IN ('group','thread') AND source.group_id=json_extract(child.authority_json,'$.source.groupId')
+  WHERE n.kind='computer_handoff' AND json_extract(n.detail,'$.status')='pending'
+  ORDER BY n.created_at,n.id LIMIT ${MAX_ITEMS}`;
+
 type Row = Record<string, unknown>;
 
 const text = (value: unknown) => (typeof value === "string" ? value : null);
 /** One line, bounded; the island never shows more than a short title. */
-function short(value: unknown): string | null {
+function short(value: unknown, limit = MAX_TITLE): string | null {
   const line = text(value)?.replace(/\s+/gu, " ").trim();
   if (!line) return null;
-  return line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1)}…` : line;
+  return line.length > limit ? `${line.slice(0, limit - 1)}…` : line;
+}
+
+/**
+ * Extracts Live Island card metadata for a pending approval.
+ * Simple normal-risk confirmations get direct Allow/Deny (`approval` / `draft` / `calendar`).
+ * High-risk, outside-sandbox, or multi-choice approvals get `kind: "review"` so the island still
+ * drops down a visible alert card that opens the full approval in the main window (never Allow).
+ */
+function islandApprovalOf(row: Row): LiveIslandApproval | undefined {
+  const raw = text(row.requestJson);
+  const expiresAt = text(row.expiresAt);
+  if (!raw || !expiresAt) return undefined;
+  try {
+    const parsed = ApprovalSchema.safeParse({
+      ...(JSON.parse(raw) as Record<string, unknown>),
+      id: String(row.id),
+      botId: String(row.botId),
+      runId: String(row.runId),
+      messageId: String(row.messageId),
+      status: "pending",
+      remembered: false,
+      createdAt: String(row.startedAt),
+      resolvedAt: null,
+      expiresAt,
+    });
+    if (!parsed.success) return undefined;
+    const approval = parsed.data;
+    const simple = isSimpleIslandApproval(approval);
+    if (simple && approval.draft) {
+      const targetLine = short(
+        [approval.draft.connectorName, approval.draft.target].filter(Boolean).join(" · "),
+        240,
+      );
+      return {
+        approvalId: approval.id,
+        kind: approval.draft.operation === "calendar_create" ? "calendar" : "draft",
+        ...(targetLine ? { summary: targetLine } : {}),
+        reviewedDigest: approval.draft.contentDigest,
+        expiresAt,
+      };
+    }
+    const leadZh = short(
+      approval.localized?.zh.lead ?? approval.localized?.zh.facts[0]?.value,
+      240,
+    );
+    const leadEn = short(
+      approval.localized?.en.lead ?? approval.localized?.en.facts[0]?.value,
+      240,
+    );
+    const fallback = short(approval.facts[0]?.value, 240);
+    const highRisk =
+      !simple &&
+      (approval.risk !== "normal" ||
+        approval.isolation.reason === "outside_sandbox" ||
+        approval.isolation.windowsYoloConsent === true ||
+        Boolean(approval.secretUses?.length) ||
+        Boolean(approval.login) ||
+        approval.category === "settings_change");
+    return {
+      approvalId: approval.id,
+      kind: simple ? "approval" : "review",
+      ...(highRisk ? { highRisk: true } : {}),
+      ...(leadZh && leadEn
+        ? { localizedSummary: { zh: leadZh, en: leadEn } }
+        : fallback
+          ? { summary: fallback }
+          : {}),
+      expiresAt,
+    };
+  } catch {
+    // Unparseable request falls back to opening the full card in chat.
+    return undefined;
+  }
+}
+
+function islandHandoffOf(row: Row): { handoff: LiveIslandHandoff; runId: string } | undefined {
+  const raw = text(row.detailJson);
+  if (!raw) return undefined;
+  try {
+    const detail = JSON.parse(raw) as {
+      runId?: unknown;
+      message?: unknown;
+      app?: { name?: unknown };
+      platform?: unknown;
+      expiresAt?: unknown;
+      status?: unknown;
+    };
+    if (detail.status !== "pending") return undefined;
+    const appName = short(detail.app?.name, 200);
+    const expiresAt = text(detail.expiresAt);
+    const runId = text(detail.runId);
+    if (!appName || !expiresAt || !runId) return undefined;
+    return {
+      runId,
+      handoff: {
+        id: String(row.id),
+        message: detail.message as LiveIslandHandoff["message"],
+        appName,
+        platform: detail.platform as LiveIslandHandoff["platform"],
+        expiresAt,
+      },
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 /** The plan step in progress and its goal, as shown in the conversation. */
@@ -212,6 +333,7 @@ export class LiveActivityRepo {
       const zh = short(row.titleZh);
       const en = short(row.titleEn);
       const runnerName = short(row.runnerName);
+      const islandApproval = islandApprovalOf(row);
       const parsed = LiveActivityItemSchema.safeParse({
         key: `approval:${String(row.id)}`,
         botId,
@@ -221,12 +343,34 @@ export class LiveActivityRepo {
         kind: "waiting",
         title: short(row.title),
         ...(zh && en ? { localizedTitle: { zh, en } } : {}),
+        ...(islandApproval ? { islandApproval } : {}),
         startedAt: row.startedAt,
         target: target(row, botId, String(row.messageId)),
       });
       if (!parsed.success) continue;
       items.push(parsed.data);
       waitingRuns.add(String(row.runId));
+      if (row.conversationId) waitingPlaces.add(`${botId}:${String(row.conversationId)}`);
+    }
+    for (const row of this.db.prepare(HANDOFFS).all()) {
+      if (items.length >= MAX_ITEMS) break;
+      const botId = String(row.botId);
+      const parsedHandoff = islandHandoffOf(row);
+      if (!parsedHandoff) continue;
+      const parsed = LiveActivityItemSchema.safeParse({
+        key: `handoff:${String(row.id)}`,
+        botId,
+        botName: short(row.botName) ?? botId,
+        avatar: avatar(row),
+        kind: "waiting",
+        title: parsedHandoff.handoff.appName,
+        islandHandoff: parsedHandoff.handoff,
+        startedAt: row.startedAt,
+        target: target(row, botId),
+      });
+      if (!parsed.success) continue;
+      items.push(parsed.data);
+      waitingRuns.add(parsedHandoff.runId);
       if (row.conversationId) waitingPlaces.add(`${botId}:${String(row.conversationId)}`);
     }
     const byPlace = new Map<string, Row>();
@@ -246,6 +390,7 @@ export class LiveActivityRepo {
       const runnerName = short(row.runnerName);
       const parsed = LiveActivityItemSchema.safeParse({
         key: `run:${place}`,
+        runId: String(row.runId),
         botId,
         botName: short(row.botName) ?? botId,
         ...(runnerName ? { runnerName } : {}),

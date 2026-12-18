@@ -6,6 +6,7 @@ import { useEffect, useRef } from "react";
 import { StatusBar } from "react-native";
 import { ApprovalsProvider } from "../src/features/approvals/approvals-context.tsx";
 import { ConversationsProvider } from "../src/features/conversations/conversations-context.tsx";
+import { PhoneControlBanner } from "../src/features/phone-control/PhoneControlBanner.tsx";
 import { RecordsProvider } from "../src/features/records/records-context.tsx";
 import { ShareIntentGate } from "../src/features/share/ShareIntentGate.tsx";
 import { BackgroundSync } from "../src/features/sync/BackgroundSync.tsx";
@@ -70,6 +71,7 @@ function Routes() {
     <>
       <BackgroundSync />
       <ShareIntentGate />
+      <PhoneControlBanner />
       <StatusBar barStyle={scheme === "dark" ? "light-content" : "dark-content"} />
       {/* Every page draws its own bar (NavBar); the iOS edge swipe stays on regardless, since
           react-native-screens owns that gesture and lets it win over horizontal scrollers. */}
@@ -96,6 +98,9 @@ function Routes() {
         <Stack.Screen name="sms-shortcut" />
         {/* The Shortcuts link hands its code over and goes back; nothing to animate in. */}
         <Stack.Screen name="sms-code" options={{ animation: "none" }} />
+        <Stack.Screen name="ios-shortcuts" />
+        {/* Shortcuts x-callback-url result delivers the token and navigates straight back. */}
+        <Stack.Screen name="shortcut-result" options={{ animation: "none" }} />
         <Stack.Screen name="offline" />
         <Stack.Screen name="endpoint-capabilities" />
         <Stack.Screen name="share" />

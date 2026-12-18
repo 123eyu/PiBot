@@ -16,6 +16,9 @@
   "exclude": ["src/ui/**", "**/*.test.ts", "**/*.test.tsx", "test/**"],
   "references": [
     {
+      "path": "../agent"
+    },
+    {
       "path": "../brain"
     },
     {

@@ -13,8 +13,15 @@ import {
   PI_MANAGER_CATEGORIES,
   type PolicyStep,
   RpcError,
+  type SandboxCommandMode,
+  SandboxCommandModeSchema,
 } from "@pibot/protocol-base";
 import { BotsRepo, PermissionsRepo, transaction } from "@pibot/storage";
+
+function stricterMode(global: SandboxCommandMode, override: SandboxCommandMode) {
+  const modes = SandboxCommandModeSchema.options;
+  return modes.indexOf(override) > modes.indexOf(global);
+}
 
 export class PermissionService {
   readonly repo: PermissionsRepo;
@@ -44,7 +51,7 @@ export class PermissionService {
     ) as Record<Category, PolicyStep["source"]>;
   }
   effective(botId: string): PermissionsSettings {
-    return this.merge(this.overrides(botId));
+    return this.merge(this.overrides(botId), this.repo.getBotCommandMode(botId));
   }
   groupOverrides(groupId: string): BotPermissionOverrides {
     const value = this.repo.getGroupOverrides(groupId);
@@ -54,10 +61,23 @@ export class PermissionService {
   effectiveGroup(groupId: string): PermissionsSettings {
     return this.merge(this.groupOverrides(groupId));
   }
-  private merge(overrides: BotPermissionOverrides): PermissionsSettings {
+  /** The active Bot's command floor also applies when the rest of the settings belong to a group. */
+  commandMode(botId: string, global = this.repo.get().sandboxCommandMode) {
+    const override = this.repo.getBotCommandMode(botId);
+    return this.effectiveCommandMode(global, override);
+  }
+  private effectiveCommandMode(global?: SandboxCommandMode, override?: SandboxCommandMode) {
+    return override && stricterMode(global ?? "allow", override) ? override : global;
+  }
+  private merge(
+    overrides: BotPermissionOverrides,
+    override?: SandboxCommandMode,
+  ): PermissionsSettings {
     const global = this.repo.get();
+    const sandboxCommandMode = this.effectiveCommandMode(global.sandboxCommandMode, override);
     return {
       ...global,
+      ...(sandboxCommandMode ? { sandboxCommandMode } : {}),
       levels: Object.fromEntries(
         CategorySchema.options.map((category) => [
           category,
@@ -65,6 +85,18 @@ export class PermissionService {
         ]),
       ) as PermissionsSettings["levels"],
       network: overrides.network ?? global.network,
+    };
+  }
+  private botPermissionView(botId: string, isolation: Permissions["isolation"]): Permissions {
+    const overrides = this.overrides(botId);
+    const sandboxCommandMode = this.repo.getBotCommandMode(botId);
+    const effective = this.merge(overrides, sandboxCommandMode);
+    return {
+      ...effective,
+      isolation,
+      botId,
+      overrides: { ...overrides, sandboxCommandMode },
+      effective,
     };
   }
   async get(botId?: string, groupId?: string): Promise<Permissions> {
@@ -78,8 +110,7 @@ export class PermissionService {
         effective: this.effectiveGroup(groupId),
       };
     if (!botId) return { ...this.repo.get(), isolation };
-    const effective = this.effective(botId);
-    return { ...effective, isolation, botId, overrides: this.overrides(botId), effective };
+    return this.botPermissionView(botId, isolation);
   }
   /** A self-check that did not finish (timeout under load) is reported as such, never thrown. */
   private async status(): Promise<Permissions["isolation"]> {
@@ -96,7 +127,16 @@ export class PermissionService {
     }
   }
   async set(params: KernelMethodParams["permissions.set"]): Promise<Permissions> {
-    const { botId, groupId, levels, network, pathEntries, dockerRuntime, sshHosts } = params;
+    const {
+      botId,
+      groupId,
+      levels,
+      network,
+      pathEntries,
+      dockerRuntime,
+      sshHosts,
+      sandboxCommandMode,
+    } = params;
     // Owner decision 2026-11-24: these levels exist only on the default Pi's own page.
     if (
       PI_MANAGER_CATEGORIES.some((category) => levels?.[category] !== undefined) &&
@@ -104,16 +144,27 @@ export class PermissionService {
     )
       throw new RpcError(-32602, "pi_manager_main_only");
     if (!botId && !groupId) {
-      if (network === null || Object.values(levels ?? {}).some((value) => value === null))
+      if (
+        network === null ||
+        sandboxCommandMode === null ||
+        Object.values(levels ?? {}).some((value) => value === null)
+      )
         throw new RpcError(-32602, "Only Bot overrides can follow global");
       if (pathEntries?.some((path) => !isAbsolute(path) || /[\p{Cc}\p{Cf}]/u.test(path)))
         throw new RpcError(-32602, "PATH entries must be absolute directories");
       transaction(this.db, () => {
         const before = this.repo.get();
         const next = this.repo.set(
-          PermissionsPatchSchema.parse({ levels, network, pathEntries, dockerRuntime, sshHosts }),
+          PermissionsPatchSchema.parse({
+            levels,
+            network,
+            pathEntries,
+            dockerRuntime,
+            sshHosts,
+            sandboxCommandMode,
+          }),
         );
-        const fields = Object.keys(next).filter(
+        const fields = [...new Set([...Object.keys(before), ...Object.keys(next)])].filter(
           (key) =>
             !isDeepStrictEqual(
               before[key as keyof PermissionsSettings],
@@ -126,7 +177,14 @@ export class PermissionService {
       if (dockerRuntime !== undefined) throw new RpcError(-32602, "Docker is a global setting");
       if (pathEntries !== undefined) throw new RpcError(-32602, "PATH is a global setting");
       if (sshHosts !== undefined) throw new RpcError(-32602, "SSH hosts are a global setting");
+      if (groupId && sandboxCommandMode !== undefined)
+        throw new RpcError(-32602, "Only a Bot can override sandbox command mode");
       const global = this.repo.get();
+      if (
+        sandboxCommandMode &&
+        !stricterMode(global.sandboxCommandMode ?? "allow", sandboxCommandMode)
+      )
+        throw new RpcError(-32602, "Bot sandbox command mode must be stricter than global");
       const next = {
         ...(groupId ? this.groupOverrides(groupId) : this.overrides(botId as string)),
       };
@@ -154,23 +212,31 @@ export class PermissionService {
               next[key as keyof BotPermissionOverrides],
             ),
         );
+        if (
+          botId &&
+          sandboxCommandMode !== undefined &&
+          (sandboxCommandMode ?? undefined) !== this.repo.getBotCommandMode(botId)
+        ) {
+          this.repo.setBotCommandMode(botId, sandboxCommandMode);
+          fields.push("sandboxCommandMode");
+        }
         if (fields.length) this.auditChange?.(fields, { botId, groupId });
       });
     }
     // F-B1 (round B 2026-11-11): the change is saved before the sandbox self-check, which only
     // describes the machine; a busy machine must not turn a saved change into a failed request.
     const isolation = await this.status();
-    const effective = groupId
-      ? this.effectiveGroup(groupId)
+    const result = groupId
+      ? {
+          ...this.effectiveGroup(groupId),
+          isolation,
+          groupId,
+          overrides: this.groupOverrides(groupId),
+          effective: this.effectiveGroup(groupId),
+        }
       : botId
-        ? this.effective(botId)
-        : this.repo.get();
-    const result = {
-      ...effective,
-      isolation,
-      ...(botId ? { botId, overrides: this.overrides(botId), effective } : {}),
-      ...(groupId ? { groupId, overrides: this.groupOverrides(groupId), effective } : {}),
-    };
+        ? this.botPermissionView(botId, isolation)
+        : { ...this.repo.get(), isolation };
     this.changed(result);
     return result;
   }

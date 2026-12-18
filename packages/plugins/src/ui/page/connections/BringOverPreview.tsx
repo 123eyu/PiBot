@@ -37,7 +37,7 @@ function ready(needs: ReturnType<typeof attention>) {
 }
 
 function Chips({ needs }: { needs: ReturnType<typeof attention> }) {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const chips: { key: string; text: string; tone: "warn" | "muted" }[] = [];
   if (needs.template)
     chips.push({ key: "template", text: t("connections.preview.chipTemplate"), tone: "muted" });
@@ -45,7 +45,9 @@ function Chips({ needs }: { needs: ReturnType<typeof attention> }) {
     chips.push({
       key: "missing",
       text: t("connections.preview.chipMissing", {
-        name: needs.missing.slice(0, 2).join("、") + (needs.missing.length > 2 ? " …" : ""),
+        name:
+          needs.missing.slice(0, 2).join(language === "zh" ? "、" : ", ") +
+          (needs.missing.length > 2 ? " …" : ""),
       }),
       tone: "warn",
     });
@@ -133,7 +135,7 @@ export function BatchPreview({
   failureName(key: string): string;
   bots: readonly Bot[];
 }) {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const { SkillProgramSetup } = useConnectorsPorts();
   // Programs installed (or found again) from the cards above; their chips clear at once.
   const [resolved, setResolved] = useState<ReadonlySet<string>>(() => new Set());
@@ -179,7 +181,8 @@ export function BatchPreview({
     missing.length,
     "connections.preview.batchMissing",
     "warn",
-    missingNames.slice(0, 3).join("、") + (missingNames.length > 3 ? " …" : ""),
+    missingNames.slice(0, 3).join(language === "zh" ? "、" : ", ") +
+      (missingNames.length > 3 ? " …" : ""),
   );
   add(keyed, "connections.preview.batchKeys", "warn");
   add(unixOnly, "connections.preview.batchUnix", "warn");

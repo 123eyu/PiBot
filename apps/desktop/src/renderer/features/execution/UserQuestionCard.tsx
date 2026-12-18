@@ -1,6 +1,6 @@
 import type { Message, UserQuestionPauseSchema } from "@pibot/protocol";
 import { KeychainErrorCard, useRpc, useT } from "@pibot/renderer-kit";
-import { Button, IconTile } from "@pibot/ui";
+import { ActionCard, IconTile } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import cards from "./chat-cards.module.css";
 import styles from "./execution.module.css";
@@ -22,7 +22,12 @@ export function UserQuestionCard({
 }) {
   const { peer } = useRpc(),
     t = useT();
-  const [selected, setSelected] = useState<string>();
+  const defaultSelected =
+    !pause.fixedOptions &&
+    pause.question.options.some((option) => option.id === pause.question.recommendedId)
+      ? pause.question.recommendedId
+      : undefined;
+  const [selected, setSelected] = useState<string | undefined>(defaultSelected);
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReturnType<typeof userQuestionError>>();
@@ -34,7 +39,7 @@ export function UserQuestionCard({
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    setSelected(undefined);
+    setSelected(defaultSelected);
     setCustom("");
     setBusy(false);
     setError(undefined);
@@ -59,8 +64,6 @@ export function UserQuestionCard({
       }
     : pause.question;
   const answered = pause.answer?.text ?? answer;
-  const oldQuestion =
-    inbox && !pause.fixedOptions && Date.now() - Date.parse(message.createdAt) > 3 * 86_400_000;
   const permissionRelated = question.options.some((option) =>
     /权限|授权|审批|允许(?:一次|本次|始终|以后|访问|读取|写入|执行|操作)|\b(?:permissions?|authori[sz](?:e|ation)|approv(?:e|al)|grant(?:ing)?\s+access|allow\s+(?:access|once|always))\b/iu.test(
       `${option.label} ${option.description}`,
@@ -68,14 +71,20 @@ export function UserQuestionCard({
   );
   // The chat gets the lively card; the inbox keeps its own page look.
   const lively = (name: keyof typeof cards) => (inbox || compact ? "" : (cards[name] ?? ""));
-  if (answered)
+  // A question the conversation moved past can no longer be answered: it closes as expired
+  // instead of leaving a live-looking card whose button only ever errors.
+  const expired =
+    error === "execution.questionChanged" || error === "execution.questionUnavailable";
+  if (dismissed || answered || expired)
     return (
       <section className={`${styles.questionCard} ${lively("answered")}`} role="status">
         <strong>{question.prompt}</strong>
         <p>
           {dismissed
             ? t("workspace.inboxDismissed")
-            : t("execution.questionAnswered", { answer: answered })}
+            : expired
+              ? t("execution.questionExpired")
+              : t("execution.questionAnswered", { answer: answered ?? "" })}
         </p>
       </section>
     );
@@ -115,7 +124,7 @@ export function UserQuestionCard({
       if (!signal.aborted) {
         onAnswered?.();
         setDismissed(dismiss);
-        setAnswer(dismiss ? "不用继续了" : (option?.label ?? custom.trim()));
+        if (!dismiss) setAnswer(option?.label ?? custom.trim());
       }
     } catch (error) {
       if (!signal.aborted) setError(userQuestionError(error));
@@ -126,26 +135,35 @@ export function UserQuestionCard({
       }
     }
   };
+  const disabled = !peer || busy || message.status !== "done";
   return (
-    <section
-      className={`${styles.questionCard} ${lively("question")}`}
-      aria-label={t("execution.questionTitle")}
-    >
-      {!inbox && !compact && (
-        <div className={cards.questionHead} aria-hidden="true">
-          <IconTile icon="star" tone="violet" size="lg" />
-          <span>
-            <b>{t("execution.questionTitle")}</b>
-            <small>{t("execution.questionChoose")}</small>
-          </span>
-        </div>
-      )}
-      <div className={inbox || compact ? cards.contents : cards.questionBody}>
-        <strong>{question.prompt}</strong>
+    <div tabIndex={-1} data-chat-awaiting="true">
+      <ActionCard
+        variant={inbox || compact ? "compact" : "chat"}
+        tone="decision"
+        title={t("execution.questionTitle")}
+        description={t("execution.questionChoose")}
+        icon={!inbox && !compact ? <IconTile icon="star" tone="violet" size="sm" /> : undefined}
+        className={`${styles.questionActionCard} ${lively("question")}`}
+        dismiss={
+          !pause.fixedOptions
+            ? {
+                label: t("workspace.inboxDismissQuestion"),
+                disabled,
+                onClick: () => void submit(true),
+              }
+            : undefined
+        }
+        primary={{
+          label: t(busy ? "execution.questionSubmitting" : "execution.questionContinue"),
+          loading: busy,
+          disabled: disabled || !selected || (selected === "custom" && !custom.trim()),
+          onClick: () => void submit(),
+        }}
+      >
+        <strong className={styles.questionPrompt}>{question.prompt}</strong>
         <fieldset disabled={busy || message.status !== "done"}>
-          <legend className={inbox || compact ? styles.questionLegend : cards.visuallyHidden}>
-            {t("execution.questionChoose")}
-          </legend>
+          <legend className={cards.visuallyHidden}>{t("execution.questionChoose")}</legend>
           {question.options.map((option) => (
             <label key={option.id} className={`${styles.questionOption} ${lively("option")}`}>
               <input
@@ -202,30 +220,7 @@ export function UserQuestionCard({
               {t(error)}
             </p>
           ))}
-        {oldQuestion && (
-          <Button
-            variant="ghost"
-            disabled={!peer || busy || message.status !== "done"}
-            onClick={() => void submit(true)}
-          >
-            {t("workspace.inboxDismissQuestion")}
-          </Button>
-        )}
-        <Button
-          variant="secondary"
-          className={lively("go")}
-          disabled={
-            !peer ||
-            busy ||
-            !selected ||
-            (selected === "custom" && !custom.trim()) ||
-            message.status !== "done"
-          }
-          onClick={() => void submit()}
-        >
-          {t(busy ? "execution.questionSubmitting" : "execution.questionContinue")}
-        </Button>
-      </div>
-    </section>
+      </ActionCard>
+    </div>
   );
 }

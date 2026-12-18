@@ -1,13 +1,14 @@
 import { SecretsPage } from "@pibot/credentials/ui";
 import { ConnectorsPage } from "@pibot/plugins/ui";
-import { useNavigation, useRpc, useSettings } from "@pibot/renderer-kit";
+import { useNavigation, useRpc, useSettings, useWorkspace } from "@pibot/renderer-kit";
 import { RoutinesPage } from "@pibot/routines/ui";
 import { SkillCopyEditor, SkillDetailExtras, SkillWriter, TeachPage } from "@pibot/skills/ui";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { AuditLog } from "../audit/index.tsx";
 import { GroupChat } from "../group/index.tsx";
 import { Sidebar } from "../sidebar/index.tsx";
 import { Inbox } from "../workspace/inbox/Inbox.tsx";
+import { externalAgentDialog } from "../workspace/new-chat/new-chat-dialog.ts";
 import workspaceStyles from "../workspace/workspace.module.css";
 import styles from "./chat.module.css";
 import { MessageReplyProvider } from "./messages/MessageReply.tsx";
@@ -16,17 +17,28 @@ import { renderConnectedChat } from "./screen/connected-chat-view.tsx";
 
 export function ChatScreen() {
   const { peer, state } = useRpc();
-  const { view, closeWorkspace } = useNavigation();
+  const { view, closeWorkspace, showDialog } = useNavigation();
   const groupScope = useRef({ peer, revision: 0 });
   if (groupScope.current.peer !== peer)
     groupScope.current = { peer, revision: groupScope.current.revision + 1 };
-  const { t, settings } = useSettings();
+  const { settings, t } = useSettings();
+  const { inboxCount } = useWorkspace();
+  useEffect(() => {
+    const count = settings?.showInboxBadge === false ? 0 : inboxCount;
+    const description = t(
+      count === 1 ? "globalNotice.badgeDescriptionOne" : "globalNotice.badgeDescription",
+      { count },
+    );
+    void window.pibotBadge?.(count, description).catch(() => {
+      // Older desktop shells can expose neither a numeric badge nor its IPC handler.
+    });
+  }, [settings?.showInboxBadge, inboxCount, t]);
   const retainedDm = view.name === "chat" && !view.groupId;
   const retainedPeer = useRef(peer);
   if (peer) retainedPeer.current = peer;
   const target = { botId: view.botId, topicId: view.topicId, draftId: view.draftId };
   return (
-    <div className={styles.shell} data-chat-font={settings?.chatFontSize ?? "medium"}>
+    <div className={styles.shell}>
       <Sidebar />
       {retainedPeer.current && retainedDm && (
         <div className={styles.chatViewport} hidden={view.name !== "chat"}>
@@ -44,6 +56,7 @@ export function ChatScreen() {
       )}
       {view.name === "connectors" ? (
         <ConnectorsPage
+          openDeepSeekAgent={() => showDialog(() => externalAgentDialog("dsh"))}
           secrets={(controls) => <SecretsPage {...controls} />}
           skillWriter={(controls) => <SkillWriter {...controls} />}
           skillEditor={(controls) => <SkillCopyEditor {...controls} />}

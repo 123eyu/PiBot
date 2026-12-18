@@ -1,31 +1,30 @@
-import { SettingsRow, useNavigation, useSettings } from "@pibot/renderer-kit";
-import { Button } from "@pibot/ui";
+import { LanguagePacksPluginPanel } from "@pibot/plugins/ui";
+import { layoutStyles, SettingsBack, SettingsLinkRow, useSettings } from "@pibot/renderer-kit";
 
-/**
- * Compact shortcut inside Settings › General that links directly to the built-in
- * Language Packs plugin drawer in Connections › Apps.
- */
-export function LanguagePacksSection({ disabled }: { disabled: boolean }) {
+export function LanguagePacksSection({ disabled, open }: { disabled: boolean; open(): void }) {
   const { t, availableLanguagePacks = [] } = useSettings();
-  const navigation = useNavigation();
-
-  const note =
-    availableLanguagePacks.length > 0
-      ? t("languagePacks.settingsSummaryCount", { count: availableLanguagePacks.length })
-      : t("languagePacks.settingsSummaryEmpty");
-
+  const note = availableLanguagePacks.length
+    ? t("languagePacks.settingsSummaryCount", { count: availableLanguagePacks.length })
+    : t("languagePacks.settingsSummaryEmpty");
   return (
-    <SettingsRow icon="globe" tone="teal" label={t("languagePacks.title")} note={note}>
-      <Button
-        variant="secondary"
-        disabled={disabled}
-        onClick={() => {
-          navigation.closeSettings();
-          navigation.navigate({ name: "connectors", builtinPlugin: "language-packs" });
-        }}
-      >
-        {t("languagePacks.openPlugin")}
-      </Button>
-    </SettingsRow>
+    <SettingsLinkRow
+      icon="box"
+      tone="neutral"
+      label={t("settings.languageMore")}
+      note={note}
+      disabled={disabled}
+      onClick={open}
+    />
+  );
+}
+
+export function LanguagePacksSettings({ back }: { back(): void }) {
+  const { t } = useSettings();
+  return (
+    <section data-settings-subpage tabIndex={-1} className={layoutStyles.page}>
+      <SettingsBack label={t("settings.general")} onClick={back} />
+      <h2 className={layoutStyles.subTitle}>{t("settings.languageMore")}</h2>
+      <LanguagePacksPluginPanel embedded close={back} />
+    </section>
   );
 }

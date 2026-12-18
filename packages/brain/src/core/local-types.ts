@@ -35,6 +35,8 @@ export type ToolApprovalModelOption = ApprovalModelOption & {
 };
 
 export interface ToolRunContext {
+  /** Fresh direct chat turn judged chat-only by Jev: expose zero tool definitions for this turn. */
+  preflightNoTools?: boolean;
   /** Committed requester boundary, inherited by children and restored runs. */
   externalRequest?: boolean;
   /** Kernel-issued, single-call project change; never parsed from tool or RPC arguments. */
@@ -53,6 +55,8 @@ export interface ToolRunContext {
   /** Render delegated approval cards in the delegating topic. */
   approvalCardContext?: ToolRunContext;
   endpointPhoneId?: string;
+  /** A mapped ACP permission or recovery waits for a person's answer when policy asks. */
+  delegatedHumanApproval?: true;
   /** The external agent's real HOME; its delegated requests expand `~` to it. */
   delegatedHome?: string;
   /**
@@ -61,6 +65,8 @@ export interface ToolRunContext {
    * from tool or RPC arguments.
    */
   delegatedNetworkCalls?: Set<string>;
+  /** Host-issued command IDs for bounded, isolated recovery of blocked ACP actions. */
+  delegatedRecoveryCalls?: Map<string, "command" | "write" | "create">;
   /** Live reply text before throttled persistence; can only tighten plan confirmation. */
   currentReplyText?(): string;
   /** Actual session model capability, set before registering its tools; unknown is not image-capable. */
@@ -73,7 +79,30 @@ export interface ToolRunContext {
   /** Kernel-owned ingress boundary. Authorized contacts have no access to owner memory. */
   authorizedPerson?: boolean;
   /** Shared, monotonic runtime evidence, never accepted from model arguments. */
-  untrustedContent?: { seen: boolean };
+  untrustedContent?: {
+    seen: boolean;
+    source?: string;
+    /** The run started with something other people wrote (a guest, a channel, a shared flow). */
+    external?: boolean;
+  };
+  /** Personal folders of this computer, resolved once per run. */
+  personalReadRoots?: Promise<readonly string[]>;
+  /** What the conversation had read outside its folders when each pending call was first judged. */
+  outsideSnapshots?: Map<
+    string,
+    { paths: readonly string[]; external: boolean; approved: boolean }
+  >;
+  /** In-memory level-2 needs approved on this task's preflight card; expires when the run ends. */
+  taskPreflightGrants?: Array<{
+    kind: "domain" | "folder" | "outside_program";
+    target: string;
+  }>;
+  /** Number of approval cards raised during this run (for repeat-card suggestions). */
+  approvalCardCount?: number;
+  /** Cached sanitized package registries read from the user's global config for this run. */
+  userGlobalRegistries?: readonly import("@pibot/execution").UserGlobalRegistry[];
+  /** Cached canonical paths explicitly referenced by the user in this run's own user message. */
+  userReferencedPaths?: readonly string[];
   toolTiming?: (callId: string) => import("@pibot/protocol-base").ToolTiming | undefined;
   /** Only canonical roots from the run's freshly verified Windows workplace snapshot. */
   policyWorkspacePaths?: { key: string; paths: ReadonlyMap<string, string> };
@@ -355,6 +384,7 @@ export interface CollaborationPort {
   ): Promise<PromptContext>;
 }
 export interface LocalDependencies {
+  appVersion?: string;
   interactiveAttached?(): boolean;
   modelRequest?(runId: string, request: ModelRequestMetrics): void;
   liveActivityChanged?(): void;
@@ -407,6 +437,7 @@ export interface LocalDependencies {
   logger: Logger;
 }
 export interface PreparedTool {
+  wslBinding?: string;
   skillSecretUses?: NonNullable<
     NonNullable<PreparedTool["commandSkill"]>["secretBindings"]
   >["uses"];
@@ -415,6 +446,7 @@ export interface PreparedTool {
   >;
   /** Kernel-only optimistic write condition, bound by this call's approval fingerprint. */
   projectNotesWrite?: { expectedHash: string | null };
+  delegatedCreateOnly?: true;
   browserSecretUses?: import("@pibot/protocol-base").BrowserSecretUse[];
   hostSsh?: import("../runtime/tools/host-ssh-prepare.ts").PreparedHostSshCall;
   /**

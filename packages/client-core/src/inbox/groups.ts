@@ -25,7 +25,10 @@ export const inboxGroups = {
 export type InboxGroup = keyof typeof inboxGroups;
 
 export function inboxGroupMatches(group: InboxGroup | undefined, item: InboxItem): boolean {
-  return !group || (inboxGroups[group] as readonly InboxItem["kind"][]).includes(item.kind);
+  return group
+    ? (inboxGroups[group] as readonly InboxItem["kind"][]).includes(item.kind)
+    : // The "All" view covers items waiting for the user; personal to-dos have their own tab.
+      item.kind !== "personal_todo";
 }
 
 export function inboxGroupCount(group: InboxGroup, counts: MethodResults["inbox.counts"]): number {

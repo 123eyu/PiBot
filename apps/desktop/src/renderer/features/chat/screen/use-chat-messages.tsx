@@ -1,5 +1,16 @@
-import { type ChatAdditionMode, chatReplyTo, type Message } from "@pibot/protocol";
-import { type ReactNode, useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  type ChatAdditionMode,
+  chatReplyTo,
+  type Message,
+  slashHelpRequest,
+} from "@pibot/protocol";
+import { useNavigation } from "@pibot/renderer-kit";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  OFFLINE_SEND_SETTLED,
+  type OfflineReceipt,
+  useOfflineSends,
+} from "../../global-state/offline-sends.tsx";
 import { AdditionStatus } from "../composer/SendOptions.tsx";
 import { useMessageFocus } from "../messages/use-message-focus.ts";
 import { useMessageScroll } from "../messages/use-message-scroll.ts";
@@ -8,11 +19,14 @@ import type { useChatState } from "./use-chat-state.tsx";
 
 export function useChatMessages({
   visible,
+  disconnected,
   view,
   consumeChatFocus,
   controller,
   state,
+  text,
   setText,
+  startupSend,
   draftOptions,
   clearDraftOptions,
   retryDraft,
@@ -31,7 +45,23 @@ export function useChatMessages({
   waiting,
   model,
   attachments,
+  catalog,
+  activeModelOverride,
+  draftId,
 }: ConnectedChatProps & ReturnType<typeof useChatState>) {
+  const offline = useOfflineSends();
+  const { navigate } = useNavigation();
+  useEffect(() => {
+    const reload = (event: Event) => {
+      const route = (event as CustomEvent<OfflineReceipt>).detail;
+      if (route.botId !== state.bot?.id) return;
+      if (route.conversationId === state.conversationId) void controller.reload();
+      else if (visible && draftId && route.draftId === draftId && route.conversationId)
+        navigate({ name: "chat", botId: route.botId, topicId: route.conversationId });
+    };
+    window.addEventListener(OFFLINE_SEND_SETTLED, reload);
+    return () => window.removeEventListener(OFFLINE_SEND_SETTLED, reload);
+  }, [controller, draftId, navigate, state.bot?.id, state.conversationId, visible]);
   const retryCache = useRef(new Map<string, { text: string; ids: string[] } | undefined>());
   const retries = useMemo(() => {
     const result = new Map<string, { text: string; ids: string[] } | undefined>();
@@ -124,6 +154,7 @@ export function useChatMessages({
     atBottom,
     anchor,
     messageIds: state.messages.map((message) => message.id),
+    streaming: state.messages.at(-1)?.status === "streaming",
     cancelFocus: messageFocus.cancel,
   });
   // Message commits change DOM height even though the effect only reads the scroll container.
@@ -148,7 +179,12 @@ export function useChatMessages({
   ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: These state setters and refs retain their original hook identity across this extraction.
   const send = useCallback(
-    async (value: string, ids?: string[], mode: ChatAdditionMode = "steer") => {
+    async (
+      value: string,
+      ids?: string[],
+      mode: ChatAdditionMode = "steer",
+      explicitSend = false,
+    ) => {
       const inputs = ids ? [] : attachments.drafts.map((item) => item.input);
       const attachmentIds = ids ?? retryDraft.attachments.map((item) => item.id);
       if (
@@ -157,31 +193,66 @@ export function useChatMessages({
         attachments.reading ||
         (!value.trim() && !inputs.length && !attachmentIds.length)
       )
-        return;
+        return false;
       if (state.bot?.category === "image" && !ids && inputs.length) {
         if (inputs.some((input) => input.kind !== "image")) {
           setMediaError("media.imageOnly");
-          return;
+          return false;
         }
         const mode = inputs.length ? "image-to-image" : "text-to-image";
         if (!model || !("modes" in model) || !model.modes.includes(mode)) {
           setMediaError("media.modeMismatch");
-          return;
+          return false;
         }
       }
       setMediaError(undefined);
       messageFocus.cancel();
       atBottom.current = true;
-      const accepted = await controller.send(
-        value,
-        inputs,
-        attachmentIds.length ? attachmentIds : undefined,
-        // ACP agents cannot take input mid-turn; a plain Enter waits for the turn to end.
-        waiting ? "queue" : state.bot?.kind === "agent" && mode === "steer" ? "followUp" : mode,
-        isDraft ? draftMode : undefined,
-        ids ? undefined : reply?.draft?.message.id,
-        isDraft ? draftOptions : undefined,
+      const bot = state.bot;
+      const provider = catalog.providers.find(
+        (item) => item.id === (activeModelOverride?.provider ?? bot?.modelProvider),
       );
+      const queues =
+        offline &&
+        (!offline.online || !navigator.onLine) &&
+        bot &&
+        bot.kind !== "agent" &&
+        !!model &&
+        provider?.group !== "local" &&
+        !slashHelpRequest(value);
+      if (queues && !explicitSend) return false;
+      let accepted: boolean;
+      if (queues && (state.conversationId || isDraft)) {
+        accepted = await offline.enqueue(
+          bot.name,
+          {
+            botId: bot.id,
+            ...(isDraft
+              ? {
+                  newTopic: true,
+                  initialMode: draftMode,
+                  ...(state.draftWorkplace ? { workplace: state.draftWorkplace } : {}),
+                  ...(draftOptions ? { draftOptions } : {}),
+                }
+              : { topicId: state.conversationId }),
+            text: value,
+            ...(inputs.length ? { attachments: inputs } : {}),
+            ...(attachmentIds.length ? { attachmentIds } : {}),
+            ...(!ids && reply?.draft ? { replyToMessageId: reply.draft.message.id } : {}),
+          },
+          isDraft ? { draftId } : undefined,
+        );
+      } else
+        accepted = await controller.send(
+          value,
+          inputs,
+          attachmentIds.length ? attachmentIds : undefined,
+          // ACP agents cannot take input mid-turn; a plain Enter waits for the turn to end.
+          waiting ? "queue" : state.bot?.kind === "agent" && mode === "steer" ? "followUp" : mode,
+          isDraft ? draftMode : undefined,
+          ids ? undefined : reply?.draft?.message.id,
+          isDraft ? draftOptions : undefined,
+        );
       if (accepted) {
         resetInputHistory();
         if (!ids) {
@@ -192,11 +263,18 @@ export function useChatMessages({
           clearDraftOptions();
         }
       }
+      return accepted;
     },
     [
       sendingBlocked,
+      activeModelOverride,
+      catalog.providers,
+      offline,
+      state.conversationId,
+      state.draftWorkplace,
       waiting,
       isDraft,
+      draftId,
       draftMode,
       draftOptions,
       clearDraftOptions,
@@ -212,5 +290,27 @@ export function useChatMessages({
       messageFocus.cancel,
     ],
   );
+  useEffect(() => {
+    if (startupSend.queued === undefined) return;
+    if (disconnected || state.historyError || state.metadataError) {
+      startupSend.cancel();
+      return;
+    }
+    if (sendingBlocked || state.loading || attachments.reading) return;
+    // Consume synchronously before send() so a queued startup Enter can never fire twice.
+    const pending = startupSend.take();
+    if (pending && pending === text && pending.trim())
+      void send(pending, undefined, undefined, true);
+  }, [
+    startupSend,
+    disconnected,
+    state.historyError,
+    state.metadataError,
+    sendingBlocked,
+    state.loading,
+    attachments.reading,
+    text,
+    send,
+  ]);
   return { retries, userFooter, messageFocus, messageScroll, send };
 }

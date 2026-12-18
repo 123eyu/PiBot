@@ -24,6 +24,7 @@ export const AuditKindSchema = z.enum([
   "acp.session.attach",
   "bot.updated",
   "feedback.opened",
+  "judgment.sent",
   "hook.finished",
   "remote.request",
   "remote.changed",
@@ -32,6 +33,8 @@ export const AuditKindSchema = z.enum([
   "channel.request",
   // A Bot read the paired phone (category and item count; never content or codes).
   "phone.data_read",
+  // A Bot read or operated a phone it may control (action, driver, outcome; never screen text).
+  "phone.control",
   "phone.wake",
   "personal_todo.changed",
   "routine.run.cancelled",
@@ -53,6 +56,9 @@ export const AuditKindSchema = z.enum([
   "routine.check.woke",
   "routine.check.command",
   "routine.check.blocked",
+  "routine.webhook.triggered",
+  "routine.webhook.rejected",
+  "routine.webhook.sent",
   "group.topic.renamed",
   "group.topic.restored",
   "group.topic.switched",
@@ -250,6 +256,35 @@ export const AuditAuthEventSchema = z.enum([
 export type AuditAuthEvent = z.infer<typeof AuditAuthEventSchema>;
 // Detail contains facts only. Tool output, prompts and file content have separate storage paths.
 export const AuditDetailSchema = z.strictObject({
+  judgment: z
+    .strictObject({
+      scenario: z
+        .string()
+        .regex(/^[a-zA-Z._]+$/)
+        .max(80),
+      questionCount: count,
+      characters: count,
+      durationMs: count,
+      outcome: z.enum([
+        "ok",
+        "unknown",
+        "disabled",
+        "no_key",
+        "unsupported",
+        "timeout",
+        "cancelled",
+        "busy",
+        "invalid",
+        "network",
+        "authentication",
+        "rate_limit",
+        "provider_error",
+        "storage_error",
+      ]),
+    })
+    .optional(),
+  /** Confidence probability recorded alongside reasonCode "jev_auto_allowed" on approval.resolved. */
+  jevProbability: z.number().min(0).max(1).optional(),
   dispatchThinking: ThinkingLevelSchema.optional(),
   dispatchModelSwitch: DispatchModelSwitchSchema.optional(),
   knowledgeWrite: z
@@ -381,7 +416,19 @@ export const AuditDetailSchema = z.strictObject({
   /** Which external agent, how it ran and what kind of action it asked for; no content. */
   externalAgent: z
     .strictObject({
-      agentId: z.enum(["codex", "claude", "cursor", "opencode", "antigravity", "dsh", "custom"]),
+      agentId: z.enum([
+        "codex",
+        "claude",
+        "cursor",
+        "opencode",
+        "antigravity",
+        "dsh",
+        "copilot",
+        "kimi",
+        "qwen",
+        "cline",
+        "custom",
+      ]),
       isolation: z.enum(["sandbox", "unisolated"]).optional(),
       actionKind: z
         .string()
@@ -442,12 +489,15 @@ export const AuditDetailSchema = z.strictObject({
   routineRunId: IdSchema.optional(),
   checkKind: z.enum(["web", "feed", "status", "command"]).optional(),
   checkOutcome: z.enum(["unchanged", "changed", "baseline", "failed", "blocked"]).optional(),
+  webhookFormat: z.enum(["generic", "feishu", "dingtalk", "slack"]).optional(),
+  httpStatus: count.max(999).optional(),
   preauthId: IdSchema.optional(),
   blockedStepId: IdSchema.optional(),
   autoApprove: z.boolean().optional(),
   // "external_agent" marks what an external agent did through Pi Bot.
   source: z.enum(["chat", "routine", "trial", "external_agent", "acp"]).optional(),
-  answeredVia: z.literal("acp").optional(),
+  answeredVia: z.enum(["acp", "system_notification"]).optional(),
+  answerDevice: z.literal("local").optional(),
   acpClient: z.strictObject({ name: z.string().max(120), version: z.string().max(100) }).optional(),
   acpFolders: z.array(z.string().max(32768)).max(21).optional(),
   approvalId: IdSchema.optional(),
@@ -531,6 +581,7 @@ export const AuditDetailSchema = z.strictObject({
    * no command sandbox). Absent when isolation applied or was not evaluated.
    */
   isolated: z.boolean().optional(),
+  isolationBackend: z.enum(["wsl", "srt_win"]).optional(),
   /**
    * command finished: a listed outside run executed its stdin filter stages by their
    * verified system path instead of a PATH lookup; the approved text is unchanged.
@@ -592,6 +643,41 @@ export const AuditDetailSchema = z.strictObject({
   /** phone.data_read: which phone data, and how many items came back. */
   phoneData: z.enum(["media", "media_get", "sms_code", "calls", "notifications"]).optional(),
   itemCount: count.max(100).optional(),
+  /** phone.control: the step, the phone's driver and the commitments that asked the person. */
+  phoneAction: z
+    .enum([
+      "screen",
+      "tap",
+      "type",
+      "swipe",
+      "key",
+      "open_app",
+      "back",
+      "home",
+      "wait",
+      "run",
+      "shortcut",
+    ])
+    .optional(),
+  /** phone.control (shortcut): fixed iPhone shortcut action name only; never content or targets. */
+  phoneShortcutAction: z
+    .enum([
+      "send_message",
+      "open_app",
+      "create_reminder",
+      "create_calendar_event",
+      "media_playback",
+      "open_url",
+      "set_alarm",
+      "set_timer",
+      "set_dnd",
+    ])
+    .optional(),
+  phoneDriver: z.enum(["paired_app", "pinky"]).optional(),
+  phoneRisks: z
+    .array(z.enum(["send", "pay", "order", "delete", "call", "install", "link", "settings"]))
+    .max(8)
+    .optional(),
   /** web.fetched: the auxiliary model read the page, or that step fell back to raw text. */
   pageExtract: z.enum(["auxiliary", "fallback"]).optional(),
   /** tool.journal.*: the call's effect class and how many times this key was executed. */
@@ -604,7 +690,7 @@ export const AuditDetailSchema = z.strictObject({
   costUsd: z.number().positive().max(10_000).optional(),
   amountUsd: z.number().positive().max(10_000).optional(),
   /** plugin.changed: one item brought over from another AI tool; never its content. */
-  originTool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode"]).optional(),
+  originTool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode", "dsh"]).optional(),
   itemKind: z.enum(["skill", "mcp", "plugin"]).optional(),
   itemName: text.max(200).optional(),
   outcome: z.enum(["imported", "skipped", "failed"]).optional(),

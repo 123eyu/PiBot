@@ -51,8 +51,11 @@ export interface ExecutionTarget {
   /** Local only: commands are paused because a previous command was not confirmed stopped. */
   commandPause?: LocalExec["commandPause"];
   windowsCommandCleanupPending?: LocalExec["windowsCommandCleanupPending"];
+  windowsCommandCleanupNotice?: LocalExec["windowsCommandCleanupNotice"];
   recheckCommandPause?: LocalExec["recheckCommandPause"];
   readonly supportsCommandPromotion?: boolean;
+  wslCommandBinding?: LocalExec["wslCommandBinding"];
+  wslProxyAvailable?: LocalExec["wslProxyAvailable"];
   /**
    * Operations that always fail on this target whatever the input, so callers can avoid offering
    * them. Capability that may change at runtime stays out of this set and fails per call instead.
@@ -69,6 +72,7 @@ export interface ExecutionTarget {
     signal: AbortSignal,
   ): Promise<{ path: string; device: string | null; inode: string | null }>;
   isolationStatus: LocalExec["isolationStatus"];
+  invalidateIsolationStatus?: LocalExec["invalidateIsolationStatus"];
   runCommand(input: Parameters<LocalExec["runCommand"]>[0]): Promise<CommandResult>;
   /** The local, fixed LibreOffice recipe owns its private input and output until it drains. */
   convertOfficeDocument?: LocalExec["convertOfficeDocument"];
@@ -156,8 +160,12 @@ export function createLocalExecutionTarget(options: LocalExecutionTargetOptions)
     activitySnapshot: exec.activitySnapshot,
     commandPause: exec.commandPause,
     windowsCommandCleanupPending: exec.windowsCommandCleanupPending,
+    windowsCommandCleanupNotice: exec.windowsCommandCleanupNotice,
     recheckCommandPause: exec.recheckCommandPause,
     isolationStatus: exec.isolationStatus,
+    invalidateIsolationStatus: exec.invalidateIsolationStatus,
+    wslCommandBinding: exec.wslCommandBinding,
+    wslProxyAvailable: exec.wslProxyAvailable,
     runCommand: exec.runCommand,
     convertOfficeDocument: exec.convertOfficeDocument,
     releaseRun: exec.releaseRun,

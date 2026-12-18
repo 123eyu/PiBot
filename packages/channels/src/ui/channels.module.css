@@ -20,7 +20,7 @@
   color: var(--on-tone);
   background: var(--tile);
   font-weight: 700;
-  font-size: 15px;
+  font-size: var(--font-size-body);
   line-height: 1;
   user-select: none;
 }
@@ -50,7 +50,7 @@
   flex: 1;
 }
 .rowText strong {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   color: var(--text);
   overflow: hidden;
@@ -59,7 +59,7 @@
 }
 .rowText small {
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -116,19 +116,19 @@
   gap: 14px;
 }
 .stepBadge {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--text2);
 }
 .stepTitle {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
   font-weight: 600;
   color: var(--text);
 }
 .stepText {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.6;
   color: var(--text2);
 }
@@ -150,7 +150,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 6px 0;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text);
 }
 
@@ -168,7 +168,7 @@
   padding: 8px 10px;
   border-radius: var(--radius-row);
   background: var(--surface2, var(--bg2));
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text);
   cursor: pointer;
 }
@@ -184,7 +184,7 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 .timeGrid {
   display: grid;
@@ -194,7 +194,7 @@
 .timeField {
   display: grid;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .timeInput {
@@ -204,11 +204,11 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 .linkValue {
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
 }
 .footerRow {
@@ -238,13 +238,13 @@
   gap: 8px;
 }
 .profileHead strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text);
 }
 .profileNote {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   color: var(--text2);
 }
@@ -260,4 +260,10 @@
 
 .menuKey {
   user-select: all;
+}
+
+.profileHead h2 {
+  margin: 0;
+  font: inherit;
+  font-weight: 600;
 }

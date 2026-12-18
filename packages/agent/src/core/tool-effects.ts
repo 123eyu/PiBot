@@ -71,6 +71,10 @@ const TOOL_EFFECTS: Readonly<Record<string, ToolEffectClass>> = {
   phone_sms_code: "read",
   phone_calls: "read",
   phone_notifications: "read",
+  phone_screen: "read",
+  phone_act: "local_effect",
+  phone_run: "local_effect",
+  phone_shortcut: "external",
   execution_targets: "read",
   // Only adds a card; the move is the user's own RPC.
   workplace_use_runner: "local_effect",

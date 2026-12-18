@@ -45,6 +45,8 @@ export const ComputerAppListSchema = z
   .refine((apps) => uniqueIds(apps.map((app) => app.id)), "Duplicate app");
 /** "task" is the spec's 30-minute default; "today" ends at local midnight computed by brain. */
 export const ComputerGrantDurationSchema = z.enum(["task", "today"]);
+/** Card selector choices: "always" adds the apps to the Bot's always-list (or routine preauth). */
+export const ComputerGrantChoiceDurationSchema = z.enum(["task", "today", "always"]);
 export const COMPUTER_TASK_GRANT_MS = 30 * 60 * 1000;
 
 /**
@@ -78,4 +80,5 @@ export const ComputerApprovalRequestSchema = z
 export type ComputerAppId = z.infer<typeof ComputerAppIdSchema>;
 export type ComputerApp = z.infer<typeof ComputerAppSchema>;
 export type ComputerGrantDuration = z.infer<typeof ComputerGrantDurationSchema>;
+export type ComputerGrantChoiceDuration = z.infer<typeof ComputerGrantChoiceDurationSchema>;
 export type ComputerApprovalRequest = z.infer<typeof ComputerApprovalRequestSchema>;

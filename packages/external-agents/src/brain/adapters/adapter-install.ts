@@ -108,6 +108,7 @@ export class AdapterStore {
   constructor(
     dataDir: string,
     private readonly proxy?: () => NetworkProxy | undefined,
+    private readonly logger?: { warn(message: string): void },
   ) {
     this.root = join(dataDir, "runtimes", "acp-adapters");
   }
@@ -189,14 +190,29 @@ export class AdapterStore {
     await rm(join(this.root, agent), { recursive: true, force: true });
   }
 
-  private async fetchTarball(tarball: AdapterTarball, file: string, signal: AbortSignal) {
+  private async fetchTarballOnce(
+    agent: AdapterAgent,
+    tarball: AdapterTarball,
+    file: string,
+    signal: AbortSignal,
+  ) {
     const [, url, bytes, sha256] = tarball;
     const hash = createHash("sha256");
     try {
       await withPublicDownload(
         { url, hosts: HOSTS, method: "GET", signal, proxy: this.proxy?.() },
         async (response) => {
-          if (!response.ok || !response.body) throw new AdapterInstallError("network");
+          if (!response.ok || !response.body) {
+            this.logger?.warn(
+              JSON.stringify({
+                module: "external-agents",
+                event: "adapter_download_http_error",
+                agent,
+                status: response.status,
+              }),
+            );
+            throw new AdapterInstallError("network");
+          }
           const handle = await open(file, "wx", 0o600);
           try {
             let received = 0;
@@ -215,8 +231,58 @@ export class AdapterStore {
         },
       );
     } catch (error) {
+      await rm(file, { force: true }).catch(() => undefined);
       if (error instanceof AdapterInstallError || signal.aborted) throw error;
+      const cause =
+        error && typeof error === "object" && "cause" in error
+          ? (error as { cause?: { code?: unknown; name?: unknown } }).cause
+          : undefined;
+      this.logger?.warn(
+        JSON.stringify({
+          module: "external-agents",
+          event: "adapter_download_failed",
+          agent,
+          name: error instanceof Error ? error.name : "unknown",
+          reason:
+            error && typeof error === "object" && "reason" in error
+              ? String((error as { reason: unknown }).reason)
+              : undefined,
+          code:
+            error && typeof error === "object" && "code" in error
+              ? String((error as { code: unknown }).code)
+              : cause?.code !== undefined
+                ? String(cause.code)
+                : undefined,
+        }),
+      );
       throw new AdapterInstallError("network");
+    }
+  }
+
+  private async fetchTarball(
+    agent: AdapterAgent,
+    tarball: AdapterTarball,
+    file: string,
+    signal: AbortSignal,
+  ) {
+    try {
+      await this.fetchTarballOnce(agent, tarball, file, signal);
+    } catch (error) {
+      if (!(error instanceof AdapterInstallError) || error.reason !== "network" || signal.aborted)
+        throw error;
+      // One brief retry covers transient proxy/TUN resets without hiding persistent network issues.
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          signal.removeEventListener("abort", onAbort);
+          resolve();
+        }, 500);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(signal.reason);
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+      });
+      await this.fetchTarballOnce(agent, tarball, file, signal);
     }
   }
 
@@ -235,7 +301,7 @@ export class AdapterStore {
       const queue = manifest.tarballs.map((tarball, index) => ({ tarball, index }));
       const workers = Array.from({ length: Math.min(PARALLEL, queue.length) }, async () => {
         for (let item = queue.shift(); item; item = queue.shift())
-          await this.fetchTarball(item.tarball, join(archives, `${item.index}.tgz`), signal);
+          await this.fetchTarball(agent, item.tarball, join(archives, `${item.index}.tgz`), signal);
       });
       await Promise.all(workers);
       let total = 0;

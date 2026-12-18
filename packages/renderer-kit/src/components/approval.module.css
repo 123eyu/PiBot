@@ -63,7 +63,7 @@
   margin: 0;
   padding: 12px 16px 0;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .approval footer {
   display: flex;
@@ -99,7 +99,7 @@
   color: var(--text);
   padding: 10px 12px;
   border-radius: 10px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   overflow-x: hidden;
   overflow-y: auto;
   white-space: pre-wrap;
@@ -120,7 +120,7 @@
 .approval footer small,
 .note {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .facts {
   margin: 0 16px 12px;
@@ -145,7 +145,7 @@
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .check input {
   accent-color: var(--tone, var(--prim));
@@ -155,7 +155,7 @@
   gap: 8px;
   align-items: center;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .result,
 .success {
@@ -164,7 +164,7 @@
   flex-wrap: wrap;
   gap: 6px;
   padding: 6px 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .success {
@@ -172,7 +172,7 @@
 }
 .tool {
   padding: 6px 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -233,12 +233,12 @@
   flex-basis: auto;
   min-width: 0;
   max-width: 40%;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .toolGroup {
   min-width: 0;
   max-width: 100%;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .groupToggle {
@@ -294,7 +294,7 @@
   justify-content: space-between;
 }
 .workplace h2 {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   margin: 0;
 }
 .folder {
@@ -312,7 +312,7 @@
   max-width: 100%;
 }
 .path {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   overflow-wrap: anywhere;
 }
@@ -338,6 +338,27 @@
 .connectorScope p {
   margin: 0;
 }
+.connectorScope select {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--b2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+}
+.connectorScope select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.connectorScope select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .connectorFacts {
   display: flex;
   flex-direction: column;
@@ -359,7 +380,7 @@
 }
 .connectorTechnical {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .connectorTechnical summary {
   cursor: pointer;
@@ -386,7 +407,7 @@
 .inbox .command {
   margin: 0 16px;
   padding: 10px 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .inbox .facts {
   display: flex;
@@ -395,7 +416,7 @@
   gap: 6px 18px;
   margin: 0;
   padding: 10px 16px 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .inbox .facts > div {
   display: flex;
@@ -429,7 +450,7 @@
   border: 0;
   border-radius: 12px;
   background: var(--okBg);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   min-width: 0;
   max-width: 100%;
 }
@@ -439,7 +460,7 @@
   height: 8px;
   border-radius: 50%;
   background: var(--ok);
-  animation: backgroundBreath 1.6s ease-in-out infinite;
+  animation: backgroundBreath var(--dur-loading) ease-in-out infinite;
 }
 @keyframes backgroundBreath {
   50% {
@@ -484,11 +505,11 @@
   min-height: 26px;
   padding: 2px 10px;
   border-radius: var(--radius-pill);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .backgroundEnded {
   margin: 2px 0 6px 28px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 
 .explanation {
@@ -497,7 +518,7 @@
   min-width: 0;
   padding: 10px 16px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -524,7 +545,7 @@
   }
 }
 .approval:not(.inbox) {
-  animation: approvalRise 350ms var(--ease-out) both;
+  animation: approvalRise var(--dur-move) var(--ease-out) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .approval:not(.inbox),

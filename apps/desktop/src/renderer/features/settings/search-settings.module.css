@@ -28,9 +28,9 @@
   background: var(--tert);
   cursor: pointer;
   transition:
-    border-color 180ms var(--ease-out),
-    background-color 180ms var(--ease-out),
-    transform 180ms var(--ease-out);
+    border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
 }
 .option:hover {
   transform: translateX(2px);
@@ -49,8 +49,8 @@
   border: 2px solid var(--b2);
   border-radius: 50%;
   transition:
-    border-color 180ms var(--ease-out),
-    background-color 180ms var(--ease-out);
+    border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
 }
 .option:has(input:checked) {
   border-color: var(--avatar-green);
@@ -75,7 +75,7 @@
   flex-direction: column;
   gap: 1px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .text strong {
@@ -83,7 +83,7 @@
 }
 .text small {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 @media (prefers-reduced-motion: reduce) {
   .option {

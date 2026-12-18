@@ -4,15 +4,13 @@ import {
   AppSelect,
   botPanelStyles as panelStyles,
   useAction,
-  useNavigation,
   useT,
-  useWorkspace,
   waitRpc,
 } from "@pibot/renderer-kit";
 import { BuiltinUpdate } from "@pibot/teams/ui";
-import { Icon, IconTile, Switch } from "@pibot/ui";
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { DeleteConversationDialog } from "../workspace/topics/DeleteConversationDialog.tsx";
+import { IconTile, Switch } from "@pibot/ui";
+import type { ReactNode } from "react";
+import { InlineBotField } from "../workspace/new-chat/InlineBotField.tsx";
 import type { GroupSnapshot } from "./data.ts";
 import { GROUP_LIMITS_SECTION_ID, GroupLimits } from "./GroupLimits.tsx";
 import styles from "./group.module.css";
@@ -37,19 +35,8 @@ export function GroupSettings({
   children?: ReactNode;
 }) {
   const t = useT();
-  const { navigate } = useNavigation();
-  const workspace = useWorkspace();
-  const [removing, setRemoving] = useState(false);
   const group = data.group;
   const action = useAction();
-  const [name, setName] = useState(group.name);
-  const [announcement, setAnnouncement] = useState(group.announcement);
-  const editing = useRef<"name" | "announcement">(undefined);
-  // Another window (or the coordinator) may change the group; untouched fields follow it.
-  useEffect(() => {
-    if (editing.current !== "name") setName(group.name);
-    if (editing.current !== "announcement") setAnnouncement(group.announcement);
-  }, [group.name, group.announcement]);
   const members = new Map(data.bots.map((bot) => [bot.id, bot]));
   const coordinators = group.members.filter(({ botId }) => {
     const bot = members.get(botId);
@@ -71,49 +58,13 @@ export function GroupSettings({
     await refresh();
     return true;
   };
-  const leaveName = async () => {
-    editing.current = undefined;
-    const next = name.trim();
-    if (!next || next === group.name) {
-      setName(group.name);
-      return;
-    }
-    if (!(await save({ name: next }))) setName(group.name);
-  };
-  const leaveAnnouncement = async () => {
-    editing.current = undefined;
-    if (announcement === group.announcement) return;
-    if (!(await save({ announcement }))) setAnnouncement(group.announcement);
-  };
   return (
     <div className={styles.stack}>
       {/* Shown only for a group made from a template that has a newer version. */}
       <BuiltinUpdate target={{ groupId: group.id }} disabled={!!locked} />
       <section className={panelStyles.section}>
-        <h2>{t("group.settings")}</h2>
+        <h2>{t("panel.groupRules")}</h2>
         <div className={panelStyles.card}>
-          <label className={panelStyles.cardRow}>
-            <IconTile icon="users" tone="teal" size="lg" />
-            <span className={panelStyles.rowText}>
-              <strong>{t("group.name")}</strong>
-            </span>
-            <input
-              className={styles.settingsInput}
-              value={name}
-              maxLength={200}
-              required
-              disabled={locked}
-              onFocus={() => {
-                editing.current = "name";
-              }}
-              onChange={(e) => setName(e.currentTarget.value)}
-              onBlur={() => void leaveName()}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-                if (event.key === "Enter") event.currentTarget.blur();
-              }}
-            />
-          </label>
           <div className={panelStyles.cardRow}>
             <IconTile icon="star" tone="amber" size="lg" />
             <span className={panelStyles.rowText}>
@@ -178,56 +129,28 @@ export function GroupSettings({
           </div>
         </div>
       </section>
-      <section className={panelStyles.section}>
-        <h2>{t("group.announcement")}</h2>
-        <label className={styles.announcementCard}>
-          <textarea
-            className={styles.announcementInput}
-            rows={4}
-            maxLength={8000}
-            aria-label={t("group.announcement")}
-            value={announcement}
-            disabled={locked}
-            onFocus={() => {
-              editing.current = "announcement";
-            }}
-            onChange={(e) => setAnnouncement(e.currentTarget.value)}
-            onBlur={() => void leaveAnnouncement()}
-          />
-          <span className={styles.fieldNote}>{t("panel.announcementNote")}</span>
-        </label>
-      </section>
-      {children}
-      <section className={panelStyles.section} id={GROUP_LIMITS_SECTION_ID}>
-        <h2>{t("execution.limitsTitle")}</h2>
+      <details className={panelStyles.profileFold}>
+        <summary>
+          <strong>{t("group.announcement")}</strong>
+          <small className={panelStyles.personaPreview}>
+            {group.announcement || t("panel.groupAnnouncementEmpty")}
+          </small>
+        </summary>
+        <InlineBotField
+          multiline
+          showSaved
+          label={t("group.announcement")}
+          maxLength={8000}
+          value={group.announcement}
+          disabled={locked || action.busy}
+          save={(announcement) => save({ announcement })}
+        />
+      </details>
+      <section className={panelStyles.profileStack} id={GROUP_LIMITS_SECTION_ID}>
+        <h2 className={panelStyles.profileSectionTitle}>{t("panel.groupFilesAndLimits")}</h2>
+        {children}
         <GroupLimits peer={peer} group={group} />
       </section>
-      <div className={panelStyles.card}>
-        {/* Gentle here; the confirmation dialog carries the red. */}
-        <button
-          type="button"
-          className={`${panelStyles.cardRow} ${panelStyles.rowButton}`}
-          disabled={locked || action.busy}
-          onClick={() => setRemoving(true)}
-        >
-          <IconTile icon="archive" tone="orange" size="lg" />
-          <span className={panelStyles.rowText}>
-            <strong>{t("group.archive")}</strong>
-            <small>{t("group.archiveRowNote")}</small>
-          </span>
-          <Icon name="chevronRight" size={16} />
-        </button>
-      </div>
-      {removing && (
-        <DeleteConversationDialog
-          target={{ groupId: group.id }}
-          close={() => setRemoving(false)}
-          deleted={() => {
-            navigate({ name: "chat" });
-            void workspace.refresh();
-          }}
-        />
-      )}
       {action.error && (
         <p role="alert" className={styles.error}>
           {t(action.error)}

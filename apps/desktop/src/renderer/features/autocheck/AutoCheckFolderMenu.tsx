@@ -12,10 +12,12 @@ export function AutoCheckFolderMenu({
   botIds,
   conversationId,
   nameOf,
+  group,
 }: {
   botIds: readonly string[];
   conversationId: string | undefined;
   nameOf(botId: string): string;
+  group?: boolean;
 }) {
   const { peer } = useRpc();
   const [botId, setBotId] = useState<string>();
@@ -41,17 +43,21 @@ export function AutoCheckFolderMenu({
     };
   }, [peer, key]);
   if (!botId || !conversationId) return null;
-  return <Entry botId={botId} conversationId={conversationId} botName={nameOf(botId)} />;
+  return (
+    <Entry botId={botId} conversationId={conversationId} botName={nameOf(botId)} group={group} />
+  );
 }
 
 function Entry({
   botId,
   conversationId,
   botName,
+  group,
 }: {
   botId: string;
   conversationId: string;
   botName: string;
+  group?: boolean;
 }) {
   const t = useT();
   const { peer } = useRpc();
@@ -59,7 +65,12 @@ function Entry({
   return (
     <div className={styles.menu}>
       <p className={styles.menuHeading}>{t("autoCheck.menuTitle")}</p>
-      <FolderCommands folder={check.folder} botName={botName} save={check.setCommands} />
+      <FolderCommands
+        folder={check.folder}
+        botName={botName}
+        group={group}
+        save={check.setCommands}
+      />
     </div>
   );
 }

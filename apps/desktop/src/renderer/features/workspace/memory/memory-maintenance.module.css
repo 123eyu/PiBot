@@ -6,7 +6,7 @@
   gap: 8px;
   padding: 9px 12px;
   border-radius: 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 18px;
   background: var(--warnBg);
   color: var(--warn);

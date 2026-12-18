@@ -31,6 +31,7 @@ import { businessConfirmation } from "./business-confirmation.ts";
 import { executeCapabilityConnector } from "./connectors/capability-execute.ts";
 import { unavailableConnectionSummary } from "./connectors/connection-summary.ts";
 import { executeConnector } from "./connectors/connector-tools.ts";
+import { executeDeclareNeeds } from "./declare-needs.ts";
 import { noteDependency } from "./dependency-notices.ts";
 import { approveDerived } from "./derived-approval.ts";
 import { executeGitConfiguration } from "./git-configuration-dispatch.ts";
@@ -273,6 +274,8 @@ export async function executeTool(
       input.tool === "ask_user"
     )
       return local.execution.execute(context, prepared.call);
+    if (input.tool === "declare_needs")
+      return await executeDeclareNeeds(run, prepared, input.args, signal);
     if (input.tool === "personal_todo") return executePersonalTodo(local, context, prepared.call);
     if (input.tool === "image_result")
       return local.images.execute({ ...context, signal }, input.args);
@@ -447,6 +450,7 @@ export async function executeTool(
           input.args.query,
           input.args.count ?? 5,
           signal,
+          input.args.objective,
         );
       } catch (error) {
         if (
@@ -499,6 +503,7 @@ export async function executeTool(
         },
       };
     }
+    const createOnly = prepared.delegatedCreateOnly === true;
     if (
       input.tool === "list_dir" ||
       input.tool === "find_files" ||
@@ -510,10 +515,13 @@ export async function executeTool(
       return await executeFileTool(
         run,
         prepared,
-        input.tool === "write_file" && prepared.projectNotesWrite
+        input.tool === "write_file" && (prepared.projectNotesWrite || createOnly)
           ? {
               ...input,
-              args: { ...input.args, expectedHash: prepared.projectNotesWrite.expectedHash },
+              args: {
+                ...input.args,
+                expectedHash: createOnly ? null : prepared.projectNotesWrite?.expectedHash,
+              },
             }
           : input,
         auditFields,

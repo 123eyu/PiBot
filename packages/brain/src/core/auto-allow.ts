@@ -1,12 +1,21 @@
 import { randomUUID } from "node:crypto";
 import type { LocalToolCall } from "@pibot/agent";
 import {
+  DOCKER_PROJECT_SAFE_REASON,
   EDITOR_SESSION_REASON,
   EDITOR_TERMINAL_READONLY_REASON,
   LANGUAGE_PACK_CONFIRM,
+  OUTSIDE_FILE_READ_REASON,
+  OUTSIDE_LOOK_REASON,
+  OUTSIDE_READ_OFFLINE_REASON,
   type PolicyResult,
+  PROJECT_TRUST_REASON,
+  SANDBOX_CONTAINED_REASON,
   SETTINGS_SECURITY_CONFIRM,
+  TASK_PREFLIGHT_REASON,
+  USER_REFERENCED_REASON,
   WINDOWS_READ_ONLY,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
 } from "@pibot/policy";
 import type { Grant } from "@pibot/protocol-base";
 import { BotsRepo } from "@pibot/storage";
@@ -26,6 +35,15 @@ const AUTO_ALLOW_REASONS = new Set([
   "readonly_command",
   WINDOWS_READ_ONLY,
   "sandboxed_command",
+  SANDBOX_CONTAINED_REASON,
+  OUTSIDE_READ_OFFLINE_REASON,
+  OUTSIDE_FILE_READ_REASON,
+  USER_REFERENCED_REASON,
+  TASK_PREFLIGHT_REASON,
+  PROJECT_TRUST_REASON,
+  OUTSIDE_LOOK_REASON,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
+  DOCKER_PROJECT_SAFE_REASON,
   EDITOR_TERMINAL_READONLY_REASON,
   EDITOR_SESSION_REASON,
   "public_web_read",
@@ -34,6 +52,7 @@ const AUTO_ALLOW_REASONS = new Set([
   "paid_grant_matched",
   "routine_paid_preapproved",
   "project_notes_reviewed",
+  "jev_auto_allowed",
 ]);
 
 export function isAutoAllowed(result: PolicyResult): boolean {
@@ -57,13 +76,19 @@ export function auditAutoAllow(
 ) {
   const { redactor } = local.deps;
   const reviewedImport = result.reason === "project_notes_reviewed";
+  const jevAutoAllowed = result.reason === "jev_auto_allowed";
+  const jevProbability = jevAutoAllowed
+    ? (result as { jevAutoAllowProbability?: number }).jevAutoAllowProbability
+    : undefined;
   local.approvals.audit.append({
     botId: context.botId,
     runId: context.runId,
     kind: "approval.resolved",
     summary: reviewedImport
       ? "Allowed in import preview / 已在导入预览中允许"
-      : "Allowed automatically / 自动允许",
+      : jevAutoAllowed
+        ? "Allowed automatically by Jev / Jev 自动允许"
+        : "Allowed automatically / 自动允许",
     detail: {
       ...auditToolFields(call, redactor, result, local.deps.capabilityTools),
       botName: auditText(new BotsRepo(local.deps.db).get(context.botId)?.name ?? "Bot", redactor),
@@ -74,6 +99,12 @@ export function auditAutoAllow(
       remember: false,
       actor: reviewedImport ? "user" : "automatic",
       reasonCode: result.reason,
+      ...(typeof jevProbability === "number" &&
+      Number.isFinite(jevProbability) &&
+      jevProbability >= 0 &&
+      jevProbability <= 1
+        ? { jevProbability }
+        : {}),
       risk: result.risk,
       ...(context.groupId ? { groupId: context.groupId } : {}),
     },

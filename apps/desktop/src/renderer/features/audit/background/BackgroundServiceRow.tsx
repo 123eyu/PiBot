@@ -5,6 +5,7 @@ import { useNavigation, useRpc, useSettings } from "@pibot/renderer-kit";
 import { Button, Chip, IconTile, StatusDot } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { BackgroundPortButtons } from "../../execution/BackgroundPortButtons.tsx";
+import { ConfirmExecutionStop } from "../../execution/ConfirmExecutionStop.tsx";
 import { requestBrowserPane } from "../../side-pane/browser-requests.ts";
 import styles from "./background.module.css";
 
@@ -39,7 +40,10 @@ function ending(row: BackgroundCommandRecord, botName: string, t: T) {
   if (row.status === "exited")
     return {
       by: undefined,
-      reason: t("backgroundLog.reason.exited", { code: row.exitCode ?? "?" }),
+      reason:
+        row.exitCode == null
+          ? t("background.ended")
+          : t(row.exitCode ? "activity.exitFailed" : "activity.exitDone", { code: row.exitCode }),
     };
   if (row.status === "failed") return { by: undefined, reason: t("backgroundLog.reason.failed") };
   const reason = row.stopReason ?? "user";
@@ -213,14 +217,19 @@ export function BackgroundServiceRow({
             onOpen={(port) => void act(port)}
             label={(port) => t("background.openPort", { port })}
           />
-          <Button
-            variant="secondary"
-            className={styles.button}
-            disabled={!peer || busy !== undefined}
-            onClick={() => void act("stop")}
-          >
-            {busy === "stop" ? t("background.stopping") : t("background.stop")}
-          </Button>
+          <ConfirmExecutionStop
+            onStop={() => void act("stop")}
+            trigger={(confirm) => (
+              <Button
+                variant="secondary"
+                className={styles.button}
+                disabled={!peer || busy !== undefined}
+                onClick={confirm}
+              >
+                {t(busy === "stop" ? "background.stopping" : "background.stop")}
+              </Button>
+            )}
+          />
         </div>
       )}
     </article>

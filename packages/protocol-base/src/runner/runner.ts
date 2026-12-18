@@ -67,6 +67,10 @@ export const RunnerCommandInputSchema = z.strictObject({
   pathEntries: z.array(AbsolutePathSchema).max(100).optional(),
   timeoutSec: z.number().positive().max(86400).optional(),
   allowUnisolated: z.boolean().optional(),
+  wslBinding: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
   secretEnv: z.record(z.string().max(256), z.string()).optional(),
   /** Entry plan issued by this runner's `runner.git.entries`; single use. */
   gitEntryPlanId: z.string().uuid().optional(),
@@ -74,6 +78,7 @@ export const RunnerCommandInputSchema = z.strictObject({
   policyWritePaths: z.array(AbsolutePathSchema).max(8).optional(),
 });
 export const RunnerCommandResultSchema = z.strictObject({
+  isolationBackend: z.enum(["wsl", "srt_win"]).optional(),
   exitCode: z.number().int().nullable(),
   timedOut: z.boolean(),
   stopped: z.boolean(),
@@ -557,7 +562,7 @@ export const runnerMethods = {
   },
   "runner.command.protection": {
     params: z.strictObject({}),
-    result: z.strictObject({ roots: z.array(AbsolutePathSchema).max(16) }),
+    result: z.strictObject({ roots: z.array(AbsolutePathSchema).max(340) }),
   },
   "runner.executionChecks.enable": {
     params: z.strictObject({}),
@@ -601,6 +606,22 @@ export const runnerMethods = {
     }),
     result: RunnerCommandResultSchema,
   },
+  "runner.command.wslBinding": {
+    params: z.strictObject({
+      command: z
+        .string()
+        .min(1)
+        .max(1024 * 1024),
+      cwd: AbsolutePathSchema,
+      workspace: AbsolutePathSchema,
+      ownedHome: AbsolutePathSchema.optional(),
+      roots: z.array(AbsolutePathSchema).max(202),
+    }),
+    result: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .nullable(),
+  },
   "runner.command.release": {
     params: z.strictObject({
       idempotencyKey: RunnerIdempotencyKeySchema,
@@ -614,7 +635,11 @@ export const runnerMethods = {
       idempotencyKey: RunnerIdempotencyKeySchema,
       issuedAt: CanonicalTimeSchema,
       dispatchOpId: RunnerDispatchOpIdSchema,
-      input: RunnerCommandInputSchema.omit({ timeoutSec: true, windowsReadOnly: true }).extend({
+      input: RunnerCommandInputSchema.omit({
+        timeoutSec: true,
+        windowsReadOnly: true,
+        wslBinding: true,
+      }).extend({
         jobId: z.string().min(1).max(128),
       }),
     }),

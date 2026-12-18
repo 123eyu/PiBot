@@ -1,4 +1,4 @@
-import type { Bot } from "@pibot/computer-use-contract/full";
+import { type Bot, ComputerStopKeySchema } from "@pibot/computer-use-contract/full";
 import {
   hostPlatform,
   SettingsHero,
@@ -9,8 +9,8 @@ import {
   useRpc,
   useT,
 } from "@pibot/renderer-kit";
-import { Button } from "@pibot/ui";
-import { useEffect, useState } from "react";
+import { Button, formatShortcut } from "@pibot/ui";
+import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import styles from "../computer.module.css";
 import { activeComputerState, computerErrorKey, computerStateText } from "../presentation.ts";
 import { useComputerStates } from "../state-store.ts";
@@ -21,8 +21,9 @@ export const STOP_SHORTCUT = {
   darwin: "⌃⌥⌘.",
   other: "Ctrl+Alt+Shift+.",
 } as const;
-export function stopShortcut(platform: string) {
-  return platform === "darwin" ? STOP_SHORTCUT.darwin : STOP_SHORTCUT.other;
+export function stopShortcut(platform: string, key = ".") {
+  const mac = platform === "darwin";
+  return formatShortcut({ key, control: true, alt: true, mod: mac, shift: !mac }, platform);
 }
 
 /** Names for the "who is using it" rows; a failed read falls back to a generic label. */
@@ -47,7 +48,7 @@ function useBotNames() {
   return new Map(bots.map((bot) => [bot.id, bot.name]));
 }
 
-function InUse() {
+function InUse({ children }: { children: ReactNode }) {
   const t = useT();
   const { peer } = useRpc();
   const states = useComputerStates();
@@ -91,6 +92,7 @@ function InUse() {
         </SettingsHero>
       ))}
       {!active.length && <SettingsHero icon="hand" title={t("computerUse.settings.idle")} />}
+      {children}
       {error && (
         <SettingsLine role="alert" tone="danger">
           {t(error)}
@@ -100,27 +102,124 @@ function InUse() {
   );
 }
 
-/**
- * Settings · Computer use: everything about Bots operating this computer, and nothing else
- * (the background service moved to Schedules & background; Bot browsers to each Bot's profile).
- */
-export function ComputerUseSettings() {
+function StopShortcut() {
   const t = useT();
+  const { peer } = useRpc();
+  const platform = hostPlatform() ?? "unknown";
+  const [key, setKey] = useState(".");
+  const [loaded, setLoaded] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Retry refreshes the stored shortcut.
+  useEffect(() => {
+    if (!peer) return;
+    const owner = new AbortController();
+    const signal = AbortSignal.any([owner.signal, AbortSignal.timeout(5000)]);
+    setError(false);
+    setLoaded(false);
+    void peer.call("computer.settings.get", undefined, { signal }).then(
+      (settings) => {
+        if (owner.signal.aborted) return;
+        setKey(settings.stopKey ?? ".");
+        setLoaded(true);
+      },
+      () => {
+        if (!owner.signal.aborted) setError(true);
+      },
+    );
+    return () => owner.abort();
+  }, [peer, retry]);
+  const record = async (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (!recording || !peer || saving || event.repeat || event.key === "Tab") return;
+    if (event.key === "Enter" || event.key === " ") return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      setRecording(false);
+      return;
+    }
+    const candidate = ComputerStopKeySchema.safeParse(
+      event.code.startsWith("Key")
+        ? event.code.slice(3)
+        : event.code.startsWith("Digit")
+          ? event.code.slice(5)
+          : event.code === "Period"
+            ? "."
+            : event.key.toUpperCase(),
+    );
+    if (!candidate.success) return;
+    setRecording(false);
+    setSaving(true);
+    setError(false);
+    try {
+      const result = await peer.call(
+        "computer.settings.stopKey",
+        { key: candidate.data },
+        { timeoutMs: 6000 },
+      );
+      if (result.saved) setKey(candidate.data);
+      else setError(true);
+    } catch {
+      setError(true);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <SettingsSection title={t("computerUse.shortcut.title")}>
+      <SettingsRow
+        id="settings-stop-shortcut"
+        icon="bolt"
+        tone="pink"
+        label={t("computerUse.shortcut.label")}
+        note={t("computerUse.shortcut.note")}
+      >
+        <kbd className={styles.kbd}>{stopShortcut(platform, key)}</kbd>
+        <Button
+          variant="secondary"
+          disabled={!loaded}
+          loading={saving}
+          aria-pressed={recording}
+          onClick={() => setRecording((value) => !value)}
+          onBlur={() => setRecording(false)}
+          onKeyDown={(event) => void record(event)}
+        >
+          {t(recording ? "computerUse.shortcut.record" : "computerUse.shortcut.change")}
+        </Button>
+      </SettingsRow>
+      {error && (
+        <SettingsLine
+          tone="warn"
+          role="alert"
+          action={
+            !loaded ? (
+              <Button variant="ghost" onClick={() => setRetry((value) => value + 1)}>
+                {t("common.retry")}
+              </Button>
+            ) : undefined
+          }
+        >
+          {t(loaded ? "computerUse.shortcut.unavailable" : "setup.failed")}
+        </SettingsLine>
+      )}
+    </SettingsSection>
+  );
+}
+
+/** Computer operation, emergency stop, application exclusions and screenshot retention. */
+export function ComputerUseSettings({
+  onIssuesChange,
+}: {
+  onIssuesChange?(count: number): void;
+} = {}) {
   return (
     <SettingsPage>
-      {/* Who is using the computer comes first. */}
-      <InUse />
-      <SystemPermissionRows />
-      <SettingsSection title={t("computerUse.shortcut.title")}>
-        <SettingsRow
-          icon="bolt"
-          tone="pink"
-          label={t("computerUse.shortcut.label")}
-          note={t("computerUse.shortcut.note")}
-        >
-          <kbd className={styles.kbd}>{stopShortcut(hostPlatform() ?? "unknown")}</kbd>
-        </SettingsRow>
-      </SettingsSection>
+      <InUse>
+        <SystemPermissionRows onIssuesChange={onIssuesChange} />
+      </InUse>
+      <StopShortcut />
       <BlocklistSettings />
       <ScreenshotRetention />
     </SettingsPage>

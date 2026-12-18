@@ -24,14 +24,14 @@
   box-shadow: var(--shadow-soft);
   color: var(--text);
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.4;
   text-align: left;
   cursor: pointer;
-  animation: rise 450ms var(--ease-out) both;
+  animation: rise var(--dur-scene) var(--ease-out) both;
   transition:
-    transform 150ms ease,
-    box-shadow 200ms ease;
+    transform var(--dur-quick) ease,
+    box-shadow var(--dur-small) ease;
 }
 .card:nth-child(2) {
   animation-delay: 60ms;

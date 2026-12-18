@@ -43,7 +43,7 @@ function keepDetection(value: Detection) {
 export function useAgents() {
   const { peer } = useRpc();
   const { revisions } = useNavigation();
-  const revision = revisions[AGENTS_REVISION] ?? 0;
+  const revision = revisions?.[AGENTS_REVISION] ?? 0;
   const [detected, setDetected] = useState<Detection | undefined>(cachedDetection);
   const [state, setState] = useState<"loading" | "ready" | "failed">(() =>
     detected ? "ready" : "loading",
@@ -52,6 +52,7 @@ export function useAgents() {
   const [listRevision, setListRevision] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
+  const [wslBusy, setWslBusy] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: revision and attempt are refetch triggers.
   useEffect(() => {
@@ -102,10 +103,33 @@ export function useAgents() {
     (id: string): DetectedAgent | undefined => detected?.agents.find((item) => item.agentId === id),
     [detected],
   );
+  const setWslScan = useCallback(
+    async (enabled: boolean) => {
+      if (!peer) return;
+      setWslBusy(true);
+      try {
+        const result = await peer.call(
+          "externalAgents.setWslScan",
+          { enabled },
+          { timeoutMs: 90_000 },
+        );
+        setDetected(result);
+        keepDetection(result);
+        setState("ready");
+      } finally {
+        setWslBusy(false);
+      }
+    },
+    [peer],
+  );
   return {
     state,
     isolation: detected?.isolation ?? "sandbox",
     agents: detected?.agents ?? [],
+    wslScan: detected?.wslScan,
+    wslAgents: detected?.wslAgents ?? [],
+    wslBusy,
+    setWslScan,
     agent,
     added,
     refreshing,

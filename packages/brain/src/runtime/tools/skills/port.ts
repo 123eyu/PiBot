@@ -36,6 +36,7 @@ export interface PluginSkillLocaleInput {
 }
 export interface PluginSkillInput {
   id: string;
+  piPrompt?: boolean;
   /** Brain-only source capability, never an IPC/JSON payload. */
   scannedPackage?: ScannedSkillPackage;
   locales: Readonly<Record<"zh" | "en", PluginSkillLocaleInput>>;
@@ -87,7 +88,20 @@ export interface SkillsPort {
     botId: string,
     groupId: string | undefined,
     signal: AbortSignal,
-  ): readonly { name: string; description: string }[];
+  ): readonly {
+    id?: string;
+    name: string;
+    description: string;
+    promptArguments?: Skill["promptArguments"];
+  }[];
+
+  expandPrompt?(
+    botId: string,
+    groupId: string | undefined,
+    skillId: string,
+    argumentsText: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined>;
 
   /** Advisory dependency match in the currently enabled, effective skill scope. */
   cliSkill?(
@@ -158,9 +172,10 @@ export interface SkillsPort {
   /** T7 resolves an opaque discovery key before calling this brain-only preview entry. */
   previewBringOver?(
     botId: string,
-    folder: string,
+    path: string,
     origin: { tool: string; key: string },
     signal: AbortSignal,
+    asset?: { markdown?: "prompt" | "skill" },
   ): Promise<SkillImportPreview & { summary?: SkillPackageSummary }>;
   /**
    * Drops a preview this batch created when the person cancels or the batch fails before

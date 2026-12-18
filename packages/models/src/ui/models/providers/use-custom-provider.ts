@@ -91,6 +91,7 @@ export function useCustomProvider(
   testModelId?: string,
   addModelIds?: string[],
   onConnectionChange?: (state: ConnectionState) => void,
+  onSaved?: (providerId: string) => void,
 ) {
   const { peer } = useRpc();
   const t = useT();
@@ -389,6 +390,7 @@ export function useCustomProvider(
       headerNames: headers ? Object.keys(headers) : (saved?.headerNames ?? []),
     });
     await refresh();
+    onSaved?.(result.id);
     if (!payload.models.length) {
       task.setSuccess(t(payload.videoModels?.length ? "setup.saved" : "media.savedImages"));
       return;

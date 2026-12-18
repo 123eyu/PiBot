@@ -1,0 +1,86 @@
+.layout {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 0px);
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: clip;
+  transition: grid-template-columns var(--dur-move) var(--ease-out);
+}
+.layout[data-side-by-side] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--pane-width));
+}
+.conversation:not([hidden]),
+.pane,
+.content {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+.pane {
+  border-inline-start: 1px solid var(--b1);
+  grid-area: 1 / 2;
+  animation: paneEnter var(--dur-move) var(--ease-out) both;
+}
+.pane[data-takeover] {
+  border-inline-start: 0;
+  grid-area: 1 / 1 / 2 / 3;
+  z-index: 1;
+}
+.pane[data-closing] {
+  pointer-events: none;
+  animation: paneLeave var(--dur-move-out) var(--ease-in) both;
+}
+.conversation {
+  grid-area: 1 / 1;
+}
+.layout[data-takeover] .conversation {
+  grid-area: 1 / 1 / 2 / 3;
+}
+@keyframes paneEnter {
+  from {
+    opacity: 0;
+    transform: translateX(var(--move-panel));
+  }
+}
+@keyframes paneLeave {
+  to {
+    opacity: 0;
+    transform: translateX(var(--move-panel));
+  }
+}
+@keyframes paneEnterReduced {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes paneLeaveReduced {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .layout {
+    transition: none;
+  }
+  .pane {
+    animation: paneEnterReduced var(--dur-reduced-motion) var(--ease-out) both;
+  }
+  .pane[data-closing] {
+    animation: paneLeaveReduced var(--dur-reduced-motion) var(--ease-in) both;
+  }
+}
+.back {
+  align-self: flex-start;
+  flex: none;
+  margin-block: 6px 4px;
+  margin-inline: 10px;
+  max-inline-size: calc(100% - 20px);
+}
+.backIcon {
+  flex: none;
+  transform: scaleX(-1);
+}
+.content {
+  flex: 1;
+}

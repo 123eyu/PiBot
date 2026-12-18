@@ -29,6 +29,7 @@ export const CATEGORY_LOOK: Record<Category, [IconName, Tone]> = {
   run_command: ["terminal", "orange"],
   connector: ["plug", "amber"],
   computer: ["hand", "pink"],
+  phone_control: ["hand", "teal"],
   read_file: ["file", "blue"],
   list_dir: ["folder", "amber"],
   write_file: ["edit", "pink"],
@@ -51,6 +52,7 @@ export function LevelRow({
   note,
   info = false,
   unisolated = false,
+  showIsolationBadge = true,
   change,
 }: {
   category: Category;
@@ -61,10 +63,11 @@ export function LevelRow({
   /** Short note, long explanation behind ⓘ. */
   info?: boolean;
   unisolated?: boolean;
+  showIsolationBadge?: boolean;
   change(category: Category, level: Level): void;
 }) {
   const t = useT();
-  const windowsCommand = category === "run_command" && window.pibot.platform === "win32";
+  const windowsCommand = category === "run_command" && unisolated;
   const short = info ? SHORT[category] : undefined;
   const long = t(
     windowsCommand ? "permissions.info.run_command.windows" : `permissions.note.${category}`,
@@ -76,7 +79,9 @@ export function LevelRow({
       label={
         <>
           {t(`permissions.category.${category}`)}{" "}
-          {unisolated && <span className={yoloStyles.badge}>{t("permissions.unisolated")}</span>}
+          {unisolated && showIsolationBadge && (
+            <span className={yoloStyles.badge}>{t("permissions.unisolated")}</span>
+          )}
         </>
       }
       note={note ?? (short ? t(short) : long)}
@@ -96,7 +101,8 @@ export function LevelRow({
                 category !== "send_out" &&
                 // Bot-to-Bot contact is allowed per pair on its card, never for every Bot at once.
                 category !== "bot_contact" &&
-                (category !== "computer" || levels.computer === "always")),
+                ((category !== "computer" && category !== "phone_control") ||
+                  levels[category] === "always")),
           )
           .map((value) => ({
             value,

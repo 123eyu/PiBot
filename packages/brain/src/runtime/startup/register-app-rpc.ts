@@ -113,6 +113,9 @@ export function registerAppRpc(ctx: StartupContext) {
     });
     return null;
   });
+  ctx.handle("app.secretStorageStatus", async () => ({
+    available: await ctx.opts.host.secrets.isAvailable(),
+  }));
   ctx.handle("app.retryKeychain", async () => {
     ctx.opts.host.secrets.retryAccess?.();
     const botId = ctx.bots.getMain()?.id;
@@ -135,11 +138,13 @@ export function registerAppRpc(ctx: StartupContext) {
   ctx.handle("app.about", async () => ({
     version: ctx.opts.version,
     phoneCompat: PHONE_COMPAT_LEVEL,
+    phonePreflightSelection: true as const,
     ...(ctx.opts.platform === "darwin" ||
     ctx.opts.platform === "win32" ||
     ctx.opts.platform === "linux"
       ? { platform: ctx.opts.platform }
       : {}),
+    ...(ctx.settings.get().showRunReceipts === false ? { showRunReceipts: false as const } : {}),
   }));
   ctx.handle("app.dependencies", async () => {
     try {

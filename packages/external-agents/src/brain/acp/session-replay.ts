@@ -30,7 +30,7 @@ import { CODEX_MANAGED_APPROVALS } from "../adapters/codex-adapter-patch.ts";
 import { CODEX_PROFILE_MODE, codexLauncher } from "../adapters/codex-launch.ts";
 import { findAgentProgram } from "../detect/detect.ts";
 import { AcpClosedError, AcpConnection, AcpRemoteError } from "./acp-connection.ts";
-import { CLAUDE_SESSION_OPTIONS } from "./claude-options.ts";
+import { CLAUDE_NATIVE_SESSION_OPTIONS, CLAUDE_SESSION_OPTIONS } from "./claude-options.ts";
 import { dshTarget } from "./dsh-patch.ts";
 import { type LaunchDeps, type LaunchInput, launchAgent } from "./launch.ts";
 import { AUTH_REQUIRED } from "./session-open.ts";
@@ -359,7 +359,10 @@ export function createExternalAgentReplayPort(deps: SessionReplayDeps): External
           agentId === "claude"
             ? {
                 claudeCode: {
-                  options: CLAUDE_SESSION_OPTIONS,
+                  options:
+                    prepared.isolation === "sandbox"
+                      ? CLAUDE_SESSION_OPTIONS
+                      : CLAUDE_NATIVE_SESSION_OPTIONS,
                 },
               }
             : undefined;

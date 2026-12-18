@@ -32,6 +32,7 @@
     "@pibot/teams-contract": "workspace:0.0.0",
     "@pibot/videos-contract": "workspace:0.0.0",
     "@pibot/workspaces-contract": "workspace:0.0.0",
-    "zod": "4.6.5"
+    "zod": "4.6.6",
+    "@pibot/judgment-contract": "workspace:0.0.0"
   }
 }

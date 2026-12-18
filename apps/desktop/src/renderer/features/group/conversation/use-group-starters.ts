@@ -1,8 +1,46 @@
 import type { ChatPeer } from "@pibot/client-core";
-import { type Language, toBuiltinLanguage } from "@pibot/i18n";
+import { type Language, type TranslationKey, toBuiltinLanguage } from "@pibot/i18n";
 import type { Bot, Group } from "@pibot/protocol";
 import { useSettings } from "@pibot/renderer-kit";
+import type { IconName, Tone } from "@pibot/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
+
+export interface GroupStarterTemplate {
+  id: "research" | "build" | "plan";
+  icon: IconName;
+  tone: Tone;
+  titleKey: TranslationKey;
+  detailKey: TranslationKey;
+  promptKey: TranslationKey;
+}
+
+/** Built-in multi-Bot collaboration templates shown on every empty group conversation. */
+export const GROUP_COLLABORATION_STARTERS: readonly GroupStarterTemplate[] = [
+  {
+    id: "research",
+    icon: "search",
+    tone: "blue",
+    titleKey: "group.starters.research.title",
+    detailKey: "group.starters.research.detail",
+    promptKey: "group.starters.research.prompt",
+  },
+  {
+    id: "build",
+    icon: "terminal",
+    tone: "teal",
+    titleKey: "group.starters.build.title",
+    detailKey: "group.starters.build.detail",
+    promptKey: "group.starters.build.prompt",
+  },
+  {
+    id: "plan",
+    icon: "plan",
+    tone: "violet",
+    titleKey: "group.starters.plan.title",
+    detailKey: "group.starters.plan.detail",
+    promptKey: "group.starters.plan.prompt",
+  },
+];
 
 type ByLanguage = { zh: string[]; en: string[]; former?: { zh: string[]; en: string[] }[] };
 

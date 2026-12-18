@@ -149,6 +149,7 @@ const toolProjects = [
   { dir: "tools/codex/", config: "tools/codex/tsconfig.json" },
   { dir: "tools/pibot-dev/", config: "tools/pibot-dev/tsconfig.json" },
   { dir: "tools/eval/", config: "tools/eval/tsconfig.json" },
+  { dir: "tools/jev-eval/", config: "tools/jev-eval/tsconfig.json" },
   { dir: "tools/ui-driver/", config: "tools/ui-driver/release/tsconfig.json" },
   { dir: "tools/fake-llm/", config: "tools/fake-llm/tsconfig.json" },
 ];
@@ -216,6 +217,8 @@ const rules: Step[] = [
   { label: "boundaries", command: "node", args: ["tools/dev/domain-boundaries.ts"] },
   { label: "agents-sync", command: "node", args: ["scripts/sync-agent-docs.mjs", "--check"] },
   { label: "i18n-keys", command: "node", args: ["tools/dev/check-i18n-keys.ts"] },
+  { label: "error-actions", command: "node", args: ["tools/dev/check-error-actions.ts"] },
+  { label: "copy-quality", command: "node", args: ["tools/dev/check-copy-quality.ts"] },
   {
     label: "tsconfig-references",
     command: "node",

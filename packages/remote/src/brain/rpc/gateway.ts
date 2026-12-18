@@ -7,12 +7,13 @@ import {
   Events,
   IdSchema,
   type MethodParams,
+  type MethodResults,
   Methods,
   type Port,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
-import { residentModelMethods } from "@pibot/remote-contract";
+import { type PhoneControlStopReason, residentModelMethods } from "@pibot/remote-contract";
 import { z } from "zod";
 import type { RemoteReceiptsRepo } from "../../store/index.ts";
 import { isPhoneBrowserMethod, type PhoneBrowser } from "../browser/phone-browser.ts";
@@ -50,6 +51,11 @@ const SEND_SETTLE_MS = 120_000;
  * capability instead (start / end, duration, site); refusals are still audited here.
  */
 const unaudited = new Set([
+  // Audited once inside execute, before the stop takes effect.
+  "remote.phoneControl.stopped",
+  "remote.phoneControl.paused",
+  // Asked once per card; it reads nothing but whether someone is at the computer.
+  "remote.phoneControl.presence",
   "remote.browser.frame",
   "remote.browser.input",
   // One row per slice would bury the log; a finished upload is audited once, and the chat.send
@@ -82,13 +88,19 @@ interface GatewayOptions {
   browser: PhoneBrowser;
   /** The phone reported which data switches it has on (display only; it enforces them). */
   phoneData?(state: MethodParams["remote.phoneData.state"]): unknown;
+  /** The person tapped Stop or touched the phone screen while a Bot was operating it. */
+  phoneControlStopped?(reason: PhoneControlStopReason): void;
+  /** The person started using the phone (true) or let the waiting Bot go on (false). */
+  phoneControlPaused?(paused: boolean): void;
+  /** Whether someone used this computer moments ago. */
+  atComputer?(signal: AbortSignal): Promise<boolean>;
   phoneCapabilityAllowed?(method: string): boolean;
   /** This phone's offline manifest, snapshots and upload (the remote capability answers). */
   offline?(
     method: OfflinePhoneMethod,
     params: unknown,
     signal: AbortSignal,
-    flags: { extendedThinking: boolean; phoneFallback: boolean },
+    flags: { extendedThinking: boolean; phoneFallback: boolean; judgmentFallback?: boolean },
   ): Promise<unknown>;
   phoneCapabilitySignal?(): AbortSignal;
   authorize?(method: string, params: unknown): void;
@@ -106,6 +118,7 @@ export function phoneGateway(options: GatewayOptions) {
   const residentSetupMethods = new Set<string>(residentModelMethods);
   let extendedThinking = false;
   let phoneFallback = false;
+  let judgmentFallback = false;
   let memoryLayers = false;
   let compactionParts = false;
   let inheritedModels = false;
@@ -280,10 +293,18 @@ export function phoneGateway(options: GatewayOptions) {
     requestSignal.throwIfAborted();
     options.active();
     options.authorize?.(method, input);
+    if (method === "devices.pairStart") {
+      // Defense in depth: paired phones may only initiate runner pairing, never phone pairing.
+      const kind =
+        input && typeof input === "object" ? (input as { kind?: unknown }).kind : undefined;
+      if (kind !== "runner")
+        throw new RpcError(RpcErrorCodes.methodNotFound, "remote_method_unavailable");
+    }
     if (method === "devices.self") {
       const selfParams = input as MethodParams["devices.self"];
       extendedThinking = selfParams?.extendedThinking === 1;
-      phoneFallback = selfParams?.phoneFallback === 1;
+      phoneFallback = selfParams?.phoneFallback === 1 || selfParams?.phoneFallback === 2;
+      judgmentFallback = selfParams?.phoneFallback === 2;
       memoryLayers = selfParams?.memoryLayers === 1;
       compactionParts = selfParams?.compactionParts === 1;
       inheritedModels = selfParams?.inheritedModels === 1;
@@ -331,7 +352,11 @@ export function phoneGateway(options: GatewayOptions) {
     }
     if (isOfflinePhoneMethod(method)) {
       if (!options.offline) throw new RpcError(RpcErrorCodes.unsupported, "offline_unavailable");
-      return options.offline(method, input, requestSignal, { extendedThinking, phoneFallback });
+      return options.offline(method, input, requestSignal, {
+        extendedThinking,
+        phoneFallback,
+        judgmentFallback,
+      });
     }
     if (method === "remote.phoneData.state") {
       return (
@@ -340,6 +365,20 @@ export function phoneGateway(options: GatewayOptions) {
         }
       );
     }
+    if (method === "remote.phoneControl.stopped") {
+      // The person's stop is recorded before anything acts on it, so the record survives a
+      // listener that fails; the generic wrapper skips this method (see `quiet`).
+      options.audit(method, "allowed", input);
+      options.phoneControlStopped?.((input as MethodParams["remote.phoneControl.stopped"]).reason);
+      return { ok: true as const };
+    }
+    if (method === "remote.phoneControl.paused") {
+      options.audit(method, "allowed", input);
+      options.phoneControlPaused?.((input as MethodParams["remote.phoneControl.paused"]).paused);
+      return { ok: true as const };
+    }
+    if (method === "remote.phoneControl.presence")
+      return { atComputer: (await options.atComputer?.(requestSignal)) === true };
     const copied =
       input && typeof input === "object" ? ({ ...input } as Record<string, unknown>) : input;
     const params = options.guard ? await options.guard(method, copied, requestSignal) : copied;
@@ -424,6 +463,13 @@ export function phoneGateway(options: GatewayOptions) {
       tasks.add(work);
       try {
         const value = Methods[method].result.parse(await work);
+        if (method === "audit.list") {
+          // Notification provenance is desktop-only. Older phones accept the existing ACP value.
+          for (const { detail } of value as MethodResults["audit.list"]) {
+            if (detail.answeredVia === "system_notification") delete detail.answeredVia;
+            delete detail.answerDevice;
+          }
+        }
         if (!extendedThinking) projectLegacyResult(method, value);
         if (!inheritedModels) projectLegacyInheritanceResult(method, value);
         if (!memoryLayers) projectLegacyMemoryResult(method, value);

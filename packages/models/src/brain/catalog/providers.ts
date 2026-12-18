@@ -78,6 +78,8 @@ export class ProviderStore {
   private readonly custom = new Map<string, CustomProviderConfig>();
   private readonly lockedHeaders = new Set<string>();
   private tail: Promise<unknown> = Promise.resolve();
+  private readonly videoRefreshes = new Set<Promise<boolean>>();
+  private readonly videoRefreshVersion = new Map<BuiltinVideoProviderId, symbol>();
 
   constructor(
     private readonly db: DatabaseSync,
@@ -181,8 +183,33 @@ export class ProviderStore {
       ),
     );
 
-  private async refreshVideoCatalog(id: BuiltinVideoProviderId, signal: AbortSignal) {
+  private refreshVideoCatalog(id: BuiltinVideoProviderId, signal: AbortSignal) {
     signal.throwIfAborted();
+    const row = this.repo.get(id);
+    const version = Symbol();
+    this.videoRefreshVersion.set(id, version);
+    // Only the commit joins the foreground queue. A slow provider must not delay a model save.
+    const pending = this.fetchVideoCatalog(id, signal)
+      .then((catalog) =>
+        this.serialize(async () => {
+          signal.throwIfAborted();
+          if (this.videoRefreshVersion.get(id) !== version || !this.usesBuiltinVideoKey(id))
+            return false;
+          const current = this.repo.get(id);
+          if (current?.createdAt !== row?.createdAt || current?.updatedAt !== row?.updatedAt)
+            return false;
+          return this.saveVideoCatalog(id, catalog);
+        }),
+      )
+      .finally(() => {
+        this.videoRefreshes.delete(pending);
+        if (this.videoRefreshVersion.get(id) === version) this.videoRefreshVersion.delete(id);
+      });
+    this.videoRefreshes.add(pending);
+    return pending;
+  }
+
+  private async fetchVideoCatalog(id: BuiltinVideoProviderId, signal: AbortSignal) {
     let catalog: VideoCatalog | undefined;
     try {
       catalog = await this.discoverVideoModels(id, signal);
@@ -190,7 +217,10 @@ export class ProviderStore {
       signal.throwIfAborted();
       if (!(error instanceof RpcError)) throw error;
     }
-    signal.throwIfAborted();
+    return catalog;
+  }
+
+  private saveVideoCatalog(id: BuiltinVideoProviderId, catalog: VideoCatalog | undefined) {
     const previous = this.savedVideoCatalog(id);
     // An outage or fallback does not confirm which models are still offered or what they cost.
     if ((!catalog || catalog.fallback) && previous && !previous.fallback)
@@ -216,31 +246,29 @@ export class ProviderStore {
     return true;
   }
 
-  refreshVideoCatalogs(signal: AbortSignal) {
-    return this.serialize(async () => {
-      const results = await Promise.allSettled(
-        BuiltinVideoProviderIdSchema.options
-          .filter((id) => this.usesBuiltinVideoKey(id))
-          .map((id) => this.refreshVideoCatalog(id, signal)),
-      );
-      signal.throwIfAborted();
-      for (const result of results) if (result.status === "rejected") throw result.reason;
-    });
+  async refreshVideoCatalogs(signal: AbortSignal) {
+    const results = await Promise.allSettled(
+      BuiltinVideoProviderIdSchema.options
+        .filter((id) => this.usesBuiltinVideoKey(id))
+        .map((id) => this.refreshVideoCatalog(id, signal)),
+    );
+    signal.throwIfAborted();
+    for (const result of results) if (result.status === "rejected") throw result.reason;
   }
 
   async listVideoModels(id: BuiltinVideoProviderId, refresh: boolean, signal: AbortSignal) {
-    return this.serialize(async () => {
-      if (!this.usesBuiltinVideoKey(id))
-        throw new RpcError(RpcErrorCodes.invalidParams, "video_model_unavailable");
-      const refreshed = refresh ? await this.refreshVideoCatalog(id, signal) : undefined;
-      signal.throwIfAborted();
-      const catalog = this.savedVideoCatalog(id);
-      return {
-        models: this.videoOptions(id),
-        fallback: catalog?.fallback ?? false,
-        unavailable: refreshed === false || !catalog || !!catalog.cached,
-      };
-    });
+    if (!this.usesBuiltinVideoKey(id))
+      throw new RpcError(RpcErrorCodes.invalidParams, "video_model_unavailable");
+    const refreshed = refresh ? await this.refreshVideoCatalog(id, signal) : undefined;
+    signal.throwIfAborted();
+    if (!this.usesBuiltinVideoKey(id))
+      throw new RpcError(RpcErrorCodes.invalidParams, "video_model_unavailable");
+    const catalog = this.savedVideoCatalog(id);
+    return {
+      models: this.videoOptions(id),
+      fallback: catalog?.fallback ?? false,
+      unavailable: refreshed === false || !catalog || !!catalog.cached,
+    };
   }
 
   async setVideoModel(
@@ -401,6 +429,7 @@ export class ProviderStore {
   }
 
   async settled() {
+    await Promise.allSettled(this.videoRefreshes);
     await this.tail;
   }
 
@@ -446,6 +475,8 @@ export class ProviderStore {
     this.assertWritable(id);
     assertSupportedCredential(value);
     await this.secrets.set(providerScope(id), "apiKey", value);
+    const builtin = BuiltinVideoProviderIdSchema.safeParse(id);
+    if (builtin.success) this.videoRefreshVersion.delete(builtin.data);
     if (!this.custom.has(id))
       this.repo.upsert({
         id,

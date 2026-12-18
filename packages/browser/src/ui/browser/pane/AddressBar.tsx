@@ -1,4 +1,5 @@
-import { useT } from "@pibot/renderer-kit";
+import { hostPlatform, useT } from "@pibot/renderer-kit";
+import { formatShortcut, shortcutAriaKeys } from "@pibot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "./bot-browser.module.css";
 import { BrowserIcon } from "./icons.tsx";
@@ -10,6 +11,7 @@ import { BrowserIcon } from "./icons.tsx";
 export function AddressBar({
   url: address,
   editable,
+  loading,
   focusRequest = 0,
   onNavigate,
   actions,
@@ -17,17 +19,38 @@ export function AddressBar({
   actions?: ReactNode;
   url: string;
   editable: boolean;
+  loading?: boolean;
   focusRequest?: number;
-  onNavigate(action: "url" | "back" | "reload", url?: string): void;
+  onNavigate(action: "url" | "back" | "forward" | "reload", url?: string): void;
 }) {
   const t = useT();
   const [draft, setDraft] = useState<string | null>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const reload = { key: "R", mod: true };
   const input = useRef<HTMLInputElement>(null);
   // A blank tab has nothing worth showing; the placeholder invites typing instead.
   const url = address === "about:blank" ? "" : address;
   useEffect(() => {
     if (focusRequest) input.current?.focus();
   }, [focusRequest]);
+  useEffect(() => {
+    if (!editable) return;
+    const refresh = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.altKey ||
+        event.shiftKey ||
+        !(hostPlatform() === "darwin" ? event.metaKey : event.ctrlKey) ||
+        event.code !== "KeyR" ||
+        !toolbar.current?.closest("section")?.contains(document.activeElement)
+      )
+        return;
+      event.preventDefault();
+      onNavigate("reload");
+    };
+    window.addEventListener("keydown", refresh);
+    return () => window.removeEventListener("keydown", refresh);
+  }, [editable, onNavigate]);
   if (!editable)
     return (
       <div className={styles.address}>
@@ -39,7 +62,7 @@ export function AddressBar({
       </div>
     );
   return (
-    <div className={styles.address}>
+    <div ref={toolbar} className={styles.address}>
       <button
         type="button"
         className={styles.navButton}
@@ -48,6 +71,25 @@ export function AddressBar({
         onClick={() => onNavigate("back")}
       >
         <BrowserIcon name="back" />
+      </button>
+      <button
+        type="button"
+        className={styles.navButton}
+        aria-label={t("botBrowser.forward")}
+        title={t("botBrowser.forward")}
+        onClick={() => onNavigate("forward")}
+      >
+        <BrowserIcon name="forward" />
+      </button>
+      <button
+        type="button"
+        className={styles.navButton}
+        aria-label={t("botBrowser.reload")}
+        aria-keyshortcuts={shortcutAriaKeys(reload, hostPlatform())}
+        title={`${t("botBrowser.reload")} (${formatShortcut(reload, hostPlatform())})`}
+        onClick={() => onNavigate("reload")}
+      >
+        <BrowserIcon name="reload" />
       </button>
       <input
         ref={input}
@@ -67,6 +109,13 @@ export function AddressBar({
         }}
       />
       {actions}
+      {loading && (
+        <div
+          className={styles.addressProgress}
+          role="progressbar"
+          aria-label={t("botBrowser.loading")}
+        />
+      )}
     </div>
   );
 }

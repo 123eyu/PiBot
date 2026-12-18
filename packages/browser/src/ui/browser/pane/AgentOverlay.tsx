@@ -1,5 +1,7 @@
 import { useT } from "@pibot/renderer-kit";
+import { StopConfirmation } from "@pibot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import styles from "./bot-browser.module.css";
 
 /** Within this distance of the pill the Bot is working there, so the pill fades and lets clicks through. */
 const PILL_CLEARANCE_PX = 160;
@@ -73,9 +75,34 @@ export function AgentOverlay(props: AgentOverlayProps) {
   const open = hover || state !== "working" || !!props.card;
   const step = props.step && props.step > 0 ? props.step : undefined;
   const name = props.botName;
+  const stop = (icon: boolean) => (
+    <StopConfirmation
+      title={t("botBrowser.overlay.confirmStop")}
+      consequence={t("botBrowser.overlay.stopConsequence")}
+      stopLabel={t("botBrowser.overlay.stop")}
+      keepLabel={t("botBrowser.overlay.keepGoing")}
+      expiresAfter={2000}
+      onStop={props.onStop}
+      trigger={(confirm) => (
+        <button
+          type="button"
+          className={icon ? "agent-stop-icon" : "agent-btn"}
+          data-kind="stop"
+          aria-label={t("botBrowser.overlay.stop")}
+          title={t("botBrowser.overlay.stop")}
+          disabled={props.busy}
+          onClick={confirm}
+        >
+          {icon ? undefined : t("botBrowser.overlay.stop")}
+        </button>
+      )}
+    />
+  );
   return (
     <>
-      <div className="agent-glow" data-state={state} aria-hidden="true" />
+      {state !== "paused" && (
+        <div className={`agent-glow ${styles.agentGlow}`} data-state={state} aria-hidden="true" />
+      )}
       {pointer && state !== "paused" && (
         <div
           className="agent-cursor"
@@ -85,12 +112,11 @@ export function AgentOverlay(props: AgentOverlayProps) {
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 2l7.5 19 2.6-7.9L21 10.5z" />
           </svg>
-          <span className="agent-ring" data-on={ring} />
+          <span className={`agent-ring ${styles.agentRing}`} data-on={ring} />
         </div>
       )}
       <div ref={dock} className="agent-dock" data-faded={(faded && !open) || undefined}>
         {props.card && <div className="agent-card">{props.card}</div>}
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: hover only reveals the same buttons */}
         <div
           className="agent-pill"
           data-state={state}
@@ -105,17 +131,7 @@ export function AgentOverlay(props: AgentOverlayProps) {
           <span className="agent-face">{props.avatar}</span>
           <span className="agent-dot" aria-hidden="true" />
           {!open ? (
-            <>
-              {step && <span className="agent-step">{step}</span>}
-              <button
-                type="button"
-                className="agent-stop-icon"
-                aria-label={t("botBrowser.overlay.stop")}
-                title={t("botBrowser.overlay.stop")}
-                disabled={props.busy}
-                onClick={props.onStop}
-              />
-            </>
+            step && <span className="agent-step">{step}</span>
           ) : state === "paused" ? (
             <>
               <span className="agent-text">
@@ -124,14 +140,7 @@ export function AgentOverlay(props: AgentOverlayProps) {
                   ? t("botBrowser.overlay.pausedAt", { name, step })
                   : t("botBrowser.overlay.paused", { name })}
               </span>
-              <button
-                type="button"
-                className="agent-btn"
-                disabled={props.busy}
-                onClick={props.onStop}
-              >
-                {t("botBrowser.overlay.endTask")}
-              </button>
+
               {props.onContinue && (
                 <button
                   type="button"
@@ -165,17 +174,9 @@ export function AgentOverlay(props: AgentOverlayProps) {
                   {t("botBrowser.overlay.takeOver")}
                 </button>
               )}
-              <button
-                type="button"
-                className="agent-btn"
-                data-kind="stop"
-                disabled={props.busy}
-                onClick={props.onStop}
-              >
-                {t("botBrowser.overlay.stop")}
-              </button>
             </>
           )}
+          {stop(!open)}
         </div>
       </div>
     </>

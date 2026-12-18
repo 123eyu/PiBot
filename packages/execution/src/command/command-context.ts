@@ -19,11 +19,13 @@ import {
 } from "../sandbox/readonly-workspace.ts";
 import type { createSandboxProfiles } from "../sandbox/sandbox-profiles.ts";
 import type { NetworkProxy } from "../web/network-proxy.ts";
+import type { wslCommandProvider } from "../wsl/command-route.ts";
 import type { BackgroundProcessRecord, createBackgroundJobs } from "./background.ts";
 import { commandLogRoot, prepareCommandHome, verifyBotHomeLayout } from "./command-home.ts";
 import type { createCommandTemps } from "./command-temp.ts";
 import { commandEnvironment, userTerminalEnvironment } from "./environment.ts";
 import { preparePackageManagerEnvironment } from "./package-manager-environment.ts";
+import { ignoreSandboxPlaceholders } from "./sandbox-git-ignore.ts";
 import { mergeSecretEnv } from "./secret-env.ts";
 import {
   SKILL_NODE_DOMAINS,
@@ -42,6 +44,7 @@ import {
 
 export interface CommandDependencies {
   options: ExecOptions;
+  wsl?: ReturnType<typeof wslCommandProvider>;
   sandbox: ReturnType<typeof createSandboxProfiles>;
   temps: ReturnType<typeof createCommandTemps>;
   /** The sandbox's own denial reports, per command (macOS; others report nothing). */
@@ -139,7 +142,8 @@ export function invalidBoundary(input: Input, id: string) {
     (input.skillGroupId !== undefined && !UUID.test(input.skillGroupId)) ||
     (input.homeDir !== undefined && !isAbsolute(input.homeDir)) ||
     input.writeRoots.some((root) => !isAbsolute(root)) ||
-    input.denyWriteRoots?.some((root) => !isAbsolute(root))
+    input.denyWriteRoots?.some((root) => !isAbsolute(root)) ||
+    input.readGrants?.some((path) => !isAbsolute(path))
   );
 }
 export async function commandIsolation(
@@ -247,6 +251,27 @@ export async function commandIsolation(
 
   const readonlyRoots =
     !!input.denyWriteRoots?.length || !!input.rootIdentities?.some((r) => r.role === "readonly");
+  if (input.wslBinding) {
+    state.stage = "isolation";
+    if (
+      !deps.wsl ||
+      input.allowUnisolated ||
+      input.docker ||
+      input.gitHook ||
+      input.gitOutput ||
+      input.hostSsh ||
+      input.outsideSandbox ||
+      input.promotion ||
+      input.skillEnv ||
+      input.skillNodePreparation ||
+      input.skillPythonPreparation ||
+      input.skillToolInstall ||
+      Object.keys(input.secretEnv ?? {}).length ||
+      input.localServices
+    )
+      throw new ExecError("isolation_unavailable");
+    return { available: true, reason: "wsl_isolated" } as const;
+  }
   // A native Windows group plan step in its own managed worktree: admitted below only on the
   // approved unisolated path. Its readonly references and denies are policy information there and
   // are not enforced, since Windows has no sandbox to enforce them.
@@ -369,6 +394,11 @@ export async function commandResources(
   );
   if (commandHome) {
     env.GIT_CONFIG_GLOBAL = join(commandHome, ".gitconfig");
+    // The sandbox mounts the parts of a repository separately; Git would stop at the first edge.
+    if (options.platform === "linux") {
+      env.GIT_DISCOVERY_ACROSS_FILESYSTEM = "1";
+      await ignoreSandboxPlaceholders(env, cwd, temp);
+    }
     if (options.platform === "win32") {
       env.APPDATA = join(commandHome, "AppData", "Roaming");
       env.LOCALAPPDATA = join(commandHome, "AppData", "Local");

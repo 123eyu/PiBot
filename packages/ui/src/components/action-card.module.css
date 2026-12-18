@@ -1,0 +1,196 @@
+.card[data-variant] {
+  --card-collapse-prop: grid-template-rows, margin-block-start;
+  --card-fade-out-dur: var(--dur-quick);
+  --card-fade-in-dur: var(--dur-base);
+  --card-collapse-delay: var(--dur-quick);
+  display: grid;
+  min-inline-size: 0;
+  padding: 0;
+  background: var(--action-card-bg);
+  border: 1px solid var(--action-card-border);
+  box-shadow: var(--action-card-shadow);
+  color: var(--text);
+  font-size: var(--font-size-body);
+  animation: card-enter var(--dur-move) var(--ease-out) both;
+}
+.card[data-tone="confirmation"] {
+  --action-card-marker: var(--action-card-bot, var(--ink-violet));
+}
+.card[data-tone="danger"] {
+  --action-card-marker: var(--action-card-danger);
+}
+.card[data-tone="decision"] {
+  --action-card-marker: var(--action-card-decision);
+}
+.card[data-tone="proposal"] {
+  --action-card-marker: var(--action-card-proposal);
+}
+.card[data-tone]:not([data-variant="panel"]) {
+  border-inline-start: 3px solid var(--action-card-marker);
+}
+.header,
+.body,
+.footer {
+  min-inline-size: 0;
+  padding: 12px 16px;
+}
+.header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  border-radius: inherit;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+/* A card that is only a header ends with it: keep its lower corners round too. */
+.card > .header:only-child {
+  border-radius: inherit;
+}
+.card[data-variant="panel"] .header {
+  background: var(--action-card-header-bg);
+}
+.card[data-collapsed="true"] .header {
+  border-radius: inherit;
+}
+.card[data-variant="compact"] :is(.header, .body, .footer) {
+  padding: 8px 12px;
+}
+.icon {
+  display: inline-flex;
+  flex: none;
+}
+.heading {
+  flex: 1;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--font-size-card-title);
+}
+.description,
+.headerEnd {
+  min-inline-size: 0;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+.description {
+  flex: 0 0 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.headerEnd {
+  max-inline-size: 50%;
+}
+.body {
+  padding-block-start: 0;
+  overflow-wrap: anywhere;
+}
+.card[data-variant="panel"] .body {
+  padding-block-start: 12px;
+}
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.supplementary {
+  min-inline-size: 0;
+}
+.actions {
+  display: flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
+  gap: 8px;
+}
+.actions > button {
+  min-inline-size: 0;
+}
+.collapseTrack,
+.descriptionTrack,
+.summaryTrack {
+  display: grid;
+  min-inline-size: 0;
+  transition-property: var(--card-collapse-prop);
+  transition-duration: var(--dur-move);
+  transition-timing-function: var(--ease-out);
+}
+.collapseTrack,
+.descriptionTrack {
+  grid-template-rows: 1fr;
+}
+.descriptionTrack {
+  flex: 0 0 100%;
+}
+.summaryTrack {
+  grid-template-rows: 0fr;
+}
+.collapseInner,
+.summaryInner {
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: hidden;
+  transition: opacity var(--card-fade-in-dur) var(--ease-out);
+}
+.collapseInner {
+  opacity: 1;
+}
+.summaryInner {
+  opacity: 0;
+  transition: opacity var(--card-fade-out-dur) var(--ease-in);
+}
+.collapsedSummary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  padding: 10px 16px;
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}
+.card[data-variant="compact"] .collapsedSummary {
+  padding: 8px 12px;
+}
+.collapseTrack[data-collapsed="true"],
+.descriptionTrack[data-collapsed="true"] {
+  grid-template-rows: 0fr;
+  transition-delay: var(--card-collapse-delay);
+}
+.descriptionTrack[data-collapsed="true"] {
+  margin-block-start: -4px;
+}
+.collapseTrack[data-collapsed="true"] > .collapseInner,
+.descriptionTrack[data-collapsed="true"] > .collapseInner {
+  opacity: 0;
+  transition: opacity var(--card-fade-out-dur) var(--ease-in);
+}
+.summaryTrack[data-open="true"] {
+  grid-template-rows: 1fr;
+  transition-delay: var(--card-collapse-delay);
+}
+.summaryTrack[data-open="true"] > .summaryInner {
+  opacity: 1;
+  transition: opacity var(--card-fade-in-dur) var(--ease-out) var(--card-collapse-delay);
+}
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--move-card));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card[data-variant] {
+    --card-collapse-prop: none;
+    --card-fade-out-dur: var(--dur-reduced-motion);
+    --card-fade-in-dur: var(--dur-reduced-motion);
+    --card-collapse-delay: calc(var(--dur-reduced-motion) * 0);
+    animation-name: card-fade;
+    animation-duration: var(--dur-reduced-motion);
+  }
+}
+@keyframes card-fade {
+  from {
+    opacity: 0;
+  }
+}

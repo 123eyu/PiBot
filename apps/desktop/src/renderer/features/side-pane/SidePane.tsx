@@ -1,9 +1,40 @@
-import { useT } from "@pibot/renderer-kit";
-import { CloseButton, IconTile, type IconTileProps } from "@pibot/ui";
-import { ChangesIcon } from "@pibot/workspaces/ui";
-import { type ReactNode, useEffect, useRef } from "react";
+import { hostPlatform, LayoutHint, useT } from "@pibot/renderer-kit";
+import {
+  CloseButton,
+  formatShortcut,
+  IconTile,
+  type IconTileProps,
+  OneLineText,
+  PaneTakeover,
+} from "@pibot/ui";
+import { ChangesHeaderActions, ChangesIcon } from "@pibot/workspaces/ui";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./side-pane.module.css";
 import type { SidePaneControl, SidePaneTab } from "./use-side-pane.ts";
+
+export function SidePaneLayout({
+  control,
+  pane,
+  children,
+}: {
+  control: SidePaneControl;
+  pane: ReactNode;
+  children: ReactNode;
+}) {
+  const t = useT();
+  return (
+    <PaneTakeover
+      pane={control.open ? pane : undefined}
+      paneWidth={control.wide ? "wide" : 440}
+      fullscreen={control.full}
+      backLabel={t("sidePane.backToChat")}
+      onBack={control.full ? control.toggleFull : control.close}
+      className={styles.layout}
+    >
+      {children}
+    </PaneTakeover>
+  );
+}
 
 const emptyLook: Record<SidePaneTab, Pick<IconTileProps, "icon" | "tone">> = {
   tasks: { icon: "plan", tone: "amber" },
@@ -15,6 +46,7 @@ const emptyLook: Record<SidePaneTab, Pick<IconTileProps, "icon" | "tone">> = {
 export interface SidePaneSlot {
   id: SidePaneTab;
   title?: string;
+  status?: string;
   /** An unavailable page keeps its stable destination and shows an empty state. */
   content: ReactNode | null;
 }
@@ -23,7 +55,24 @@ export interface SidePaneSlot {
 export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePaneSlot[] }) {
   const t = useT();
   const root = useRef<HTMLElement>(null);
+  const [headerActions, setHeaderActions] = useState<HTMLSpanElement | null>(null);
   const visible = pane.open;
+  const current = slots.find((slot) => slot.id === pane.tab) ?? { id: pane.tab, content: null };
+  const previous = useRef<SidePaneSlot | undefined>(undefined);
+  const [outgoing, setOutgoing] = useState<SidePaneTab>();
+  const leaving = previous.current?.id !== current.id ? previous.current?.id : outgoing;
+  // Track the previous tab, while keeping Changes and an active Browser pane mounted behind other tabs.
+  useLayoutEffect(() => {
+    if (previous.current?.id !== current.id && previous.current?.content != null)
+      setOutgoing(previous.current.id);
+    previous.current = current;
+  }, [current]);
+  useEffect(() => {
+    if (!outgoing) return;
+    const timer = setTimeout(() => setOutgoing(undefined), 240);
+    return () => clearTimeout(timer);
+  }, [outgoing]);
+
   useEffect(() => {
     if (!visible) return;
     const node = root.current,
@@ -39,7 +88,6 @@ export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePa
     };
   }, [visible]);
   if (!visible) return null;
-  const current = slots.find((slot) => slot.id === pane.tab) ?? { id: pane.tab, content: null };
   const labels: Record<SidePaneTab, string> = {
     changes: t("sidePane.changes"),
     tasks: t("agentWork.tasks"),
@@ -50,11 +98,7 @@ export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePa
     <aside
       ref={root}
       onKeyDown={(event) => {
-        if (
-          event.key === "Escape" &&
-          !event.defaultPrevented &&
-          (current.id !== "browser" || current.content === null)
-        ) {
+        if (event.key === "Escape" && !event.defaultPrevented && !pane.full) {
           event.preventDefault();
           pane.close();
         }
@@ -62,20 +106,28 @@ export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePa
       className={styles.pane}
       data-wide={pane.wide || undefined}
       data-full={(pane.full && current.id === "browser") || undefined}
+      data-side-pane={current.id}
       aria-label={current.title ?? labels[current.id]}
     >
       {!(current.id === "browser" && current.content !== null) && (
         <header className={styles.head}>
-          <h2 className={styles.title} title={current.title}>
-            {current.title ?? labels[current.id]}
-          </h2>
+          <IconTile icon={emptyLook[current.id].icon} tone={emptyLook[current.id].tone} size="sm" />
+          <div className={styles.heading}>
+            <h2 className={styles.title} title={current.title}>
+              <OneLineText>{current.title ?? labels[current.id]}</OneLineText>
+            </h2>
+            {current.status && (
+              <OneLineText className={styles.status}>{current.status}</OneLineText>
+            )}
+          </div>
           <span className={styles.grow} />
+          {current.id === "changes" && <span ref={setHeaderActions} />}
           <button
             type="button"
             className={styles.wide}
             aria-pressed={pane.wide}
             aria-label={t(pane.wide ? "sidePane.narrow" : "sidePane.wide")}
-            title={t(pane.wide ? "sidePane.narrowTitle" : "sidePane.wideTitle")}
+            title={`${t(pane.wide ? "sidePane.narrow" : "sidePane.wide")} (${formatShortcut({ key: "E", mod: true, shift: true }, hostPlatform())})`}
             onClick={pane.toggleWide}
           >
             <ChangesIcon name={pane.wide ? "shrink" : "expand"} />
@@ -83,24 +135,55 @@ export function SidePane({ pane, slots }: { pane: SidePaneControl; slots: SidePa
           <CloseButton label={t("sidePane.close")} onClick={pane.close} />
         </header>
       )}
-      <div className={styles.content}>
-        {current.content ?? (
-          // An empty page is a tile in the page's colour, a bold title and one note.
-          <div role="status" className={styles.empty}>
-            <IconTile
-              icon={emptyLook[current.id].icon}
-              tone={emptyLook[current.id].tone}
-              size="lg"
-              className={styles.emptyTile}
-            />
-            <b>{t(`sidePane.emptyTitle.${current.id}`)}</b>
-            <p>
-              {t(
-                current.id === "preview"
-                  ? "sidePane.empty.preview"
-                  : `sidePane.empty.${current.id}`,
+      <div className={styles.deck}>
+        {slots
+          .filter(
+            ({ id, content }) =>
+              content != null &&
+              (id === current.id || id === "changes" || id === "browser" || id === leaving),
+          )
+          .map((slot) => (
+            <div
+              className={styles.content}
+              hidden={slot.id !== current.id && slot.id !== leaving}
+              inert={(slot.id === leaving && slot.id !== current.id) || undefined}
+              data-leaving={(slot.id === leaving && slot.id !== current.id) || undefined}
+              onAnimationEnd={(event) => {
+                if (slot.id === leaving && event.currentTarget === event.target)
+                  setOutgoing(undefined);
+              }}
+              key={slot.id}
+            >
+              {slot.id === "changes" ? (
+                <ChangesHeaderActions.Provider value={headerActions}>
+                  {slot.content}
+                </ChangesHeaderActions.Provider>
+              ) : (
+                <>
+                  {slot.id === "tasks" && <LayoutHint kind="tasks" />}
+                  {slot.content}
+                </>
               )}
-            </p>
+            </div>
+          ))}
+        {current.content == null && (
+          <div className={styles.content} key={current.id}>
+            <div role="status" className={styles.empty}>
+              <IconTile
+                icon={emptyLook[current.id].icon}
+                tone={emptyLook[current.id].tone}
+                size="lg"
+                className={styles.emptyTile}
+              />
+              <b>{t(`sidePane.emptyTitle.${current.id}`)}</b>
+              <p>
+                {t(
+                  current.id === "preview"
+                    ? "sidePane.empty.preview"
+                    : `sidePane.empty.${current.id}`,
+                )}
+              </p>
+            </div>
           </div>
         )}
       </div>

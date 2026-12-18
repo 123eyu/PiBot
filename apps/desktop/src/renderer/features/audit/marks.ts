@@ -3,6 +3,7 @@ import type { ActivityType } from "./type-filter.ts";
 
 /** One colour and mark per record type, shared by the row tile and the detail badge. */
 const marks: Record<Exclude<ActivityType, "all">, { icon: IconName; tone: Tone }> = {
+  blocked: { icon: "shield", tone: "red" },
   approval: { icon: "shield", tone: "amber" },
   scheduling: { icon: "clock", tone: "orange" },
   run: { icon: "terminal", tone: "orange" },
@@ -15,6 +16,7 @@ const marks: Record<Exclude<ActivityType, "all">, { icon: IconName; tone: Tone }
   collaboration: { icon: "users", tone: "teal" },
   conversation: { icon: "plan", tone: "blue" },
   memory: { icon: "memoryGraph", tone: "violet" },
+  todo: { icon: "inbox", tone: "amber" },
   identity: { icon: "key", tone: "violet" },
   computer: { icon: "hand", tone: "pink" },
   background: { icon: "server", tone: "teal" },

@@ -1,7 +1,7 @@
 .panel {
   margin: 4px 0 8px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .group {
   width: min(100% - 40px, 900px);
@@ -112,7 +112,7 @@
   padding: 4px 10px;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
 }
 .planHint {
@@ -123,7 +123,7 @@
   background: var(--accentBg);
   color: var(--accent);
   border-radius: 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .planHint > span {
   flex: 1;
@@ -146,7 +146,7 @@
 }
 .topic h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text2);
 }
@@ -199,7 +199,7 @@
   background: transparent;
   color: var(--text2);
   font: inherit;
-  font-size: 19px;
+  font-size: var(--font-size-page-title);
   line-height: 1.2;
   cursor: pointer;
   padding: 0;
@@ -207,7 +207,7 @@
 }
 /* Plan-card marks are text glyphs; at the shared 19px the ● dot outweighs the step text. */
 .planStep .stepToggle {
-  font-size: 15px;
+  font-size: var(--font-size-body);
   line-height: 1.6;
 }
 .step[data-state="done"] .stepToggle {
@@ -268,7 +268,7 @@ button.stepText {
   background: var(--card);
   color: var(--text2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: nowrap;
   cursor: pointer;
   opacity: 0;
@@ -343,14 +343,14 @@ button.stepText {
 }
 .taskRow b,
 .childRow b {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 500;
   overflow-wrap: anywhere;
 }
 .taskRow small,
 .childRow small {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .statusDot {
   width: 8px;
@@ -377,7 +377,7 @@ button.stepText {
   gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--b1);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .cardHead > button {
   margin-left: auto;
@@ -420,7 +420,7 @@ button.stepText {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .meter > div {
   display: flex;
@@ -457,7 +457,7 @@ button.stepText {
 }
 .budgetChevron {
   color: var(--text2);
-  transition: transform 180ms var(--ease-out);
+  transition: transform var(--dur-quick) var(--ease-out);
 }
 .budgetHead[aria-expanded="true"] .budgetChevron {
   transform: rotate(90deg);
@@ -471,11 +471,11 @@ button.stepText {
   border-radius: 16px;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  animation: budgetIn 200ms var(--ease-out);
+  animation: budgetIn var(--dur-small) var(--ease-out);
 }
 .budgetCard > .hint {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .budgetRows {
   display: flex;
@@ -538,7 +538,7 @@ button.stepText {
   background: var(--tert);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
 }
 .budgetReset:hover:not(:disabled) {
@@ -640,8 +640,8 @@ button.stepText {
   border-radius: 12px;
   outline: 1px solid transparent;
   transition:
-    background-color 600ms ease-out,
-    outline-color 600ms ease-out;
+    background-color var(--dur-upgrade) ease-out,
+    outline-color var(--dur-upgrade) ease-out;
 }
 .planArea.planReveal {
   background: var(--hover);
@@ -653,7 +653,7 @@ button.stepText {
 }
 .inlinePlanGoal {
   margin: 10px 12px 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -695,6 +695,35 @@ button.stepText {
 .childSummary {
   flex: 0 0 auto;
 }
+.questionActionCard {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.questionActionCard fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.questionActionCard textarea {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--b2);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 8px;
+  font: inherit;
+  resize: vertical;
+}
+.questionPrompt {
+  display: block;
+  margin-bottom: 6px;
+}
 .questionCard {
   border: 1px solid var(--b2);
   border-radius: 14px;
@@ -716,7 +745,7 @@ button.stepText {
 .questionLegend {
   margin-bottom: 10px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .questionOption {
   display: flex;
@@ -733,7 +762,7 @@ button.stepText {
 .questionImpact {
   display: block;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   margin-top: 3px;
 }
 .recommended {
@@ -758,7 +787,7 @@ button.stepText {
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .commandRow .hint {
   margin: 0;
@@ -792,7 +821,7 @@ button.stepText {
 .compactAction {
   min-height: 26px;
   padding: 2px 10px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: nowrap;
 }
 .commandText {
@@ -818,7 +847,7 @@ button.stepText {
 }
 .backgroundEvent {
   width: 100%;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .backgroundEvent > :not(.commandText) {
@@ -836,7 +865,7 @@ button.stepText {
   margin: 0;
 }
 .taskPane .steps > strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text2);
 }
@@ -864,7 +893,7 @@ button.stepText {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   letter-spacing: 0.03em;
 }
 .taskPane .planStep {
@@ -900,7 +929,7 @@ button.stepText {
   color: transparent;
   background: var(--card);
   box-shadow: inset 0 0 0 2px var(--b3);
-  transition: background-color 200ms ease;
+  transition: background-color var(--dur-small) ease;
 }
 .taskPane .planStep[data-state="done"] .stepToggle {
   color: var(--on-tone);
@@ -910,7 +939,7 @@ button.stepText {
 .taskPane .planStep[data-state="in_progress"] .stepToggle {
   background: var(--avatar-blue);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--avatar-blue) 22%, transparent);
-  animation: stepBreath 1.6s ease-in-out infinite;
+  animation: stepBreath var(--dur-loading) ease-in-out infinite;
 }
 .taskPane .planStep[data-state="cancelled"] .stepToggle {
   color: var(--text2);
@@ -926,7 +955,7 @@ button.stepText {
 }
 .taskPane :where([data-state="running"]) .statusDot {
   background: var(--avatar-blue);
-  animation: stepBreath 1.6s ease-in-out infinite;
+  animation: stepBreath var(--dur-loading) ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .taskPane .planStep[data-state="in_progress"] .stepToggle,
@@ -958,19 +987,19 @@ button.stepText {
 .commandRow .commandText {
   flex: 1;
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--on-tone);
 }
 .commandMeta {
   flex: none;
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   white-space: nowrap;
 }
 .commandRow .commandSummary {
   flex: none;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .commandRow .commandRunning {
   color: color-mix(in srgb, var(--avatar-green) 70%, var(--on-tone));
@@ -992,7 +1021,7 @@ button.stepText {
 .commandRow .compactAction {
   min-height: 24px;
   padding: 2px 10px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 500;
 }
 .portPill.portPill {
@@ -1006,7 +1035,7 @@ button.stepText {
   background: color-mix(in srgb, var(--avatar-green) 26%, var(--avatar-ink));
 }
 .commandRow .hint {
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 
 /* Section marks: a coloured dot leads each pane section heading (后台命令 teal, 计划 amber,
@@ -1046,7 +1075,7 @@ button.stepText {
 }
 .taskPane .taskRow {
   padding: 10px 12px;
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .taskPane .taskRow > svg {
   color: var(--text2);
@@ -1066,7 +1095,7 @@ button.stepText {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   letter-spacing: 0.03em;
 }
@@ -1082,13 +1111,13 @@ button.stepText {
   background: var(--tert);
 }
 .statTile > b {
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
 .statTile > span {
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .statTile progress {
   height: 4px;
@@ -1116,12 +1145,12 @@ button.stepText {
 .taskDetail .detailHead > strong {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   overflow-wrap: anywhere;
 }
 .taskDetail > h3 {
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   letter-spacing: 0.03em;
 }
@@ -1130,7 +1159,7 @@ button.stepText {
   border-radius: 14px;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .detailActions {
   display: flex;
@@ -1141,7 +1170,7 @@ button.stepText {
 .taskDetail > button {
   min-height: 32px;
   padding: 4px 14px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .detailSend.detailSend {
   color: var(--on-tone);
@@ -1179,10 +1208,10 @@ button.stepText {
   box-shadow: var(--shadow-soft);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 /* Only the label grows: the leading icon tile is a span too (it was stretched into a bar). */
 .archiveLabel {
@@ -1191,7 +1220,7 @@ button.stepText {
 }
 .archiveToggle.archiveToggle > svg {
   color: var(--text2);
-  transition: transform 200ms var(--ease-out);
+  transition: transform var(--dur-small) var(--ease-out);
 }
 .archiveToggle:hover {
   background: color-mix(in srgb, var(--avatar-teal) 8%, var(--card));
@@ -1211,7 +1240,7 @@ button.stepText {
 .strip button {
   color: var(--ink-amber);
   background: color-mix(in srgb, var(--avatar-amber) 12%, transparent);
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .strip button:hover {
   background: color-mix(in srgb, var(--avatar-amber) 20%, transparent);
@@ -1226,17 +1255,32 @@ button.stepText {
 }
 /* An execution pause under a reply reads as a toned band, like the chat's status lines. */
 .pauseBand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
   align-self: flex-start;
   margin: 6px 0 0;
-  padding: 7px 14px;
+  padding: 7px 12px 7px 14px;
   border-radius: 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   background: color-mix(in srgb, var(--avatar-blue) 11%, transparent);
   color: var(--ink-blue);
 }
 .pauseBand[data-tone="warn"] {
   background: var(--warnBg);
   color: var(--warn);
+}
+.pauseText {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.pauseActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
 }
 /* Empty tasks page: a tile, the bold title and one note, like the other side-pane pages. */
 .paneEmpty {
@@ -1246,12 +1290,12 @@ button.stepText {
   gap: 6px;
   padding: 48px 20px 16px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   text-align: center;
 }
 .paneEmpty b {
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 .paneEmpty.paneEmpty p {
   max-width: 280px;
@@ -1273,13 +1317,13 @@ button.stepText {
   display: grid;
   grid-template-columns: 40px 14px minmax(0, 1fr);
   gap: 0 8px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .timelineTime {
   padding-top: 2px;
   text-align: right;
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .timelineRail {
   position: relative;
@@ -1346,7 +1390,7 @@ button.stepText {
   padding: 5px 8px;
   border-radius: 8px;
   background: var(--tert);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .timelineTool code {
   flex: 1;
@@ -1360,7 +1404,7 @@ button.stepText {
   flex: none;
   color: var(--text2);
   font-style: normal;
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .timelineLink {
   padding: 0;
@@ -1368,7 +1412,7 @@ button.stepText {
   background: none;
   color: var(--ink-blue);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   cursor: pointer;
 }
 
@@ -1379,7 +1423,7 @@ button.stepText {
   flex-direction: column;
   gap: 8px;
   padding: 14px 16px 12px 12px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .embeddedDecision > .cardHead {
   padding: 0;
@@ -1414,5 +1458,271 @@ button.stepText {
   background: var(--tert);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
+}
+
+.decisionChoices {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+  margin-block: 8px;
+  padding: 0;
+  border: 0;
+}
+.decisionChoices label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+}
+.decisionChoices label:has(input:checked) {
+  background: var(--warnBg);
+}
+.decisionChoices small {
+  color: var(--text2);
+}
+.decisionChoices select {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+}
+.decisionChoices select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.decisionChoices select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.childRow:has([data-confirm-stop]),
+.detailActions:has([data-confirm-stop]) {
+  flex-wrap: wrap;
+}
+
+.attention {
+  display: grid;
+  gap: 6px;
+  color: var(--text);
+}
+
+.attentionRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-card);
+  background: var(--warnBg);
+  animation: attentionIn var(--dur-base) var(--ease-out);
+}
+
+.attentionRow > .attentionIcon,
+.attentionRow time {
+  color: var(--warn);
+}
+
+.attentionRow time {
+  font-variant-numeric: tabular-nums;
+}
+
+.statusCard,
+.paneFold {
+  min-width: 0;
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-card);
+  background: var(--card);
+}
+
+.statusCard {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+}
+
+.statusActions,
+.paneEmptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.statusActions {
+  justify-content: flex-start;
+}
+
+.paneFold {
+  padding: 8px 12px;
+}
+
+.paneFold summary {
+  padding-block: 4px;
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.paneFold .foldIcon {
+  vertical-align: middle;
+}
+
+.paneFold summary > small {
+  display: block;
+  margin: 4px 0;
+  color: var(--text2);
+  font-weight: 400;
+}
+
+.receiptSections {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+
+.receiptSummary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--radius-row);
+  background: var(--tert);
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+
+.receiptSummary > svg {
+  flex: none;
+  color: var(--ok);
+}
+
+.receiptQuestion {
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--b1);
+}
+
+.receiptQuestion h4 {
+  margin: 0 0 6px;
+  color: var(--text);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.receiptRows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.receiptRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 2px;
+  font-size: var(--font-size-secondary);
+}
+
+.receiptRow > span {
+  color: var(--text2);
+}
+
+.receiptRow > strong {
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.receiptCode {
+  display: block;
+  margin-top: 4px;
+  color: var(--text2);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+}
+
+.receiptEmpty,
+.receiptNote,
+.receiptFootnote {
+  margin: 4px 0 0;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+
+.planSegments {
+  display: flex;
+  gap: 3px;
+}
+
+.planSegments > i {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--b1);
+}
+
+.planSegments > [data-state="done"] {
+  background: var(--avatar-green);
+}
+
+.planSegments > [data-state="blocked"] {
+  background: var(--warn);
+}
+
+.planSegments > [data-state="running"] {
+  background: linear-gradient(100deg, var(--accent) 35%, var(--card), var(--accent) 65%);
+  background-size: 250% 100%;
+  animation: activeSegment var(--dur-loading) linear infinite;
+}
+
+.planSegments > [data-state="stopped"] {
+  background: var(--text2);
+}
+
+@keyframes attentionIn {
+  from {
+    transform: translateY(-4px);
+    opacity: 0;
+  }
+}
+
+@keyframes activeSegment {
+  to {
+    background-position: -250% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attentionRow,
+  .planSegments > [data-state="running"] {
+    animation: none;
+  }
+  .planSegments > [data-state="running"] {
+    background: var(--accent);
+  }
+}
+
+.liveAction {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 7px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
 }

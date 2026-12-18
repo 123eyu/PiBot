@@ -1,7 +1,7 @@
 import type { Bot, Group, MethodResults } from "@pibot/protocol";
 import { useRpc, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { groupDraftKey, useDraftFill } from "../../chat/composer/composer-drafts.tsx";
 import { GroupPlanCard } from "./GroupPlanCard.tsx";
 
@@ -10,10 +10,12 @@ export function CurrentGroupPlan({
   group,
   bots,
   onCurrent,
+  controls,
 }: {
   group: Group;
   bots: Bot[];
-  onCurrent?(messageId: string | undefined): void;
+  onCurrent?(messageId: string | null): void;
+  controls?: ReactNode;
 }) {
   const { peer } = useRpc(),
     t = useT();
@@ -42,7 +44,7 @@ export function CurrentGroupPlan({
         (next) => {
           if (!controller.signal.aborted) {
             setEntry(next);
-            onCurrent?.(next?.messageId);
+            onCurrent?.(next?.messageId ?? null);
             setError(false);
           }
         },
@@ -69,6 +71,8 @@ export function CurrentGroupPlan({
           message={{ id: entry.messageId, usage: { groupPlan: entry.card } }}
           bots={bots}
           taskPanel
+          controls={controls}
+          coordinatorBotId={group.coordinatorBotId}
           // The group's input sits beside this panel; 「新开计划」 leaves the old goal there.
           fillComposer={(text) =>
             peer && fill(peer, groupDraftKey(group.id, group.conversationId), text)

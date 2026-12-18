@@ -1,6 +1,9 @@
 import { GroupQuickStartsSchema, type Message } from "@pibot/protocol";
-import { Button } from "@pibot/ui";
+import { useT } from "@pibot/renderer-kit";
+import { Button, IconTile } from "@pibot/ui";
 import styles from "../../chat/chat.module.css";
+import groupStyles from "../group.module.css";
+import { GROUP_COLLABORATION_STARTERS } from "./use-group-starters.ts";
 
 function quickStarts(message: Message) {
   if (message.role !== "assistant" || message.runId || message.status !== "done") return;
@@ -49,6 +52,47 @@ export function GroupQuickStarts({
           {text}
         </Button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Three one-click multi-Bot collaboration templates presented on an empty group conversation.
+ * Clicking fills the composer with a structured delegation prompt so the user can add their topic.
+ */
+export function GroupCollaborationStarters({
+  disabled = false,
+  onPick,
+}: {
+  disabled?: boolean;
+  onPick(prompt: string): void;
+}) {
+  const t = useT();
+  return (
+    <div className={groupStyles.collabStartersWrap} data-group-collaboration-starters>
+      <p className={groupStyles.collabStartersHeading}>{t("group.starters.heading")}</p>
+      <div className={groupStyles.collabStarters}>
+        {GROUP_COLLABORATION_STARTERS.map((starter) => (
+          <button
+            key={starter.id}
+            type="button"
+            className={groupStyles.collabStarterCard}
+            disabled={disabled}
+            onClick={() => onPick(t(starter.promptKey))}
+          >
+            <IconTile
+              icon={starter.icon}
+              tone={starter.tone}
+              size="lg"
+              className={groupStyles.collabStarterTile}
+            />
+            <span className={groupStyles.collabStarterText}>
+              <strong className={groupStyles.collabStarterTitle}>{t(starter.titleKey)}</strong>
+              <span className={groupStyles.collabStarterDetail}>{t(starter.detailKey)}</span>
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

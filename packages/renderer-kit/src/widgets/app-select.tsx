@@ -10,6 +10,7 @@ export function AppSelect({
   variant,
   hideLabel,
   searchPlaceholder,
+  placeholder,
 }: {
   label: string;
   value: string;
@@ -19,6 +20,7 @@ export function AppSelect({
   variant?: "field" | "pill" | "badge";
   hideLabel?: boolean;
   searchPlaceholder?: string;
+  placeholder?: string;
 }) {
   const text = useComboboxText();
   return (
@@ -28,7 +30,7 @@ export function AppSelect({
       {...text}
       searchPlaceholder={searchPlaceholder ?? text.searchPlaceholder}
       label={label}
-      placeholder={label}
+      placeholder={placeholder ?? label}
       value={value}
       options={options}
       disabled={disabled}

@@ -1,8 +1,25 @@
 import type { ChatPeer } from "@pibot/client-core";
-import { GroupConversation, type GroupTarget, groupTimeline, replyCards } from "@pibot/client-core";
-import { BotAvatar, groupColor, KeychainErrorCard, useNavigation, useT } from "@pibot/renderer-kit";
+import {
+  ERROR_ACTION_LABELS,
+  errorActionSpec,
+  errorTextKey,
+  GroupConversation,
+  type GroupTarget,
+  groupTimeline,
+  messageShownText,
+  replyCards,
+} from "@pibot/client-core";
+import {
+  BotAvatar,
+  groupColor,
+  KeychainErrorCard,
+  useAction,
+  useNavigation,
+  useT,
+} from "@pibot/renderer-kit";
 import { Button, GroupAvatar } from "@pibot/ui";
 import {
+  type ComponentProps,
   Fragment,
   type MutableRefObject,
   type ReactNode,
@@ -15,6 +32,7 @@ import {
 } from "react";
 import { useDisplayConversation } from "../../../app/startup-display.tsx";
 import chatStyles from "../../chat/chat.module.css";
+import { ConversationSearch } from "../../chat/messages/ConversationSearch.tsx";
 import { JumpLatest } from "../../chat/messages/JumpLatest.tsx";
 import { useTimelineDay } from "../../chat/messages/MessageTime.tsx";
 import { useMessageFocus } from "../../chat/messages/use-message-focus.ts";
@@ -36,6 +54,7 @@ import { GroupComposer } from "./Composer.tsx";
 import { groupFocusController } from "./focus.ts";
 import { GroupApprovalRow } from "./GroupApprovalRow.tsx";
 import { GroupMessageRow } from "./GroupMessageRow.tsx";
+import { GroupCollaborationStarters } from "./GroupQuickStarts.tsx";
 import { GroupRuns } from "./RunList.tsx";
 import { useGroupActivities } from "./use-activities.ts";
 import { useGroupApprovals } from "./use-group-approvals.ts";
@@ -43,6 +62,7 @@ import { useGroupStarters } from "./use-group-starters.ts";
 
 export function GroupConversationView({
   peer,
+  groupMode,
   target,
   data,
   images,
@@ -53,13 +73,15 @@ export function GroupConversationView({
   draftFeedbackRef,
   layoutKey,
   openWorkplace,
+  openMembers,
   readonly = false,
   linkedHistory = false,
-  draftFolders,
+  topicTools,
   statusBar,
   executionTasks,
 }: {
   peer: ChatPeer;
+  groupMode: ComponentProps<typeof GroupComposer>["groupMode"];
   target: GroupTarget;
   data: GroupSnapshot;
   images: boolean;
@@ -73,9 +95,10 @@ export function GroupConversationView({
   layoutKey?: string;
   /** The group's working-folder settings (offered on a `workplace_unavailable` reply). */
   openWorkplace?: () => void;
+  openMembers?: () => void;
   readonly?: boolean;
   linkedHistory?: boolean;
-  draftFolders?: ReactNode;
+  topicTools?: ReactNode;
   statusBar?: ReactNode;
   executionTasks?: readonly GroupExecutionTask[];
 }) {
@@ -243,6 +266,8 @@ export function GroupConversationView({
     atBottom,
     anchor,
     messageIds: state.messages.map((message) => message.id),
+    // Members reply at the same time, so the last message may be finished already.
+    streaming: state.messages.some((message) => message.status === "streaming"),
     cancelFocus: messageFocus.cancel,
   });
   const openApproval = useCallback((id: string) => {
@@ -289,7 +314,48 @@ export function GroupConversationView({
     await controller.more();
   };
   const models = useCallback(() => openSettings("models"), [openSettings]);
-  const ignoreRetry = useCallback(() => {}, []);
+  const stop = useAction();
+  const groupConversationId = data.group?.conversationId;
+  const canStop =
+    !!groupConversationId &&
+    data.identityReady &&
+    !readonly &&
+    !target.draftId &&
+    // A run waiting for an approval or an answer is still live and still stoppable; leaving it
+    // out hid the stop button for exactly the runs people most often want to end.
+    data.runs.some(
+      (run) =>
+        run.groupId === target.groupId &&
+        (run.status === "running" || run.status === "queued" || run.status === "waiting"),
+    );
+  const stopAll = () => {
+    if (!canStop || !groupConversationId) return;
+    void stop
+      .run(
+        (signal) =>
+          peer.call(
+            "groups.runs.stop",
+            { groupId: target.groupId, conversationId: groupConversationId },
+            { signal, timeoutMs: 20_000 },
+          ),
+        () => "group.stopFailed",
+      )
+      .then(() => refresh());
+  };
+  const messagesById = useMemo(
+    () => new Map(state.messages.map((message) => [message.id, message])),
+    [state.messages],
+  );
+  const retryBot = useCallback(
+    (failedMessageId: string, text: string, attachmentIds: string[] = []) => {
+      // The group sender resolves the stored quote in this topic and routes to its author.
+      // Any @mentions in the original prompt therefore cannot wake a different Bot on retry.
+      void controller.send(text, [], [], failedMessageId, attachmentIds).then((sent) => {
+        if (sent) void refresh();
+      });
+    },
+    [controller, refresh],
+  );
   // Stable per snapshot so memoized message rows only re-render when their own inputs change.
   const bots = useMemo(() => new Map(data.bots.map((bot) => [bot.id, bot])), [data.bots]);
   const agentNames = useMemo(
@@ -347,6 +413,10 @@ export function GroupConversationView({
       )}
       <div className={chatStyles.scrollViewport}>
         <JumpLatest {...messageScroll} />
+        <ConversationSearch
+          scroll={scroll}
+          active={view.groupId === target.groupId && view.threadId === target.threadId}
+        />
         <div
           ref={scroll}
           data-chat-scroll=""
@@ -400,6 +470,9 @@ export function GroupConversationView({
                 )}
                 {data.group && <h1>{t("group.hello", { name: data.group.name })}</h1>}
                 <p>{t("group.empty")}</p>
+                {!readonly && (
+                  <GroupCollaborationStarters disabled={composerDisabled} onPick={fillComposer} />
+                )}
                 {!readonly && groupStarters.length > 0 && (
                   <StarterCards
                     items={groupStarters}
@@ -424,6 +497,20 @@ export function GroupConversationView({
               const index = messageIndex++;
               const activity = activities.forMessage(message);
               const candidate = message.runId ? runs.get(message.runId) : undefined;
+              const origin = candidate?.userMessageId
+                ? messagesById.get(candidate.userMessageId)
+                : undefined;
+              const retry =
+                message.status === "error" &&
+                !readonly &&
+                !candidate?.automatic &&
+                origin?.role === "user" &&
+                origin.conversationId === target.conversationId &&
+                message.botId &&
+                candidate?.botId === message.botId &&
+                bots.has(message.botId)
+                  ? origin
+                  : undefined;
               const highlighted = messageFocus.highlighted?.messageId === message.id;
               return (
                 <Fragment key={message.id}>
@@ -466,7 +553,10 @@ export function GroupConversationView({
                     confirmed={state.confirmed}
                     // Only a streaming row shows progress; settled rows must not re-render on run reads.
                     loading={message.status === "streaming" && (data.loading || data.partialRuns)}
-                    onRetry={ignoreRetry}
+                    retryText={retry ? messageShownText(retry, t) : undefined}
+                    retryAttachments={retry?.attachments}
+                    retryBusy={composerDisabled}
+                    retryBot={retryBot}
                     onModelsSettings={models}
                     onWorkplaceSettings={openWorkplace}
                     executionFooter={
@@ -502,27 +592,87 @@ export function GroupConversationView({
             <KeychainErrorCard onRetry={() => composerRetry.current?.()} busy={state.sending} />
           </div>
         ) : (
-          <p role="alert" className={chatStyles.composerNotice}>
-            {t(
-              state.appendUncertain
-                ? "chat.appendUncertain"
-                : state.requestError === "append_target_required"
-                  ? "chat.groupAdditionTarget"
-                  : state.requestError === "append_unavailable"
-                    ? "chat.appendUnavailable"
-                    : state.requestError === "append_full"
-                      ? "chat.appendFull"
-                      : state.requestError === "append_duplicate"
-                        ? "chat.appendDuplicate"
-                        : state.requestError === "busy"
-                          ? "group.sendBusy"
-                          : state.requestError === "uncertain"
-                            ? "group.uncertain"
-                            : state.requestError === "quote_unavailable"
-                              ? "chat.quoteUnavailable"
-                              : `errors.${state.requestError}`,
-            )}
-          </p>
+          <div role="alert" className={chatStyles.composerNotice}>
+            <span>
+              {t(
+                state.appendUncertain
+                  ? "chat.appendUncertain"
+                  : state.requestError === "append_target_required"
+                    ? "chat.groupAdditionTarget"
+                    : state.requestError === "append_unavailable"
+                      ? "chat.appendUnavailable"
+                      : state.requestError === "append_full"
+                        ? "chat.appendFull"
+                        : state.requestError === "append_duplicate"
+                          ? "chat.appendDuplicate"
+                          : state.requestError === "busy"
+                            ? "group.sendBusy"
+                            : state.requestError === "uncertain"
+                              ? "group.uncertain"
+                              : state.requestError === "quote_unavailable"
+                                ? "chat.quoteUnavailable"
+                                : errorTextKey(state.requestError),
+              )}
+            </span>{" "}
+            {(() => {
+              const spec = errorActionSpec(state.requestError);
+              const actions = new Set([spec.primaryAction, spec.secondaryAction].filter(Boolean));
+              return (
+                <>
+                  {!state.appendUncertain &&
+                    (actions.has("retry") || actions.has("retry_after_quota")) &&
+                    composerRetry.current && (
+                      <Button
+                        variant="ghost"
+                        disabled={state.sending}
+                        onClick={() => composerRetry.current?.()}
+                      >
+                        {t(
+                          ERROR_ACTION_LABELS[actions.has("retry") ? "retry" : "retry_after_quota"],
+                        )}
+                      </Button>
+                    )}
+                  {actions.has("open_models") && (
+                    <Button variant="ghost" onClick={() => openSettings("models")}>
+                      {t(
+                        state.requestError === "no_model"
+                          ? "chat.configureModel"
+                          : ERROR_ACTION_LABELS.open_models,
+                      )}
+                    </Button>
+                  )}
+                  {actions.has("open_credentials") && (
+                    <Button variant="ghost" onClick={() => openSettings("models")}>
+                      {t(ERROR_ACTION_LABELS.open_credentials)}
+                    </Button>
+                  )}
+                  {actions.has("open_network") && (
+                    <Button
+                      variant="ghost"
+                      onClick={() => openSettings("dataNetwork", "network-proxy")}
+                    >
+                      {t(ERROR_ACTION_LABELS.open_network)}
+                    </Button>
+                  )}
+                  {actions.has("open_remote") && (
+                    <Button variant="ghost" onClick={() => openSettings("remote")}>
+                      {t(ERROR_ACTION_LABELS.open_remote)}
+                    </Button>
+                  )}
+                  {actions.has("open_workplace") && openWorkplace && (
+                    <Button variant="ghost" onClick={openWorkplace}>
+                      {t(ERROR_ACTION_LABELS.open_workplace)}
+                    </Button>
+                  )}
+                  {!state.appendUncertain && (
+                    <Button variant="ghost" onClick={() => controller.clearRequestError()}>
+                      {t(ERROR_ACTION_LABELS.dismiss)}
+                    </Button>
+                  )}
+                </>
+              );
+            })()}
+          </div>
         ))}
       {(activities.error || groupApprovals.error) && (
         <p role="alert" className={chatStyles.composerNotice}>
@@ -541,9 +691,13 @@ export function GroupConversationView({
         </p>
       ) : (
         <GroupComposer
+          groupMode={groupMode}
           conversationId={target.draftId ? undefined : target.conversationId}
-          draftFolders={draftFolders}
+          topicTools={topicTools}
           statusBar={statusBar}
+          stopAll={canStop ? stopAll : undefined}
+          stopping={stop.busy}
+          stopError={stop.error && t(stop.error)}
           draft={!!target.draftId}
           draftFeedbackRef={draftFeedbackRef}
           fillRef={composerFill}
@@ -553,6 +707,8 @@ export function GroupConversationView({
           cycleId={data.cycle?.cycleId}
           coordinatorBotId={data.group?.coordinatorBotId}
           threadBotId={threadTask?.assigneeBotId}
+          dropTargetName={data.group?.name}
+          openMembers={openMembers}
           messages={state.messages}
           waiting={state.messages.some((message) =>
             activities

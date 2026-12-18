@@ -73,6 +73,9 @@ export type AdditionTarget =
 export const AdditionContext = createContext<{
   activity?: { runId: string; phase: string };
   restore?(message: Message): void;
+  /** The direct chat's Bot and its composer: a closed card's next step is a message to it. */
+  botName?: string;
+  prefill?(text: string): void;
 }>({});
 
 function useElapsed(since: string, live: boolean) {
@@ -95,8 +98,8 @@ export function AdditionStatus({ message, target }: { message: Message; target?:
     [restored, setRestored] = useState(false),
     queued = addition?.state === "queued",
     seconds = useElapsed(message.createdAt, queued);
-  // A handled addition needs no line: its answer is right below it.
-  if (!addition || addition.state === "processed") return null;
+  // A handled or cancelled addition needs no status line.
+  if (!addition || addition.state === "processed" || addition.state === "cancelled") return null;
   const next: ChatAdditionMode = addition.mode === "steer" ? "followUp" : "steer";
   const step = activity?.runId === message.runId ? activity?.phase : undefined;
   // Waiting in the run's queue: say what it waits for and how long, so it does not look lost.

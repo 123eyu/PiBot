@@ -40,6 +40,16 @@ const executionChecks: Partial<Record<ExecError["check"], string>> = {
     "执行端无法确认所需的命令隔离 / The execution target could not confirm the required command isolation",
   windows_proxy_credentials:
     "Windows 上命令不隔离，带用户名和密码的代理不能交给命令使用；在 设置 › 网络 改用不需要登录的代理（如本机代理软件的端口）或关闭代理后再试 / Windows runs commands unisolated, so a proxy with a username and password cannot be passed to them; in Settings › Network use a proxy without sign-in (such as a local proxy app's port) or turn the proxy off, then retry",
+  isolation_start_failed:
+    "系统保护未能启动，命令没有运行；原样再试一次，仍失败就如实告诉用户 / System protection could not start, so the command did not run; retry it unchanged once, and if it fails again tell the user plainly",
+  wsl_unresponsive:
+    "WSL 还在启动或暂时没有响应，命令没有运行；等几秒原样再试，不要改写命令 / WSL is still starting or is not responding, so the command did not run; retry it unchanged in a few seconds, do not rewrite it",
+  wsl_network_helper_missing:
+    "WSL 发行版里缺少联网组件 socat，命令没有运行；重试没有用，请用户在 设置 › 权限 重新设置 WSL 隔离，用自己的发行版时先在里面安装 socat / The WSL distribution lacks the network helper socat, so the command did not run; retrying will not help. Ask the user to set up WSL isolation again in Settings › Permissions, or to install socat in their own distribution first",
+  workspace_link:
+    "工作文件夹里的 .git（或其他受保护的位置）是一个链接，WSL 隔离没法保护它指向的内容，命令没有运行；如实告诉用户，不要自行删除链接 / The .git folder (or another protected place) in the work folder is a link, and WSL isolation cannot protect what it points to, so the command did not run; tell the user plainly and do not delete links on your own",
+  workspace_protected:
+    "这个工作文件夹和受保护的位置重叠，命令没有运行；重试没有用，请用户换一个工作文件夹 / This work folder overlaps a protected place, so the command did not run; retrying will not help. Ask the user to choose another work folder",
   execution_isolation_scan_limit: isolationScanLimit,
   execution_authorization_changed:
     "执行端授权或路径状态已变化 / The execution target authorization or path state changed",
@@ -183,6 +193,7 @@ export function readableError(error: ExecError, tool: string, platform?: NodeJS.
     return editNotUniqueMessage(
       error instanceof EditNotUniqueError ? error.occurrences : undefined,
     );
+  if (error.code === "git_unavailable") return gitUnavailableMessage(platform);
   const messages: Partial<Record<ExecError["code"], string>> = {
     file_not_found:
       "文件或目录不存在，请检查路径 / The file or directory does not exist; check the path",
@@ -236,6 +247,16 @@ export function readableError(error: ExecError, tool: string, platform?: NodeJS.
     messages[error.code] ??
     "工具执行失败或超时，请检查文件、网站或命令 / The tool failed or timed out; check the file, website, or command"
   );
+}
+
+function gitUnavailableMessage(platform?: NodeJS.Platform): string {
+  if (platform === "darwin")
+    return "这台电脑还没有安装 Git，无法运行 Git 命令。请在终端运行 xcode-select --install（或安装 Git），完成后重试 / Git is not installed on this computer, so the Git command could not run. Run xcode-select --install in Terminal (or install Git), then try again";
+  if (platform === "linux")
+    return "这台电脑还没有安装 Git，无法运行 Git 命令。请用系统包管理器安装 Git（如 sudo apt install git 或 sudo dnf install git），完成后重试 / Git is not installed on this computer, so the Git command could not run. Install Git with your package manager (for example sudo apt install git or sudo dnf install git), then try again";
+  if (platform === "win32")
+    return "这台电脑还没有安装 Git，无法运行 Git 命令。请先安装 Git for Windows（git-scm.com），完成后重试 / Git is not installed on this computer, so the Git command could not run. Install Git for Windows (git-scm.com), then try again";
+  return "这台电脑还没有安装 Git，无法运行 Git 命令。请先安装 Git，完成后重试 / Git is not installed on this computer, so the Git command could not run. Install Git first, then try again";
 }
 
 /**

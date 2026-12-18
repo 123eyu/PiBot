@@ -29,8 +29,8 @@ const REASONS: { match: RegExp; code: string; zh: string; en: string }[] = [
   {
     match: /dispatch_folder_runner/,
     code: "dispatch_folder_runner",
-    zh: "传入的执行端目录只能通过执行端的目录选择卡指定",
-    en: "Select the supplied runner folder through the runner folder picker",
+    zh: "传入的是工作位置上的目录，只能在工作位置的目录选择卡里指定",
+    en: "The supplied folder is on a work location; select it in the work location folder picker",
   },
   {
     match: /dispatch_folder_invalid/,

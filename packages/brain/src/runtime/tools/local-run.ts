@@ -44,6 +44,7 @@ import { recordSandboxNotices } from "./sandbox-notices.ts";
 export type LocalRunOperations = ReturnType<LocalRun["operationContext"]>;
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { dirname } from "node:path";
 import type {
   LocalToolActivity,
   LocalToolCall,
@@ -61,7 +62,14 @@ import {
   type SandboxBlock,
   samePathSpelling,
 } from "@pibot/execution";
-import { containsPath, type Platform, type PolicyResult, soleInvokedProgram } from "@pibot/policy";
+import {
+  containsPath,
+  type Platform,
+  type PolicyResult,
+  soleInvokedProgram,
+  TELEMETRY_DENY_HOSTS,
+  USER_REFERENCED_REASON,
+} from "@pibot/policy";
 import {
   type AuditDetail,
   CAPABILITIES,
@@ -325,6 +333,7 @@ export class LocalRun implements ToolRuntime {
       activeToolGroups: (groups) => groupHistory.setActive(groups),
       // Read when the session registers tools, after useModel() saw the model.
       get definitions() {
+        if (context.preflightNoTools) return [];
         const offered = run.offered(definitions);
         const catalog = scopedToolCatalog(offered, local.deps.capabilityTools);
         const raw = offered.some((tool) => tool.name === "connector_call")
@@ -581,6 +590,15 @@ export class LocalRun implements ToolRuntime {
       if (
         tool.name === "write_stdin" &&
         (this.context.routineSource || this.context.executionTaskId)
+      )
+        return false;
+      if (
+        tool.name === "declare_needs" &&
+        (this.context.routineRunId ||
+          this.context.routineSource ||
+          this.context.executionTaskId ||
+          externalRequest(this.local, this.context) ||
+          location?.target.startsWith("runner:"))
       )
         return false;
       if (tool.name === "skill_propose" && !this.local.skills) return false;
@@ -943,7 +961,14 @@ export class LocalRun implements ToolRuntime {
   }
   writeRoots(prepared: PreparedToolView) {
     const state = this.states.get(prepared.call.id);
-    const extra = state?.outsideWriteRoots ?? [];
+    const extra = [...(state?.outsideWriteRoots ?? [])];
+    if (
+      (prepared.call.tool === "write_file" || prepared.call.tool === "edit_file") &&
+      prepared.result.reason === USER_REFERENCED_REASON &&
+      prepared.result.path?.path
+    ) {
+      extra.push(dirname(prepared.result.path.path));
+    }
     const analysis = (prepared as PreparedTool).result.analysis;
     // A proven query needs no project writes. Linux must scan writable aliases after adding
     // Git denies; omitting unused writes keeps large read-only queries out of that scan.
@@ -1083,6 +1108,10 @@ export class LocalRun implements ToolRuntime {
     if (this.remote || this.local.deps.platform === "win32") return [];
     return this.local.privateNetwork.hosts(this.context.runId);
   }
+  commandSilentDenyDomains() {
+    if (this.remote || this.local.deps.platform === "win32") return [];
+    return TELEMETRY_DENY_HOSTS;
+  }
   async watchCommandRoots(prepared: PreparedToolView, serial = false) {
     // The desktop filesystem watcher cannot observe a runner; never inspect a same-named local root.
     if (this.remote || (prepared.result.windowsReadProven && !prepared.docker)) return;
@@ -1161,8 +1190,10 @@ export class LocalRun implements ToolRuntime {
     network?: { allowAll: boolean; domains: readonly string[] },
     commands: readonly { program: string }[] = [],
     ranOutsideSandbox = false,
+    timedOut = false,
   ) {
     if (
+      !timedOut &&
       !this.remote &&
       !this.local.deps.executionLocation &&
       this.platform === "darwin" &&
@@ -1187,6 +1218,7 @@ export class LocalRun implements ToolRuntime {
       outsideSandbox,
       sandboxedExecution,
       network,
+      timedOut,
     );
   }
   commandReadGuidance(literal: { program: string; args: string[] } | undefined) {
@@ -1882,6 +1914,8 @@ export class LocalRun implements ToolRuntime {
     this.webFetchCache.clear();
     this.checkReceipts.clear();
     this.local.yolo.releaseRun(this.context.runId);
+    // Task preflight grants live only in memory for the lifetime of this run.
+    this.context.taskPreflightGrants = undefined;
     // Local-network approvals expire with the run (maintainers 2026-11-14); a parked run asks again.
     this.local.privateNetwork.finishRun(this.context.runId);
     if (this.closed) return;

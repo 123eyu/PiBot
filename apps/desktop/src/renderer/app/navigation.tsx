@@ -19,6 +19,7 @@ function returnTarget(view: View): View {
   const target = { ...view };
   delete target.focus;
   delete target.approvalFocus;
+  delete target.inboxCursor;
   delete target.groupPanel;
   return target;
 }
@@ -39,6 +40,10 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   const closeTeamOverlay = useCallback(() => setTeamOverlay(undefined), []);
   const navigate = useCallback((next: View) => {
     setDialog(undefined);
+    if (next.builtinPlugin === "language-packs") {
+      setSettingsOverlay({ section: "general", target: "language-packs" });
+      return;
+    }
     setSettingsOverlay(undefined);
     setTeamOverlay(undefined);
     setBotPanel((previous) =>
@@ -89,7 +94,11 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
       }
       if (overlay.name === "inbox") {
         if (view.name !== "inbox") inboxReturn.current = returnTarget(view);
-        navigate({ name: "inbox" });
+        navigate({
+          name: "inbox",
+          approvalFocus: overlay.approvalId ? { id: overlay.approvalId } : undefined,
+          inboxCursor: overlay.cursor,
+        });
         setBotPanel(undefined);
       } else openBotPanel(overlay.botId, overlay.target ?? "details");
     },
@@ -104,7 +113,9 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
       setSettingsOverlay(
         section === "passwords"
           ? { section: "permissions", target: "passwords" }
-          : { section, target },
+          : target === "network-proxy"
+            ? { section: "dataNetwork", target }
+            : { section, target },
       );
     },
     [],

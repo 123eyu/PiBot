@@ -315,6 +315,9 @@ export class MobileSession {
     this.lastSeen = value.lastSeen;
   }
   private nativeClock = false;
+  private verifying = false;
+  /** Wall-clock deadline of the outer reconnect backoff so background native ticks can wake it. */
+  private retryDeadline?: number;
   setNativeClock(active: boolean) {
     if (this.nativeClock === active) return;
     if (active) this.lastTick = Date.now();
@@ -333,6 +336,10 @@ export class MobileSession {
   backgroundTick() {
     this.tick();
     this.connection?.pulse?.();
+    if (this.retryDeadline !== undefined && Date.now() >= this.retryDeadline) {
+      this.retryDeadline = undefined;
+      this.wake.abort();
+    }
   }
   /** The close came right after (or is noticed before the ticker saw) an OS freeze. */
   private frozenRecently() {
@@ -436,8 +443,26 @@ export class MobileSession {
       ms: Date.now() - at,
     });
     if (events) return;
+    this.verify();
     this.resyncs++;
     this.publish({ ...this.state });
+  }
+  /**
+   * A request got no answer in time. One round trip tells a slow computer from a link that no
+   * longer carries what the phone sends; a link without an answer is replaced at once.
+   */
+  verify() {
+    if (this.state.status !== "online" || this.verifying) return;
+    const probe = this.connection?.probe?.(3000);
+    if (!probe) return;
+    this.verifying = true;
+    void probe
+      .catch(() => {
+        /* The transport retires its own dead path. */
+      })
+      .finally(() => {
+        this.verifying = false;
+      });
   }
   private clearReconnectTimers() {
     clearTimeout(this.hintTimer);
@@ -705,14 +730,16 @@ export class MobileSession {
           continue;
         }
         try {
-          await pause(
-            AbortSignal.any([signal, wake]),
-            // The wait in the room already paced an attempt that found the computer away.
-            quiet && absent ? 1000 : Math.min(60_000, 1000 * 2 ** Math.min(attempt++, 6)),
-          );
+          // The wait in the room already paced an attempt that found the computer away.
+          const waitMs =
+            quiet && absent ? 1000 : Math.min(60_000, 1000 * 2 ** Math.min(attempt++, 6));
+          this.retryDeadline = Date.now() + waitMs;
+          await pause(AbortSignal.any([signal, wake]), waitMs);
         } catch {
           if (signal.aborted) break;
           attempt = 0;
+        } finally {
+          this.retryDeadline = undefined;
         } // Parent cancellation ends the reconnect loop.
       }
     } finally {

@@ -20,5 +20,5 @@ export function useApprovalDeadline(approval: Approval) {
     : approval.draft
       ? mobileText("draftExpiry", { time })
       : t(deadline.pauses ? "approval.chatCountdown" : "approval.countdown", { time });
-  return { ...deadline, label };
+  return { ...deadline, time: counting ? time : undefined, label };
 }

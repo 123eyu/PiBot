@@ -40,10 +40,21 @@ const model: ModelInfo = {
 };
 const fixture = {
   peer: {
-    call: async (method: string) => {
+    on: () => () => {},
+    call: async (method: string, params?: { providerId?: string }) => {
       if (method === "providers.list") return [gateway, plan];
       if (method === "models.list") return [model];
       if (method === "local.detectOllama") return { running: false, models: [] };
+      if (method === "externalAgents.detect") return { isolation: "sandbox", agents: [] };
+      if (method === "externalAgents.list") return { bots: [] };
+      if (method === "providers.authState")
+        return {
+          providerId: params?.providerId ?? "",
+          state: params?.providerId === plan.id ? "connected" : "disconnected",
+        };
+      if (method === "providers.setApiKey") return { ok: true };
+      if (method === "providers.test") return { ok: false, error: "provider_rejected" };
+      if (method === "providers.remove") return { ok: true };
       throw new Error(`Unexpected RPC: ${method}`);
     },
   },
@@ -58,6 +69,10 @@ vi.mock("../../../../../../packages/renderer-kit/src/settings/context.ts", async
   ...(await original<object>()),
   useSettings: () => ({ language: "en", t }),
   useT: () => t,
+}));
+vi.mock("../../../../../../packages/renderer-kit/src/navigation/context.ts", async (original) => ({
+  ...(await original<object>()),
+  useNavigation: () => ({ revisions: {} }),
 }));
 vi.mock("@pibot/models/ui", async (original) => ({
   ...(await original<object>()),
@@ -81,9 +96,15 @@ vi.mock("@pibot/ui", async (original) => ({
     <button
       type="button"
       disabled={props.disabled}
-      onClick={() => props.onValueChange(JSON.stringify([plan.id, model.id]))}
+      onClick={() =>
+        props.onValueChange(
+          props.label === t("models.provider")
+            ? JSON.stringify([gateway.id, gateway.auth])
+            : JSON.stringify([plan.id, model.id]),
+        )
+      }
     >
-      Select model
+      {props.label === t("models.provider") ? "Select provider" : "Select model"}
     </button>
   ),
 }));
@@ -121,11 +142,13 @@ it("lets onboarding continue after switching away from a failed provider test", 
       );
     });
     await act(async () => {
-      const recommended = container.querySelector<HTMLInputElement>('input[value="recommended"]');
-      assert(recommended);
-      recommended.checked = true;
-      recommended.click();
+      const providerRadio = container.querySelector<HTMLInputElement>('input[value="provider"]');
+      assert(providerRadio);
+      providerRadio.checked = true;
+      providerRadio.click();
     });
+    await click(t("welcome.model.keyFullList"));
+    await click("Select provider");
     await click("Test provider");
     expect(container.textContent).toContain(error);
     expect(status?.ready).toBe(false);
@@ -136,7 +159,6 @@ it("lets onboarding continue after switching away from a failed provider test", 
       radio.checked = true;
       radio.click();
     });
-    await click("Select model");
     expect(container.textContent).not.toContain(error);
     expect(status?.ready).toBe(true);
   } finally {

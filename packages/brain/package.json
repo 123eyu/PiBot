@@ -22,7 +22,8 @@
     "@pibot/tools": "workspace:0.0.0",
     "mammoth": "1.13.0",
     "pdfjs-dist": "6.4.299",
-    "zod": "4.6.5"
+    "zod": "4.6.6",
+    "@pibot/judgment-contract": "workspace:0.0.0"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

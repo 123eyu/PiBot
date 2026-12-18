@@ -6,7 +6,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Platform, ScrollView, Text, View } from "react-native";
 import { useNotifications } from "../../push/NotificationsProvider.tsx";
-import { useResidentHost, useText } from "../../runtime/context.tsx";
+import { useResidentHost, useSharedText, useText } from "../../runtime/context.tsx";
 import { type } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
 import {
@@ -22,6 +22,7 @@ import { TabHeader } from "../../ui/headers.tsx";
 import { SettingRow } from "../../ui/rows.tsx";
 import { Sheet, SheetText, SheetTitle } from "../../ui/sheet.tsx";
 import { useTabBarInset } from "../../ui/tab-bar.tsx";
+import { AddRunnerRow } from "../host/AddRunnerRow.tsx";
 import { AndroidUpdateCard } from "../updates/AndroidUpdateCard.tsx";
 import { useAndroidUpdate } from "../updates/AndroidUpdateProvider.tsx";
 import { DiagnosticsCard } from "./DiagnosticsCard.tsx";
@@ -86,6 +87,7 @@ function NotifyCard({ resident }: { resident: boolean }) {
 }
 export function DevicesScreen() {
   const t = useText(),
+    shared = useSharedText(),
     colors = useColors(),
     devices = useDevices(),
     notify = useNotifications(),
@@ -193,7 +195,7 @@ export function DevicesScreen() {
             />
           </ListCard>
         )}
-        {others.length > 0 && (
+        {current && (
           <>
             <SectionTitle title={t("otherComputers")} />
             <ListCard>
@@ -215,6 +217,14 @@ export function DevicesScreen() {
                   />
                 </View>
               ))}
+              {others.length > 0 && <Separator />}
+              <SettingRow
+                icon="qr"
+                tint="violet"
+                title={t("pairAnotherComputer")}
+                hint={t("pairAnotherComputerHint")}
+                onPress={() => router.push("/pair")}
+              />
             </ListCard>
           </>
         )}
@@ -229,6 +239,8 @@ export function DevicesScreen() {
                 hint={t("endpointsEntryHint")}
                 onPress={() => router.push("/endpoint-capabilities")}
               />
+              <Separator />
+              <AddRunnerRow />
               <Separator />
               <SettingRow
                 icon="camera"
@@ -251,6 +263,15 @@ export function DevicesScreen() {
         <NotifyCard resident={isResidentCurrent} />
         <DisplaySettings />
         {current && <DiagnosticsCard />}
+        <SectionTitle title={shared("settings.judgment")} />
+        <ListCard>
+          <SettingRow
+            title={shared("settings.judgment")}
+            icon="lock"
+            tint="violet"
+            onPress={() => router.push("/settings/judgment")}
+          />
+        </ListCard>
         <SectionTitle title={t("connectionSection")} />
         <ListCard>
           {current && devices.canKeepConnected && (

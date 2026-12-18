@@ -4,7 +4,7 @@ import { BotsRepo, ConversationsRepo, GroupsRepo } from "@pibot/storage";
 import type { LocalService } from "../local-service.ts";
 import type { ToolRunContext } from "./local-types.ts";
 
-/** Group permission settings never depend on a member's DM settings. */
+/** Group settings belong to the group. The acting Bot keeps its sandbox command floor. */
 export function runPermissionScope(
   local: LocalService,
   context: Partial<ToolRunContext> & { botId: string },
@@ -42,9 +42,13 @@ export function runPermissions(
   context: Partial<ToolRunContext> & { botId: string },
 ): PermissionsSettings {
   const groupId = groupSettingsOwner(local, runPermissionScope(local, context));
-  return groupId
-    ? local.permissions.effectiveGroup(groupId)
-    : local.permissions.effective(context.botId);
+  if (!groupId) return local.permissions.effective(context.botId);
+  const settings = local.permissions.effectiveGroup(groupId);
+  const sandboxCommandMode = local.permissions.commandMode(
+    context.botId,
+    settings.sandboxCommandMode,
+  );
+  return sandboxCommandMode ? { ...settings, sandboxCommandMode } : settings;
 }
 
 /** Provenance is read from trusted settings owners, never inferred from matching values. */

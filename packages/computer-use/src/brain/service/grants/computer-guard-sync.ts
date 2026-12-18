@@ -25,7 +25,7 @@ export class ComputerGuardSync {
   constructor(
     private readonly deps: {
       host: () => HostCall<typeof HostComputerGuardMethods> | undefined;
-      snapshot: () => { language: "zh" | "en"; entries: ComputerGuardEntry[] };
+      snapshot: () => { language: "zh" | "en"; entries: ComputerGuardEntry[]; stopKey?: string };
       onAction: (action: ComputerGuardAction) => void;
       logger: Pick<Logger, "warn">;
       shutdown: AbortSignal;

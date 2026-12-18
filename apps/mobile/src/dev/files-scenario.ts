@@ -23,8 +23,10 @@ import type { PhoneGate, ServerPeer } from "./fixture-controls.ts";
 import { createDevLink } from "./fixture-link.ts";
 
 /** The desktop's slicer (packages/remote), injected by the dev probe like the phone gate. */
-export type Slicer = (dispatch: (method: "preview.read", params: unknown) => Promise<unknown>) => {
-  read(input: RemotePreviewRead): Promise<RemotePreviewChunk>;
+export type Slicer = (
+  dispatch: (method: "preview.read", params: unknown, signal: AbortSignal) => Promise<unknown>,
+) => {
+  read(input: RemotePreviewRead, signal: AbortSignal): Promise<RemotePreviewChunk>;
   clear(): void;
 };
 
@@ -93,7 +95,7 @@ export async function runFilesScenario(gate: PhoneGate, slicer: Slicer) {
   const runId = crypto.randomUUID();
   const register = (server: ServerPeer) => {
     const chunks = slicer((_method, params) => preview(params));
-    server.handle("remote.preview.read", (input) => chunks.read(input));
+    server.handle("remote.preview.read", (input, { signal }) => chunks.read(input, signal));
     server.handle("office.preview", async (input) => ({
       format: "docx" as const,
       revision: "d".repeat(64),

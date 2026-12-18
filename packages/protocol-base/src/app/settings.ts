@@ -20,6 +20,17 @@ const name = z.string().min(1);
 /** Reading size of the conversation view only; the rest of the app keeps its own type scale. */
 export const ChatFontSizeSchema = z.enum(["small", "medium", "large"]);
 export type ChatFontSize = z.infer<typeof ChatFontSizeSchema>;
+export const UserAvatarColorSchema = z.enum([
+  "gray",
+  "orange",
+  "amber",
+  "blue",
+  "violet",
+  "pink",
+  "teal",
+  "green",
+]);
+export type UserAvatarColor = z.infer<typeof UserAvatarColorSchema>;
 export const SettingsSchema = z.strictObject({
   personalTodoView: z.enum(["list", "calendar"]).optional(),
   /** Open / Completed filter shared by the list and the calendar; at least one stays on. */
@@ -29,6 +40,7 @@ export const SettingsSchema = z.strictObject({
     .max(2)
     .optional(),
   userAvatar: AvatarImageSchema.nullable().optional(),
+  userAvatarColor: UserAvatarColorSchema.optional(),
   defaultModel: DefaultModelSchema.nullable().optional(),
   auxiliaryModel: DefaultModelSchema.pick({ provider: true, id: true }).nullable().optional(),
   /** Bot selected for a new ACP session; stale/archived ids fall back to the main Bot. */
@@ -76,6 +88,9 @@ export const SettingsSchema = z.strictObject({
   onboardingCompleted: z.boolean(),
   openAtLogin: z.boolean(),
   showTrayIcon: z.boolean(),
+  showInboxBadge: z.boolean().optional(),
+  /** Off hides the work-receipt row under replies that went fine; anything to look at still shows. */
+  showRunReceipts: z.boolean().optional(),
   closeToTrayHintShown: z.boolean(),
   /** Prefer the user's connected browser over the isolated Bot browser. */
   browserExtensionPreference: z.enum(["user", "bot"]).optional(),
@@ -97,6 +112,8 @@ export const SettingsSchema = z.strictObject({
    * user only sees why it was blocked. macOS / Linux only.
    */
   strictSandbox: z.boolean().optional(),
+  /** One-time receipt notice shown the first time sandboxed commands run without asking after upgrade. */
+  sandboxCommandUpgradeNoticed: z.boolean().optional(),
   /** Commands the user runs outside the sandbox, still confirmed every time. */
   sandboxOutsideCommands: OutsideCommandPatternsSchema.optional(),
   sandboxAutoOutsideCommands: z
@@ -163,6 +180,7 @@ export const BrainBootstrapSchema = z.strictObject({
   version: name,
   platform: z.enum(["darwin", "win32", "linux"]),
   dev: z.boolean(),
+  stallDetect: z.boolean().optional(),
   independent: z.boolean().optional(),
   /** Sanitized login-shell PATH, injected by the desktop host. */
   terminalPath: z.array(z.string().min(1).max(4096)).max(256).optional(),

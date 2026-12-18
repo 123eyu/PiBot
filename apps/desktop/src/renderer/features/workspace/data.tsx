@@ -426,17 +426,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     // Inbox badge only: the inbox page reloads on these too, and none changes a row's preview.
     const inboxOnly = [
       "inbox.changed",
+      "execution.question.answered",
       "drafts.changed",
       "connectors.changed",
       "routines.changed",
       "memory.changed",
+      "memory.dream.finished",
       "providers.changed",
+      "providers.loginState",
       "approval.requested",
       "approval.resolved",
     ] as const;
     const off = peer
       ? [
           ...inboxOnly.map((event) => peer.on(event, () => schedule(none))),
+          peer.on("chat.notice", (notice) => {
+            if (notice.kind === "computer_handoff") schedule(none);
+          }),
           peer.on("bots.changed", () => schedule("all")),
           peer.on("groups.changed", (event) => schedule(new Set([`group:${event.groupId}`]))),
           peer.on("sidebar.changed", (event) =>

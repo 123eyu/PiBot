@@ -49,7 +49,7 @@ export class GroupWorkflowManualReview {
         content: service.deps.redactor.redact(
           decisionText(decision, service.deps.chat.currentLanguage()),
         ),
-        usage: { groupWorkflowDecision: decision },
+        usage: { groupWorkflowDecision: decision, groupWorkflowRecommendedAction: "accept" },
       });
       repo.updateWorkflow(latest.id, {
         ...(latest.workflow as object),

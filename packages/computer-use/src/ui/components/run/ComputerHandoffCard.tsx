@@ -2,8 +2,8 @@ import { toolNameKey } from "@pibot/client-core";
 import type { ComputerHandoffNotice } from "@pibot/computer-use-contract/full";
 import type { TranslationKey } from "@pibot/i18n";
 import { BotAvatar, useAction, useRpc, useT, useWorkspace } from "@pibot/renderer-kit";
-import { Button, Icon, IconTile } from "@pibot/ui";
-import { memo, type ReactNode, useState } from "react";
+import { ActionCard, Button, Icon, IconTile } from "@pibot/ui";
+import { memo, type ReactNode, useEffect, useState } from "react";
 import { PermissionResetPanel, usePermissionReset } from "../settings/PermissionResetAction.tsx";
 import styles from "./computer-handoff.module.css";
 
@@ -54,6 +54,49 @@ const PER_PLATFORM: Record<Message, Partial<Record<Platform, TranslationKey>> | 
   retry_limit: "computerHandoff.say.retry_limit",
 };
 const isPermission = (message: Message) => message in PANES;
+const WINDOW_BRING_MESSAGES = new Set<Message>([
+  "window_minimized",
+  "window_other_space",
+  "window_covered",
+  "window_other",
+]);
+const SUBTITLES: Partial<Record<Message, Partial<Record<Platform, TranslationKey>>>> = {
+  accessibility: {
+    darwin: "computerHandoff.subtitle.accessibility.darwin",
+    win32: "computerHandoff.subtitle.accessibility.win32",
+    linux: "computerHandoff.subtitle.accessibility.linux",
+  },
+  screen_recording: {
+    darwin: "computerHandoff.subtitle.screen_recording.darwin",
+    win32: "computerHandoff.subtitle.screen_recording.win32",
+    linux: "computerHandoff.subtitle.screen_recording.linux",
+  },
+  screen_recording_not_effective: {
+    darwin: "computerHandoff.subtitle.screen_recording_not_effective.darwin",
+    win32: "computerHandoff.subtitle.screen_recording.win32",
+    linux: "computerHandoff.subtitle.screen_recording.linux",
+  },
+};
+
+function formatCountdown(ms: number): string {
+  const sec = Math.max(0, Math.ceil(ms / 1000));
+  const hours = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const rem = sec % 60;
+  if (hours > 0) return `${hours}:${String(mins).padStart(2, "0")}:${String(rem).padStart(2, "0")}`;
+  return `${mins}:${String(rem).padStart(2, "0")}`;
+}
+
+function useLiveCountdown(expiresAt: string, active: boolean): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  const deadline = Date.parse(expiresAt);
+  return Number.isFinite(deadline) ? Math.max(0, deadline - now) : 0;
+}
 
 /** The card's one sentence, chosen by brain and worded here per platform. */
 export function handoffSentence(notice: ComputerHandoffNotice, botName: string, t: Translate) {
@@ -96,7 +139,7 @@ export function useHandoffActions(notice: ComputerHandoffNotice) {
           : "computerHandoff.failed",
     );
   };
-  const pane = notice.platform === "darwin" ? PANES[notice.message] : undefined;
+  const pane = PANES[notice.message];
   const openSettings = pane
     ? () => {
         if (!peer) return;
@@ -104,7 +147,7 @@ export function useHandoffActions(notice: ComputerHandoffNotice) {
         peer.call("computer.openSystemSettings", { pane }).catch(() => setSettingsFailed(true));
       }
     : undefined;
-  const reset = usePermissionReset({ pane });
+  const reset = usePermissionReset({ pane: notice.platform === "darwin" ? pane : undefined });
   const permissionCard = isPermission(notice.message);
   return {
     task,
@@ -127,6 +170,7 @@ function Actions({
   extra?: ReactNode;
 }) {
   const t = useT();
+  const [moreOpen, setMoreOpen] = useState(false);
   const { task, resolve, openSettings, reset, permissionCard, connected } = actions;
   if (notice.status !== "pending") return null;
   const showResetTrigger =
@@ -135,47 +179,69 @@ function Actions({
     !reset.confirming &&
     !reset.result &&
     !reset.callFailed;
+  const bringPrimary = notice.platform !== "linux" && WINDOW_BRING_MESSAGES.has(notice.message);
   return (
-    <div className={styles.actions}>
-      {openSettings && (
+    <div className={styles.actionsWrap}>
+      <div className={styles.actions}>
         <Button
-          variant="secondary"
-          className={styles.button}
-          disabled={!connected}
-          onClick={openSettings}
+          variant="ghost"
+          className={`${styles.button} ${styles.quiet}`}
+          disabled={task.busy || !connected}
+          onClick={() => resolve("decline")}
         >
-          <Icon name="settings" size={14} />
-          {t("computerHandoff.openSettings")}
+          {t("computerHandoff.decline")}
         </Button>
+        {showResetTrigger && (
+          <Button
+            variant="ghost"
+            className={`${styles.button} ${styles.quiet}`}
+            aria-expanded={moreOpen}
+            disabled={!connected || reset.busy}
+            onClick={() => setMoreOpen((open) => !open)}
+          >
+            {t("computerHandoff.more")}
+            <Icon name="chevron" size={12} />
+          </Button>
+        )}
+        {extra}
+        <div className={styles.actionsRight}>
+          {openSettings && (
+            <Button
+              variant="secondary"
+              className={styles.button}
+              disabled={!connected}
+              onClick={openSettings}
+            >
+              <Icon name="settings" size={14} />
+              {t("computerHandoff.openSettings")}
+            </Button>
+          )}
+          <Button
+            className={`${styles.button} ${styles.go}`}
+            loading={task.busy}
+            disabled={!connected}
+            onClick={() => resolve("continue")}
+          >
+            {t(bringPrimary ? "computerHandoff.bringContinue" : "computerHandoff.continue")}
+          </Button>
+        </div>
+      </div>
+      {moreOpen && showResetTrigger && (
+        <div className={styles.moreMenu}>
+          <Button
+            variant="secondary"
+            className={styles.button}
+            disabled={!connected || reset.busy}
+            onClick={() => {
+              setMoreOpen(false);
+              reset.ask();
+            }}
+          >
+            <Icon name="refresh" size={14} />
+            {t("computerUse.permission.reset")}
+          </Button>
+        </div>
       )}
-      {showResetTrigger && (
-        <Button
-          variant="secondary"
-          className={styles.button}
-          disabled={!connected || reset.busy}
-          onClick={reset.ask}
-        >
-          <Icon name="refresh" size={14} />
-          {t("computerUse.permission.reset")}
-        </Button>
-      )}
-      <Button
-        className={`${styles.button} ${styles.go}`}
-        loading={task.busy}
-        disabled={!connected}
-        onClick={() => resolve("continue")}
-      >
-        {t("computerHandoff.continue")}
-      </Button>
-      <Button
-        variant="ghost"
-        className={`${styles.button} ${styles.quiet}`}
-        disabled={task.busy || !connected}
-        onClick={() => resolve("decline")}
-      >
-        {t("computerHandoff.decline")}
-      </Button>
-      {extra}
     </div>
   );
 }
@@ -220,35 +286,119 @@ export const ComputerHandoffCard = memo(function ComputerHandoffCard({
 }) {
   const t = useT();
   const actions = useHandoffActions(notice);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const remaining = useLiveCountdown(notice.expiresAt, notice.status === "pending");
+  const subtitleKey = SUBTITLES[notice.message]?.[notice.platform];
+  const showResetTrigger =
+    actions.permissionCard &&
+    notice.platform === "darwin" &&
+    !actions.reset.confirming &&
+    !actions.reset.result &&
+    !actions.reset.callFailed;
+  const bringPrimary = notice.platform !== "linux" && WINDOW_BRING_MESSAGES.has(notice.message);
   return (
     <div className={styles.row}>
       {notice.status === "pending" ? (
-        <section className={styles.card} aria-label={t("computerHandoff.title")}>
-          <div className={styles.top}>
-            <IconTile icon="hand" tone="pink" className={styles.chatTile} />
-            <strong>{t("computerHandoff.title")}</strong>
-            <span className={styles.pill}>{t("computerHandoff.waiting", { name: botName })}</span>
-          </div>
-          {!isPermission(notice.message) && (
-            <span className={styles.app}>
-              <IconTile icon="laptop" tone="pink" size="sm" className={styles.chatTile} />
-              {notice.app.name}
-            </span>
-          )}
-          <p className={styles.say}>{handoffSentence(notice, botName, t)}</p>
-          <Actions notice={notice} actions={actions} />
-          {actions.permissionCard && (
-            <PermissionResetPanel
-              platform={notice.platform}
-              reset={actions.reset}
-              variant="handoff"
-              showTrigger={false}
-              onOpenSettings={actions.openSettings}
-            />
-          )}
-          <Errors actions={actions} />
-          <p className={styles.meta}>{expiryText(notice, t)}</p>
-        </section>
+        <div tabIndex={-1} data-chat-awaiting="true">
+          <ActionCard
+            variant="chat"
+            tone="decision"
+            title={t("computerHandoff.titleBot", { name: botName })}
+            description={subtitleKey ? t(subtitleKey) : undefined}
+            icon={<IconTile icon="hand" tone="amber" size="sm" />}
+            headerEnd={
+              <span className={styles.pill} role="timer">
+                {remaining > 0
+                  ? t("computerHandoff.waitingTimer", { time: formatCountdown(remaining) })
+                  : t("computerHandoff.waiting", { name: botName })}
+              </span>
+            }
+            supplementary={
+              showResetTrigger ? (
+                <Button
+                  variant="ghost"
+                  aria-expanded={moreOpen}
+                  disabled={!actions.connected || actions.reset.busy}
+                  onClick={() => setMoreOpen((open) => !open)}
+                >
+                  {t("computerHandoff.more")}
+                  <Icon name="chevron" size={12} />
+                </Button>
+              ) : undefined
+            }
+            dismiss={{
+              label: t("computerHandoff.decline"),
+              disabled: actions.task.busy || !actions.connected,
+              onClick: () => actions.resolve("decline"),
+            }}
+            alternate={
+              actions.openSettings
+                ? {
+                    label: t("computerHandoff.openSettings"),
+                    disabled: !actions.connected,
+                    onClick: actions.openSettings,
+                  }
+                : undefined
+            }
+            primary={{
+              label: t(bringPrimary ? "computerHandoff.bringContinue" : "computerHandoff.continue"),
+              loading: actions.task.busy,
+              disabled: !actions.connected,
+              onClick: () => actions.resolve("continue"),
+            }}
+          >
+            {!isPermission(notice.message) && (
+              <span className={styles.app}>
+                <IconTile icon="laptop" tone="amber" size="sm" />
+                {notice.app.name}
+              </span>
+            )}
+            {actions.permissionCard ? (
+              <ol className={styles.steps}>
+                <li>
+                  <span className={styles.stepNum}>1</span>
+                  <span>{t("computerHandoff.step.open")}</span>
+                </li>
+                <li>
+                  <span className={styles.stepNum}>2</span>
+                  <span>{t("computerHandoff.step.enable")}</span>
+                </li>
+                <li>
+                  <span className={styles.stepNum}>3</span>
+                  <span>{t("computerHandoff.step.continue")}</span>
+                </li>
+              </ol>
+            ) : (
+              <p className={styles.say}>{handoffSentence(notice, botName, t)}</p>
+            )}
+            {moreOpen && showResetTrigger && (
+              <div className={styles.moreMenu}>
+                <Button
+                  variant="secondary"
+                  disabled={!actions.connected || actions.reset.busy}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    actions.reset.ask();
+                  }}
+                >
+                  <Icon name="refresh" size={14} />
+                  {t("computerUse.permission.reset")}
+                </Button>
+              </div>
+            )}
+            {actions.permissionCard && (
+              <PermissionResetPanel
+                platform={notice.platform}
+                reset={actions.reset}
+                variant="handoff"
+                showTrigger={false}
+                onOpenSettings={actions.openSettings}
+              />
+            )}
+            <Errors actions={actions} />
+            {!actions.permissionCard && <p className={styles.meta}>{expiryText(notice, t)}</p>}
+          </ActionCard>
+        </div>
       ) : (
         <HandoffResult notice={notice} />
       )}

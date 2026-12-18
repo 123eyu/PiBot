@@ -1,11 +1,12 @@
 import { type LiveRunActivity, runActivityText } from "@pibot/client-core";
 import { useEffect, useId, useRef, useState } from "react";
-import { Animated, StyleSheet, Text, View } from "react-native";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { Animated, Text, View } from "react-native";
+import { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useSharedText, useText } from "../../../runtime/context.tsx";
 import { useReducedMotion } from "../../../theme/motion.ts";
 import { usePageTint } from "../../../theme/page-tint.tsx";
 import { type } from "../../../theme/scale.ts";
+import { SvgFill } from "../../../theme/svg-fill.tsx";
 import { tintOf, withAlpha } from "../../../theme/tint.ts";
 import { useColors } from "../../../theme/use-theme.ts";
 
@@ -16,7 +17,7 @@ import { useColors } from "../../../theme/use-theme.ts";
 export function BubbleGradient({ wash }: { wash: string }) {
   const id = `bubble${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   return (
-    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
+    <SvgFill>
       <Defs>
         <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor={wash} stopOpacity={0} />
@@ -24,7 +25,7 @@ export function BubbleGradient({ wash }: { wash: string }) {
         </LinearGradient>
       </Defs>
       <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
-    </Svg>
+    </SvgFill>
   );
 }
 /** Three dots taking turns; still (all half-lit) under the system "reduce motion" setting. */

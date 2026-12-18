@@ -1,6 +1,7 @@
 import {
   AGENTS,
   type AgentAccountStatus,
+  type AgentBotSummary,
   type AgentDescriptor,
   type DetectedAgent,
   type KnownAgentId,
@@ -161,6 +162,14 @@ export function HostAgentsScreen() {
         writeAction.setError("hostAgentUnavailableError");
         void error;
       }
+    });
+  };
+
+  const revokeUnisolated = (bot: Pick<AgentBotSummary, "agentId" | "botId">) => {
+    void writeAction.run(async (signal) => {
+      await runtime.call("externalAgents.revokeUnisolated", bot, signal);
+      signal.throwIfAborted();
+      await load(false);
     });
   };
 
@@ -344,6 +353,29 @@ export function HostAgentsScreen() {
                   </ListCard>
                 );
               })}
+            </View>
+          </>
+        )}
+        {result?.supported && result.bots.some((bot) => bot.confirmedUnisolated) && (
+          <>
+            <SectionTitle title={t("hostAgentUnisolated")} />
+            <View style={{ gap: 10 }}>
+              {result.bots
+                .filter((bot) => bot.confirmedUnisolated)
+                .map((bot) => (
+                  <ListCard key={bot.botId} style={{ padding: 14, gap: 8 }}>
+                    <Text style={[type.caption, { color: colors.text }]}>{bot.name}</Text>
+                    <Button
+                      title={t(
+                        result.detection.isolation === "unisolated"
+                          ? "hostAgentRevokeUnisolated"
+                          : "hostAgentUseSandbox",
+                      )}
+                      disabled={!online || busy}
+                      onPress={() => revokeUnisolated({ agentId: bot.agentId, botId: bot.botId })}
+                    />
+                  </ListCard>
+                ))}
             </View>
           </>
         )}

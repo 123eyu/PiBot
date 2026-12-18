@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { useT } from "../../settings/context.ts";
 import { FolderPickerRow } from "./folder-picker-row.tsx";
+import { FolderSensitivityConfirmation } from "./folder-sensitivity-confirmation.tsx";
 import styles from "./folders.module.css";
 import { RunnerFolderBrowser } from "./runner-browser.tsx";
 import type { RunnerPickTarget } from "./runner-folders.ts";
@@ -32,6 +33,7 @@ export function FolderPicker({
   model,
   variant = "subtitle",
   inherit,
+  fullDraft = false,
   disabled,
   placement = "below",
   openRequest,
@@ -42,6 +44,7 @@ export function FolderPicker({
   /** `draft`: the new-topic line's four choices; `subtitle` / `field`: the full menu. */
   variant?: "subtitle" | "draft" | "field";
   inherit?: { name: string; active: boolean; select(): void };
+  fullDraft?: boolean;
   disabled?: boolean;
   placement?: "below" | "above";
   /** Changing this number opens the popover (a "folder unavailable" reply points here). */
@@ -57,6 +60,7 @@ export function FolderPicker({
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
+  const [clearing, setClearing] = useState<FolderEntry>();
   // Browsing a runner replaces the menu until a folder is picked or the user goes back.
   const [browsing, setBrowsing] = useState<{ runner: string; target: RunnerPickTarget }>();
   // The header line clips its overflow, so the popover lives on <body> at the trigger's position.
@@ -76,18 +80,29 @@ export function FolderPicker({
       const left = Math.max(16, Math.min(box.left - 8, window.innerWidth - width - 16));
       setPosition(
         placement === "above"
-          ? { left, width, bottom: window.innerHeight - box.top + 8 }
+          ? {
+              left,
+              width,
+              bottom: window.innerHeight - box.top + 8,
+              maxHeight: Math.max(0, box.top - 32),
+            }
           : { left, width, top: box.bottom + 8 },
       );
     };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
   }, [open, placement]);
+  // Repositioning while the list scrolls must preserve the user's focus.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: focus on first placement only.
   useLayoutEffect(() => {
     if (open && position)
       panel.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
-  }, [open, position]);
+  }, [open, !!position]);
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
@@ -158,6 +173,14 @@ export function FolderPicker({
       model={model}
       locked={locked}
       act={act}
+      toggleSensitive={
+        model.setSensitive && !model.failed && folder.id !== "home"
+          ? () => {
+              if (folder.sensitive) act(() => setClearing(folder))();
+              else model.setSensitive?.(folder.id, true);
+            }
+          : undefined
+      }
     />
   );
   const homeName = t(model.homeLabel ?? "folders.home");
@@ -191,6 +214,30 @@ export function FolderPicker({
           },
         )
       : null;
+  const draftChoices = (
+    <div className={styles.group}>
+      {inherit &&
+        item("inherit", t("folders.inherit", { name: inherit.name }), inherit.select, {
+          icon: ["folder", "amber"],
+          checked: inherit.active,
+        })}
+      {item("pick", t("folders.pickOther"), () => model.pick("only"), {
+        icon: ["search", "blue"],
+      })}
+      {runnerItem("only")}
+      {item("create", t("folders.create"), () => model.pick("only", true), {
+        icon: ["plus", "green"],
+      })}
+      {item("home", t("folders.useHome"), () => model.setOnly("home"), {
+        icon: ["home", "amber"],
+        checked:
+          !inherit?.active &&
+          model.primary.id === "home" &&
+          !model.readonly.length &&
+          !model.writable?.length,
+      })}
+    </div>
+  );
   return (
     <div ref={root} className={`${styles.anchor} ${styles[variant]}`}>
       <button
@@ -207,8 +254,10 @@ export function FolderPicker({
         onClick={() => (open ? close(true) : setOpen(true))}
       >
         <Icon name={model.primary.id === "home" ? "home" : "folder"} size={13} />
-        <span className={styles.triggerText}>{label}</span>
-        <Icon name="chevron" size={13} className={styles.chevron} />
+        <span className={styles.triggerText} data-folder-trigger-text>
+          {label}
+        </span>
+        <Icon name="chevron" size={13} className={styles.chevron} data-folder-trigger-chevron />
       </button>
       {open &&
         position &&
@@ -218,6 +267,7 @@ export function FolderPicker({
             id={id}
             role="dialog"
             aria-label={heading ?? t("folders.title")}
+            data-placement={placement}
             className={`${styles.panel} ${styles[variant]}`}
             style={position}
             onKeyDown={(event) => {
@@ -250,34 +300,12 @@ export function FolderPicker({
                   act(() => model.pickRunner?.(location, path, browsing.target))()
                 }
               />
-            ) : variant === "draft" ? (
-              <>
-                <div className={styles.group}>
-                  {inherit &&
-                    item("inherit", t("folders.inherit", { name: inherit.name }), inherit.select, {
-                      icon: ["folder", "amber"],
-                      checked: inherit.active,
-                    })}
-                  {item("pick", t("folders.pickOther"), () => model.pick("only"), {
-                    icon: ["search", "blue"],
-                  })}
-                  {runnerItem("only")}
-                  {item("create", t("folders.create"), () => model.pick("only", true), {
-                    icon: ["plus", "green"],
-                  })}
-                  {item("home", t("folders.useHome"), () => model.setOnly("home"), {
-                    icon: ["home", "amber"],
-                    checked:
-                      !inherit?.active &&
-                      model.primary.id === "home" &&
-                      !model.readonly.length &&
-                      !model.writable?.length,
-                  })}
-                </div>
-              </>
+            ) : variant === "draft" && !fullDraft ? (
+              draftChoices
             ) : (
               <>
                 <p className={styles.heading}>{heading ?? t("folders.title")}</p>
+                {fullDraft && draftChoices}
                 {/* Sub-headings only tell two lists apart; one list needs none. */}
                 {model.writable && model.readonly.length > 0 && (
                   <p className={styles.heading}>{t("folders.writableFolders")}</p>
@@ -382,6 +410,11 @@ export function FolderPicker({
                 {model.writable && model.writable.length >= MAX_WRITABLE_FOLDERS && (
                   <p className={styles.notice}>{t("folders.writableFull")}</p>
                 )}
+                {model.error && (
+                  <p role="alert" className={styles.notice}>
+                    {t(model.error)}
+                  </p>
+                )}
                 {footer}
                 <p className={styles.foot}>
                   {t(model.writable ? "folders.writableBoundary" : "folders.boundary")}
@@ -392,6 +425,16 @@ export function FolderPicker({
           // A modal <dialog> (the routine editor) is in the top layer; the popover must join it.
           trigger.current?.closest("dialog") ?? document.body,
         )}
+      {clearing && (
+        <FolderSensitivityConfirmation
+          name={clearing.name}
+          close={() => setClearing(undefined)}
+          confirm={() => {
+            if (!disabled && !locked) model.setSensitive?.(clearing.id, false);
+            setClearing(undefined);
+          }}
+        />
+      )}
       {model.error && !open && (
         <span className={styles.error} role="alert">
           {t(model.error)}

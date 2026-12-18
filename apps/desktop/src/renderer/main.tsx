@@ -1,6 +1,8 @@
+import { hostPlatform } from "@pibot/renderer-kit/platform";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "@pibot/ui/tokens.css";
+import "@pibot/ui/scrollbars.css";
 // The "Bot at work" glow, cursor and pill over the Bot browser picture.
 import "@pibot/ui/agent-overlay.css";
 import "./window-titlebar.css";
@@ -15,11 +17,19 @@ import { hasTitleStrip, WindowTitleBar } from "./features/window-titlebar/Window
 
 const element = document.getElementById("root");
 if (!element) throw new Error("Missing renderer root");
+const platform = hostPlatform();
+if (platform === "win32" || platform === "linux") {
+  document.documentElement.dataset.platform = platform;
+}
 const root = createRoot(element);
 const takeover = window.location.hash === "#browser-takeover";
+const quickAsk = window.location.hash === "#quick-ask";
 if (takeover) {
   const { TakeoverToolbar } = await import("@pibot/browser/ui");
   root.render(<TakeoverToolbar />);
+} else if (quickAsk) {
+  const { QuickAskSurface } = await import("./features/quick-ask/QuickAskSurface.tsx");
+  root.render(<QuickAskSurface />);
 } else {
   const strip = hasTitleStrip();
   if (strip) document.documentElement.dataset.titleStrip = "";

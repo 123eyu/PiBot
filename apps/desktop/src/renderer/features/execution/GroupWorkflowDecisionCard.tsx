@@ -1,11 +1,12 @@
 import {
   type GroupWorkflowDecision,
   GroupWorkflowDecisionSchema,
+  GroupWorkflowRecommendationSchema,
   type Message,
   RpcError,
 } from "@pibot/protocol";
 import { useNavigation, useRpc, useT } from "@pibot/renderer-kit";
-import { Button, IconTile } from "@pibot/ui";
+import { ActionCard, Button, IconTile } from "@pibot/ui";
 import { useChangesLink } from "@pibot/workspaces/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import cardStyles from "./chat-cards.module.css";
@@ -40,6 +41,7 @@ const reasonHelp = {
   agent_unavailable: "errors.agent_unavailable",
   agent_unconfirmed: "errors.agent_unconfirmed",
   agent_folder_required: "errors.agent_folder_required",
+  agent_wsl_path_unsupported: "errors.agent_wsl_path_unsupported",
   agent_version_incompatible: "errors.agent_version_incompatible",
   agent_failed: "errors.agent_failed",
   agent_quota: "errors.agent_quota",
@@ -67,16 +69,20 @@ export function GroupWorkflowDecisionCard({
   embedded?: boolean;
 }) {
   const usage = message.usage;
-  const parsed = GroupWorkflowDecisionSchema.safeParse(
-    usage && typeof usage === "object" && !Array.isArray(usage)
-      ? usage.groupWorkflowDecision
-      : undefined,
-  );
+  const payload = usage && typeof usage === "object" && !Array.isArray(usage) ? usage : undefined;
+  const parsed = GroupWorkflowDecisionSchema.safeParse(payload?.groupWorkflowDecision);
+  const suggested = GroupWorkflowRecommendationSchema.safeParse(
+    payload?.groupWorkflowRecommendedAction,
+  ).data;
   const { peer } = useRpc();
   const { openBotPanel } = useNavigation();
   const changesLink = useChangesLink();
   const t = useT();
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
+  const [choice, setChoice] = useState<{
+    messageId: string;
+    action: "retry" | "reassign" | "accept";
+  }>();
   const [owner, setOwner] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<"decisionError" | "stepActive">();
@@ -193,41 +199,58 @@ export function GroupWorkflowDecisionCard({
       if (!signal.aborted) setBusy(false);
     }
   };
-  return (
-    <section
-      className={
-        embedded
-          ? styles.embeddedDecision
-          : `${styles.inlineCard} ${styles.planCard} ${cardStyles.card} ${cardStyles.decision}`
-      }
-      aria-label={t("group.workflow.decisionTitle")}
-    >
-      <div className={styles.cardHead}>
-        {!embedded && <IconTile icon="warning" tone="amber" size="sm" />}
-        <b>{decision.title}</b>
-        {!decision.reviewSteps && (
-          <small>{t("group.workflow.attempt", { count: decision.attempt + 1 })}</small>
-        )}
-      </div>
-      <p className={embedded ? styles.embeddedText : undefined}>
-        {contextFull
-          ? t("group.workflow.contextFullHelp", {
-              files: decision.reading || t("group.workflow.contextFullFiles"),
-            })
-          : t(
-              decision.reviewSteps
-                ? "group.workflow.finalReviewHelp"
-                : decision.confirmationRequired
-                  ? "group.workflow.confirmationHelp"
-                  : (reasonHelp[decision.reasonCode as keyof typeof reasonHelp] ??
-                    "group.workflow.blockedHelp"),
-            )}
-      </p>
-      {decision.note && (
-        <small className={`${styles.planStep} ${styles.hint}`} title={decision.note}>
-          <span className={styles.planCount}>{decision.note}</span>
-        </small>
-      )}
+  const recommendation = finalReview
+    ? "accept"
+    : suggested === "accept" && decision.confirmationRequired
+      ? "accept"
+      : "retry";
+  const selection = choice?.messageId === message.id ? choice.action : recommendation;
+  const options = [
+    ...(!finalReview
+      ? [
+          {
+            action: "retry" as const,
+            label: t(
+              isMerge
+                ? "group.workflow.retryMerge"
+                : contextFull
+                  ? "group.workflow.retryNarrower"
+                  : "group.workflow.retry",
+            ),
+          },
+          {
+            action: "reassign" as const,
+            // Once a member is picked the choice names them: 「换 小审 来做」.
+            label: labels.get(owner)
+              ? t("group.workflow.assignNamed", { name: labels.get(owner) ?? "" })
+              : t("group.workflow.assignOther"),
+          },
+        ]
+      : []),
+    ...(decision.confirmationRequired || finalReview
+      ? [
+          {
+            action: "accept" as const,
+            label: t(finalReview ? "group.workflow.accept" : "group.workflow.reviewedAccept"),
+          },
+        ]
+      : []),
+  ];
+  const description = contextFull
+    ? t("group.workflow.contextFullHelp", {
+        files: decision.reading || t("group.workflow.contextFullFiles"),
+      })
+    : t(
+        finalReview
+          ? "group.workflow.finalReviewHelp"
+          : decision.confirmationRequired
+            ? "group.workflow.confirmationHelp"
+            : (reasonHelp[decision.reasonCode as keyof typeof reasonHelp] ??
+              "group.workflow.blockedHelp"),
+      );
+  const controls = (
+    <>
+      {decision.note && <p className={styles.hint}>{decision.note}</p>}
       {decision.reviewSteps && (
         <ul>
           {decision.reviewSteps.map((step) => (
@@ -240,67 +263,113 @@ export function GroupWorkflowDecisionCard({
           ))}
         </ul>
       )}
-      <div
-        className={embedded ? styles.embeddedActions : `${styles.cardHead} ${cardStyles.actions}`}
-      >
-        {decision.reasonCode?.startsWith("agent_") && (
-          <Button variant="secondary" onClick={() => openBotPanel(decision.ownerBotId, "agent")}>
+      <fieldset className={styles.decisionChoices}>
+        <legend>{t("group.workflow.decisionTitle")}</legend>
+        {options.map((option) => (
+          <label key={option.action}>
+            <input
+              type="radio"
+              name={message.id}
+              value={option.action}
+              checked={selection === option.action}
+              disabled={busy}
+              onChange={() => setChoice({ messageId: message.id, action: option.action })}
+            />
+            {option.label}
+            {option.action === recommendation && <small>{t("group.workflow.recommended")}</small>}
+          </label>
+        ))}
+        {selection === "reassign" && (
+          <select
+            aria-label={t("group.workflow.chooseOwner")}
+            value={owner}
+            disabled={busy}
+            onChange={(event) => setOwner(event.currentTarget.value)}
+          >
+            <option value="">{t("group.workflow.chooseOwner")}</option>
+            {members.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </fieldset>
+      {decision.reasonCode?.startsWith("agent_") && (
+        <details>
+          <summary>{t("approval.connectorDetails")}</summary>
+          <Button variant="ghost" onClick={() => openBotPanel(decision.ownerBotId, "agent")}>
             {t("externalAgents.profile.settings")}
           </Button>
-        )}
-        {decision.confirmationRequired && (
-          <Button variant="secondary" disabled={busy} onClick={() => void submit("accept")}>
-            {t("group.workflow.accept")}
-          </Button>
-        )}
-        {!decision.reviewSteps && (
-          <>
-            <Button variant="secondary" disabled={busy} onClick={() => void submit("retry")}>
-              {t(
-                isMerge
-                  ? "group.workflow.retryMerge"
-                  : contextFull
-                    ? "group.workflow.retryNarrower"
-                    : "group.workflow.retry",
-              )}
-            </Button>
-            {isMerge && changesLink && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => changesLink.open({ scope: "uncommitted" })}
-              >
-                {t("group.workflow.viewChanges")}
+        </details>
+      )}
+      {error && <p role="alert">{t(`group.workflow.${error}`)}</p>}
+      {membersError && selection === "reassign" && (
+        <p role="alert">{t("group.workflow.membersError")}</p>
+      )}
+    </>
+  );
+  const skip = !finalReview
+    ? { label: t("group.workflow.skip"), disabled: busy, onClick: () => void submit("skip") }
+    : undefined;
+  const changes =
+    !finalReview && changesLink
+      ? {
+          label: t("group.workflow.viewChanges"),
+          disabled: busy,
+          onClick: () => changesLink.open({ scope: "uncommitted" }),
+        }
+      : undefined;
+  const primary = {
+    label: t("group.workflow.confirmChoice"),
+    loading: busy,
+    disabled: busy || (selection === "reassign" && !owner),
+    onClick: () => void submit(selection),
+  };
+  return (
+    <section
+      className={embedded ? styles.embeddedDecision : styles.inlineCard}
+      aria-label={t("group.workflow.decisionTitle")}
+      data-chat-awaiting
+      tabIndex={-1}
+    >
+      {embedded ? (
+        <>
+          <b>{decision.title}</b>
+          <p className={styles.embeddedText}>{description}</p>
+          {controls}
+          <div className={styles.embeddedActions}>
+            {skip && (
+              <Button variant="ghost" disabled={skip.disabled} onClick={skip.onClick}>
+                {skip.label}
               </Button>
             )}
-            <Button variant="secondary" disabled={busy} onClick={() => void submit("skip")}>
-              {t("group.workflow.skip")}
+            {changes && (
+              <Button variant="secondary" disabled={changes.disabled} onClick={changes.onClick}>
+                {changes.label}
+              </Button>
+            )}
+            <Button loading={primary.loading} disabled={primary.disabled} onClick={primary.onClick}>
+              {primary.label}
             </Button>
-            <select
-              aria-label={t("group.workflow.chooseOwner")}
-              value={owner}
-              disabled={busy}
-              onChange={(event) => setOwner(event.currentTarget.value)}
-            >
-              <option value="">{t("group.workflow.chooseOwner")}</option>
-              {members.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {labels.get(member.id)}
-                </option>
-              ))}
-            </select>
-            <Button
-              variant="secondary"
-              disabled={busy || !owner}
-              onClick={() => void submit("reassign")}
-            >
-              {t("group.workflow.reassign")}
-            </Button>
-          </>
-        )}
-      </div>
-      {error && <p role="alert">{t(`group.workflow.${error}`)}</p>}
-      {membersError && <p role="alert">{t("group.workflow.membersError")}</p>}
+          </div>
+        </>
+      ) : (
+        <ActionCard
+          title={decision.title}
+          description={description}
+          tone="decision"
+          icon={<IconTile icon="warning" tone="amber" size="sm" />}
+          headerEnd={
+            !finalReview ? t("group.workflow.attempt", { count: decision.attempt + 1 }) : undefined
+          }
+          dismiss={skip}
+          alternate={changes}
+          primary={primary}
+        >
+          {controls}
+        </ActionCard>
+      )}
     </section>
   );
 }

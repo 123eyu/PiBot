@@ -38,6 +38,7 @@ import type { Port } from "@pibot/protocol-base";
 import { z } from "zod";
 import { desktopNetworkHint } from "./network-hint.ts";
 import type { EndpointIdentity, RemoteLinkPort } from "./port.ts";
+import { watchResumablePresence } from "./presence.ts";
 import { connectPairedRunner, pairRunner } from "./runner.ts";
 import { type LinkNetwork, openRoom, RoomClosedError } from "./socket.ts";
 
@@ -397,6 +398,11 @@ export function createRemoteLink(
     let room: Awaited<ReturnType<typeof openRoom>> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let rotated = false;
+    // `signal` ends the opening only. An open room may outlive the session that opened it: a
+    // restarted phone's handshake moves the room to the next session.
+    const cancelOpening = () => lifetime.abort();
+    signal.addEventListener("abort", cancelOpening, { once: true });
+    if (signal.aborted) cancelOpening();
     try {
       const ticket = roomTicket(value.bytes, period);
       room = await openRoom(
@@ -404,7 +410,7 @@ export function createRemoteLink(
         input.relayUrl,
         ticket,
         "desktop",
-        AbortSignal.any([signal, lifetime.signal]),
+        AbortSignal.any([input.signal, lifetime.signal]),
         reportPhase ? input.onPhase : undefined,
         { heartbeatMs: 20_000 },
       );
@@ -447,6 +453,7 @@ export function createRemoteLink(
       if (rotated && !signal.aborted) throw new RoomClosedError("room_rotation");
       throw error;
     } finally {
+      signal.removeEventListener("abort", cancelOpening);
       value.bytes.fill(0);
     }
   };
@@ -592,12 +599,7 @@ export function createRemoteLink(
         onDirectFailure: (listener) => resumable.onDirectFailure(listener),
         latency: () => resumable.latency(),
         onLatency: (listener) => resumable.onLatency(listener),
-        onPresence(listener) {
-          listener(!resumable.closed.aborted);
-          const off = () => listener(false);
-          resumable.closed.addEventListener("abort", off, { once: true });
-          return () => resumable.closed.removeEventListener("abort", off);
-        },
+        onPresence: (listener) => watchResumablePresence(resumable, listener),
         close: (reason) => resumable.close(reason),
       };
     }

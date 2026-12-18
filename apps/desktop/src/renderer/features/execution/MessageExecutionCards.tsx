@@ -3,6 +3,7 @@ import type { Message } from "@pibot/protocol";
 import { useRpc, useT } from "@pibot/renderer-kit";
 import { Button, Chip, Icon, IconTile } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
+import { ConfirmExecutionStop } from "./ConfirmExecutionStop.tsx";
 import cardStyles from "./chat-cards.module.css";
 import styles from "./execution.module.css";
 import { GroupWorkflowDecisionCard } from "./GroupWorkflowDecisionCard.tsx";
@@ -16,14 +17,14 @@ function ExecutionCards({ message, cards }: { message: Message; cards: ReplyCard
     { peer } = useRpc(),
     t = useT();
   const [stopping, setStopping] = useState<string>(),
-    [error, setError] = useState(false);
+    [stopError, setStopError] = useState<string>();
   const lifetime = useRef<AbortController | undefined>(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: replacing the peer or source run cancels in-flight Stop receipts.
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     setStopping(undefined);
-    setError(false);
+    setStopError(undefined);
     return () => controller.abort();
   }, [peer, message.botId, message.runId]);
   if (
@@ -106,15 +107,13 @@ function ExecutionCards({ message, cards }: { message: Message; cards: ReplyCard
               <Icon name="chevronRight" size={14} />
             </button>
             {["queued", "running"].includes(task.status) && (
-              <Button
-                variant="ghost"
-                className={styles.childAction}
-                disabled={!peer || !!stopping}
-                onClick={() => {
+              <ConfirmExecutionStop
+                task
+                onStop={() => {
                   const signal = lifetime.current?.signal;
                   if (!peer || !signal || signal.aborted) return;
                   setStopping(task.id);
-                  setError(false);
+                  setStopError(undefined);
                   void peer
                     .call(
                       "execution.tasks.cancel",
@@ -128,25 +127,26 @@ function ExecutionCards({ message, cards }: { message: Message; cards: ReplyCard
                       () => {
                         if (!signal.aborted) {
                           setStopping(undefined);
-                          setError(true);
+                          setStopError(task.id);
                         }
                       },
                     );
                 }}
-              >
-                {t("execution.stopTask")}
-              </Button>
+                trigger={(confirm) => (
+                  <Button
+                    variant="ghost"
+                    className={styles.childAction}
+                    disabled={!peer || !!stopping}
+                    onClick={confirm}
+                  >
+                    {t(stopError === task.id ? "common.retry" : "execution.stopTask")}
+                  </Button>
+                )}
+              />
             )}
           </div>
         ))}
-        {error && (
-          <p role="alert">
-            {t("execution.loadError")}{" "}
-            <Button variant="ghost" onClick={() => workspace.open(topic?.botId)}>
-              {t("agentWork.inSidePane")}
-            </Button>
-          </p>
-        )}
+        {stopError && <p role="alert">{t("execution.stopTaskFailed")}</p>}
       </section>
     </>
   );

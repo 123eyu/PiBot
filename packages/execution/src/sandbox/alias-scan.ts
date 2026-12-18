@@ -161,6 +161,13 @@ export async function scanCommandAliases(
   for (const root of roots) {
     const canonical = await scan.budget.read(() => filesystem.realpath(root));
     if (visited.has(canonical)) continue;
+    // An approval may open a single existing file: it holds nothing to scan, only its own names.
+    const info = await scan.budget.read(() => filesystem.lstat(canonical, { bigint: true }));
+    if (info.isFile()) {
+      visited.add(canonical);
+      if (info.nlink > 1n) aliases.push(canonical);
+      continue;
+    }
     const queue: (Directory | undefined)[] = [await identifyDirectory(canonical, scan)];
     visited.add(canonical);
     for (let cursor = 0; cursor < queue.length; cursor++) {

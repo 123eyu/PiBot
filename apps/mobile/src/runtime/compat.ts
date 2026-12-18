@@ -8,7 +8,10 @@ export interface DesktopAbout {
   computerId: string;
   version?: string;
   level?: number;
+  preflightSelection?: true;
   platform?: MethodResults["app.about"]["platform"];
+  /** False when the computer's "Show work details" is off. */
+  showRunReceipts?: false;
 }
 export type CompatNotice = "update_phone" | "update_desktop";
 

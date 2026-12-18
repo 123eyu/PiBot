@@ -25,7 +25,7 @@ const STATUS_TONES = {
   unsupported: undefined,
 } as const;
 
-export function BrowserSettings() {
+export function BrowserSettings({ onIssuesChange }: { onIssuesChange?(count: number): void }) {
   const { peer } = useRpc();
   const t = useT();
   const task = useTask();
@@ -81,6 +81,15 @@ export function BrowserSettings() {
   };
   const registration = status?.preference === "user" ? status.registration : undefined;
   const extension: ExtensionState = status?.extension ?? "unsupported";
+  const extensionIssue =
+    status?.preference === "user" &&
+    (extension === "not_installed" ||
+      status.needsApproval ||
+      registration === "registration_failed" ||
+      registration === "other_instance");
+  useEffect(() => {
+    onIssuesChange?.(Number(Boolean(extensionIssue)));
+  }, [extensionIssue, onIssuesChange]);
   const extensionLabel = {
     connected: t("settings.browserExtensionStatus.connected"),
     installed: t("settings.browserExtensionStatus.installed"),
@@ -95,12 +104,7 @@ export function BrowserSettings() {
       <TaskStatus task={task} />
       <SettingsSection title={t("settings.browserSection")}>
         <SettingsRow
-          icon="globe"
-          tone="blue"
-          label={t("settings.browserDefault")}
-          note={browserName}
-        />
-        <SettingsRow
+          id="settings-browser-extension"
           icon="plug"
           tone="teal"
           label={t("settings.browserExtension")}
@@ -163,7 +167,23 @@ export function BrowserSettings() {
             )}
           </SettingsRow>
         )}
-        <SettingsRow icon="shield" tone="violet" label={t("settings.browserPreference")}>
+      </SettingsSection>
+      <SettingsSection>
+        <SettingsRow
+          icon="globe"
+          tone="blue"
+          label={t("settings.browserDefault")}
+          note={browserName}
+        />
+        <SettingsRow
+          id="settings-browser-mode"
+          icon="shield"
+          tone="violet"
+          label={t("settings.browserPreference")}
+          note={t(
+            status?.preference === "bot" ? "settings.browser.botOnly" : "settings.browser.fallback",
+          )}
+        >
           <SegmentedControl
             label={t("settings.browserPreference")}
             disabled={disabled}

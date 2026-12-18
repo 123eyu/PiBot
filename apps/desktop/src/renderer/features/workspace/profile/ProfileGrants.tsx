@@ -132,6 +132,26 @@ export function Grants({ botId, groupId }: { botId?: string; groupId?: string })
       return connectorNames.get(scope.connectorId) ?? grantLabel(grant, t);
     if ((scope.kind === "programs" || scope.kind === "workplace") && scope.topicId)
       return grantLabel(grant, t);
+    if (scope.kind === "project_trust") {
+      const label = BOT_HOME.test(scope.root) ? t("folders.home") : shortPath(scope.root);
+      return t("permissions.projectTrustScope", { root: label });
+    }
+    if (scope.kind === "account_cli_read") {
+      const label = BOT_HOME.test(scope.root) ? t("folders.home") : shortPath(scope.root);
+      return t("permissions.accountCliReadScope", { program: scope.program, root: label });
+    }
+    if (scope.kind === "docker_project") {
+      const label = BOT_HOME.test(scope.root) ? t("folders.home") : shortPath(scope.root);
+      return t("permissions.dockerProjectScope", { root: label });
+    }
+    if (scope.kind === "outside_command") {
+      const label = BOT_HOME.test(scope.root) ? t("folders.home") : shortPath(scope.root);
+      return t("permissions.outsideCommandScope", { command: scope.shape, root: label });
+    }
+    if (scope.kind === "outside_tls") {
+      const label = BOT_HOME.test(scope.root) ? t("folders.home") : shortPath(scope.root);
+      return t("permissions.outsideTlsScope", { program: scope.program, root: label });
+    }
     const path =
       scope.kind === "folder" ? scope.path : scope.kind === "workplace" ? scope.root : "";
     if (path) {

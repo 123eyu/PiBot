@@ -1,8 +1,10 @@
 // Own the headless brain and its exclusive data-directory claim.
-import { lstat, mkdir, open, realpath, unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { link, lstat, mkdir, open, realpath, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { startBrain } from "@pibot/brain-app";
 import type { ExecutionTarget } from "@pibot/execution";
+import { requireContainerVolume } from "@pibot/execution/container-volume";
 import { sameFile } from "@pibot/execution/file-identity";
 import type { ExecutionLocationTarget } from "@pibot/protocol";
 import { createPeer, Events, Methods, type Peer } from "@pibot/protocol";
@@ -17,10 +19,36 @@ export class HeadlessError extends Error {
   }
 }
 
-/** A stale claim is reclaimed only when its PID is gone and its control socket is silent. */
-async function claimDirectory(dataDir: string) {
+async function writeClaimFile(path: string, body: string) {
+  const file = await open(path, "wx", 0o600);
+  try {
+    await file.writeFile(body);
+    await file.sync();
+    return await file.stat({ bigint: true });
+  } finally {
+    await file.close();
+  }
+}
+
+async function writeContainerClaim(path: string, body: string) {
+  const staging = `${path}.${randomUUID()}.tmp`;
+  try {
+    // Publish only after the metadata is complete, so a killed process never leaves a half claim.
+    const identity = await writeClaimFile(staging, body);
+    await link(staging, path);
+    return identity;
+  } finally {
+    await unlink(staging).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+    });
+  }
+}
+
+/** Recover only a dead owner's claim and retain exclusive ownership throughout startup. */
+async function claimDirectory(dataDir: string, container: boolean) {
   if (appDataDirReason(dataDir)) throw new HeadlessError("app_data_dir");
-  await mkdir(dataDir, { recursive: true, mode: 0o700 });
+  if (container) await requireContainerVolume(dataDir);
+  else await mkdir(dataDir, { recursive: true, mode: 0o700 });
   const root = await realpath(dataDir);
   try {
     await lstat(join(root, "background-runtime", "owner.json"));
@@ -29,24 +57,20 @@ async function claimDirectory(dataDir: string) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const path = join(root, "headless-owner.lock");
-  const claim = () => open(path, "wx", 0o600);
-  const file = await claim()
+  const body = JSON.stringify({
+    pid: process.pid,
+    version: 1,
+    ...(container ? { container } : {}),
+  });
+  const claim = () => (container ? writeContainerClaim(path, body) : writeClaimFile(path, body));
+  const identity = await claim()
     .catch(async (error: NodeJS.ErrnoException) => {
-      if (error.code !== "EEXIST" || !(await removeStaleClaim(root, path))) throw error;
+      if (error.code !== "EEXIST" || !(await removeStaleClaim(root, path, container))) throw error;
       return claim();
     })
     .catch(() => {
       throw new HeadlessError("data_dir_busy");
     });
-  const identity = await (async () => {
-    try {
-      await file.writeFile(JSON.stringify({ pid: process.pid, version: 1 }));
-      await file.sync();
-      return await file.stat({ bigint: true });
-    } finally {
-      await file.close();
-    }
-  })();
   const release = async () => {
     const current = await lstat(path, { bigint: true });
     if (!sameFile(current, identity) || !current.isFile())
@@ -69,6 +93,8 @@ export interface Headless {
 export function createHeadless(
   dataDir: string,
   options?: {
+    /** Docker serving must prove it holds the volume-wide lock before reclaiming its data. */
+    container?: boolean;
     /** Set only by the dedicated stdio ACP entry; callers cannot set this via RPC. */
     requestSource?: "acp";
     prepare?: (
@@ -92,7 +118,7 @@ export function createHeadless(
   let stopped: Promise<void> | undefined;
   let closing = false;
   const ready = (async () => {
-    const claimed = await claimDirectory(resolve(dataDir));
+    const claimed = await claimDirectory(resolve(dataDir), options?.container === true);
     release = claimed.release;
     if (closing) return;
     let prepared: Partial<Parameters<typeof startBrain>[0]>;
@@ -126,6 +152,7 @@ export function createHeadless(
       dataDir: claimed.root,
       version: "cli",
       platform: process.platform,
+      ...(process.env.PIBOT_STALL_DETECT === "1" ? { stallDetect: true } : {}),
       ...prepared,
     });
   })();

@@ -50,7 +50,7 @@ export const autoCheckZh = {
   "autoCheck.proposal.intro":
     "保存后，在这个文件夹里改完代码会自动运行这些命令，照常经过运行命令的审批。",
   "autoCheck.proposal.accept": "保存并检查",
-  "autoCheck.proposal.decline": "不用",
+  "autoCheck.proposal.decline": "不用了",
   "autoCheck.proposal.accepted": "已保存，以后改完代码会自动检查。",
   "autoCheck.proposal.declined": "这个文件夹不自动检查，可以在 Bot 资料里改。",
   "autoCheck.proposal.closed": "这张卡已经处理过了。",

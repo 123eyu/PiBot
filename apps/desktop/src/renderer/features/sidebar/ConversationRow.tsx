@@ -1,7 +1,9 @@
+import { UnisolatedBadge } from "@pibot/external-agents/ui";
 import type { AgentErrorCode, Bot, Group, SidebarEntry } from "@pibot/protocol";
 import { BotAvatar, botAvatarLook, groupColor, useSettings, useT } from "@pibot/renderer-kit";
 import { GroupAvatar, Icon } from "@pibot/ui";
 import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { contextMenuPoint } from "../workspace/profile/use-menu-popover.ts";
 import { AgentAccountBadge } from "./AgentAccountBadge.tsx";
 import { firstSentence, messagePreview } from "./preview.ts";
 import styles from "./sidebar.module.css";
@@ -50,6 +52,23 @@ export function ConversationRow({
   const t = useT();
   const { language } = useSettings();
   const name = bot?.name ?? group?.name ?? "";
+  const previewText =
+    activity && status !== "waiting"
+      ? activity
+      : status
+        ? t(
+            status === "waiting"
+              ? "workspace.inbox"
+              : status === "queued"
+                ? "workspace.queued"
+                : "workspace.running",
+          )
+        : group?.paused
+          ? // Maintainers 2026-11-20: a paused group says so instead of its last message.
+            t("workspace.groupPaused")
+          : failed
+            ? t("workspace.failedPreview", { reason: firstSentence(t(`errors.${failed}`)) })
+            : messagePreview(preview);
   const [value, setValue] = useState(name);
   const input = useRef<HTMLInputElement>(null);
   const cancelled = useRef(false);
@@ -81,13 +100,14 @@ export function ConversationRow({
         onClick={open}
         onContextMenu={(event) => {
           event.preventDefault();
-          menu({ x: event.clientX, y: event.clientY, opener: event.currentTarget });
+          const opener = event.currentTarget;
+          menu({ ...contextMenuPoint(opener, event.clientX, event.clientY), opener });
         }}
         onKeyDown={(event) => {
           if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
             event.preventDefault();
-            const rect = event.currentTarget.getBoundingClientRect();
-            menu({ x: rect.left, y: rect.bottom, opener: event.currentTarget });
+            const opener = event.currentTarget;
+            menu({ ...contextMenuPoint(opener), opener });
           }
         }}
       >
@@ -108,6 +128,9 @@ export function ConversationRow({
               size={44}
               state={status === "waiting" ? "waiting" : status === "running" ? "working" : "idle"}
             />
+          )}
+          {bot?.kind === "agent" && (
+            <UnisolatedBadge botId={bot.id} compact className={styles.isolationBadge} />
           )}
           {bot?.isMain && (
             <span className={styles.mainBadge} role="img" aria-label={t("sidebar.mainBot")}>
@@ -149,32 +172,20 @@ export function ConversationRow({
           {bot?.kind === "agent" && (
             <AgentAccountBadge botId={bot.id} className={styles.accountBadge} />
           )}
-          <span
-            className={
-              status === "waiting" || (!status && group?.paused)
-                ? styles.waiting
-                : !status && failed
-                  ? styles.failed
-                  : undefined
-            }
-          >
-            {activity && status !== "waiting"
-              ? activity
-              : status
-                ? t(
-                    status === "waiting"
-                      ? "workspace.inbox"
-                      : status === "queued"
-                        ? "workspace.queued"
-                        : "workspace.running",
-                  )
-                : group?.paused
-                  ? // Maintainers 2026-11-20: a paused group says so instead of its last message.
-                    t("workspace.groupPaused")
-                  : failed
-                    ? t("workspace.failedPreview", { reason: firstSentence(t(`errors.${failed}`)) })
-                    : messagePreview(preview)}
-          </span>
+          {/* Omit the preview line when empty so single-line rows stay vertically centred beside the avatar. */}
+          {previewText && (
+            <span
+              className={
+                status === "waiting" || (!status && group?.paused)
+                  ? styles.waiting
+                  : !status && failed
+                    ? styles.failed
+                    : undefined
+              }
+            >
+              {previewText}
+            </span>
+          )}
         </span>
       </button>
       {editing && (

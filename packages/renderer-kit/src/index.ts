@@ -21,6 +21,7 @@ export * from "./widgets/bot-avatar.tsx";
 export { default as botPanelStyles } from "./widgets/bot-panel.module.css";
 export * from "./widgets/date-field.tsx";
 export * from "./widgets/folders/folder-picker.tsx";
+export * from "./widgets/folders/folder-sensitivity-confirmation.tsx";
 export * from "./widgets/folders/runner-folders.ts";
 export * from "./widgets/folders/selection.ts";
 export { KeychainErrorCard } from "./widgets/KeychainErrorCard.tsx";
@@ -33,6 +34,7 @@ export {
   keychainPlatform,
   keychainShortKey,
 } from "./widgets/keychain-error.ts";
+export * from "./widgets/layout-hints.tsx";
 export * from "./widgets/model-options.ts";
 export { normalizedThinking } from "./widgets/normalized-thinking.ts";
 export { PopupMenu } from "./widgets/PopupMenu.tsx";

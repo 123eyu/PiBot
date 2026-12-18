@@ -122,9 +122,11 @@ function took(ms: number, t: ReturnType<typeof useT>) {
 export const ChatNoticeLine = memo(function ChatNoticeLine({
   notice,
   botName,
+  onBrowserRetry,
 }: {
   notice: ChatNotice;
   botName: string | undefined;
+  onBrowserRetry?: () => void;
 }) {
   const t = useT();
   const navigation = useNavigation();
@@ -171,9 +173,9 @@ export const ChatNoticeLine = memo(function ChatNoticeLine({
       </p>
     );
   if (notice.kind === "browser_extension" && notice.reason === "not_responding")
-    return <BrowserExtensionReconnectLine notice={notice} />;
+    return <BrowserExtensionReconnectLine notice={notice} onRetry={onBrowserRetry} />;
   if (notice.kind === "browser_extension" && notice.reason === "dialog_open")
-    return <BrowserExtensionDialogLine notice={notice} />;
+    return <BrowserExtensionDialogLine notice={notice} onRetry={onBrowserRetry} />;
   if (notice.kind === "browser_extension" && notice.reason)
     return <BrowserExtensionUpdateLine notice={notice} />;
   if (notice.kind === "browser_extension") return <BrowserExtensionInstallCard notice={notice} />;
@@ -185,7 +187,7 @@ export const ChatNoticeLine = memo(function ChatNoticeLine({
       reason === "linux_socat_missing" ||
       reason === "linux_userns_restricted"
     )
-      return <CommandProtectionCard reason={reason} />;
+      return <CommandProtectionCard reason={reason} className={styles.noticeCard} />;
     return (
       <section className={approvalStyles.approval} aria-label={t("office.convertHelp.title")}>
         <header>
@@ -293,12 +295,19 @@ const HandBackLine = memo(function HandBackLine({
 export function ChatNoticeLines({
   notices,
   botName,
+  onBrowserRetry,
 }: {
   notices: ChatNotice[] | undefined;
   botName(botId: string): string | undefined;
+  onBrowserRetry?: () => void;
 }) {
   if (!notices?.length) return null;
   return notices.map((notice) => (
-    <ChatNoticeLine key={notice.id} notice={notice} botName={botName(notice.botId)} />
+    <ChatNoticeLine
+      key={notice.id}
+      notice={notice}
+      botName={botName(notice.botId)}
+      onBrowserRetry={onBrowserRetry}
+    />
   ));
 }

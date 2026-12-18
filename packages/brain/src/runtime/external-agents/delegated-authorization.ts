@@ -1,9 +1,7 @@
-import { isAbsolute } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
-import { isSharedTempItem, type SandboxBlock, type SandboxBlockKind } from "@pibot/execution";
+import type { SandboxBlock } from "@pibot/execution";
 import {
   applyWindowsCommandConsent,
-  applyYolo,
   explainPolicyResult,
   type PolicyResult,
   WINDOWS_READ_ONLY,
@@ -16,9 +14,10 @@ import { auditAutoAllow } from "../../core/auto-allow.ts";
 import type { ToolRunContext } from "../../core/local-types.ts";
 import { runYolo } from "../../core/yolo.ts";
 import type { LocalService } from "../../local-service.ts";
-import { prepareTool } from "../tools/local-prepare.ts";
+import { approvedUnchanged, prepareTool, toolFingerprint } from "../tools/local-prepare.ts";
 import { SandboxBlockRegistry } from "../tools/outside-sandbox.ts";
 import { markSandboxRerun, recordSandboxNotices } from "../tools/sandbox-notices.ts";
+import { refuseDelegated, requiresOutsideExecution } from "./delegated-boundary.ts";
 
 export interface DelegatedDecision {
   allowed: boolean;
@@ -55,70 +54,80 @@ export async function authorizeDelegatedAction(
   context: ToolRunContext,
   call: LocalToolCall,
   options: {
-    /** Windows: no sandbox around the agent; a command can never be allowed silently. */
+    /** No Pi Bot sandbox around the agent; a command cannot be allowed silently. */
     unisolated: boolean;
     /** Managed Codex asks for commands even when ordinary read-only calls would pass. */
     confirmReadOnlyCommand?: boolean;
     signal: AbortSignal;
     title(language: "zh" | "en"): string;
+    inspectOnly?: boolean;
+    allowRemember?: boolean;
     /** The delegating Bot's run, whose topic shows the card (see `cardScope`). */
     cardContext?: ToolRunContext;
   },
 ): Promise<DelegatedDecision> {
   const { signal } = options;
-  const judge = async (): Promise<PolicyResult> => {
-    const result = await judgeOnce();
-    // "Allow this round" for the category, with YOLO's exceptions (the conversation's own YOLO
-    // was already applied while preparing).
-    if (
-      result.decision !== "ask" ||
-      !local.approvals.runAllows(context, local.approvals.cardCategory(call, result))
-    )
-      return result;
-    const applied = applyYolo(result, true);
-    return applied.decision === "allow" ? applied : result;
-  };
-  const judgeOnce = async (): Promise<PolicyResult> => {
-    const prepared = await prepareTool(local, { ...context, signal }, call, signal);
-    if (
-      options.confirmReadOnlyCommand &&
-      !options.unisolated &&
-      call.tool === "run_command" &&
-      prepared.result.decision === "allow" &&
-      prepared.result.reason === "readonly_command"
-    ) {
-      const asks = explainPolicyResult(
-        { ...prepared.result, decision: "ask", reason: "permission_ask" },
-        "level",
-        "permission_ask",
-      );
-      return applyYolo(asks, runYolo(local, context));
-    }
-    if (!options.unisolated || call.tool !== "run_command" || prepared.result.decision === "deny")
-      return prepared.result;
-    if (prepared.result.reason === WINDOWS_READ_ONLY) {
-      // The ACP agent owns the shell and its startup state. The native PowerShell proof
-      // does not describe that process.
-      return explainPolicyResult(
-        { ...prepared.result, decision: "ask", reason: WINDOWS_REQUIRES_APPROVAL },
-        "boundary",
-        WINDOWS_REQUIRES_APPROVAL,
-      );
-    }
-    const consent =
-      runYolo(local, context) &&
-      new SettingsRepo(local.deps.db).get().yoloUnisolatedCommands === true;
-    if (local.deps.platform === "win32")
-      return applyWindowsCommandConsent(prepared.result, consent);
-    return applyYolo(
-      explainPolicyResult(
-        { ...prepared.result, decision: "ask", reason: "windows_unisolated", canRemember: false },
-        "boundary",
-        "windows_unisolated",
-      ),
-      consent,
-      { unisolatedCommands: true },
+  const judge = async () => {
+    const prepared = await prepareTool(
+      local,
+      { ...context, signal, delegatedHumanApproval: true },
+      call,
+      signal,
     );
+    let result = prepared.result;
+    if (options.unisolated && new SettingsRepo(local.deps.db).get().strictSandbox)
+      result = refuseDelegated(result, "outside_sandbox_strict");
+    if (result.decision !== "deny" && requiresOutsideExecution(result))
+      result = refuseDelegated(result, "agent_isolation_required");
+    if (result.decision !== "deny" && call.tool === "run_command") {
+      if (options.unisolated && result.reason === WINDOWS_READ_ONLY) {
+        result = explainPolicyResult(
+          { ...result, decision: "ask", reason: WINDOWS_REQUIRES_APPROVAL },
+          "boundary",
+          WINDOWS_REQUIRES_APPROVAL,
+        );
+      } else if (options.unisolated) {
+        result =
+          local.deps.platform === "win32"
+            ? applyWindowsCommandConsent(result, false)
+            : explainPolicyResult(
+                {
+                  ...result,
+                  decision: "ask",
+                  reason: "external_agent_unisolated",
+                  canRemember: false,
+                },
+                "boundary",
+                "external_agent_unisolated",
+              );
+      } else if (
+        options.confirmReadOnlyCommand &&
+        result.decision === "allow" &&
+        result.reason === "readonly_command"
+      ) {
+        result = explainPolicyResult(
+          { ...result, decision: "ask", reason: "permission_ask" },
+          "level",
+          "permission_ask",
+        );
+      }
+    }
+    const scope = result.grantScope;
+    // Keep the ordinary exact policy scopes. A broad web-read grant, an external folder,
+    // or a command without a topic or with network access cannot be remembered here.
+    const canRemember =
+      options.allowRemember !== false &&
+      !options.unisolated &&
+      !options.cardContext &&
+      (scope?.kind === "domain" ||
+        (scope?.kind === "folder" && !!result.path?.root) ||
+        (scope?.kind === "workplace" && !!scope.topicId) ||
+        (scope?.kind === "programs" && !!scope.topicId && result.analysis?.network === false));
+    if (!canRemember) {
+      result = { ...result, canRemember: false };
+      delete result.grantScope;
+    }
+    return { prepared, result };
   };
   const decided = (result: PolicyResult): DelegatedDecision | undefined => {
     if (result.decision === "deny") return { allowed: false, reason: result.reason };
@@ -128,48 +137,57 @@ export async function authorizeDelegatedAction(
     }
     return undefined;
   };
-  // Settled without a card: no need to wait behind a card that is open.
-  const settled = decided(await judge());
+  if (options.inspectOnly) {
+    const { result } = await judge();
+    return { allowed: result.decision !== "deny", reason: result.reason };
+  }
+  // Settled without a card: no need to wait behind another request.
+  const settled = decided((await judge()).result);
   if (settled) return settled;
-  let answeredByYolo = false;
   const isolation =
     options.unisolated && call.tool === "run_command" && local.deps.platform === "win32"
       ? { available: false, reason: "windows_unisolated" }
       : { available: !options.unisolated };
-  const scope = cardScope(context, options.cardContext, signal);
-  const status = await queuedCard(local, scope, async () => {
-    // Judged again after the wait: the earlier card's answer (allow this round, a remembered
-    // grant) may already settle this request.
-    const result = await judge();
-    const now = decided(result);
-    if (now) return now;
-    return local.approvals.request(
+  const scope = {
+    ...cardScope(context, options.cardContext, signal),
+    auditSource: "external_agent" as const,
+    delegatedHumanApproval: true as const,
+  };
+  return queuedCard(local, scope, async () => {
+    const { prepared, result } = await judge();
+    const alreadyDecided = decided(result);
+    if (alreadyDecided) return alreadyDecided;
+    const fingerprint = toolFingerprint(prepared);
+    const evaluate = async () => {
+      const next = await judge();
+      if (next.result.decision === "deny") return next.result;
+      if (!approvedUnchanged(next.prepared, prepared, fingerprint))
+        return refuseDelegated(next.result, "changed");
+      return next.result;
+    };
+    const status = await local.approvals.request(
       scope,
       call,
-      options.cardContext ? { ...result, canRemember: false } : result,
+      result,
       isolation,
-      judge,
+      evaluate,
+      undefined,
+      undefined,
       undefined,
       {
-        requested() {},
-        resolved: (_approval, by) => {
-          answeredByYolo = by === "yolo";
-        },
+        title: options.title,
+        facts: requestedFacts(call, result),
+        ...ownTurnWait(context, options.cardContext),
       },
-      undefined,
-      { title: options.title, facts: requestedFacts(call, result) },
     );
+    if (status !== "allowed") return { allowed: false, reason: status };
+    scope.signal.throwIfAborted();
+    const current = await evaluate();
+    scope.signal.throwIfAborted();
+    return current.decision === "deny"
+      ? { allowed: false, reason: current.reason }
+      : { allowed: true, reason: "approved" };
   });
-  if (typeof status !== "string") return status;
-  if (
-    status === "allowed" &&
-    options.unisolated &&
-    local.deps.platform === "win32" &&
-    answeredByYolo &&
-    (await judge()).reason !== "yolo"
-  )
-    return { allowed: false, reason: "changed" };
-  return { allowed: status === "allowed", reason: status === "allowed" ? "approved" : status };
 }
 
 export interface DelegatedReach {
@@ -205,7 +223,12 @@ export async function delegatedCommandReach(
   signal: AbortSignal,
 ): Promise<DelegatedReach> {
   if (call.tool !== "run_command") return { outsideWrites: [], domains: [] };
-  const { result } = await prepareTool(local, { ...context, signal }, call, signal);
+  const { result } = await prepareTool(
+    local,
+    { ...context, signal, delegatedHumanApproval: true },
+    call,
+    signal,
+  );
   if (result.decision === "deny") return { outsideWrites: [], domains: [] };
   const domains =
     agentNetwork && result.analysis?.network
@@ -226,31 +249,19 @@ export async function delegatedWriteOutside(
   signal: AbortSignal,
 ): Promise<boolean> {
   if (call.tool !== "write_file") return false;
-  const { result } = await prepareTool(local, { ...context, signal }, call, signal);
+  const { result } = await prepareTool(
+    local,
+    { ...context, signal, delegatedHumanApproval: true },
+    call,
+    signal,
+  );
   return result.decision !== "deny" && !!result.path && !result.path.root;
 }
 
 /**
- * How Pi Bot reruns an agent's command its sandbox refused: outside it, with these writes, or as
- * its own sandboxed command that reaches only the websites its card names (`networkOnly`).
- */
-export type DelegatedRerun =
-  | { outsideSandbox: true }
-  | { writePaths: string[] }
-  | { networkOnly: true };
-
-/** Refusals a run in Pi Bot's own sandbox can answer once the command's websites are let through. */
-const NETWORK_BLOCKS: ReadonlySet<SandboxBlockKind> = new Set(["network", "system_service"]);
-
-/**
- * A sandboxed agent's own command that its sandbox refused while it ran. That sandbox is fixed at
- * launch and never widens, so (owner 2026-12-05) Pi Bot shows the block in the chat as it does
- * after a blocked command of its own Bots, and records it for exactly this command and folder in
- * this run, so that Pi Bot's own rerun of the command (`rerun`) can offer the card a person
- * confirms for that one run. No rerun when policy refuses the command, the block touches what
- * stays closed even outside the sandbox (Pi Bot's data, other Bots, protected stores), the strict
- * sandbox setting is on, or this platform has no run outside the sandbox (Windows runs agents
- * unisolated). `noticed`: the chat already shows the block.
+ * A failed command is safe to replay only when the denial names network access and the
+ * ordinary gate can prove the command read-only. Never infer a writable path or widen
+ * a running agent's sandbox from a tool's claimed output.
  */
 export async function recordDelegatedSandboxBlock(
   local: LocalService,
@@ -258,68 +269,52 @@ export async function recordDelegatedSandboxBlock(
   call: LocalToolCall,
   block: SandboxBlock,
   signal: AbortSignal,
-  /** The network allowlist the agent's sandbox was launched with; undefined: not known. */
   agentNetwork?: readonly string[],
 ): Promise<{
   noticed: boolean;
-  rerun?: DelegatedRerun;
-  /** How Pi Bot's run ended, shown on the agent's step beside its block. */
+  rerun?: { networkOnly: true };
   finish?: (outcome: "done" | "failed" | "refused") => void;
 }> {
-  const command = call.input.command;
-  const cwd = call.input.cwd;
+  const { command, cwd } = call.input;
   if (call.tool !== "run_command" || typeof command !== "string" || typeof cwd !== "string")
     return { noticed: false };
+  const prepared = await prepareTool(
+    local,
+    { ...context, signal, delegatedHumanApproval: true },
+    call,
+    signal,
+  );
   context.sandboxBlocks ??= new SandboxBlockRegistry();
-  const prepared = await prepareTool(local, { ...context, signal }, call, signal);
-  if (prepared.result.decision === "deny") return { noticed: false };
-  recordSandboxNotices(local, context, prepared, block);
+  recordSandboxNotices(local, context, prepared, block, undefined, false);
   const noticed = !!context.conversationId;
-  const finish = (outcome: "done" | "failed" | "refused") =>
-    markSandboxRerun(local, context, { command, cwd }, prepared.cwd, outcome);
-  // A command refused only for websites outside the agent's allowlist (owner 2026-12-09: a plain
-  // curl must not need the "runs as you" card) is Pi Bot's own sandboxed command that reaches just
-  // the websites it names, judged like any of its commands: site rules, rememberable grants.
-  // Anything else the sandbox refused keeps the route below.
+  const { result } = prepared;
   if (
-    agentNetwork &&
-    block.kinds.length > 0 &&
-    block.kinds.every((kind) => NETWORK_BLOCKS.has(kind)) &&
-    !prepared.result.outsideWrites?.length &&
-    prepared.result.analysis?.network &&
-    prepared.result.analysis.domains.some((domain) => !agentAllows(domain, agentNetwork))
-  )
-    return { noticed, rerun: { networkOnly: true }, finish };
-  if (
-    new SettingsRepo(local.deps.db).get().strictSandbox === true ||
-    (local.deps.platform !== "darwin" && local.deps.platform !== "linux")
+    result.decision === "deny" ||
+    requiresOutsideExecution(result) ||
+    new SettingsRepo(local.deps.db).get().strictSandbox ||
+    (local.deps.platform !== "darwin" && local.deps.platform !== "linux") ||
+    !agentNetwork ||
+    !block.items.length ||
+    block.items.some((item) => {
+      const host = item.networkDomain;
+      return (
+        item.kind !== "network" ||
+        !host ||
+        agentAllows(host, agentNetwork) ||
+        !result.analysis?.domains.includes(host)
+      );
+    }) ||
+    !result.analysis?.readonly ||
+    result.analysis.incomplete ||
+    result.analysis.writes.length ||
+    !result.analysis.domains.some((domain) => !agentAllows(domain, agentNetwork))
   )
     return { noticed };
-  // A temp file the command's tool dropped into a temp folder shared with other runs (Apple's
-  // diff in /tmp, a sibling of Pi Bot's own temp folders) cannot be opened on its own. Beside
-  // writes the person can allow it must not turn the rerun into a run outside the sandbox; alone
-  // it stays a plain refusal, offered that way.
-  const routed = block.items.filter((item) => !isSharedTempItem(item));
-  const route: SandboxBlock = routed.some((item) => item.kind === "outside_workplace_write")
-    ? { kinds: [...new Set(routed.map((item) => item.kind))], items: routed }
-    : block;
-  if (context.sandboxBlocks.record({ command, cwd }, prepared.cwd, route))
-    return { noticed, rerun: { outsideSandbox: true }, finish };
-  if (block.kinds.includes("protected_path") || block.kinds.includes("protected_read"))
-    return { noticed };
-  // Only writes outside the agent's folders: Pi Bot's own outside-write card names each path.
-  // Device and process paths are never a place to open (policy cannot even resolve /dev/fd/N).
-  const writes = block.items
-    .filter(
-      (item) =>
-        item.kind === "outside_workplace_write" &&
-        isAbsolute(item.target) &&
-        !/^\/(?:dev|proc)\//.test(item.target),
-    )
-    .map((item) => item.target);
-  return writes.length
-    ? { noticed, rerun: { writePaths: [...new Set(writes)].slice(0, 8) }, finish }
-    : { noticed };
+  return {
+    noticed,
+    rerun: { networkOnly: true },
+    finish: (outcome) => markSandboxRerun(local, context, { command, cwd }, prepared.cwd, outcome),
+  };
 }
 
 /**
@@ -363,21 +358,48 @@ export async function askForUnmappedAction(
     "boundary",
     reason,
   );
-  const scope = cardScope(context, options.cardContext, options.signal);
-  const status = await queuedCard(local, scope, () =>
-    local.approvals.request(
+  const scope = {
+    ...cardScope(context, options.cardContext, options.signal),
+    auditSource: "external_agent" as const,
+    delegatedHumanApproval: true as const,
+  };
+  const evaluate = () =>
+    new SettingsRepo(local.deps.db).get().strictSandbox
+      ? refuseDelegated(result, "outside_sandbox_strict")
+      : result;
+  return queuedCard(local, scope, async () => {
+    const current = evaluate();
+    if (current.decision === "deny") return { allowed: false, reason: current.reason };
+    const status = await local.approvals.request(
       scope,
       call,
-      result,
+      current,
       windowsDirectRun ? { available: false, reason: "windows_unisolated" } : { available: true },
-      async () => result,
+      async () => evaluate(),
       undefined,
       undefined,
       undefined,
-      { title: options.title },
-    ),
-  );
-  return { allowed: status === "allowed", reason: status === "allowed" ? "approved" : status };
+      { title: options.title, ...ownTurnWait(context, options.cardContext) },
+    );
+    if (status !== "allowed") return { allowed: false, reason: status };
+    scope.signal.throwIfAborted();
+    const after = evaluate();
+    return after.decision === "deny"
+      ? { allowed: false, reason: after.reason }
+      : { allowed: true, reason: "approved" };
+  });
+}
+
+const OWN_TURN_WAIT_MS = 86_400_000;
+
+/**
+ * A Pi Bot run pauses on an unanswered card and continues from the late answer. An agent cannot be
+ * resumed that way, but it waits inside its own request, so the card stays open as long as a
+ * routine's does instead of being refused while the person is away. A hand-off keeps the usual
+ * wait (it holds up the delegating run), and a routine has its own.
+ */
+function ownTurnWait(context: ToolRunContext, card: ToolRunContext | undefined) {
+  return card || context.routineRunId ? {} : { waitMs: OWN_TURN_WAIT_MS };
 }
 
 /**

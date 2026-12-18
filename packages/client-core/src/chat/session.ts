@@ -201,6 +201,10 @@ export class ChatSession {
       requestError: "uncertain",
     });
   }
+  clearRequestError(): void {
+    if (this.uncertainAppend || !this.state.requestError) return;
+    this.patch({ requestError: undefined, retryText: undefined });
+  }
   start = start.bind(this);
   dispose = dispose.bind(this);
   updateBot = updateBot.bind(this);

@@ -129,7 +129,10 @@ export class RoutineHostService {
             {
               title: "Pi Bot",
               botId,
-              body: "你 7 天没打开 Pi Bot，例行任务已暂停 / Routines paused after 7 days away",
+              body:
+                this.service.noticeLanguage() === "zh"
+                  ? "你 7 天没打开 Pi Bot，例行任务已暂停。"
+                  : "Routines paused after 7 days away.",
             },
             this.service.signal(),
           )

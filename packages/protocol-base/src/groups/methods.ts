@@ -1,4 +1,5 @@
 import { AcpGroupMethods } from "./acp.ts";
+import { GroupWorkflowDecisionActionSchema } from "./workflow.ts";
 
 export type { AcpGroupRunReceipt, AcpGroupSnapshot } from "./acp.ts";
 export {
@@ -58,7 +59,10 @@ export const GroupMethods = {
     }),
     result: GroupSchema,
   },
-  "groups.update": { params: GroupPatchSchema.extend({ groupId: IdSchema }), result: GroupSchema },
+  "groups.update": {
+    params: GroupPatchSchema.extend({ groupId: IdSchema, finishRound: z.literal(true).optional() }),
+    result: GroupSchema,
+  },
   "groups.addMember": { params: groupId.extend({ botId: IdSchema }), result: GroupSchema },
   "groups.removeMember": { params: groupId.extend({ botId: IdSchema }), result: GroupSchema },
   "groups.list": {
@@ -83,7 +87,15 @@ export const GroupMethods = {
   "groups.folders.used": {
     params: groupId,
     result: z.strictObject({
-      folders: z.array(z.strictObject({ id: IdSchema, name: z.string().min(1) })).max(32),
+      folders: z
+        .array(
+          z.strictObject({
+            id: IdSchema,
+            name: z.string().min(1),
+            sensitive: z.literal(true).optional(),
+          }),
+        )
+        .max(32),
     }),
   },
   "groups.folders.setPrimary": {
@@ -106,6 +118,7 @@ export const GroupMethods = {
   "groups.restore": { params: groupId, result: GroupSchema },
   "groups.delete": { params: groupId.extend({ confirmed: z.literal(true) }), result: ok },
   "groups.state": { params: groupId, result: GroupCycleSchema },
+  "groups.runs.stop": { params: groupId.extend({ conversationId: IdSchema }), result: ok },
   "groups.rounds.continue": {
     params: groupId.extend({
       roundLimitId: IdSchema,
@@ -222,7 +235,7 @@ export const GroupMethods = {
     params: groupId.extend({
       workflowRunId: IdSchema,
       stepId: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/),
-      action: z.enum(["retry", "skip", "reassign", "accept"]),
+      action: GroupWorkflowDecisionActionSchema,
       ownerBotId: IdSchema.optional(),
       confirmed: z.literal(true),
     }),

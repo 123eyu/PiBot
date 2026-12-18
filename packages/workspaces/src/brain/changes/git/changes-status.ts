@@ -76,6 +76,7 @@ export async function changesStatus(
   const { reader, platform } = service;
   const root = scope.root;
   const base = {
+    hasTurnChanges: !!service.turn.repo.latestRun(scope),
     root: {
       id: root.id,
       name: root.name,

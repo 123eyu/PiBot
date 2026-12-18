@@ -18,7 +18,7 @@ import {
 import { Chip, Icon, IconTile } from "@pibot/ui";
 import { useId } from "react";
 import { ConnectorAccessEditor } from "../page/ConnectorAccessEditor.tsx";
-import { DrawerHero } from "../page/connections/DrawerParts.tsx";
+import { DrawerField, SecretInput } from "../page/connections/DrawerParts.tsx";
 import styles from "../page/connections/drawer.module.css";
 import { guideLinkKey, localText } from "../page/connections/local-text.ts";
 import { fieldVisible, PluginSettingField } from "../page/connections/PluginSettingField.tsx";
@@ -219,29 +219,6 @@ export function ImportPreview({
   );
   return (
     <div className={styles.drawer}>
-      <DrawerHero
-        name={name}
-        note={
-          (card ? pickLocalized(card.description, language) : "") ||
-          localText(pickLocalized(preview.description, language), language)
-        }
-        chips={
-          <>
-            <Chip>
-              {preview.plugin
-                ? preview.declaredVersion
-                  ? t("connections.drawer.chip.plugin", { version: preview.declaredVersion })
-                  : t("connections.drawer.chip.pluginNoVersion")
-                : t("connections.drawer.chip.mcp")}
-            </Chip>
-            {preview.servers.length > 0 && (
-              <Chip>
-                {t(local ? "connections.drawer.chip.local" : "connections.drawer.chip.remote")}
-              </Chip>
-            )}
-          </>
-        }
-      />
       {preview.ignoredMcpMetadata && (
         <SettingsLine>{t("connectors.paste.ignoredMetadata")}</SettingsLine>
       )}
@@ -356,25 +333,29 @@ export function ImportPreview({
       )}
       {preview.requiredKeys.length > 0 && (
         <SettingsSection title={t("connectors.paste.fillKeys")}>
-          {preview.requiredKeys.map(({ name: keyName, label, serverId }) => (
-            <div key={keyName} className={styles.stackedControl}>
-              <label className={styles.stackedControl} htmlFor={`${inputId}-${keyName}`}>
-                {t("connectors.paste.fillKey", {
-                  label,
-                  service: preview.servers.length > 1 ? serverId : name,
-                })}
-                <input
+          {preview.requiredKeys.map(({ name: keyName, label, serverId }) => {
+            const fieldLabel = t("connectors.paste.fillKey", {
+              label,
+              service: preview.servers.length > 1 ? serverId : name,
+            });
+            return (
+              <DrawerField
+                key={keyName}
+                id={`${inputId}-${keyName}`}
+                label={fieldLabel}
+                icon="key"
+                required
+              >
+                <SecretInput
                   id={`${inputId}-${keyName}`}
-                  type="password"
-                  autoComplete="new-password"
-                  maxLength={4096}
+                  label={fieldLabel}
                   disabled={disabled}
                   value={String(config[keyName] ?? "")}
-                  onChange={(event) => setValue(keyName, event.currentTarget.value)}
+                  onChange={(value) => setValue(keyName, value)}
                 />
-              </label>
-            </div>
-          ))}
+              </DrawerField>
+            );
+          })}
           <SettingsLine>{t("connectors.paste.keyNote")}</SettingsLine>
         </SettingsSection>
       )}
@@ -454,20 +435,32 @@ export function ImportPreview({
               <SettingsRow
                 icon="puzzle"
                 tone="violet"
-                label={t("connections.drawer.skills", { count: preview.plugin.skillCount })}
+                label={t(
+                  preview.plugin.assetSource
+                    ? "connectors.asset.markdownCount"
+                    : "connections.drawer.skills",
+                  { count: preview.plugin.skillCount },
+                )}
                 note={preview.plugin.components
                   .filter(
-                    (component) => component.kind === "skill" && component.status === "import",
+                    (component) =>
+                      (component.kind === "skill" || component.kind === "command") &&
+                      component.status === "import",
                   )
                   .map((component) => localText(component.name, language))
                   .join(language === "zh" ? "、" : ", ")}
               />
             </SettingsSection>
           )}
-          <div className={targetRequired ? styles.targetRequired : undefined}>
-            <ConnectorAccessEditor access={targets} disabled={disabled} save={setTargets} />
-          </div>
-          {!targets.bots.length && !targets.groups.length && (
+          {!preview.plugin.assetSource && (
+            <div className={targetRequired ? styles.targetRequired : undefined}>
+              <ConnectorAccessEditor access={targets} disabled={disabled} save={setTargets} />
+            </div>
+          )}
+          {preview.plugin.assetSource && (
+            <p className={styles.fieldNote}>{t("connectors.asset.assignLater")}</p>
+          )}
+          {!preview.plugin.assetSource && !targets.bots.length && !targets.groups.length && (
             <p className={styles.fieldNote}>
               {t(
                 targetRequired
@@ -603,11 +596,17 @@ export function ImportPreview({
           note={
             <>
               <span>
-                {t(
-                  preview.plugin
-                    ? "connections.drawer.chip.pluginNoVersion"
-                    : "connections.drawer.chip.mcp",
-                )}
+                {preview.plugin?.assetSource
+                  ? t(
+                      preview.plugin.assetSource === "pi"
+                        ? "connectors.asset.pi"
+                        : "connectors.asset.dsh",
+                    )
+                  : t(
+                      preview.plugin
+                        ? "connections.drawer.chip.pluginNoVersion"
+                        : "connections.drawer.chip.mcp",
+                    )}
               </span>
               <br />
               <code className={styles.mono}>

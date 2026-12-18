@@ -4,6 +4,7 @@ import {
   ComputerAppIdSchema,
   ConnectorConfirmationModeSchema,
   CredentialSiteSchema,
+  DomainSchema,
   GitConfigurationFactsSchema,
   GitEntryFactsSchema,
   GitHookFactsSchema,
@@ -19,6 +20,7 @@ import { z } from "zod";
 import { pathApi } from "../paths/paths.ts";
 import { PolicyInputError } from "./errors.ts";
 import { OutsideSandboxFactsSchema } from "./outside-sandbox.ts";
+import { PHONE_CONTROL_RISKS } from "./phone-control.ts";
 import type { EvaluationInput, Platform } from "./types.ts";
 
 /** This run's allowed local-network targets (origins or hosts), supplied by brain. */
@@ -208,6 +210,13 @@ const requestSchema = z.discriminatedUnion("category", [
     coordinates: z.boolean().optional(),
     alwaysApps: z.array(ComputerAppIdSchema).max(MAX_COMPUTER_APPS).optional(),
   }),
+  z.strictObject({
+    category: z.literal("phone_control"),
+    operation: z.enum(["screen", "act", "run", "shortcut"]),
+    phone: z.strictObject({ id: z.string().min(1).max(200), name: z.string().max(200) }).optional(),
+    risks: z.array(z.enum(PHONE_CONTROL_RISKS)).max(PHONE_CONTROL_RISKS.length).optional(),
+    blocked: z.enum(["finance_app", "protected_app", "secret_field", "unsafe_link"]).optional(),
+  }),
   ...(["read_ai_config"] as const).map((category) =>
     z.strictObject({ category: z.literal(category) }),
   ),
@@ -295,8 +304,77 @@ export function parseInput(input: EvaluationInput, platform: Platform): Evaluati
       .parse(input.boundSkillScript);
   const groupOutputRoots = outputRoots(input.groupOutputRoots, isAbsolute);
   const commandReadRoots = outputRoots(input.commandReadRoots, isAbsolute);
+  const isolation =
+    input.isolation === undefined
+      ? undefined
+      : z.enum(["srt", "wsl2", "srt_win", "none"]).parse(input.isolation);
+  const sensitiveFolder =
+    input.sensitiveFolder === undefined ? undefined : z.boolean().parse(input.sensitiveFolder);
+  const userReferencedPaths = outputRoots(input.userReferencedPaths, isAbsolute);
+  const userReferencedBackedUp =
+    input.userReferencedBackedUp === undefined
+      ? undefined
+      : z.boolean().parse(input.userReferencedBackedUp);
+  const userGlobalRegistries =
+    input.userGlobalRegistries === undefined
+      ? undefined
+      : z
+          .array(
+            z.strictObject({
+              tool: z.string().min(1).max(32),
+              host: DomainSchema,
+            }),
+          )
+          .max(32)
+          .parse(input.userGlobalRegistries);
+  const afterUntrustedContent =
+    input.afterUntrustedContent === undefined
+      ? undefined
+      : z
+          .strictObject({
+            source: z.string().min(1).max(200).optional(),
+            external: z.literal(true).optional(),
+            projectChanged: z.literal(true).optional(),
+          })
+          .parse(input.afterUntrustedContent);
+  const outsideReads =
+    input.outsideReads === undefined
+      ? undefined
+      : z
+          .strictObject({
+            personalRoots: z.array(z.string().refine(isAbsolute)).max(64),
+            readTool: z.boolean().optional(),
+            earlier: z
+              .strictObject({
+                paths: z.array(z.string().min(1).max(4096)).max(64),
+                external: z.boolean(),
+                approved: z.boolean(),
+              })
+              .optional(),
+          })
+          .parse(input.outsideReads);
+  const taskPreflightGrants =
+    input.taskPreflightGrants === undefined
+      ? undefined
+      : z
+          .array(
+            z.strictObject({
+              kind: z.enum(["domain", "folder", "outside_program"]),
+              target: z.string().min(1).max(512),
+            }),
+          )
+          .max(32)
+          .parse(input.taskPreflightGrants);
   return {
     ...input,
+    isolation,
+    sensitiveFolder,
+    userReferencedPaths,
+    userReferencedBackedUp,
+    userGlobalRegistries,
+    afterUntrustedContent,
+    taskPreflightGrants,
+    outsideReads,
     gitConfiguration,
     gitHook,
     hostSsh,

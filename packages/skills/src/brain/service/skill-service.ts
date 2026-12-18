@@ -428,8 +428,13 @@ export class SkillService {
     const labels = this.builtinLabels(botId, rows);
     return rows.map((row) => {
       const display = row.builtinKey ? labels.get(row.builtinKey) : this.roleSkillLabels(row);
+      const promptArguments =
+        row.source === "imported"
+          ? this.documentMetadata.get(this.updateScope, row.id, row.packageId)?.promptArguments
+          : undefined;
       const skill: Skill = {
         ...toSkill(row),
+        ...(promptArguments ? { promptArguments } : {}),
         ...(display ? { builtinLabels: display } : {}),
       };
       const latest = row.builtinKey ? shipped?.get(row.builtinKey)?.version : undefined;

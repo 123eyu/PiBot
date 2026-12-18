@@ -8,6 +8,7 @@ import {
 } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import { useState } from "react";
+import { useConnectorsPorts } from "../shell/ports.tsx";
 import { useConnectorAction } from "../shell/remote.ts";
 import styles from "./connectors.module.css";
 
@@ -25,9 +26,11 @@ export function ConnectorRecovery({
   retryWithMoreTime?(): void;
 }) {
   const { t } = useSettings();
+  const { openTerminal } = useConnectorsPorts();
   const [pathStep, setPathStep] = useState<"read" | string[]>();
   const [loginHelp, setLoginHelp] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [terminalOpened, setTerminalOpened] = useState(false);
   const action = useConnectorAction(() => {});
   const reason = diagnostics.lastFailure?.reason;
   const denials = diagnostics.lastFailure?.denials ?? [];
@@ -60,6 +63,7 @@ export function ConnectorRecovery({
   async function copyLogin() {
     const command = diagnostics.loginCommand;
     setLoginHelp(true);
+    setTerminalOpened(false);
     if (!command) return;
     try {
       await navigator.clipboard.writeText(command);
@@ -68,6 +72,25 @@ export function ConnectorRecovery({
       // The same vetted command can be selected in the recovery card.
       setCopied(false);
     }
+  }
+
+  async function openLoginInTerminal() {
+    const command = diagnostics.loginCommand;
+    setLoginHelp(true);
+    if (!command) return;
+    if (openTerminal) {
+      try {
+        const opened = await openTerminal(command);
+        if (opened) {
+          setTerminalOpened(true);
+          setCopied(false);
+          return;
+        }
+      } catch {
+        // Fall back to copying the command when launching the system terminal fails.
+      }
+    }
+    await copyLogin();
   }
 
   if (diagnostics.outsideSandbox === "available" && diagnostics.needsReconfirm)
@@ -159,18 +182,37 @@ export function ConnectorRecovery({
   if (reason === "login_required" || reason === "password_prompt")
     return (
       <div className={styles.stack}>
-        <Button variant="secondary" disabled={disabled} onClick={() => void copyLogin()}>
-          {t(
-            diagnostics.loginCommand
-              ? "connectors.recovery.copyLogin"
-              : "connectors.recovery.login",
+        <div className={styles.row}>
+          {diagnostics.loginCommand ? (
+            <>
+              <Button
+                variant="secondary"
+                disabled={disabled}
+                onClick={() => void openLoginInTerminal()}
+              >
+                {t("connectors.recovery.openInTerminal")}
+              </Button>
+              <Button variant="ghost" disabled={disabled} onClick={() => void copyLogin()}>
+                {t("connectors.recovery.copyLogin")}
+              </Button>
+            </>
+          ) : (
+            <Button variant="secondary" disabled={disabled} onClick={() => void copyLogin()}>
+              {t("connectors.recovery.login")}
+            </Button>
           )}
-        </Button>
+        </div>
         {loginHelp && (
           <>
             {diagnostics.loginCommand ? (
               <SettingsLine>
-                {t(copied ? "connectors.recovery.loginCopied" : "connectors.recovery.loginRun")}
+                {t(
+                  terminalOpened
+                    ? "connectors.recovery.terminalOpened"
+                    : copied
+                      ? "connectors.recovery.loginCopied"
+                      : "connectors.recovery.loginRun",
+                )}
               </SettingsLine>
             ) : (
               <SettingsLine>

@@ -1,6 +1,6 @@
 services:
   runner:
-    image: ghcr.io/pibotspace/pibot:latest
+    image: ${PIBOT_IMAGE:-ghcr.io/pibotspace/pibot:latest}
     command: runner
     restart: unless-stopped
     init: true
@@ -16,6 +16,7 @@ services:
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined
+      - systempaths=unconfined
       - no-new-privileges=true
     cap_drop:
       - ALL

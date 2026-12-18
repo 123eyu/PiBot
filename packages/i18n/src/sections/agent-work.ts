@@ -19,9 +19,6 @@ export const agentWorkZh = {
   "agentWork.backToChanges": "返回改动",
   "agentWork.workspaceUnavailable": "需要可用的 Git 仓库和已提交版本才能创建独立工作区。",
   "agentWork.namedPlan": "{name}的计划",
-  "agentWork.local": "本机",
-  "agentWork.remote": "在线模型",
-  "agentWork.locationUnknown": "模型位置待确认",
   "agentWork.integrateHint":
     "仅合入已提交的版本；成功后切回原主项目并清理此工作区，保留分支。若有未提交内容、提交分叉或其他引用，将保留工作区并提示原因。",
   "agentWork.planHint": "只规划：只看和分析，不会改文件或运行命令",
@@ -100,9 +97,6 @@ export const agentWorkEn = {
   "agentWork.workspaceUnavailable":
     "A Git repository with a committed revision is required for a separate workspace.",
   "agentWork.namedPlan": "{name}’s plan",
-  "agentWork.local": "On this computer",
-  "agentWork.remote": "Online model",
-  "agentWork.locationUnknown": "Model location not confirmed",
   "agentWork.integrateHint":
     "Merge committed revisions only, then switch back to the source and remove this workspace, retaining its branch. Uncommitted files, diverged history or other references preserve the workspace with an explanation.",
   "agentWork.planHint": "Plan only: read and analyze without changing files or running commands",

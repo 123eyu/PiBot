@@ -18,10 +18,9 @@ import {
   useRpcEvent,
   useSettings,
 } from "@pibot/renderer-kit";
-import { Button, Icon } from "@pibot/ui";
+import { ActionCard, Button, Icon } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDraftDetails, calendarDraftContent } from "./CalendarDraftDetails.tsx";
-import lively from "./lively.module.css";
 
 /** Content is fetched only by an explicit local UI action, never from list events. */
 export function DraftCard({
@@ -111,7 +110,15 @@ export function DraftCard({
     return () => abort.abort();
   }, [peer, conversationId, approval.id, approval.status, statusCheck]);
   const [error, setError] = useState<
-    "load" | "changed" | "invalid" | "denied" | "failed" | "uncertain"
+    | "load"
+    | "changed"
+    | "invalid"
+    | "denied"
+    | "failed"
+    | "uncertain"
+    | "jev_changed"
+    | "jev_privacy"
+    | "jev_fabricated"
   >();
   const [now, setNow] = useState(Date.now);
   const owner = useRef(new AbortController());
@@ -214,6 +221,18 @@ export function DraftCard({
     } catch (failure) {
       if (lifetime.signal.aborted) return;
       if (failure instanceof RpcError) {
+        if (failure.message === "draft_jev_changed") {
+          setError("jev_changed");
+          return;
+        }
+        if (failure.message === "draft_jev_privacy") {
+          setError("jev_privacy");
+          return;
+        }
+        if (failure.message === "draft_jev_fabricated") {
+          setError("jev_fabricated");
+          return;
+        }
         if (failure.code === RpcErrorCodes.draftExpired) setStatus("expired");
         else if (failure.code === RpcErrorCodes.draftContentInvalid) setError("invalid");
         else if (failure.code === RpcErrorCodes.draftDenied) setError("denied");
@@ -253,173 +272,186 @@ export function DraftCard({
     <section
       id={`approval-${approval.id}`}
       tabIndex={-1}
-      className={`${styles.approval} ${inbox ? styles.inbox : lively.card}`}
-      data-tone={calendar ? "blue" : "violet"}
+      data-chat-awaiting={active || undefined}
       aria-label={t(calendar ? "draft.calendar.title" : "draft.title")}
     >
-      <header>
-        <Icon name="arrow" />
-        <strong>{t(calendar ? "draft.calendar.title" : "draft.title")}</strong>
-      </header>
-      {yoloNotCoveredText(approval, t) && (
-        <p className={styles.warning}>{yoloNotCoveredText(approval, t)}</p>
-      )}
-      <ApprovalExplanation {...approvalExplanation(approval, t)} />
-      {!calendar && (
-        <dl className={styles.facts}>
-          <div>
-            <dt>{t("draft.target")}</dt>
-            <dd>
-              {draft.connectorName ? `${draft.connectorName} · ${draft.target}` : draft.target}
-            </dd>
-          </div>
-          <div>
-            <dt>{t("draft.identity")}</dt>
-            <dd>{t(draft.identity === "user" ? "draft.user" : "draft.bot")}</dd>
-          </div>
-          <div>
-            <dt>{t("draft.tool")}</dt>
-            <dd>
-              {(() => {
-                const connector = connectorToolLabel({ tool: draft.tool }, language, t);
-                return connector !== draft.tool ? connector : toolDisplayName(draft.tool, t);
-              })()}
-            </dd>
-          </div>
-        </dl>
-      )}
-      {draft.identity === "user" && (
-        <p className={styles.warning}>
-          {draft.operation === "calendar_create"
-            ? t("draft.calendar.userNote", { name: calendarName ?? t("draft.calendar.unnamed") })
-            : t("draft.userNote")}
-        </p>
-      )}
-      {!conversationId && (
-        <p role="alert" className={styles.warning}>
-          {t(calendar ? "draft.calendar.error.unavailable" : "draft.error.unavailable")}
-        </p>
-      )}
-      {active && content === undefined && (
-        <div className={styles.command}>
-          <p>{t("draft.reviewFirst")}</p>
-          <Button
-            variant="secondary"
-            loading={busy}
-            disabled={!peer || !conversationId || busy}
-            onClick={() => void load()}
-          >
-            {t(calendar ? "draft.calendar.view" : "draft.view")}
-          </Button>
-        </div>
-      )}
-      {calendar && event && (
-        <CalendarDraftDetails
-          event={event}
-          calendarName={calendarName}
-          timeZone={calendarTimeZone}
-        />
-      )}
-      {!calendar &&
-        content !== undefined &&
-        (editing ? (
-          <textarea
-            ref={editor}
-            className={`${styles.command} ${styles.draftEditor}`}
-            aria-label={t("draft.content")}
-            value={content}
-            disabled={busy}
-            onChange={(event) => setContent(event.currentTarget.value)}
-          />
-        ) : (
-          <pre className={styles.command}>{content}</pre>
-        ))}
-      <footer>
-        {!active && (
-          <p role="status">
-            {displayedStatus
-              ? t(
-                  calendar
-                    ? `draft.calendar.status.${displayedStatus}`
-                    : `draft.status.${displayedStatus}`,
-                )
-              : t("common.loading")}
-          </p>
+      <ActionCard
+        title={t(calendar ? "draft.calendar.title" : "draft.title")}
+        icon={<Icon name="arrow" />}
+        tone="proposal"
+        variant={inbox ? "compact" : "chat"}
+        dismiss={
+          active
+            ? {
+                label: t(calendar ? "draft.calendar.discard" : "draft.discard"),
+                disabled: !peer || busy,
+                onClick: () => void resolve("discard"),
+              }
+            : undefined
+        }
+        alternate={
+          active && draft.editable && content !== undefined
+            ? {
+                label: t(editing ? "draft.doneEdit" : "draft.edit"),
+                disabled: busy,
+                onClick: () => {
+                  if (editing) setContent(original.current);
+                  setEditing((value) => !value);
+                },
+              }
+            : undefined
+        }
+        primary={
+          active
+            ? {
+                label: t(calendar ? "draft.calendar.create" : "draft.send"),
+                loading: busy,
+                disabled: !peer || busy || content === undefined || invalid,
+                onClick: () => void resolve("send"),
+              }
+            : undefined
+        }
+      >
+        {yoloNotCoveredText(approval, t) && (
+          <p className={styles.warning}>{yoloNotCoveredText(approval, t)}</p>
         )}
-        {(error || invalid) && (
-          <p role="alert" className={styles.risk}>
-            {t(
-              calendar
-                ? `draft.calendar.error.${invalid ? "invalid" : (error ?? "load")}`
-                : `draft.error.${invalid ? "invalid" : (error ?? "load")}`,
-            )}
-          </p>
-        )}
-        {active && (
-          <>
-            {draft.identity === "bot" && canRememberTool && (
-              <label className={styles.check}>
-                <input
-                  type="checkbox"
-                  checked={rememberTool}
-                  disabled={busy}
-                  onChange={(event) => setRememberTool(event.currentTarget.checked)}
-                />
-                {t("connectors.rememberTool")}
-              </label>
-            )}
-            {draft.identity === "bot" && draft.canRememberTarget && (
-              <label className={styles.check}>
-                <input
-                  type="checkbox"
-                  checked={remember}
-                  disabled={busy}
-                  onChange={(event) => setRemember(event.currentTarget.checked)}
-                />
-                {t("draft.remember")}
-              </label>
-            )}
-            <div className={styles.actions}>
-              <Button
-                loading={busy}
-                disabled={!peer || busy || content === undefined || invalid}
-                onClick={() => void resolve("send")}
-              >
-                {t(calendar ? "draft.calendar.create" : "draft.send")}
-              </Button>
-              {draft.editable && content !== undefined && (
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => {
-                    if (editing) setContent(original.current);
-                    setEditing((value) => !value);
-                  }}
-                >
-                  {t(editing ? "draft.doneEdit" : "draft.edit")}
-                </Button>
-              )}
-              <Button
-                variant="ghost"
-                disabled={!peer || busy}
-                onClick={() => void resolve("discard")}
-              >
-                {t(calendar ? "draft.calendar.discard" : "draft.discard")}
-              </Button>
+        <ApprovalExplanation {...approvalExplanation(approval, t)} />
+        {!calendar && (
+          <dl className={styles.facts}>
+            <div>
+              <dt>{t("draft.target")}</dt>
+              <dd>
+                {draft.connectorName ? `${draft.connectorName} · ${draft.target}` : draft.target}
+              </dd>
             </div>
-          </>
+            <div>
+              <dt>{t("draft.identity")}</dt>
+              <dd>{t(draft.identity === "user" ? "draft.user" : "draft.bot")}</dd>
+            </div>
+            <div>
+              <dt>{t("draft.tool")}</dt>
+              <dd>
+                {(() => {
+                  const connector = connectorToolLabel({ tool: draft.tool }, language, t);
+                  return connector !== draft.tool ? connector : toolDisplayName(draft.tool, t);
+                })()}
+              </dd>
+            </div>
+          </dl>
         )}
-        {!active && (!status || status === "unknown" || status === "sending") && (
-          <Button
-            variant="secondary"
-            disabled={busy || !peer}
-            loading={busy}
-            onClick={() => void load()}
-          >
-            {t(calendar ? "draft.calendar.check" : "draft.check")}
-          </Button>
+        {draft.identity === "user" && (
+          <p className={styles.warning}>
+            {draft.operation === "calendar_create"
+              ? t("draft.calendar.userNote", { name: calendarName ?? t("draft.calendar.unnamed") })
+              : t("draft.userNote")}
+          </p>
         )}
-      </footer>
+        {!conversationId && (
+          <p role="alert" className={styles.warning}>
+            {t(calendar ? "draft.calendar.error.unavailable" : "draft.error.unavailable")}
+          </p>
+        )}
+        {active && content === undefined && (
+          <div className={styles.command}>
+            <p>{t("draft.reviewFirst")}</p>
+            <Button
+              variant="secondary"
+              loading={busy}
+              disabled={!peer || !conversationId || busy}
+              onClick={() => void load()}
+            >
+              {t(calendar ? "draft.calendar.view" : "draft.view")}
+            </Button>
+          </div>
+        )}
+        {calendar && event && (
+          <CalendarDraftDetails
+            event={event}
+            calendarName={calendarName}
+            timeZone={calendarTimeZone}
+          />
+        )}
+        {!calendar &&
+          content !== undefined &&
+          (editing ? (
+            <textarea
+              ref={editor}
+              className={`${styles.command} ${styles.draftEditor}`}
+              aria-label={t("draft.content")}
+              value={content}
+              disabled={busy}
+              onChange={(event) => setContent(event.currentTarget.value)}
+            />
+          ) : (
+            <pre className={styles.command}>{content}</pre>
+          ))}
+        <div>
+          {!active && (
+            <p role="status">
+              {displayedStatus
+                ? t(
+                    calendar
+                      ? `draft.calendar.status.${displayedStatus}`
+                      : `draft.status.${displayedStatus}`,
+                  )
+                : t("common.loading")}
+            </p>
+          )}
+          {(error || invalid) && (
+            <p role="alert" className={styles.risk}>
+              {invalid
+                ? t(calendar ? "draft.calendar.error.invalid" : "draft.error.invalid")
+                : error === "jev_changed"
+                  ? t("judgment.draft.blocked.changed")
+                  : error === "jev_privacy"
+                    ? t("judgment.draft.blocked.privacy")
+                    : error === "jev_fabricated"
+                      ? t("judgment.draft.blocked.fabricated")
+                      : t(
+                          calendar
+                            ? `draft.calendar.error.${error ?? "load"}`
+                            : `draft.error.${error ?? "load"}`,
+                        )}
+            </p>
+          )}
+          {active && (
+            <>
+              {draft.identity === "bot" && canRememberTool && (
+                <label className={styles.check}>
+                  <input
+                    type="checkbox"
+                    checked={rememberTool}
+                    disabled={busy}
+                    onChange={(event) => setRememberTool(event.currentTarget.checked)}
+                  />
+                  {t("connectors.rememberTool")}
+                </label>
+              )}
+              {draft.identity === "bot" && draft.canRememberTarget && (
+                <label className={styles.check}>
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    disabled={busy}
+                    onChange={(event) => setRemember(event.currentTarget.checked)}
+                  />
+                  {t("draft.remember")}
+                </label>
+              )}
+            </>
+          )}
+          {!active && (!status || status === "unknown" || status === "sending") && (
+            <Button
+              variant="secondary"
+              disabled={busy || !peer}
+              loading={busy}
+              onClick={() => void load()}
+            >
+              {t(calendar ? "draft.calendar.check" : "draft.check")}
+            </Button>
+          )}
+        </div>
+      </ActionCard>
     </section>
   );
 }

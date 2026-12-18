@@ -474,7 +474,7 @@ export class GroupWorkflowDecisions {
           decisionText(decision, service.deps.chat.currentLanguage()),
         ),
         status: "done",
-        usage: { groupWorkflowDecision: decision },
+        usage: { groupWorkflowDecision: decision, groupWorkflowRecommendedAction: "retry" },
       });
       repo.updateStep(record.id, definition.id, { decisionMessageId: created.id });
       return true;

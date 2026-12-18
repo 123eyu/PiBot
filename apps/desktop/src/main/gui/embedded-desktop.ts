@@ -8,6 +8,7 @@ import type { Redactor } from "@pibot/secrets";
 import { resolveDataDir } from "@pibot/storage";
 import { app, ipcMain, nativeTheme, powerMonitor, powerSaveBlocker, screen } from "electron";
 import type { BackgroundPresentation } from "../../shared/background-presentation.ts";
+import { resolveStallDetectEnabled } from "../../shared/stall-detect.ts";
 import { registerBackgroundBridge } from "../background/background-bridge.ts";
 import { startBrainHost } from "../brain/brain-host.ts";
 import { createWindowFramePorts } from "../browser-frames/browser-frames-window.ts";
@@ -15,6 +16,7 @@ import { createAgentOverlayWindow } from "../computer/agent-overlay-window.ts";
 import { createComputerGuard } from "../computer/computer-guard-adapter.ts";
 import { createComputerHost } from "../computer/computer-host.ts";
 import { createLiveIsland } from "../island/live-island.ts";
+import { createQuickAskController } from "../quick-ask/quick-ask-controller.ts";
 import { startAppUpdates } from "../updates/update-bridge.ts";
 import { installAppMenu } from "../window/app-menu.ts";
 import { readSystemLocale } from "../window/system-locale.ts";
@@ -47,6 +49,7 @@ export async function startEmbeddedDesktop(options: {
   let computer: ReturnType<typeof createComputerHost> | undefined;
   let computerGuard: ReturnType<typeof createComputerGuard> | undefined;
   let island: ReturnType<typeof createLiveIsland> | undefined;
+  let quickAsk: ReturnType<typeof createQuickAskController> | undefined;
   app.on("second-instance", () => openWindow?.());
   app.on("activate", () => openWindow?.());
   app.on("window-all-closed", () => {
@@ -78,6 +81,7 @@ export async function startEmbeddedDesktop(options: {
       await computer?.dispose();
       computerGuard?.dispose();
       island?.dispose();
+      quickAsk?.dispose();
     } catch {
       quitting = false;
       return false;
@@ -107,6 +111,7 @@ export async function startEmbeddedDesktop(options: {
     bounds: saved.state.bounds,
     outputDir,
     logger,
+    stallDetect: resolveStallDetectEnabled(dev, originalEnv),
     isQuitting: () => quitting,
     saveBounds: (bounds) => {
       saved.state.bounds = bounds;
@@ -156,11 +161,13 @@ export async function startEmbeddedDesktop(options: {
   let trayBackground: BackgroundPresentation = { lifecycle: "starting" };
   const trayOptions = (): Parameters<typeof createTray>[0] => ({
     resourcesDir: fileURLToPath(new URL("../../resources/", import.meta.url)),
+    outputDir,
+    logger,
     language,
     open: () => openWindow?.(),
-    show: (view) => {
+    show: (target) => {
       openWindow?.();
-      brain?.navigate({ view });
+      brain?.navigate(target);
     },
     // The window's close button already hides to the tray and leaves this process (and its
     // routines) running; the tray item does the same, so it is shown only while there is a window.
@@ -170,10 +177,25 @@ export async function startEmbeddedDesktop(options: {
     },
     // The old "Quit": stops the brain and its routines with the app.
     quitAll: () => app.quit(),
+    computerUse: {
+      active: () => computerGuard?.isActive() ?? false,
+      stopAll: () => computerGuard?.stopAll(),
+    },
+    runs: {
+      stop: async (runId) => {
+        if (!brain) throw new Error("brain_unavailable");
+        await brain.abortRun(runId);
+      },
+      failed: () => logger.warn("tray stop run failed"),
+    },
+    keyringRecovery: () => {
+      openWindow?.();
+      brain?.navigate({ view: "settings" });
+    },
     inbox: {
-      count: (signal) => {
+      read: (signal) => {
         if (!brain) return Promise.reject(new Error("brain_unavailable"));
-        return brain.inboxCount(signal);
+        return brain.trayInbox(signal);
       },
     },
     routines: {
@@ -242,6 +264,22 @@ export async function startEmbeddedDesktop(options: {
       openWindow?.();
       brain?.navigate(target);
     },
+    resolveApproval: async (approvalId, decision) => {
+      if (!brain) throw new Error("brain_unavailable");
+      await brain.resolveApproval(approvalId, decision);
+    },
+    resolveDraft: async (approvalId, action, reviewedDigest) => {
+      if (!brain) throw new Error("brain_unavailable");
+      await brain.resolveDraft(approvalId, action, reviewedDigest);
+    },
+    resolveHandoff: async (id, action) => {
+      if (!brain) throw new Error("brain_unavailable");
+      await brain.resolveHandoff(id, action);
+    },
+    openComputerSettings: async (pane) => {
+      if (!brain) throw new Error("brain_unavailable");
+      await brain.openComputerSettings(pane);
+    },
   });
   island = ownedIsland;
   window.on("focus", () => ownedIsland.foreground(true));
@@ -252,6 +290,7 @@ export async function startEmbeddedDesktop(options: {
     createWindow: (input) => ownedIsland.createGuardWindow(input),
     createOverlay: (input) =>
       createAgentOverlayWindow({ outputDir, logger, onAction: input.onAction }),
+    visibilityChanged: () => tray?.refresh(),
   });
   computer = createComputerHost({
     logger,
@@ -280,6 +319,10 @@ export async function startEmbeddedDesktop(options: {
     resourcesDir,
     routines: host,
     routineTesting: testDirectory !== undefined,
+    openApproval: (approvalId) => {
+      openWindow?.();
+      brain?.navigate({ view: "inbox", approvalId });
+    },
     focusBot: (botId, tab, target) => {
       openWindow?.();
       brain?.navigate(target ?? { botId, tab });
@@ -296,7 +339,10 @@ export async function startEmbeddedDesktop(options: {
       activeRuns = count;
       tray?.updateActiveRuns(count);
     },
-    onLiveActivity: (value) => ownedIsland.activity(value),
+    onLiveActivity: (value) => {
+      ownedIsland.activity(value);
+      tray?.updateLiveActivity(value);
+    },
     onLoginItem: (openAtLogin) => {
       saved.state.openAtLogin = openAtLogin;
       saved.save();
@@ -373,6 +419,15 @@ export async function startEmbeddedDesktop(options: {
       /* Login item synchronization logs failures and restores actual state. */
     });
   const devUrl = originalEnv.ELECTRON_RENDERER_URL;
+  quickAsk = createQuickAskController({
+    dataDir,
+    outputDir,
+    dev,
+    rendererUrl: devUrl,
+    mainWindow: window,
+    openMainWindow: () => openWindow?.(),
+    logger,
+  });
   if (dev && devUrl) return window.loadURL(devUrl);
   return window.loadFile(join(outputDir, "..", "renderer", "index.html"));
 }

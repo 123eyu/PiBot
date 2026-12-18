@@ -11,6 +11,7 @@ import {
   type ChatRun,
   type ExternalAgentRunHost,
   type LocalService,
+  RoutineClock,
   resolveRunWorkplace,
   restrictRunMemory,
   runPermissions,
@@ -19,7 +20,7 @@ import {
   topicWorkplaceSnapshot,
   withWorkplaceErrors,
 } from "@pibot/brain/kit";
-import type { SandboxBlockItem } from "@pibot/execution";
+import { type SandboxBlockItem, WslError, windowsPathFromWsl } from "@pibot/execution";
 import type { AgentErrorCode } from "@pibot/external-agents-contract/full";
 import {
   agentAllowances,
@@ -32,6 +33,11 @@ import { ChatNoticesRepo, RunsRepo, SettingsRepo, transaction } from "@pibot/sto
 import { z } from "zod";
 import { AcpClosedError, AcpRemoteError } from "../acp/acp-connection.ts";
 import { AgentStartError } from "../acp/agent-sessions.ts";
+import {
+  codexFailureText,
+  codexMissingModel,
+  codexModelFailure,
+} from "../acp/codex-model-failure.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 import type { ExternalAgentsService } from "../service.ts";
 import { agentContext, agentWorkplaceSupported } from "./agent-context.ts";
@@ -40,6 +46,7 @@ import { attachCreatedFiles } from "./agent-outputs.ts";
 import { runAgentReview } from "./agent-review.ts";
 import {
   existsForAgentNote,
+  isAgentHardRefusal,
   outsideChangeNote,
   requestRefusedNote,
   writeRefusedForAgentNote,
@@ -200,6 +207,7 @@ class AgentFollowUps {
     | "hasPendingInput"
     | "append"
     | "switchAddition"
+    | "cancelAddition"
     | "abort"
     | "dispose"
   > = {
@@ -212,6 +220,7 @@ class AgentFollowUps {
       return true;
     },
     switchAddition: async (id, mode) => mode === "followUp" && this.queue.has(id),
+    cancelAddition: async (id) => this.active && this.queue.delete(id),
     abort: async () => {
       this.active = false;
     },
@@ -294,6 +303,8 @@ export class AgentRunError extends Error {
 function errorCode(error: unknown, aborted: boolean): AgentErrorCode {
   if (aborted) return "aborted";
   if (error instanceof AgentRunError || error instanceof AgentStartError) return error.code;
+  if (error instanceof WslError && error.reason === "wsl_path_unsupported")
+    return "agent_wsl_path_unsupported";
   // Workplace and group-workspace failures, already mapped by withWorkplaceErrors.
   if (error instanceof AgentError) return error.code;
   if (error instanceof AcpClosedError) return "agent_failed";
@@ -474,6 +485,8 @@ export async function runExternalAgent(
   let handback: import("../delegation/delegations.ts").DelegationOutcome | undefined;
   let watching = false;
   let budgeted = false;
+  let turnClock: RoutineClock | undefined;
+  let promptingCodex = false;
   let processKey: { botId: string; conversationId: string } | undefined;
   let bridgeTurn: ReturnType<ExternalAgentsService["bridge"]["begin"]> | undefined;
   type AgentAudit = {
@@ -561,6 +574,7 @@ export async function runExternalAgent(
     const writeRoots = place.boundary.writeRoots;
     if (!writeRoots.length || !agentWorkplaceSupported(local, place.boundary))
       throw new AgentRunError("agent_folder_required");
+    if (record.wslDistro) await service.refreshWslSandboxDistro(signal);
     const isolation = service.isolation(record);
     if (isolation === "unconfirmed") throw new AgentRunError("agent_unconfirmed");
     if (isolation === "unavailable") throw new AgentRunError("agent_unavailable");
@@ -635,7 +649,18 @@ export async function runExternalAgent(
     // The program's own name for its startup warnings ("Codex"), not the Bot's name the user chose.
     const programName =
       record.agentId === "custom" ? record.custom?.name : agentDescriptor(record.agentId).name;
-    const turn = new TurnTranslator(local, context, replies, programName, record.agentId);
+    const mapWslPath = record.wslDistro
+      ? (value: string) =>
+          value.startsWith("/mnt/") ? (windowsPathFromWsl(value) ?? value) : value
+      : undefined;
+    const turn = new TurnTranslator(
+      local,
+      context,
+      replies,
+      programName,
+      record.agentId,
+      mapWslPath,
+    );
     translator = turn;
     const permissionCalls = new TurnPermissionCalls(record.agentId);
     /** Results of commands Pi Bot ran for the agent, sent as the next prompts of this turn. */
@@ -756,6 +781,7 @@ export async function runExternalAgent(
             agentName,
             cwd: place.cwd,
             unisolated: isolation === "unisolated",
+            ...(record.wslDistro ? { wslDistro: record.wslDistro } : {}),
             ...(record.agentId === "codex" ? { confirmReadOnlyCommand: true } : {}),
             // Work handed over by another Bot asks in the topic it came from.
             cardContext: service.delegations.from(run.runId),
@@ -764,7 +790,7 @@ export async function runExternalAgent(
             // What the process was launched with (agent-sessions relaunches when it changes).
             agentNetwork: agentAllowances(
               { id: record.agentId, custom: record.custom },
-              local.deps.platform,
+              record.wslDistro ? "linux" : local.deps.platform,
             ).network,
             runForAgent: async (input) => {
               const current = bridgeTurn;
@@ -784,10 +810,7 @@ export async function runExternalAgent(
                 tell(existsForAgentNote(input.path, deps.language()));
                 return false;
               }
-              const outcome = await current.writeForAgent({
-                path: input.path,
-                content: input.content,
-              });
+              const outcome = await current.writeForAgent(input);
               if (!outcome.allowed) {
                 tell(writeRefusedForAgentNote(input.path, deps.language()));
                 return false;
@@ -828,7 +851,11 @@ export async function runExternalAgent(
                   reasonCode: decision.reason,
                 },
               );
-              if (decision.reason === EXTERNAL_AGENT_EXPLICIT_ALWAYS_REQUIRED)
+              if (
+                !decision.allowed &&
+                (decision.reason === EXTERNAL_AGENT_EXPLICIT_ALWAYS_REQUIRED ||
+                  isAgentHardRefusal(decision.reason))
+              )
                 turn.permissionRefused({ ...params.toolCall, kind }, decision.reason);
             },
           },
@@ -903,6 +930,7 @@ export async function runExternalAgent(
       (ids) => {
         for (const id of ids) usedMemoryIds.add(id);
       },
+      record.wslDistro,
     );
     const connectionText = selectedSkill
       ? ""
@@ -945,12 +973,25 @@ export async function runExternalAgent(
     // execution limit; then it is cancelled like a stop and reported as the limit. A routine's
     // limit is its own clock (maximum duration, paused while an approval waits), which stops the
     // run like Stop and is reported by the routine as its time limit.
-    const deadline = run.routine
-      ? undefined
-      : AbortSignal.timeout(Math.max(60, limits.activeSeconds) * 1000);
-    const expired = new Promise<"expired">((resolve) =>
-      deadline?.addEventListener("abort", () => resolve("expired"), { once: true }),
-    );
+    // Waiting for the person's answer is not the agent's working time, so it stops this clock too.
+    const expired = new Promise<"expired">((resolve) => {
+      if (run.routine) return;
+      const clock = new RoutineClock(Math.max(60, limits.activeSeconds) * 1000, () =>
+        resolve("expired"),
+      );
+      turnClock = clock;
+      const budget = context.executionClock;
+      context.executionClock = {
+        pause: (reason) => {
+          budget?.pause(reason);
+          clock.pause(reason);
+        },
+        resume: (reason) => {
+          budget?.resume(reason);
+          clock.resume(reason);
+        },
+      };
+    });
     // Every prompt of this turn (the message, then each queued follow-up) stops the same way.
     const key = processKey;
     /** Every prompt's answer: tokens and cost add up over the message and its follow-ups. */
@@ -1013,6 +1054,7 @@ export async function runExternalAgent(
       if (!result) throw new AgentRunError("agent_failed");
       return result;
     };
+    promptingCodex = record.agentId === "codex";
     let result = await settle(prompt);
     // ACP has no "add to the running turn": additions wait and go as the next prompts, in order.
     // What Pi Bot ran for the agent goes first: the agent saw only its own request refused and
@@ -1062,6 +1104,14 @@ export async function runExternalAgent(
       .catch(() => undefined);
     if (result.stopReason === "max_tokens") throw new AgentRunError("output_limit");
     if (result.stopReason !== "end_turn") throw new AgentRunError("agent_failed");
+    promptingCodex = false;
+    if (record.agentId === "codex") {
+      const missing = codexMissingModel(
+        process.connection.stderrTail(),
+        process.options.reportedDefaultModel ?? process.options.model?.current,
+      );
+      if (missing) service.rememberCodexModelWarning(run.botId, missing);
+    }
     turn.finishOpen("done");
     replies.flush();
     // While the turn is still watched: its new deliverables become file cards on the reply.
@@ -1074,7 +1124,10 @@ export async function runExternalAgent(
       signal,
       ...(bridgeTurn?.sent.size ? { skip: bridgeTurn.sent } : {}),
       // What it sent with send_file counts as reported too (and is not repeated as a card).
-      reported: [...permissionCalls.written(place.cwd, refusedSteps), ...(bridgeTurn?.sent ?? [])],
+      reported: [
+        ...permissionCalls.written(place.cwd, refusedSteps, record.wslDistro),
+        ...(bridgeTurn?.sent ?? []),
+      ],
     }).catch((error: unknown) =>
       deps.logger.warn(
         JSON.stringify({
@@ -1111,6 +1164,7 @@ export async function runExternalAgent(
       ...(run.routine ? { finalReply: deps.redactor.redact(replies.content) } : {}),
       externalAgent: {
         agentId: record.agentId,
+        isolation,
         name: agentName,
         steps: turn.counts.steps,
         commands: turn.counts.commands,
@@ -1174,7 +1228,16 @@ export async function runExternalAgent(
     });
   } catch (error) {
     const aborted = run.aborted || signal.aborted;
-    const code = errorCode(error, aborted);
+    const codexFailure =
+      !aborted && promptingCodex && processKey
+        ? codexModelFailure(
+            error instanceof AcpRemoteError ? codexFailureText(error.message, error.data) : "",
+            service.stderrTail(processKey) ?? "",
+            service.options(processKey.botId, processKey.conversationId).model?.current,
+          )
+        : undefined;
+    const code = codexFailure ? "agent_model_unavailable" : errorCode(error, aborted);
+    if (codexFailure?.missing) service.rememberCodexModelWarning(run.botId, codexFailure.missing);
     const providerKeyMissing = aborted ? undefined : missingProviderKey(error);
     // A provider key missing in the agent says nothing about its own sign-in.
     if (!providerKeyMissing && (code === "agent_auth_failed" || code === "agent_login_required"))
@@ -1201,9 +1264,10 @@ export async function runExternalAgent(
       // its terms": shown under the failure, redacted, account-masked and capped.
       // A missing provider key is explained in full by the provider's name alone.
       const detail =
-        !providerKeyMissing && error instanceof AcpRemoteError && error.message
+        !codexFailure && !providerKeyMissing && error instanceof AcpRemoteError && error.message
           ? auditText(maskAccount(error.message), deps.redactor, 300)
           : undefined;
+      const startFailure = !aborted && error instanceof AgentStartError ? error.failure : undefined;
       const updates = replies.finish(
         code === "aborted" ? "aborted" : "error",
         MessageSchema.shape.usage.parse({
@@ -1214,6 +1278,10 @@ export async function runExternalAgent(
                   agentId: record.agentId,
                   name: agentName,
                   ...(detail ? { errorDetail: detail } : {}),
+                  ...(codexFailure ? { codexModelRejected: codexFailure.rejected } : {}),
+                  ...(startFailure?.stderr ? { startStderr: startFailure.stderr } : {}),
+                  ...(startFailure?.notAcp ? { notAcp: true } : {}),
+                  ...(startFailure?.startReason ? { startReason: startFailure.startReason } : {}),
                   ...(providerKeyMissing ? { providerKeyMissing } : {}),
                   ...(translator?.details.length ? { stepDetails: translator.details } : {}),
                 },
@@ -1270,6 +1338,7 @@ export async function runExternalAgent(
       // After the turn's changes were recorded; later calls with its token are refused.
       if (processKey && bridgeTurn) service.bridge.end(processKey, bridgeTurn);
       if (processKey) service.releaseProcess(processKey);
+      turnClock?.dispose();
       if (budgeted) local?.budgets.end(context);
       replies.interruptAdditions();
     } finally {

@@ -4,7 +4,7 @@ export const permissionsZh = {
   "permissions.serviceTrust": "证书信任评估",
   "permissions.serviceDirectory": "用户与组查询",
   "permissions.serviceNotification": "系统通知",
-  "permissions.serviceKeychain": "系统钥匙串",
+  "permissions.serviceKeychain": "系统凭据存储",
   "permissions.servicePasteboard": "系统剪贴板",
   "permissions.serviceProcessList": "进程列表",
   "permissions.serviceUnknown": "其他系统服务",
@@ -17,6 +17,65 @@ export const permissionsZh = {
   "permissions.sandboxWrites": "写入路径",
   "permissions.sandboxLocal": "本机服务",
   "permissions.sandboxSystem": "系统服务",
+  "permissions.sandboxCommands": "沙箱里的命令",
+  "permissions.sandboxCommands.allow": "不问（默认）",
+  "permissions.sandboxCommands.readonly_and_build": "只读和构建测试不问",
+  "permissions.sandboxCommands.ask": "都问我",
+  "permissions.sandboxCommands.botNote": "此 Bot 可以比全局设置问得更勤。未单独设置时跟随全局。",
+  "permissions.sandboxCommands.overrideInactive": "全局设置现在更严格，此 Bot 暂时跟随全局。",
+  "permissions.sandboxCommands.note": "在安全沙箱内运行、改动可撤回的普通命令是否需要逐条确认。",
+  "permissions.sandboxCommands.learnMore": "了解更多",
+  "permissions.sandboxCommands.riskDetails":
+    "沙箱里的命令仍可访问内置的软件包源和代码托管站（如 npm、PyPI、GitHub）。对外发布或推送命令每次都会问；标为敏感的文件夹会自动关闭默认软件源联网；不支持整体快照的磁盘会自动改用逐文件备份恢复。",
+  "permissions.weeklyStats": "本周共问了 {count} 次 · 最多：{category}（仅本机统计，不上传）",
+  "permissions.weeklyStats.one": "本周共问了 {count} 次 · 最多：{category}（仅本机统计，不上传）",
+  "permissions.weeklyStatsSimple": "本周共问了 {count} 次（仅本机统计，不上传）",
+  "permissions.weeklyStatsSimple.one": "本周共问了 {count} 次（仅本机统计，不上传）",
+  "permissions.weeklyStatsGo": "去调整",
+  "permissions.sites.builtinGroup": "下载代码和软件包的网站 · Pi Bot 默认允许",
+  "permissions.sites.builtinSummary":
+    "含官方软件包源（npm、PyPI、Cargo、Go 等）、国内常用镜像和公开代码托管站（GitHub、GitLab、Gitee 等）。标为敏感的文件夹会自动关闭这些默认站点。",
+  "permissions.sites.builtinExpand": "查看包含哪些站点",
+  "permissions.sites.builtinPackages":
+    "软件包源与镜像：npm、PyPI、npmmirror、清华 TUNA、crates.io、Go proxy、Maven、RubyGems、NuGet 等",
+  "permissions.sites.builtinCode":
+    "代码与工具下载：GitHub、GitLab、Gitee、Bitbucket、Node.js、Python、Rustup、Playwright 等",
+  "permissions.sites.userGroup": "你允许过的网站",
+  "permissions.projectTrustScope": "信任项目文件夹 · {root}",
+  "permissions.accountCliReadScope": "账号命令行只读（{program}）· {root}",
+  "permissions.dockerProjectScope": "项目内容器运行 · {root}",
+  "permissions.outsideCommandScope": "不经沙箱运行 {command} · {root}",
+  "permissions.outsideTlsScope": "Windows 沙箱外联网（{program}）· {root}",
+  "approval.afterUntrusted": "这一步是在看了 {source} 之后要求的",
+  "approval.concern.files": "文件",
+  "approval.concern.account_money": "账号与费用",
+  "approval.concern.computer": "这台电脑",
+  "approval.concern.privacy": "隐私",
+  "approval.undoable": "可撤回",
+  "approval.notUndoable": "不可撤回",
+  "approval.technicalDetails": "详情",
+  "approval.preflight.title": "开始前确认本任务需要的权限",
+  "approval.preflight.allowAll": "全部允许",
+  "approval.preflight.allowSelected": "只允许已勾选",
+  "approval.preflight.kind.domain": "网站",
+  "approval.preflight.kind.folder": "文件夹",
+  "approval.preflight.kind.outside_program": "沙箱外程序",
+  "approval.repeat.projectFolder":
+    "这个任务已经问了你 {count} 次，要不要让它在这个项目文件夹里自由干活？（对外发送、付费、文件夹外删除和管理员权限仍会问）",
+  "approval.repeat.projectFolder.one":
+    "这个任务已经问了你 {count} 次，要不要让它在这个项目文件夹里自由干活？（对外发送、付费、文件夹外删除和管理员权限仍会问）",
+  "approval.repeat.trustProjectFolder": "信任这个项目文件夹",
+  "approval.repeat.rememberTip":
+    "这个任务已经问了你 {count} 次；如果以后不想每次确认，可以勾选下方的「以后不用问」。",
+  "approval.repeat.rememberTip.one":
+    "这个任务已经问了你 {count} 次；如果以后不想每次确认，可以勾选下方的「以后不用问」。",
+  "approval.batch.title": "这一步需要 {count} 项权限",
+  "approval.batch.title.one": "这一步需要 {count} 项权限",
+  "approval.batch.allowAll": "全部允许",
+  "approval.batch.reviewOneByOne": "逐项查看",
+  "approval.batch.backToSummary": "回到汇总",
+  "approval.batch.denyAll": "全部拒绝",
+  "approval.batch.error": "有几项权限没能提交，请逐项查看。",
   "approval.sandboxRemember": "允许，这个文件夹以后不再问",
   "facts.value.system_service": "只放行这一项系统服务。",
   "policy.reason.system_service_once": "允许这个程序使用所列系统服务",
@@ -36,7 +95,7 @@ export const permissionsZh = {
   "policy.reason.git_entry_dynamic":
     "命令用环境变量、-c 或别名改变了仓库、配置或要运行的程序，无法确认会运行什么",
   "policy.reason.git_entry_unsupported_target":
-    "这条 Git 命令会运行项目钩子或可执行配置；例行任务、后台、Docker、沙箱外运行、Windows 或无法检查的执行端下不能当场确认，未执行",
+    "这条 Git 命令会运行项目钩子或可执行配置；例行任务、后台、Docker、沙箱外运行、Windows 或无法检查的工作位置下不能当场确认，未执行",
   "policy.reason.git_hooks_path_confirmation_required":
     "这次修改项目 Git hooksPath 目录需要你明确确认，不能记住；不会执行或授权任何 hook",
   "facts.value.git_hooks_path_setter":
@@ -47,7 +106,7 @@ export const permissionsZh = {
   "policy.reason.git_hook_confirmation_required":
     "单次运行所示 pre-commit 原生程序钩子，需要你明确确认，不记住授权",
   "policy.reason.git_hook_unsupported":
-    "这个 Git 钩子、脚本形态或执行端暂不支持受控运行，不会改用原始命令执行",
+    "这个 Git 钩子、脚本形态或工作位置暂不支持受控运行，不会改用原始命令执行",
   "policy.reason.git_hook_unverified": "Git 钩子、程序或工作范围与准备版本不一致，未运行",
   "facts.value.git_hook_literal_exec":
     "仅执行默认 pre-commit 钩子的固定系统原生程序及所示字面参数；不含 Node/脚本、联网、凭据或配置修改。仅这次，不记住",
@@ -55,7 +114,7 @@ export const permissionsZh = {
   "policy.reason.host_ssh_identity_required":
     "这个主机还没选私钥，请在 设置 → 权限 → 高级 → SSH 主机 里选",
   "policy.reason.host_ssh_unsupported":
-    "暂不支持这个 SSH 形式、配置或执行端；不会开放整个 .ssh 或改用普通命令执行",
+    "暂不支持这个 SSH 形式、配置或工作位置；不会开放整个 .ssh 或改用普通命令执行",
   "policy.reason.ssh_config_private": "~/.ssh 是凭据目录，不能读；连接主机请用 ssh 别名 '命令'",
   "policy.reason.host_ssh_unsupported_syntax":
     "这个 SSH 写法暂不支持：只支持 ssh 别名 '远端命令'，加少数安全选项",
@@ -77,7 +136,7 @@ export const permissionsZh = {
   "policy.reason.git_configuration_confirmation_required":
     "这次受控 Git 配置修改需要你明确确认，不能记住授权",
   "policy.reason.git_configuration_unsupported":
-    "这个 Git 配置操作或执行端暂不支持受控修改，不会改用原始命令执行",
+    "这个 Git 配置操作或工作位置暂不支持受控修改，不会改用原始命令执行",
   "policy.reason.git_configuration_unverified":
     "Git 配置操作、目标或准备版本不匹配，未授予修改权限",
   "policy.reason.git_configuration_project_setter":
@@ -145,7 +204,7 @@ export const permissionsZh = {
   "approval.connectorHint.bot": "允许这个 Bot 使用此连接；工具权限与对外发送确认仍然生效。",
   "approval.connectorHint.all": "允许所有 Bot 使用此连接；工具权限与对外发送确认仍然生效。",
   "approval.connectorAccess": "使用此连接的范围",
-  "approval.connectorOnce": "只这一次",
+  "approval.connectorOnce": "这一次",
   "approval.connectorBot": "总是允许这个 Bot 使用",
   "approval.connectorAll": "所有 Bot 都可以用",
   "approval.connectorAllow": "允许",
@@ -186,6 +245,8 @@ export const permissionsZh = {
   "tool.historyOutputNote": "历史预览：本轮运行前 32 KB 中最多 200 行，可打开完整输出。",
   "tool.outputNote": "仅保留最后 200 行，超长文本会截断。",
   "permissions.note.computer": "每个任务先弹授权卡。系统授权、不能操作的应用在「操作电脑」页。",
+  "permissions.note.phone_control":
+    "只对你在「远程访问」里允许的手机生效。发送、付款、删除这类步骤每次都问；银行、钱包、密码类 App 一律不碰。",
   "permissions.note.read_ai_config":
     "每次单独批准，内容先脱敏；自动批准模式仅放行这一次，不记住授权",
   "permissions.note.read_messages":
@@ -197,10 +258,58 @@ export const permissionsZh = {
   "sidebar.waiting": "等你处理",
   "sidebar.waitingFor": "等你处理：{title}",
   "approval.label": "操作审批",
+  "approval.allowRemember": "允许并记住",
+  "approval.dontAskAgain": "以后不用问",
+  "approval.dontAskThisRound": "本轮不再询问",
+  "approval.phoneControlAlwaysHint":
+    "想以后常规操作都不再询问，可在权限设置中将「操作手机」设为始终允许（发送、付款、删除仍每次确认）。",
+  "approval.concern.phone": "手机",
+  "approval.allowPhoneConversation": "这个对话里都允许",
+  "approval.allowStep": "只允许这一步",
+  "approval.phoneConversationHint":
+    "选「这个对话里都允许」后，这台手机上的看屏幕、点按、输入、滑动、打开 App 不再问你；发送、付款、删除、改设置仍然每次都问。",
+  "approval.allowKindAlways": "以后都允许",
+  "approval.allowJustOnce": "只允许这一次",
+  "approval.outsideCommandHint":
+    "选「以后都允许」后，这个 Bot 在这个文件夹里再运行 {command} 不再问你。可以在它的权限里收回。",
+  "approval.outsideCommandScripts": "项目或安装包里自带的脚本也会一起运行。",
+  "approval.commandConversationHint":
+    "Pi Bot 看不出它会改什么。它会用你的账号运行，能读写你的文件，也能联网。选「这个对话里都允许」后，同一个文件夹里用同样的程序不再问你；命令里直接写明的删除、发布仍然每次都问。",
+  "approval.commandConversationBadge": "沙箱外命令 · 本对话不再问",
+  "approval.commandConversationBadgeHint":
+    "{programs}：在沙箱外运行不再问你；命令里直接写明的删除、发布仍然每次都问。",
+  "approval.commandConversationAudit.takenBack": "收回了「这个对话里都允许在沙箱外运行」",
+  "approval.phoneConversationTakeBack": "随时可以点输入框旁的标记收回。",
+  "approval.phoneConversationTakeBackElsewhere": "随时可以在 Pi Bot 的这个对话里收回。",
+  "approval.phoneConversationBadge": "手机操作 · 本对话不再问",
+  "approval.phoneConversationBadgeHint":
+    "{phones}：看屏幕、点按、输入、滑动、打开 App 不再问你；发送、付款、删除、改设置仍然每次都问。",
+  "approval.phoneConversationRevoke": "收回，恢复每次询问",
+  "approval.phoneConversationRevokeFailed": "没能收回，请重试。",
+  "approval.phoneConversationAudit.takenBack": "收回了「这个对话里都允许操作手机」",
+  "approval.phoneConversationAudit.stopped":
+    "手机上停止或关闭后，「这个对话里都允许操作手机」已失效",
+  "approval.openPermissionsSettings": "前往权限设置",
+  "approval.rememberScope": "记住的范围",
+  "approval.scope.routine": "这个例行任务",
+  "approval.scope.future": "记住下方说明的权限",
+  "approval.scope.folder": "这个文件夹",
+  "approval.scope.command": "这个工作区里的这条命令",
+  "approval.scope.tokens": "这些令牌：{names}",
+  "approval.scope.round": "这一轮",
+  "approval.scope.taskWeb": "这个任务内的公开网页",
+  "approval.scope.conversationWeb": "这个对话里的这个网站",
+  "approval.scope.network": "允许此连接访问 {host}，以后不用问",
+  "approval.reviewDetails": "细节",
+  "approval.waitTime": "等你 · {time}",
+  "approval.minuteLeft": "还剩不到一分钟",
+  "approval.loginAction": "登录",
+  "approval.loginRemember": "以后直接用这个账号",
   "approval.danger": "危险操作：请仔细检查，每次都需要你的允许。",
+  "approval.phoneScreenshot": "Bot 要操作时手机屏幕的样子",
   "approval.dangerReview": "危险操作，请仔细检查。",
   "approval.deny": "拒绝",
-  "approval.allowOnce": "本次允许",
+  "approval.allowOnce": "允许",
   "approval.allowRound": "这一轮都允许",
   "approval.windowsConsentAgree": "同意并直接运行",
   "approval.windowsConsentTitle": "在这台电脑上直接运行普通命令？",
@@ -219,15 +328,14 @@ export const permissionsZh = {
   "approval.sandboxRememberHint":
     "「一直允许」：{scope}。可在「设置 › 权限 › 隔离环境里记住的授权」撤销。",
   "approval.routineRememberHint": "{scope}。可以随时在这项例行任务的「权限」里撤回。",
-  "approval.revokeServiceHint": "前往设置撤销服务授权",
   "approval.systemServiceDetails": "查看系统服务标识",
   "approval.rememberPrograms":
     "以后在整个工作文件夹（含所有子文件夹）运行同一组程序 {programs} 不再询问",
-  "approval.rememberWeb": "以后访问 {scope} 不再询问（不含子域名）",
+  "approval.rememberWeb": "以后访问 {scope}（只有这个地址）不再询问",
   "approval.rememberPrivateOrigin": "记住这个内网地址（{origin}），以后不再询问（可在权限里撤销）",
   "permissions.privateOriginScope": "内网地址 · {origin}",
   // Remembered form submissions in the Bot browser, per site.
-  "approval.rememberSubmit": "以后在 {scope}（含子域名）提交表单不再询问",
+  "approval.rememberSubmit": "以后在 {scope}（这个网站，含子域名）提交表单不再询问",
   "permissions.submitScope": "提交表单 · {site}",
   // "always allow" on a web_fetch card remembers reading public pages for this Bot.
   "approval.rememberWebRead":
@@ -276,10 +384,11 @@ export const permissionsZh = {
     "自动批准开着，但这台电脑还没有同意直接运行普通命令。请在对话的自动批准说明中查看并确认这项同意。",
   "approval.yoloSkip.windowsCommand": "无法确认这条 Windows 命令的影响范围",
   "approval.yoloSkip.windowsRead": "这条 Windows 命令会读取工作文件夹之外的文件",
-  "approval.yoloSkip.other": "这类操作",
+  "approval.yoloSkip.other": "自动批准开着，但它不包括这类操作，所以要你点头。",
   "approval.connectorTitle": "{bot}想用 {name} 读取：{tool}",
   "approval.secretChanged": "密钥已在别处更新，需要重新确认。请刷新待审批请求。",
   "approval.error": "未能确认处理结果，请刷新后重试。",
+  "approval.errorDraining": "上一轮仍在结束中，请稍等几秒再点。",
   "approval.loadError": "无法加载待审批操作。",
   "approval.pending": "等待你处理",
   "approval.allowed": "你允许了",
@@ -288,7 +397,11 @@ export const permissionsZh = {
   "approval.cancelled": "已停止，审批取消",
   "approval.expired": "审批已过期",
   "approval.superseded": "这一步已经过时：之后对话里有了新进展。需要的话让 Bot 重新做这一步。",
-  "approval.revokeHint": "可在设置里撤销",
+  "approval.revokeHint": "撤回以后不用问",
+  "approval.redoAction": "让 {name} 重做",
+  "approval.handleNow": "现在处理",
+  "approval.redoPrompt": "刚才「{title}」这一步没做成，请重新做一次。",
+  "approval.redoPromptPlain": "刚才等我确认的那一步没做成，请重新做一次。",
   "facts.program": "程序",
   "facts.read": "读取",
   "facts.write": "写入",
@@ -337,16 +450,23 @@ export const permissionsZh = {
   "facts.value.windows_delete_dynamic":
     "删除藏在动态写法或子命令里（如 cmd /c、-Command、脚本块、Invoke-Expression 或别名），需要本次确认",
   "facts.value.windows_delete_unparsed": "无法解析删除命令的目标路径，需要本次确认",
+  "approval.commandLead": "允许后，Pi 会在下方列出的范围内运行这条命令。",
+  "approval.commandWriteLead": "这条命令可能会修改下方列出的文件或文件夹。",
+  "approval.commandDeleteLead":
+    "这条命令可能会删除下方列出的文件或文件夹。Pi 无法恢复由命令删除的内容。",
   "facts.value.windows_unisolated":
-    "Windows 没有命令沙箱。此命令将以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
+    "这条命令没有命令沙箱。它在 Windows 中以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
+  "facts.value.wsl_isolated": "这条命令在 WSL 隔离里运行。",
+  "facts.value.srt_win_isolated": "在 Windows 沙箱里运行",
   "facts.value.local_service":
     "这次会额外开放这一个本机服务地址；其他未授权的本机服务仍受安全隔离限制，已有网络与本机服务授权保持不变。",
   "facts.value.outside_sandbox_login":
     "这个程序需要读取你本机的登录凭据或配置（如 aws、gh、kubectl、ssh），在安全隔离里无法运行，因此请你批准直接运行（不受安全隔离限制）",
+  "facts.value.outside_sandbox_tls":
+    "这个工具在沙箱里联不上网（Windows 的限制），要在沙箱外运行这一条吗？",
   "facts.value.outside_sandbox":
     "命令会以你的身份直接运行，可以读写你能访问的文件并联网。安全隔离不会限制文件和网络访问。",
   "approval.directRunRemember": "直接运行并记住",
-  "approval.manageDirectRun": "管理已保存的直接运行授权",
   "approval.directRunLegacy":
     "这台电脑上的旧版 Pi Bot 可能自动记住本次直接运行的权限。更新电脑上的 Pi Bot 后，你可以单独选择是否记住。",
   "approval.directRunRememberHint":
@@ -394,7 +514,7 @@ export const permissionsZh = {
   "commandProtection.copied": "已复制",
   "commandProtection.recheck": "重新检测",
   "commandProtection.install": "安装 {dependency}",
-  "isolation.warning": "命令在执行设备上不隔离运行。",
+  "isolation.warning": "命令不隔离运行。",
   "isolation.deviceBlocked": "在「{name}」恢复系统保护前，需要它的 Bot 命令不会在这台设备上运行。",
   "isolation.deviceInstall": "请让管理员在「{name}」上安装 {dependency}。",
   "isolation.reason.windows_unisolated":
@@ -432,7 +552,7 @@ export const permissionsZh = {
   "workplaces.header": "工作文件夹 {name}，点击打开工作文件夹面板",
   "workplaces.unavailable": "无法加载",
   "workplaces.folderMissing": "文件夹已不存在",
-  "workplaces.runnerOffline": "执行端离线",
+  "workplaces.runnerOffline": "工作位置离线",
   "workplaces.folderMissingHint":
     "这个话题的文件夹已不存在或被移走。请在上方改选文件夹，或改用 Bot 自己的文件夹。",
   "workplaces.home": "Bot 自己的文件夹",
@@ -450,6 +570,7 @@ export const permissionsZh = {
   "permissions.operations": "本机操作",
   "permissions.category.run_command": "运行命令",
   "permissions.category.computer": "操作电脑",
+  "permissions.category.phone_control": "操作手机",
   "permissions.category.connector": "使用插件",
   "permissions.note.connector":
     "调用对该 Bot 可见的已启用工具；只读工具按权限调用，写入经过发送草稿。",
@@ -468,7 +589,7 @@ export const permissionsZh = {
     "工作文件夹以外的文件会先问你；允许一次后，同一文件夹在这次回复里不再问",
   "permissions.note.list_dir": "看文件夹里有什么、找文件、搜索文件内容",
   "permissions.note.write_file":
-    "工作文件夹内按这里的设置写入；文件夹外的写入逐次确认，受保护位置仍拒绝。执行端不允许文件夹外写入；可用的文件检查点可在改动页恢复",
+    "工作文件夹内按这里的设置写入；文件夹外的写入逐次确认，受保护位置仍拒绝。工作位置不允许文件夹外写入；可用的文件检查点可在改动页恢复",
   "permissions.note.web":
     "访问和读取公开网页默认允许。设为「询问」会按权限提示。每个网站首次自动登录或提交表单仍会问你。",
   "permissions.level.never": "不允许",
@@ -499,7 +620,7 @@ export const permissionsZh = {
   "permissions.networkDetails": "查看联网细则",
   "permissions.networkHideDetails": "收起联网细则",
   "permissions.networkExceptions":
-    "配对执行设备上的受限自动命令只能访问常用软件下载来源（如 npm 和 PyPI）。开关打开时会自动加入这些来源，关闭时只允许名单中已有的来源。另行获准跳过安全隔离的命令可以直接联网，网站名单无法限制它。访问本机和局域网服务另有权限。",
+    "配对的工作位置上的受限自动命令只能访问常用软件下载来源（如 npm 和 PyPI）。开关打开时会自动加入这些来源，关闭时只允许名单中已有的来源。另行获准跳过安全隔离的命令可以直接联网，网站名单无法限制它。访问本机和局域网服务另有权限。",
   "permissions.commandDomainsNote":
     "为这台 Mac 或 Linux 电脑上的隔离命令添加网站，如 feishu.cn 或 github.com。编辑名单不会改变联网开关。",
   "permissions.commandDomainsNoteOff":
@@ -561,14 +682,18 @@ export const permissionsZh = {
   "tool.find_files": "找文件",
   "tool.search_text": "搜索内容",
   "tool.web_fetch": "读网页",
-  "tool.execution_targets": "查看执行端",
-  "tool.workplace_use_runner": "提议换到执行端文件夹",
+  "tool.execution_targets": "查看工作位置",
+  "tool.workplace_use_runner": "提议换到工作位置文件夹",
   "tool.delegate_to_agent": "交给外部 Agent",
   "tool.phone_media": "读取手机照片",
   "tool.phone_media_get": "查看手机照片",
   "tool.phone_sms_code": "接收短信验证码",
   "tool.phone_calls": "读取通话记录",
   "tool.phone_notifications": "读取手机通知",
+  "tool.phone_screen": "查看手机屏幕",
+  "tool.phone_act": "操作手机",
+  "tool.phone_run": "在手机上连续操作",
+  "tool.phone_shortcut": "运行 iPhone 快捷指令",
   "tool.tool_discover": "查找工具",
   "tool.group_plan": "制定计划",
   "tool.todo_pause": "暂停任务清单",
@@ -587,7 +712,7 @@ export const permissionsZh = {
   "tool.sandboxRule.unix_socket": "安全隔离不允许这个连接",
   "tool.sandboxRule.mach_lookup": "系统服务未开放",
   "tool.sandboxRule.mach_register": "不允许注册系统进程间通信端口（Electron / Chromium 等需要）",
-  "tool.sandboxRule.keychain": "不允许访问系统钥匙串",
+  "tool.sandboxRule.keychain": "不允许访问系统凭据存储",
   "tool.sandboxRule.pasteboard": "不允许访问系统剪贴板",
   "tool.sandboxRule.process_list": "沙箱里看不到其他程序的进程，查不到不代表没有",
   "tool.sandboxRule.dev_write": "不允许写入系统设备",
@@ -613,6 +738,11 @@ export const permissionsZh = {
   "tool.sandboxConnectionDetails": "高级 · 连接详情",
   "tool.sandboxSeeApproval": "查看审批 ↓",
   "tool.sandboxSeePermissions": "查看权限设置",
+  "tool.sandboxRecoveryPrompt": "安全隔离拦截了这次操作，可调整权限或沙箱外运行设置后重试",
+  "tool.sandboxAllowOutside": "前往放行沙箱外重试",
+  "tool.sandboxHardLimit": "这里始终受保护，规则和审批都不能放开",
+  "tool.sandboxAllowNetwork": "前往联网权限放行",
+  "tool.sandboxBotPermissions": "查看此 Bot 权限",
   "tool.website.add": "允许访问 {domain}…",
   "tool.website.saved": "{domain} 已加入，可重试 · 查看范围",
   "tool.website.title": "加入允许的网站",
@@ -634,8 +764,8 @@ export const permissionsZh = {
     "此网站会一直保留在这个 Bot 的允许列表中，直到你在它的权限设置中移除。",
   "tool.website.retryGroupScope":
     "此网站会一直保留在这个群的允许列表中，直到你在群权限设置中移除。",
-  "tool.website.retrySkip": "保持阻止",
-  "tool.website.retryConfirm": "允许此网站并重试",
+  "tool.website.retrySkip": "拒绝",
+  "tool.website.retryConfirm": "允许此网站并再试一次",
   "tool.website.retryHelp": "Pi Bot 会重新检查权限，再用同一条命令继续。",
   "tool.website.retryRan":
     "刚才的命令可能已经执行了一部分。确认后，Pi Bot 会重新检查权限，再从头执行这条命令。",
@@ -695,7 +825,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "permissions.serviceTrust": "Certificate trust evaluation",
   "permissions.serviceDirectory": "User and group lookup",
   "permissions.serviceNotification": "System notifications",
-  "permissions.serviceKeychain": "System keychain",
+  "permissions.serviceKeychain": "System credential storage",
   "permissions.servicePasteboard": "System clipboard",
   "permissions.serviceProcessList": "Process list",
   "permissions.serviceUnknown": "Other system service",
@@ -708,6 +838,72 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "permissions.sandboxWrites": "Write paths",
   "permissions.sandboxLocal": "Local services",
   "permissions.sandboxSystem": "System services",
+  "permissions.sandboxCommands": "Commands inside the sandbox",
+  "permissions.sandboxCommands.allow": "Don’t ask (default)",
+  "permissions.sandboxCommands.readonly_and_build": "Only read, build & test",
+  "permissions.sandboxCommands.ask": "Ask every time",
+  "permissions.sandboxCommands.botNote":
+    "This Bot can ask more often. It follows the global setting by default.",
+  "permissions.sandboxCommands.overrideInactive":
+    "The global setting is stricter now. This Bot follows it for now.",
+  "permissions.sandboxCommands.note":
+    "Choose whether ordinary undoable commands inside the safety sandbox ask first.",
+  "permissions.sandboxCommands.learnMore": "Learn more",
+  "permissions.sandboxCommands.riskDetails":
+    "Sandboxed commands can still reach built-in package registries and code hosts (such as npm, PyPI, and GitHub). Publish and push commands always ask, sensitive folders turn off automatic registry access, and drives without whole-folder snapshots fall back to per-file restore.",
+  "permissions.weeklyStats":
+    "Asked {count} times this week · most common: {category} (counted locally, never uploaded)",
+  "permissions.weeklyStats.one":
+    "Asked {count} time this week · most common: {category} (counted locally, never uploaded)",
+  "permissions.weeklyStatsSimple":
+    "Asked {count} times this week (counted locally, never uploaded)",
+  "permissions.weeklyStatsSimple.one":
+    "Asked {count} time this week (counted locally, never uploaded)",
+  "permissions.weeklyStatsGo": "Adjust",
+  "permissions.sites.builtinGroup": "Package & code download sites · allowed by Pi Bot by default",
+  "permissions.sites.builtinSummary":
+    "Includes official package registries (npm, PyPI, Cargo, Go, etc.), common mirrors, and public code hosts (GitHub, GitLab, Gitee, etc.). Sensitive folders automatically turn off these defaults.",
+  "permissions.sites.builtinExpand": "View included sites",
+  "permissions.sites.builtinPackages":
+    "Package registries & mirrors: npm, PyPI, npmmirror, Tsinghua TUNA, crates.io, Go proxy, Maven, RubyGems, NuGet, and more",
+  "permissions.sites.builtinCode":
+    "Code hosts & toolchains: GitHub, GitLab, Gitee, Bitbucket, Node.js, Python, Rustup, Playwright, and more",
+  "permissions.sites.userGroup": "Websites you allowed",
+  "permissions.projectTrustScope": "Trusted project folder · {root}",
+  "permissions.accountCliReadScope": "Signed-in CLI read-only ({program}) · {root}",
+  "permissions.dockerProjectScope": "Project-only Docker · {root}",
+  "permissions.outsideCommandScope": "Run {command} without the sandbox · {root}",
+  "permissions.outsideTlsScope": "Outside Windows sandbox ({program}) · {root}",
+  "approval.afterUntrusted": "Requested after reading {source}",
+  "approval.concern.files": "Files",
+  "approval.concern.account_money": "Account & money",
+  "approval.concern.computer": "Computer",
+  "approval.concern.privacy": "Privacy",
+  "approval.undoable": "Undoable",
+  "approval.notUndoable": "Cannot be undone",
+  "approval.technicalDetails": "Details",
+  "approval.preflight.title": "Confirm what this task needs upfront",
+  "approval.preflight.allowAll": "Allow all",
+  "approval.preflight.allowSelected": "Allow selected",
+  "approval.preflight.kind.domain": "Website",
+  "approval.preflight.kind.folder": "Folder",
+  "approval.preflight.kind.outside_program": "Outside program",
+  "approval.repeat.projectFolder":
+    "This task has asked you {count} times. Let it work freely in this project folder? (Outward sends, paid actions, deletes outside the folder, and admin rights still ask.)",
+  "approval.repeat.projectFolder.one":
+    "This task has asked you {count} time. Let it work freely in this project folder? (Outward sends, paid actions, deletes outside the folder, and admin rights still ask.)",
+  "approval.repeat.trustProjectFolder": "Trust this project folder",
+  "approval.repeat.rememberTip":
+    "This task has asked you {count} times. Check “Remember this permission” below if you don’t want to be asked each time.",
+  "approval.repeat.rememberTip.one":
+    "This task has asked you {count} time. Check “Remember this permission” below if you don’t want to be asked each time.",
+  "approval.batch.title": "This step needs {count} permissions",
+  "approval.batch.title.one": "This step needs {count} permission",
+  "approval.batch.allowAll": "Allow all",
+  "approval.batch.reviewOneByOne": "Review one by one",
+  "approval.batch.backToSummary": "Back to summary",
+  "approval.batch.denyAll": "Deny all",
+  "approval.batch.error": "Some permissions couldn’t be submitted. Review them one by one.",
   "approval.sandboxRemember": "Allow and don't ask again in this folder",
   "facts.value.system_service": "Only this system service is allowed.",
   "policy.reason.system_service_once": "Allow this program to use the listed system service",
@@ -737,7 +933,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "policy.reason.git_hook_confirmation_required":
     "Running this pre-commit native-program hook requires explicit confirmation for this call; permission is not remembered",
   "policy.reason.git_hook_unsupported":
-    "This Git hook, script shape or execution target does not support controlled execution; the raw command will not run instead",
+    "This Git hook, script shape or work location does not support controlled execution; the raw command will not run instead",
   "policy.reason.git_hook_unverified":
     "The Git hook, program or workspace differs from the prepared version; nothing ran",
   "facts.value.git_hook_literal_exec":
@@ -747,7 +943,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "policy.reason.host_ssh_identity_required":
     "No private key is chosen for this host yet; choose one in Settings → Permissions → Advanced → SSH hosts",
   "policy.reason.host_ssh_unsupported":
-    "This SSH form, configuration, or execution target is unsupported. The entire .ssh directory will not be opened, and no generic command fallback will run.",
+    "This SSH form, configuration, or work location is unsupported. The entire .ssh directory will not be opened, and no generic command fallback will run.",
   "policy.reason.ssh_config_private":
     "~/.ssh is a credential folder and cannot be read; connect with ssh ALIAS 'COMMAND'",
   "policy.reason.host_ssh_unsupported_syntax":
@@ -772,7 +968,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "policy.reason.git_configuration_confirmation_required":
     "This controlled Git configuration change needs your explicit confirmation each time; permission cannot be remembered",
   "policy.reason.git_configuration_unsupported":
-    "This Git configuration operation or execution target does not support controlled changes; the raw command will not run instead",
+    "This Git configuration operation or work location does not support controlled changes; the raw command will not run instead",
   "policy.reason.git_configuration_unverified":
     "The Git operation, target or prepared version did not match; no write permission was granted",
   "policy.reason.git_configuration_project_setter":
@@ -889,6 +1085,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.outputNote": "Only the last 200 lines are kept; very long text is truncated.",
   "permissions.note.computer":
     "Each task asks first with a grant card. System permissions and blocked apps are on the Computer use page.",
+  "permissions.note.phone_control":
+    "Only for phones you allow under Remote access. Sending, paying, deleting and similar steps ask every time; banking, wallet and password apps are never touched.",
   "permissions.note.read_ai_config":
     "Approve each read; sensitive values are removed first. Auto-approve allows once without remembering.",
   "permissions.note.read_messages":
@@ -901,10 +1099,62 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "sidebar.waiting": "Needs your attention",
   "sidebar.waitingFor": "Waiting for you: {title}",
   "approval.label": "Operation approval",
+  "approval.allowRemember": "Allow and remember",
+  "approval.dontAskAgain": "Remember this permission",
+  "approval.dontAskThisRound": "Don't ask again this round",
+  "approval.phoneControlAlwaysHint":
+    "To stop being asked about routine phone steps anywhere, set Operate phones to Always allow in Permissions (send, pay, and delete still ask every time).",
+  "approval.concern.phone": "Phone",
+  "approval.allowPhoneConversation": "Allow in this conversation",
+  "approval.allowStep": "Allow this step",
+  "approval.phoneConversationHint":
+    "With “Allow in this conversation”, reading the screen, tapping, typing, swiping and opening apps on this phone no longer ask. Sending, paying, deleting and changing settings still ask every time.",
+  "approval.allowKindAlways": "Always allow",
+  "approval.allowJustOnce": "Allow just once",
+  "approval.outsideCommandHint":
+    "With “Always allow”, this Bot no longer asks before running {command} in this folder. Take it back in its permissions.",
+  "approval.outsideCommandScripts":
+    "Scripts that come with the project or its packages run as well.",
+  "approval.commandConversationHint":
+    "Pi Bot can't tell what this changes. It runs as you: it can read and change your files and go online. With “Allow in this conversation”, the same programs in the same folder no longer ask. Deleting or publishing written in the command still asks every time.",
+  "approval.commandConversationBadge": "Commands · not asking in this chat",
+  "approval.commandConversationBadgeHint":
+    "{programs}: running outside the sandbox no longer asks. Deleting or publishing written in the command still asks every time.",
+  "approval.commandConversationAudit.takenBack":
+    "Took back “allow running outside the sandbox in this conversation”",
+  "approval.phoneConversationTakeBack": "Take it back any time from the badge by the message box.",
+  "approval.phoneConversationTakeBackElsewhere":
+    "Take it back any time in this conversation in Pi Bot.",
+  "approval.phoneConversationBadge": "Phone · not asking in this chat",
+  "approval.phoneConversationBadgeHint":
+    "{phones}: reading the screen, tapping, typing, swiping and opening apps no longer ask. Sending, paying, deleting and changing settings still ask every time.",
+  "approval.phoneConversationRevoke": "Take back and ask every time again",
+  "approval.phoneConversationRevokeFailed": "Couldn't take it back. Try again.",
+  "approval.phoneConversationAudit.takenBack":
+    "Took back “allow operating the phone in this conversation”",
+  "approval.phoneConversationAudit.stopped":
+    "“Allow operating the phone in this conversation” ended: stopped or turned off on the phone",
+  "approval.openPermissionsSettings": "Open Permissions",
+  "approval.rememberScope": "Permission scope",
+  "approval.scope.routine": "This routine",
+  "approval.scope.future": "The permission described below",
+  "approval.scope.folder": "This folder",
+  "approval.scope.command": "This command in this workspace",
+  "approval.scope.tokens": "These tokens: {names}",
+  "approval.scope.round": "This run",
+  "approval.scope.taskWeb": "Public pages during this task",
+  "approval.scope.conversationWeb": "This site in this chat",
+  "approval.scope.network": "Remember access to {host} for this connection",
+  "approval.reviewDetails": "Details",
+  "approval.waitTime": "Waiting for you · {time}",
+  "approval.minuteLeft": "Less than one minute left",
+  "approval.loginAction": "Sign in",
+  "approval.loginRemember": "Use this account next time",
   "approval.danger": "Dangerous operation: review carefully. Permission is required every time.",
+  "approval.phoneScreenshot": "The phone screen when the Bot asked",
   "approval.dangerReview": "Dangerous operation. Review carefully.",
   "approval.deny": "Deny",
-  "approval.allowOnce": "Allow this time",
+  "approval.allowOnce": "Allow",
   "approval.allowRound": "Allow for this round",
   "approval.windowsConsentAgree": "Agree and run directly",
   "approval.windowsConsentTitle": "Run ordinary commands directly on this computer?",
@@ -925,16 +1175,15 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "Always allow: {scope}. Revoke under Settings › Permissions › Remembered isolation permissions.",
   "approval.routineRememberHint":
     "{scope}. You can revoke it any time under this routine's Permissions.",
-  "approval.revokeServiceHint": "Revoke service access in Settings",
   "approval.systemServiceDetails": "Show system service identifier",
   "approval.rememberPrograms":
     "Don’t ask again for the same programs ({programs}) in the working folders, including all subfolders",
-  "approval.rememberWeb": "Don’t ask again for {scope} (subdomains excluded)",
+  "approval.rememberWeb": "Don’t ask again for {scope} (only this address)",
   "approval.rememberPrivateOrigin":
     "Remember this private address ({origin}) and don’t ask again (revocable in Permissions)",
   "permissions.privateOriginScope": "Private address · {origin}",
   "approval.rememberSubmit":
-    "Don’t ask again before submitting forms on {scope} (subdomains included)",
+    "Don’t ask again before submitting forms on {scope} (this website, including subdomains)",
   "permissions.submitScope": "Submit forms · {site}",
   "approval.rememberWebRead":
     "Don’t ask again when this Bot reads public web pages (read-only fetch; the Bot browser, logins and form submissions still ask, private addresses stay blocked)",
@@ -988,11 +1237,13 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "Auto-approve is on, but this computer has not agreed to run ordinary commands directly. Review this consent in the conversation’s Auto-approve confirmation.",
   "approval.yoloSkip.windowsCommand": "the effects of this Windows command cannot be verified",
   "approval.yoloSkip.windowsRead": "this Windows command reads files outside the working folders",
-  "approval.yoloSkip.other": "this kind of action",
+  "approval.yoloSkip.other":
+    "Auto-approve is on, but it does not cover this kind of action, so it needs your OK.",
   "approval.connectorTitle": "{bot} wants to use {name} to read: {tool}",
   "approval.secretChanged":
     "Secrets changed elsewhere and need confirmation again. Refresh pending approvals.",
   "approval.error": "Couldn’t confirm the decision. Refresh and try again.",
+  "approval.errorDraining": "The previous turn is still finishing. Try again in a few seconds.",
   "approval.loadError": "Couldn’t load pending approvals.",
   "approval.pending": "Waiting for your decision",
   "approval.allowed": "You allowed this",
@@ -1002,7 +1253,12 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.expired": "Approval expired",
   "approval.superseded":
     "This step is out of date: the conversation has moved on since. Ask the Bot to do it again if you still need it.",
-  "approval.revokeHint": "Revoke in Settings",
+  "approval.revokeHint": "Undo “don't ask again”",
+  "approval.redoAction": "Ask {name} to redo it",
+  "approval.handleNow": "Handle it now",
+  "approval.redoPrompt": "The step “{title}” didn't go through. Please do it again.",
+  "approval.redoPromptPlain":
+    "The step that was waiting for me didn't go through. Please do it again.",
   "facts.program": "Programs",
   "facts.read": "Reads",
   "facts.write": "Writes",
@@ -1055,16 +1311,23 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "The delete is inside dynamic or nested syntax (such as cmd /c, -Command, a script block, Invoke-Expression, or an alias); approve this call individually",
   "facts.value.windows_delete_unparsed":
     "The delete target path could not be resolved; approve this call individually",
+  "approval.commandLead": "If allowed, Pi will run this command within the scope below.",
+  "approval.commandWriteLead": "This command may modify the files or folders listed below.",
+  "approval.commandDeleteLead":
+    "This command may delete the files or folders listed below. Pi cannot restore files deleted by the command.",
   "facts.value.windows_unisolated":
-    "Windows has no command sandbox. This command runs under your account. It can read and write files you can access and use your network.",
+    "There is no command sandbox for this run. The command runs in Windows under your account. It can read and write files you can access and use your network.",
+  "facts.value.wsl_isolated": "This command runs in WSL isolation.",
+  "facts.value.srt_win_isolated": "Ran in Windows sandbox",
   "facts.value.local_service":
     "Additionally opens this local service address; other unauthorized local services stay blocked by safety isolation, and existing network or local-service permissions remain unchanged.",
   "facts.value.outside_sandbox_login":
     "This program needs your own login or configuration (aws, gh, kubectl, ssh credentials and the like) and cannot work inside safety isolation, so it asks to run directly outside isolation",
+  "facts.value.outside_sandbox_tls":
+    "This tool can’t connect to the internet inside the sandbox (a Windows limit). Run this one outside the sandbox?",
   "facts.value.outside_sandbox":
     "The command runs directly with your permissions. It can read and write files you can access and use the network, without file or network isolation.",
   "approval.directRunRemember": "Run and remember",
-  "approval.manageDirectRun": "Manage saved direct-run permissions",
   "approval.directRunLegacy":
     "The older Pi Bot on this computer may automatically remember this direct-run permission. Update Pi Bot on the computer to choose whether to remember it.",
   "approval.directRunRememberHint":
@@ -1121,7 +1384,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "commandProtection.copied": "Copied",
   "commandProtection.recheck": "Check again",
   "commandProtection.install": "Install {dependency}",
-  "isolation.warning": "Commands run without isolation on the execution device.",
+  "isolation.warning": "Commands run without isolation.",
   "isolation.deviceBlocked":
     "Commands that need system protection are blocked on {name} until it is working there.",
   "isolation.deviceInstall": "Ask an administrator to install {dependency} on {name}.",
@@ -1162,7 +1425,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "workplaces.header": "Working in {name}; open working folders",
   "workplaces.unavailable": "Unavailable",
   "workplaces.folderMissing": "Folder no longer exists",
-  "workplaces.runnerOffline": "Runner offline",
+  "workplaces.runnerOffline": "Work location offline",
   "workplaces.folderMissingHint":
     "This topic's folder no longer exists or was moved. Choose another folder above, or use the Bot home.",
   "workplaces.home": "Bot home",
@@ -1181,6 +1444,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "permissions.operations": "Local operations",
   "permissions.category.run_command": "Run commands",
   "permissions.category.computer": "Use computer",
+  "permissions.category.phone_control": "Operate phones",
   "permissions.category.connector": "Use plugins",
   "permissions.note.connector":
     "Call enabled tools visible to this Bot. Read-only tools follow connector permissions; writes use send drafts.",
@@ -1199,7 +1463,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "Files outside working folders ask first; once allowed, that folder isn’t asked again in the same reply",
   "permissions.note.list_dir": "See what is in a folder, find files, search file contents",
   "permissions.note.write_file":
-    "Writes inside working folders follow this setting. Outside writes ask each time; protected locations remain blocked. Runners cannot write outside working folders. Available file checkpoints can be restored from the changes page",
+    "Writes inside working folders follow this setting. Outside writes ask each time; protected locations remain blocked. Work locations cannot write outside working folders. Available file checkpoints can be restored from the changes page",
   "permissions.note.web":
     "Visiting and reading public pages are allowed by default. Choose Ask for prompts. The first automatic sign-in or form submission on each site still asks.",
   "permissions.level.never": "Never",
@@ -1231,7 +1495,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "permissions.networkDetails": "Show network rules",
   "permissions.networkHideDetails": "Hide network rules",
   "permissions.networkExceptions":
-    "Restricted automatic commands on paired execution devices can reach common software download sources such as npm and PyPI. With broader access on, these sources are included automatically. With it off, only those sources already on the list are allowed. Commands separately approved to run outside isolation can use the network directly, beyond the limits of the website list. Local and private network services have their own permissions.",
+    "Restricted automatic commands on paired work locations can reach common software download sources such as npm and PyPI. With broader access on, these sources are included automatically. With it off, only those sources already on the list are allowed. Commands separately approved to run outside isolation can use the network directly, beyond the limits of the website list. Local and private network services have their own permissions.",
   "permissions.commandDomainsNote":
     "Add websites such as feishu.cn or github.com for isolated commands on this Mac or Linux computer. Editing this list does not change the network switch.",
   "permissions.commandDomainsNoteOff":
@@ -1295,14 +1559,18 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.find_files": "Find files",
   "tool.search_text": "Search contents",
   "tool.web_fetch": "Read webpage",
-  "tool.execution_targets": "List runners",
-  "tool.workplace_use_runner": "Propose a runner folder",
+  "tool.execution_targets": "List work locations",
+  "tool.workplace_use_runner": "Propose a work location folder",
   "tool.delegate_to_agent": "Hand to an external agent",
   "tool.phone_media": "Read phone photos",
   "tool.phone_media_get": "View a phone photo",
   "tool.phone_sms_code": "Receive an SMS code",
   "tool.phone_calls": "Read call history",
   "tool.phone_notifications": "Read phone notifications",
+  "tool.phone_screen": "Read the phone screen",
+  "tool.phone_act": "Operate the phone",
+  "tool.phone_run": "Do several steps on the phone",
+  "tool.phone_shortcut": "Run an iPhone shortcut",
   "tool.tool_discover": "Find tools",
   "tool.group_plan": "Make a plan",
   "tool.todo_pause": "Pause task list",
@@ -1322,7 +1590,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.sandboxRule.mach_lookup": "system service not allowed",
   "tool.sandboxRule.mach_register":
     "registering a system IPC port (required by Electron / Chromium) is not allowed",
-  "tool.sandboxRule.keychain": "system keychain access is not allowed",
+  "tool.sandboxRule.keychain": "system credential store access is not allowed",
   "tool.sandboxRule.pasteboard": "system clipboard access is not allowed",
   "tool.sandboxRule.process_list":
     "processes outside the sandbox can't be seen, so finding none proves nothing",
@@ -1354,6 +1622,12 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.sandboxConnectionDetails": "Advanced · connection details",
   "tool.sandboxSeeApproval": "See approval ↓",
   "tool.sandboxSeePermissions": "View permission settings",
+  "tool.sandboxRecoveryPrompt":
+    "Safety isolation blocked this step. Adjust permissions or outside-sandbox rules, then retry.",
+  "tool.sandboxAllowOutside": "Open outside-sandbox settings",
+  "tool.sandboxHardLimit": "Always protected; no rule or approval can open it",
+  "tool.sandboxAllowNetwork": "Allow in Network permissions",
+  "tool.sandboxBotPermissions": "Open Bot permissions",
   "tool.website.add": "Allow access to {domain}…",
   "tool.website.saved": "{domain} added; retry when ready · View scope",
   "tool.website.title": "Add an allowed website",
@@ -1376,8 +1650,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
     "This website stays on this Bot’s allowed list until you remove it in the Bot’s permission settings.",
   "tool.website.retryGroupScope":
     "This website stays on this group’s allowed list until you remove it in the group’s permission settings.",
-  "tool.website.retrySkip": "Keep blocked",
-  "tool.website.retryConfirm": "Allow this website and retry",
+  "tool.website.retrySkip": "Deny",
+  "tool.website.retryConfirm": "Allow this website and try again",
   "tool.website.retryHelp": "Pi Bot checks permissions again before running the same command.",
   "tool.website.retryRan":
     "The command may have already completed some steps. Pi Bot checks permissions again before running it from the beginning.",

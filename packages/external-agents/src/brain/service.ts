@@ -2,24 +2,31 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { type BrainRedactor, type LocalService, unusedAvatar } from "@pibot/brain/kit";
+import { windowsInstalledPath, wslPath, wslSelectedSandboxDistro } from "@pibot/execution";
 import {
+  AGENT_PRESETS,
   AGENTS,
   type AgentBotSummary,
   type AgentDetection,
   AgentDetectionSchema,
+  type AgentPresetId,
   type AgentSessionOptions,
   agentAllowances,
   agentDescriptor,
   type CustomAgent,
+  customAgentCommandIssue,
   type DetectedAgent,
   type ExternalAgentId,
+  isAgentVersionOld,
   isNoAskMode,
   type KnownAgentId,
+  presetCommand,
+  type WslDetectedAgent,
 } from "@pibot/external-agents-contract";
 import { type Bot, RpcError } from "@pibot/external-agents-contract/full";
 import { AGENT_COLORS, AGENT_LOGOS } from "@pibot/external-agents-contract/logos";
 import type { Logger } from "@pibot/observability";
-import { BotsRepo, transaction } from "@pibot/storage";
+import { BotsRepo, SettingsRepo, transaction } from "@pibot/storage";
 import {
   type AgentBotRecord,
   type AgentPreferences,
@@ -33,13 +40,15 @@ import { probeAccount } from "./account-probe.ts";
 import {
   AgentModelRefused,
   AgentSessions,
+  AgentStartError,
   applyModel,
   type OpenInput,
 } from "./acp/agent-sessions.ts";
-import { CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
-import { dshDefaultModel, dshTarget } from "./acp/dsh-patch.ts";
+import { CLAUDE_NATIVE_SESSION_OPTIONS, CLAUDE_SESSION_OPTIONS } from "./acp/claude-options.ts";
+import { codexMissingModel } from "./acp/codex-model-failure.ts";
+import { dshDefaultModel, dshLaunchPatch, dshTarget } from "./acp/dsh-patch.ts";
 import type { LaunchDeps } from "./acp/launch.ts";
-import { agentModelEndpoints } from "./acp/model-endpoints.ts";
+import { agentModelEndpoints, wslAgentModelEndpoints } from "./acp/model-endpoints.ts";
 import { withMode, withPreferences, withSetting } from "./acp/session-options.ts";
 import { type AdapterAgent, AdapterStore, isAdapterAgent } from "./adapters/adapter-install.ts";
 import { CODEX_MANAGED_APPROVALS } from "./adapters/codex-adapter-patch.ts";
@@ -48,11 +57,15 @@ import { pibotMcpServer } from "./bridge/bridge-config.ts";
 import { PibotBridge } from "./bridge/bridge-server.ts";
 import { AgentDelegations } from "./delegation/delegations.ts";
 import {
+  agentPrograms,
   agentVersion,
   findAgentProgram,
+  rankAgentPrograms,
   resolveCustomProgram,
+  resolveKnownAgentProgram,
   VersionCache,
 } from "./detect/detect.ts";
+import { detectWslAgents, findWslAgentInstallations } from "./detect/wsl-detect.ts";
 import { AgentRunError } from "./run/agent-run.ts";
 
 /** A saved no-ask mode the user never confirmed (saved before 0.1.3 asked) is not applied. */
@@ -70,12 +83,12 @@ function unconfirmedMode(agentId: ExternalAgentId, preferences: AgentPreferences
  */
 function workingPreferences(
   agentId: ExternalAgentId,
-  platform: NodeJS.Platform,
+  isolation: "sandbox" | "unisolated",
   preferences: AgentPreferences,
 ): AgentPreferences {
   if (!preferences.mode) return preferences;
   const hiddenCodexMode =
-    agentId === "codex" && platform !== "win32" && preferences.mode !== CODEX_PROFILE_MODE;
+    agentId === "codex" && isolation === "sandbox" && preferences.mode !== CODEX_PROFILE_MODE;
   if (!hiddenCodexMode && !unconfirmedMode(agentId, preferences)) return preferences;
   const { mode: _hidden, modeConfirmed: _confirmed, ...rest } = preferences;
   return rest;
@@ -120,7 +133,7 @@ export class ExternalAgentsService {
     this.bots = new ExternalAgentBotsRepo(deps.db);
     this.sessionsRepo = new ExternalAgentSessionsRepo(deps.db);
     this.confirmations = new ExternalAgentConfirmationsRepo(deps.db);
-    this.adapters = new AdapterStore(deps.dataDir, deps.proxy);
+    this.adapters = new AdapterStore(deps.dataDir, deps.proxy, deps.logger);
     this.versions = new VersionCache(join(deps.dataDir, "runtimes", "agent-versions.json"));
     this.bridge = new PibotBridge({
       platform: deps.platform,
@@ -212,9 +225,58 @@ export class ExternalAgentsService {
       const isolation = this.isolation(record);
       if (isolation !== "sandbox" && isolation !== "unisolated") return prior;
       if (record.agentId === "custom") return prior;
-      const program = await findAgentProgram(record.agentId, this.deps);
+      if (record.wslDistro) {
+        const installs = await findWslAgentInstallations(
+          this.deps,
+          record.wslDistro,
+          record.agentId,
+          deadline,
+        );
+        const chosen = this.chosenProgram(botId);
+        const install = (chosen && installs.find((i) => i.program === chosen)) || installs[0];
+        if (!install) return prior;
+        if (agentDescriptor(record.agentId).minimumVersion) {
+          if (force) await this.probeDefaultOptions(record, deadline);
+          return this.accountStatus(botId);
+        }
+        const kind = await probeAccount(
+          this.deps,
+          record.agentId,
+          install.program,
+          deadline,
+          isolation,
+          botId,
+          {
+            distro: install.distro,
+            ...(install.nodePath ? { nodePath: install.nodePath } : {}),
+            isNodeEntry: install.isNodeEntry,
+            appVersion: this.deps.version,
+          },
+        );
+        if (this.accountStatus(botId).checkedAt === prior.checkedAt) {
+          if (kind === "login_required") this.rememberAccountStatus(botId, kind);
+          else if (
+            kind === "signed_in" &&
+            (prior.kind === "login_required" || prior.kind === "unknown")
+          )
+            this.rememberAccountStatus(botId, "unknown");
+        }
+        return this.accountStatus(botId);
+      }
+      const program = await this.program(record, deadline);
       if (!program) return prior;
-      const kind = await probeAccount(this.deps, record.agentId, program, deadline, isolation);
+      if (agentDescriptor(record.agentId).minimumVersion) {
+        if (force) await this.probeDefaultOptions(record, deadline);
+        return this.accountStatus(botId);
+      }
+      const kind = await probeAccount(
+        this.deps,
+        record.agentId,
+        program,
+        deadline,
+        isolation,
+        botId,
+      );
       // A concurrent completed run is newer evidence than this probe.
       if (this.accountStatus(botId).checkedAt === prior.checkedAt) {
         // Unsupported status queries provide no new evidence. A positive sign-in only proves
@@ -234,30 +296,148 @@ export class ExternalAgentsService {
     return this.accountStatus(botId);
   }
 
-  /**
-   * How this platform runs the agent now. Windows needs the confirmation of exactly this agent
-   * (a known agent by id, a custom command by Bot and command digest).
-   */
+  strictSandbox() {
+    return new SettingsRepo(this.deps.db).get().strictSandbox === true;
+  }
+
+  confirmationKey(record: Pick<AgentBotRecord, "botId" | "agentId" | "custom" | "wslDistro">) {
+    return confirmationSubject(record, record.botId, this.deps.platform !== "win32");
+  }
+
+  private wslSandboxDistro: string | null = null;
+
+  wslScanConsented() {
+    return this.deps.platform === "win32" && this.confirmations.wslScanConsented();
+  }
+
+  isWslSandboxDistro(distro: string | undefined) {
+    return (
+      !!distro &&
+      this.wslSandboxDistro !== null &&
+      this.wslSandboxDistro.toLowerCase() === distro.toLowerCase()
+    );
+  }
+
+  /** Registry + state file only (never wakes a distro). */
+  async refreshWslSandboxDistro(signal: AbortSignal) {
+    if (this.deps.platform !== "win32") return null;
+    this.wslSandboxDistro = await wslSelectedSandboxDistro(
+      this.deps.dataDir,
+      this.deps.env,
+      signal,
+    ).catch(() => this.wslSandboxDistro);
+    return this.wslSandboxDistro;
+  }
+
+  hasNoAskPreference(record: AgentBotRecord) {
+    return [
+      this.bots.defaults(record.botId).preferences,
+      ...this.sessionsRepo.preferences(record.botId),
+    ].some(
+      ({ mode, modeConfirmed }) =>
+        !!mode && (mode === modeConfirmed || isNoAskMode(record.agentId, mode)),
+    );
+  }
+
   isolation(
-    record: Pick<AgentBotRecord, "botId" | "agentId" | "custom">,
+    record: Pick<AgentBotRecord, "botId" | "agentId" | "custom" | "wslDistro">,
   ): "sandbox" | "unisolated" | "unconfirmed" | "unavailable" {
-    if (this.deps.platform === "win32")
-      return this.confirmations.confirmed(confirmationSubject(record, record.botId))
+    if (record.wslDistro) {
+      if (this.isWslSandboxDistro(record.wslDistro)) {
+        return !this.strictSandbox() && this.confirmations.confirmed(this.confirmationKey(record))
+          ? "unisolated"
+          : "sandbox";
+      }
+      if (this.strictSandbox()) return "unavailable";
+      return this.confirmations.confirmed(this.confirmationKey(record))
         ? "unisolated"
         : "unconfirmed";
-    return this.deps.platform === "darwin" || this.deps.platform === "linux"
-      ? "sandbox"
-      : "unavailable";
+    }
+    if (this.deps.platform === "win32") {
+      if (this.strictSandbox()) return "unavailable";
+      return this.confirmations.confirmed(this.confirmationKey(record))
+        ? "unisolated"
+        : "unconfirmed";
+    }
+    return !this.strictSandbox() && this.confirmations.confirmed(this.confirmationKey(record))
+      ? "unisolated"
+      : "sandbox";
   }
 
   platformIsolation() {
     return this.deps.platform === "win32" ? ("unisolated" as const) : ("sandbox" as const);
   }
 
-  async program(record: Pick<AgentBotRecord, "agentId" | "custom">) {
+  async program(
+    record: Pick<AgentBotRecord, "agentId" | "custom" | "program"> & { botId?: string },
+    signal?: AbortSignal,
+  ) {
     if (record.agentId === "custom")
       return record.custom ? resolveCustomProgram(record.custom, this.deps) : undefined;
-    return findAgentProgram(record.agentId, this.deps);
+    const chosen = record.botId ? this.bots.defaults(record.botId).preferences.program : undefined;
+    if (typeof chosen === "string") {
+      const installed = await agentPrograms(record.agentId, this.deps, undefined, signal);
+      return installed.includes(chosen) ? chosen : undefined;
+    }
+    if (chosen === undefined && record.program)
+      return resolveKnownAgentProgram(record.agentId, record.program, this.deps, signal);
+    return findAgentProgram(
+      record.agentId,
+      this.deps,
+      undefined,
+      signal,
+      this.versions,
+      this.confirmations.confirmed(record.agentId),
+    );
+  }
+
+  async installations(id: KnownAgentId, signal: AbortSignal, registeredPath?: readonly string[]) {
+    return rankAgentPrograms(
+      id,
+      this.deps,
+      await agentPrograms(id, this.deps, registeredPath, signal),
+      signal,
+      this.versions,
+      this.confirmations.confirmed(id),
+    );
+  }
+
+  chosenProgram(botId: string) {
+    const preference = this.bots.defaults(botId).preferences.program;
+    return preference !== undefined ? preference : (this.bots.get(botId)?.program ?? null);
+  }
+
+  async chooseProgram(record: AgentBotRecord, program: string | null, signal: AbortSignal) {
+    if (record.agentId === "custom") throw new RpcError(-32602, "agent_unavailable");
+    if (program) {
+      const available = record.wslDistro
+        ? (
+            await findWslAgentInstallations(this.deps, record.wslDistro, record.agentId, signal)
+          ).map((item) => item.program)
+        : await agentPrograms(record.agentId, this.deps, undefined, signal);
+      if (!available.includes(program)) throw new RpcError(-32602, "agent_unavailable");
+    }
+    signal.throwIfAborted();
+    if (program === this.chosenProgram(record.botId)) return;
+    transaction(this.deps.db, () => {
+      this.bots.setDefault(record.botId, { program });
+      this.bots.saveOptions(record.botId, null);
+    });
+    this.optionRefreshAttempted.delete(record.botId);
+    this.statusAttempts.delete(record.botId);
+    await this.sessions.retireBot(record.botId);
+    this.deps.optionsChanged?.({ botId: record.botId });
+  }
+
+  async detectPreset(presetId: AgentPresetId) {
+    return !!(await resolveCustomProgram(
+      { presetId, command: presetCommand(presetId, this.deps.platform) },
+      this.deps,
+    ));
+  }
+
+  async detectCommand(command: string) {
+    return !!(await resolveCustomProgram({ command }, this.deps));
   }
 
   private readonly versions: VersionCache;
@@ -283,9 +463,55 @@ export class ExternalAgentsService {
     this.detecting ??= (async () => {
       try {
         const before = this.lastDetection ?? (await this.storedDetection());
+        const signal = AbortSignal.timeout(60_000);
+        const consented = this.wslScanConsented();
+        const [agents, wsl] = await Promise.all([
+          this.detect(signal),
+          detectWslAgents(this.deps, consented, signal).catch(() => undefined),
+        ]);
+        if (wsl) this.wslSandboxDistro = wsl.sandboxDistro;
+        const wslAgents: WslDetectedAgent[] | undefined =
+          wsl && consented
+            ? await Promise.all(
+                wsl.installs.map(async (item) => {
+                  const descriptor = agentDescriptor(item.agentId);
+                  const adapter = isAdapterAgent(item.agentId)
+                    ? {
+                        version: this.adapters.manifest(item.agentId).version,
+                        bytes:
+                          descriptor.launch.kind === "adapter"
+                            ? descriptor.launch.adapter.bytes
+                            : 0,
+                        installed: await this.adapters.installed(item.agentId),
+                      }
+                    : null;
+                  return {
+                    agentId: item.agentId,
+                    distro: item.distro,
+                    program: item.program,
+                    version: item.version,
+                    adapter,
+                    sandboxed: item.sandboxed,
+                    confirmedUnisolated: false,
+                    nodeAvailable: !!item.nodePath,
+                  };
+                }),
+              )
+            : undefined;
         const result: AgentDetection = {
           isolation: this.platformIsolation(),
-          agents: await this.detect(AbortSignal.timeout(60_000)),
+          agents,
+          ...(wsl
+            ? {
+                wslScan: {
+                  available: wsl.available,
+                  consented,
+                  distros: wsl.distros,
+                  sandboxDistro: wsl.sandboxDistro,
+                },
+              }
+            : {}),
+          ...(wslAgents ? { wslAgents } : {}),
         };
         this.lastDetection = result;
         if (JSON.stringify(before) !== JSON.stringify(result)) {
@@ -298,6 +524,12 @@ export class ExternalAgentsService {
       }
     })();
     return this.detecting;
+  }
+
+  async setWslScan(enabled: boolean, onChange: (result: AgentDetection) => void) {
+    this.confirmations.setWslScanConsented(enabled);
+    this.lastDetection = undefined;
+    return this.refreshDetection(onChange);
   }
 
   private detectionFile() {
@@ -321,13 +553,29 @@ export class ExternalAgentsService {
     await rename(temporary, file);
   }
 
-  detect(signal: AbortSignal): Promise<DetectedAgent[]> {
-    return Promise.all(AGENTS.map((agent) => this.detectOne(agent.id, signal)));
+  async detect(signal: AbortSignal): Promise<DetectedAgent[]> {
+    const registeredPath =
+      this.deps.platform === "win32"
+        ? await windowsInstalledPath(this.deps.env, signal)
+        : undefined;
+    return Promise.all(AGENTS.map((agent) => this.detectOne(agent.id, signal, registeredPath)));
   }
 
-  async detectOne(id: KnownAgentId, signal: AbortSignal): Promise<DetectedAgent> {
+  async detectOne(
+    id: KnownAgentId,
+    signal: AbortSignal,
+    registeredPath?: readonly string[],
+    selection?: {
+      program: string | null;
+      installations: Awaited<ReturnType<ExternalAgentsService["installations"]>>;
+    },
+  ): Promise<DetectedAgent> {
     const agent = agentDescriptor(id);
-    const program = await findAgentProgram(id, this.deps);
+    const installs =
+      selection?.installations ?? (await this.installations(id, signal, registeredPath));
+    const active = selection?.program
+      ? installs.find((install) => install.program === selection.program)
+      : installs[0];
     const adapter = isAdapterAgent(id)
       ? {
           version: this.adapters.manifest(id).version,
@@ -337,18 +585,9 @@ export class ExternalAgentsService {
       : null;
     return {
       agentId: id,
-      installed: !!program,
-      program: program ?? null,
-      version: program
-        ? await agentVersion(
-            this.deps,
-            id,
-            program,
-            signal,
-            this.versions,
-            this.confirmations.confirmed(id),
-          )
-        : null,
+      installed: !!active,
+      program: active?.program ?? null,
+      version: active?.version ?? null,
       adapter,
       confirmedUnisolated: this.confirmations.confirmed(id),
     };
@@ -365,20 +604,37 @@ export class ExternalAgentsService {
       agentId: record.agentId,
       custom: record.custom,
       adapterVersion: record.adapterVersion,
-      confirmedUnisolated: this.confirmations.confirmed(confirmationSubject(record, record.botId)),
+      confirmedUnisolated: this.confirmations.confirmed(this.confirmationKey(record)),
+      ...(this.sessions.hasUnisolated(record.botId, true) ? { runningUnisolated: true } : {}),
+      ...(record.wslDistro
+        ? {
+            wslDistro: record.wslDistro,
+            wslSandboxed: this.isWslSandboxDistro(record.wslDistro),
+          }
+        : {}),
     };
   }
 
   /** What the profile shows, including the model address read from the agent's own config. */
   async allowanceView(record: AgentBotRecord, signal?: AbortSignal) {
-    const allowances = agentAllowances(
-      { id: record.agentId, custom: record.custom },
-      this.deps.platform,
-    );
+    const platform = record.wslDistro ? "linux" : this.deps.platform;
+    const allowances = agentAllowances({ id: record.agentId, custom: record.custom }, platform);
     const endpoints =
       record.agentId === "custom"
         ? { domains: [], loopbackPorts: [] }
-        : await agentModelEndpoints(record.agentId, this.deps.userHome, this.deps.platform, signal);
+        : record.wslDistro
+          ? await wslAgentModelEndpoints(
+              record.agentId,
+              this.deps.env,
+              record.wslDistro,
+              signal ?? AbortSignal.timeout(8_000),
+            )
+          : await agentModelEndpoints(
+              record.agentId,
+              this.deps.userHome,
+              this.deps.platform,
+              signal,
+            );
     return {
       readWrite: [...allowances.readWrite].map((path) => `~/${path}`),
       readOnly: [...allowances.readOnly].map((path) => `~/${path}`),
@@ -391,11 +647,51 @@ export class ExternalAgentsService {
     };
   }
 
-  async createBot(params: { agentId: ExternalAgentId; name?: string; custom?: CustomAgent }) {
-    if ((params.agentId === "custom") !== !!params.custom)
+  async createBot(
+    params: {
+      agentId: ExternalAgentId;
+      name?: string;
+      custom?: CustomAgent;
+      program?: string;
+      wslDistro?: string;
+    },
+    onCreate?: (record: AgentBotRecord) => void,
+  ) {
+    if (
+      (params.agentId === "custom") !== !!params.custom ||
+      (params.custom && (params.program || params.wslDistro))
+    )
       throw new AgentRunError("agent_unavailable");
-    const record = { agentId: params.agentId, custom: params.custom ?? null };
-    if (!(await this.program(record))) throw new AgentRunError("agent_unavailable");
+    let resolvedProgram: string | undefined;
+    let resolvedDistro: string | undefined;
+    if (params.wslDistro) {
+      if (this.deps.platform !== "win32" || params.agentId === "custom")
+        throw new AgentRunError("agent_unavailable");
+      const signal = AbortSignal.timeout(20_000);
+      await this.refreshWslSandboxDistro(signal);
+      const installs = await findWslAgentInstallations(
+        this.deps,
+        params.wslDistro,
+        params.agentId,
+        signal,
+      );
+      const picked = params.program
+        ? installs.find((item) => item.program === params.program)
+        : installs[0];
+      if (!picked) throw new AgentRunError("agent_unavailable");
+      if (isAdapterAgent(params.agentId) && !picked.nodePath)
+        throw new AgentRunError("agent_unavailable");
+      resolvedProgram = picked.program;
+      resolvedDistro = picked.distro;
+    } else {
+      const record = {
+        agentId: params.agentId,
+        custom: params.custom ?? null,
+        program: params.program,
+      };
+      resolvedProgram = await this.program(record);
+      if (!resolvedProgram) throw new AgentRunError("agent_unavailable");
+    }
     if (isAdapterAgent(params.agentId) && !(await this.adapters.installed(params.agentId)))
       throw new AgentRunError("agent_unavailable");
     const descriptor = params.agentId === "custom" ? undefined : agentDescriptor(params.agentId);
@@ -413,8 +709,9 @@ export class ExternalAgentsService {
         description,
         isMain: false,
         ...unusedAvatar(new Set()),
-        ...(descriptor
-          ? { avatarImage: AGENT_LOGOS[descriptor.id], avatarColor: AGENT_COLORS[descriptor.id] }
+        ...(descriptor ? { avatarColor: AGENT_COLORS[descriptor.id] } : {}),
+        ...(descriptor && descriptor.id in AGENT_LOGOS
+          ? { avatarImage: AGENT_LOGOS[descriptor.id as keyof typeof AGENT_LOGOS] }
           : {}),
         modelProvider: null,
         modelId: null,
@@ -424,45 +721,164 @@ export class ExternalAgentsService {
         memoryMode: "ask",
         memoryExtraction: false,
       });
-      this.bots.create({
+      const agentBot = {
         botId: created.id,
         agentId: params.agentId,
         custom: params.custom ?? null,
+        ...(resolvedDistro
+          ? { program: resolvedProgram, wslDistro: resolvedDistro }
+          : params.program
+            ? { program: params.program }
+            : {}),
         adapterVersion: isAdapterAgent(params.agentId)
           ? this.adapters.manifest(params.agentId).version
           : null,
-      });
+      };
+      this.bots.create(agentBot);
+      onCreate?.(agentBot);
       return created;
     });
     return bot;
   }
 
-  private async launchTarget(record: AgentBotRecord) {
-    const program = await this.program(record);
+  private async launchTarget(
+    record: AgentBotRecord,
+    signal: AbortSignal,
+    isolation: "sandbox" | "unisolated",
+  ) {
+    if (record.wslDistro) {
+      if (this.deps.platform !== "win32" || record.agentId === "custom")
+        throw new AgentRunError("agent_unavailable");
+      const installs = await findWslAgentInstallations(
+        this.deps,
+        record.wslDistro,
+        record.agentId,
+        signal,
+      );
+      const chosen = this.chosenProgram(record.botId);
+      const picked =
+        (chosen ? installs.find((item) => item.program === chosen) : undefined) ?? installs[0];
+      if (!picked) throw new AgentRunError("agent_unavailable");
+      const descriptor = agentDescriptor(record.agentId);
+      if (descriptor.minimumVersion && isAgentVersionOld(picked.version, descriptor.minimumVersion))
+        throw new AgentStartError("agent_version_incompatible");
+      const wsl = {
+        distro: picked.distro,
+        ...(picked.nodePath ? { nodePath: picked.nodePath } : {}),
+        isNodeEntry: picked.isNodeEntry,
+        appVersion: this.deps.version,
+      };
+      if (record.agentId === "dsh" && descriptor.launch.kind === "native") {
+        const overlay = await dshLaunchPatch(this.deps.dataDir);
+        return {
+          target: {
+            kind: "program" as const,
+            path: picked.program,
+            args: ["--patch", wslPath(overlay.path), ...descriptor.launch.args],
+            readRoots: [overlay.folder],
+          },
+          env: {},
+          wsl,
+        };
+      }
+      if (descriptor.launch.kind === "native") {
+        return {
+          target: {
+            kind: "program" as const,
+            path: picked.program,
+            args:
+              isolation === "sandbox"
+                ? descriptor.launch.args
+                : this.nativeArgs(record.agentId, descriptor.launch.args, true),
+          },
+          env: {},
+          wsl,
+        };
+      }
+      const agent = record.agentId as AdapterAgent;
+      if (!(await this.adapters.installed(agent)) || !picked.nodePath)
+        throw new AgentRunError("agent_unavailable");
+      const env: Record<string, string> = {
+        [descriptor.launch.adapter.programEnv]: picked.program,
+      };
+      const readRoots: string[] = [];
+      if (record.agentId === "codex")
+        env[CODEX_MANAGED_APPROVALS] = isolation === "unisolated" ? "native" : "outer";
+      if (record.agentId === "codex" && isolation === "sandbox") {
+        const launcher = await codexLauncher(this.deps.dataDir, picked.program);
+        env[descriptor.launch.adapter.programEnv] = wslPath(launcher.path);
+        env.INITIAL_AGENT_MODE = CODEX_PROFILE_MODE;
+        readRoots.push(launcher.folder);
+      }
+      return {
+        target: {
+          kind: "adapter" as const,
+          entry: this.adapters.entry(agent),
+          folder: this.adapters.folder(agent),
+          ...(readRoots.length ? { readRoots } : {}),
+        },
+        env,
+        wsl,
+      };
+    }
+    if (
+      record.agentId === "custom" &&
+      record.custom &&
+      customAgentCommandIssue(record.custom.command, record.custom.args, this.deps.platform) ===
+        "needsAcpFlag"
+    ) {
+      // A plain CLI may treat the ACP initialize frame on its stdin as a one-shot prompt.
+      throw new AgentStartError("agent_failed", { startReason: "arguments" });
+    }
+    const program = await this.program(record, signal);
     if (!program) throw new AgentRunError("agent_unavailable");
-    if (record.agentId === "custom")
+    if (record.agentId === "custom") {
+      const presetId = record.custom?.presetId;
       return {
         target: { kind: "program" as const, path: program, args: record.custom?.args ?? [] },
-        env: {},
+        env: { ...(presetId ? AGENT_PRESETS[presetId].environment : undefined) },
+        wsl: undefined,
       };
+    }
     const descriptor = agentDescriptor(record.agentId);
+    if (descriptor.minimumVersion) {
+      const version = await agentVersion(
+        this.deps,
+        record.agentId,
+        program,
+        signal,
+        this.versions,
+        this.confirmations.confirmed(record.agentId),
+      );
+      if (isAgentVersionOld(version, descriptor.minimumVersion))
+        throw new AgentStartError("agent_version_incompatible");
+    }
     if (record.agentId === "dsh" && descriptor.launch.kind === "native")
       return {
         target: await dshTarget(this.deps, program, descriptor.launch.args),
         env: {},
+        wsl: undefined,
       };
     if (descriptor.launch.kind === "native")
       return {
-        target: { kind: "program" as const, path: program, args: descriptor.launch.args },
+        target: {
+          kind: "program" as const,
+          path: program,
+          args:
+            isolation === "sandbox"
+              ? descriptor.launch.args
+              : this.nativeArgs(record.agentId, descriptor.launch.args),
+        },
         env: {},
+        wsl: undefined,
       };
     const agent = record.agentId as AdapterAgent;
     if (!(await this.adapters.installed(agent))) throw new AgentRunError("agent_unavailable");
     const env: Record<string, string> = { [descriptor.launch.adapter.programEnv]: program };
     const readRoots: string[] = [];
     if (record.agentId === "codex")
-      env[CODEX_MANAGED_APPROVALS] = this.deps.platform === "win32" ? "native" : "outer";
-    if (record.agentId === "codex" && this.deps.platform !== "win32") {
+      env[CODEX_MANAGED_APPROVALS] = isolation === "unisolated" ? "native" : "outer";
+    if (record.agentId === "codex" && isolation === "sandbox") {
       const launcher = await codexLauncher(this.deps.dataDir, program);
       env[descriptor.launch.adapter.programEnv] = launcher.path;
       env.INITIAL_AGENT_MODE = CODEX_PROFILE_MODE;
@@ -476,7 +892,18 @@ export class ExternalAgentsService {
         ...(readRoots.length ? { readRoots } : {}),
       },
       env,
+      wsl: undefined,
     };
+  }
+
+  private nativeArgs(agentId: ExternalAgentId, args: readonly string[], posixGuest = false) {
+    if (this.deps.platform === "win32" && !posixGuest) return args;
+    // These flags were injected by Pi Bot to avoid nesting the vendor's protection.
+    if (agentId === "cursor")
+      return args.filter((arg) => arg !== "--sandbox" && arg !== "disabled");
+    if (agentId === "qwen")
+      return args.filter((arg) => arg !== "--approval-mode" && arg !== "default");
+    return args;
   }
 
   async openProcess(
@@ -497,8 +924,12 @@ export class ExternalAgentsService {
     // Listening before the first launch: the sandbox can only admit an endpoint that exists.
     await this.bridge.start();
     const open = async () => {
-      const launch = await this.launchTarget(record);
+      const launch = await this.launchTarget(record, input.signal, input.isolation);
       const defaultModel = record.agentId === "dsh" ? await dshDefaultModel(this.deps) : undefined;
+      const defaultMode =
+        record.agentId === "custom" || input.isolation === "unisolated"
+          ? undefined
+          : agentDescriptor(record.agentId).defaultMode;
       const options: OpenInput = {
         key,
         agentId: record.agentId,
@@ -511,12 +942,13 @@ export class ExternalAgentsService {
           botId: record.botId,
           ...(input.groupId ? { groupId: input.groupId } : {}),
           isolation: input.isolation,
+          ...(launch.wsl ? { wsl: launch.wsl } : {}),
         },
         ...(stored?.sessionId ? { stored: { sessionId: stored.sessionId, cwd: stored.cwd } } : {}),
         // The topic's own picks over the Bot's defaults for new topics.
         preferences: workingPreferences(
           record.agentId,
-          this.deps.platform,
+          input.isolation,
           mergePreferences(this.bots.defaults(record.botId).preferences, stored?.preferences ?? {}),
         ),
         ...(record.agentId === "claude"
@@ -524,13 +956,17 @@ export class ExternalAgentsService {
               // Claude's own sandbox cannot nest in Pi Bot's; bypass mode stays unavailable.
               sessionMeta: {
                 claudeCode: {
-                  options: CLAUDE_SESSION_OPTIONS,
+                  options:
+                    input.isolation === "sandbox"
+                      ? CLAUDE_SESSION_OPTIONS
+                      : CLAUDE_NATIVE_SESSION_OPTIONS,
                 },
               },
               // "default" asks before edits and commands, so Pi Bot's policy decides them.
-              defaultMode: "default",
+              ...(input.isolation === "sandbox" ? { defaultMode: "default" } : {}),
             }
           : {}),
+        ...(defaultMode ? { defaultMode } : {}),
         ...(defaultModel ? { defaultModel } : {}),
         signal: input.signal,
       };
@@ -544,7 +980,18 @@ export class ExternalAgentsService {
       cwd: input.cwd,
       options: process.options,
     });
-    this.rememberBotOptions(key.botId, process.options);
+    const modelMetadataMissing =
+      record.agentId === "codex"
+        ? codexMissingModel(
+            process.connection.stderrTail(),
+            process.options.reportedDefaultModel ?? process.options.model?.current,
+          )
+        : undefined;
+    this.rememberBotOptions(
+      key.botId,
+      modelMetadataMissing ? { ...process.options, modelMetadataMissing } : process.options,
+    );
+    this.deps.optionsChanged?.({ botId: key.botId, conversationId: key.conversationId });
     return process;
   }
 
@@ -559,7 +1006,7 @@ export class ExternalAgentsService {
     },
   ) {
     await this.bridge.start();
-    const launch = await this.launchTarget(record);
+    const launch = await this.launchTarget(record, input.signal, input.isolation);
     const stored = this.sessionsRepo.get(record.botId, input.conversationId);
     return this.sessions.prewarm({
       key: { botId: record.botId, conversationId: input.conversationId },
@@ -572,11 +1019,12 @@ export class ExternalAgentsService {
         writeRoots: input.writeRoots,
         botId: record.botId,
         isolation: input.isolation,
+        ...(launch.wsl ? { wsl: launch.wsl } : {}),
       },
       ...(stored?.sessionId ? { stored: { sessionId: stored.sessionId, cwd: stored.cwd } } : {}),
       preferences: workingPreferences(
         record.agentId,
-        this.deps.platform,
+        input.isolation,
         mergePreferences(this.bots.defaults(record.botId).preferences, stored?.preferences ?? {}),
       ),
       signal: input.signal,
@@ -595,12 +1043,30 @@ export class ExternalAgentsService {
       model: options.model?.options.length ? options.model : (known?.model ?? options.model),
       settings: options.settings.length ? options.settings : (known?.settings ?? []),
       commands: options.commands.length ? options.commands : (known?.commands ?? []),
+      ...(known?.reportedDefaultModel && !options.reportedDefaultModel
+        ? { reportedDefaultModel: known.reportedDefaultModel }
+        : {}),
+      ...(known?.modelMetadataMissing && !options.modelMetadataMissing
+        ? { modelMetadataMissing: known.modelMetadataMissing }
+        : {}),
     });
+  }
+
+  rememberCodexModelWarning(botId: string, model: string) {
+    const options = this.bots.defaults(botId).options;
+    if (options && options.modelMetadataMissing !== model) {
+      this.bots.saveOptions(botId, { ...options, modelMetadataMissing: model });
+      this.deps.optionsChanged?.({ botId });
+    }
   }
 
   private readonly optionRefreshAttempted = new Set<string>();
   private readonly optionRefreshes = new Map<string, Promise<void>>();
   private readonly lifetime = new AbortController();
+
+  isRefreshingOptions(botId: string) {
+    return this.optionRefreshes.has(botId);
+  }
 
   /** No prompt or bridge token: discovery cannot execute a delegated Pi Bot action. */
   refreshDefaultOptions(record: AgentBotRecord) {
@@ -622,15 +1088,30 @@ export class ExternalAgentsService {
           }),
         ),
       )
-      .finally(() => this.optionRefreshes.delete(record.botId));
+      .finally(() => {
+        this.optionRefreshes.delete(record.botId);
+        this.deps.optionsChanged?.({ botId: record.botId });
+      });
     this.optionRefreshes.set(record.botId, work);
   }
 
-  private async probeDefaultOptions(record: AgentBotRecord) {
-    const isolation = this.isolation(record);
+  private async probeDefaultOptions(record: AgentBotRecord, requested?: AbortSignal) {
+    const isolation = this.deps.platform === "win32" ? this.isolation(record) : "sandbox";
     if (isolation !== "sandbox" && isolation !== "unisolated") return;
-    const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(120_000)]);
-    const launch = await this.launchTarget(record);
+    const signal = AbortSignal.any([
+      this.lifetime.signal,
+      AbortSignal.timeout(120_000),
+      ...(requested ? [requested] : []),
+    ]);
+    const catalog = record.agentId === "custom" ? undefined : agentDescriptor(record.agentId);
+    const previous = this.accountStatus(record.botId);
+    const remember = (kind: typeof previous.kind) => {
+      if (
+        catalog?.minimumVersion &&
+        this.accountStatus(record.botId).checkedAt === previous.checkedAt
+      )
+        this.rememberAccountStatus(record.botId, kind);
+    };
     const cwd = join(this.deps.dataDir, "bots", record.botId, "home");
     await mkdir(cwd, { recursive: true });
     // Discovery also leaves an empty session in the agent's history, even without a prompt.
@@ -642,6 +1123,7 @@ export class ExternalAgentsService {
     );
     let options: AgentSessionOptions;
     try {
+      const launch = await this.launchTarget(record, signal, isolation);
       const session = await sessions.open({
         key: { botId: record.botId, conversationId: record.botId },
         agentId: record.agentId,
@@ -653,13 +1135,18 @@ export class ExternalAgentsService {
           writeRoots: [cwd],
           botId: record.botId,
           isolation,
+          ...(launch.wsl ? { wsl: launch.wsl } : {}),
         },
         preferences: {},
+        ...(catalog?.defaultMode ? { defaultMode: catalog.defaultMode } : {}),
         ...(record.agentId === "claude"
           ? {
               sessionMeta: {
                 claudeCode: {
-                  options: CLAUDE_SESSION_OPTIONS,
+                  options:
+                    isolation === "sandbox"
+                      ? CLAUDE_SESSION_OPTIONS
+                      : CLAUDE_NATIVE_SESSION_OPTIONS,
                 },
               },
             }
@@ -669,6 +1156,21 @@ export class ExternalAgentsService {
       options = session.options;
       // Discovery publishes only after its own process has confirmed shutdown.
       await session.connection.close();
+      if (record.agentId === "codex") {
+        const missing = codexMissingModel(
+          session.connection.stderrTail(),
+          options.reportedDefaultModel ?? options.model?.current,
+        );
+        if (missing) options = { ...options, modelMetadataMissing: missing };
+      }
+      if (previous.kind === "login_required" || previous.kind === "version_incompatible")
+        remember("unknown");
+    } catch (error) {
+      if (error instanceof AgentStartError && error.code === "agent_login_required")
+        remember("login_required");
+      else if (error instanceof AgentStartError && error.code === "agent_version_incompatible")
+        remember("version_incompatible");
+      throw error;
     } finally {
       await sessions.dispose();
     }
@@ -692,10 +1194,16 @@ export class ExternalAgentsService {
   private rawOptions(botId: string, conversationId?: string): AgentSessionOptions {
     const empty = { mode: null, model: null, settings: [], commands: [], refusedModel: null };
     const defaults = this.bots.defaults(botId);
-    const agentId = this.bots.get(botId)?.agentId;
+    const record = this.bots.get(botId);
     // What a session would open with, so an unconfirmed no-ask mode is not shown as current.
     const working = (preferences: AgentPreferences) =>
-      agentId ? workingPreferences(agentId, this.deps.platform, preferences) : preferences;
+      record
+        ? workingPreferences(
+            record.agentId,
+            this.isolation(record) === "sandbox" ? "sandbox" : "unisolated",
+            preferences,
+          )
+        : preferences;
     if (!conversationId)
       return withPreferences(defaults.options ?? empty, working(defaults.preferences));
     const live = this.sessions.get({ botId, conversationId })?.options;
@@ -725,13 +1233,20 @@ export class ExternalAgentsService {
    * profile under a readable name.
    */
   private present(botId: string, options: AgentSessionOptions): AgentSessionOptions {
-    if (this.bots.get(botId)?.agentId !== "codex") return options;
+    const agentId = this.bots.get(botId)?.agentId;
+    if (agentId === "cline")
+      return {
+        ...options,
+        settings: options.settings.filter(({ configId }) => configId !== "auto_approve"),
+      };
+    if (agentId !== "codex") return options;
     // Native review does not accept per-turn policy overrides. Pi Bot's own review remains available.
     const presented = {
       ...options,
       commands: options.commands.filter(({ name }) => !/^review(?:-branch|-commit)?$/.test(name)),
     };
-    if (this.deps.platform === "win32" || !options.mode) return presented;
+    const record = this.bots.get(botId);
+    if (!record || this.isolation(record) !== "sandbox" || !options.mode) return presented;
     const profile = options.mode.options.find((item) => item.id === CODEX_PROFILE_MODE);
     if (!profile) return presented;
     const zh = this.deps.language() === "zh";
@@ -763,8 +1278,11 @@ export class ExternalAgentsService {
       confirmed?: true;
     },
     signal: AbortSignal,
+    authorizeNoAsk?: () => void,
   ) {
     const agentId = this.bots.get(botId)?.agentId;
+    if (agentId === "cline" && change.kind === "config" && change.configId === "auto_approve")
+      throw new RpcError(-32602, "agent_mode_needs_confirmation");
     const noAsk =
       change.kind === "mode" &&
       !!agentId &&
@@ -776,6 +1294,7 @@ export class ExternalAgentsService {
       });
     // Checked here, not only in the window: any caller (a phone, an old window) gets the refusal.
     if (noAsk && !change.confirmed) throw new RpcError(-32602, "agent_mode_needs_confirmation");
+    if (noAsk) authorizeNoAsk?.();
     const patch: AgentPreferences =
       change.kind === "config" && change.configId
         ? { config: { [change.configId]: change.value } }
@@ -822,6 +1341,7 @@ export class ExternalAgentsService {
       this.rememberBotOptions(botId, live.options);
     }
     // Remembered after the agent accepted it (or, with no live session, for its next start).
+    if (noAsk) authorizeNoAsk?.();
     this.bots.setDefault(botId, patch);
     if (conversationId) this.sessionsRepo.setPreference(botId, conversationId, patch);
     return this.options(botId, conversationId);

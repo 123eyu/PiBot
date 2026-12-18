@@ -48,9 +48,14 @@ export function portConnection(input: {
     input.port,
     input.closed,
     // Before (or without) negotiation only the pre-manifest methods keep their legacy path.
+    // Phone control uses its own local switch and Android Accessibility gate inside its handler.
     (method) =>
       !revoked &&
-      (modern ? enabled.has(phoneCapabilityForMethod(method)) : isLegacyPhoneMethod(method)),
+      (method.startsWith("phoneControl.")
+        ? true
+        : modern
+          ? enabled.has(phoneCapabilityForMethod(method))
+          : isLegacyPhoneMethod(method)),
   );
   const metadata = remotePeer(split.port);
   const interactiveListeners = new Set<(state: "available" | "quit") => void>();
@@ -153,9 +158,23 @@ export function portConnection(input: {
             memoryLayers: 1,
             compactionParts: 1,
             inheritedModels: 1,
-            phoneFallback: 1,
+            phoneFallback: 2,
           },
           options,
+        )
+        .catch(
+          // A computer from before the Jev phone fallback still knows the resident browser.
+          fallback({
+            extendedThinking: 1,
+            residentHost: 1,
+            residentBrowser: 1,
+            runOrigin: 2,
+            groupEvidence: 1,
+            memoryLayers: 1,
+            compactionParts: 1,
+            inheritedModels: 1,
+            phoneFallback: 1,
+          }),
         )
         .catch(
           fallback({
@@ -310,6 +329,27 @@ export function portConnection(input: {
         timeoutMs: 10_000,
       });
       if (result.enabled) await accept(result.enabled);
+    },
+    async notifyPhoneControlStopped(reason, requestSignal) {
+      await metadata.call(
+        "remote.phoneControl.stopped",
+        { reason },
+        { signal: signal(requestSignal), timeoutMs: 5_000 },
+      );
+    },
+    async notifyPhoneControlPaused(paused, requestSignal) {
+      await metadata.call(
+        "remote.phoneControl.paused",
+        { paused },
+        { signal: signal(requestSignal), timeoutMs: 5_000 },
+      );
+    },
+    async personAtComputer(requestSignal) {
+      const result = await metadata.call("remote.phoneControl.presence", undefined, {
+        signal: signal(requestSignal),
+        timeoutMs: 3_000,
+      });
+      return result.atComputer;
     },
     onInteractive(listener) {
       interactiveListeners.add(listener);

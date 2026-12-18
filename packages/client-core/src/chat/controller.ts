@@ -21,6 +21,7 @@ export class ChatController {
   loadMore: ChatSession["loadMore"];
   send: ChatSession["send"];
   confirmAppend: ChatSession["confirmAppend"];
+  clearRequestError: ChatSession["clearRequestError"];
   abort: ChatSession["abort"];
   constructor(
     peer: ChatPeer,
@@ -46,6 +47,7 @@ export class ChatController {
     this.loadMore = session.loadMore.bind(session);
     this.send = session.send.bind(session);
     this.confirmAppend = session.confirmAppend.bind(session);
+    this.clearRequestError = session.clearRequestError.bind(session);
     this.abort = session.abort.bind(session);
   }
 }

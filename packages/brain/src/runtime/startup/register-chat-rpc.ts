@@ -109,6 +109,18 @@ export function registerChatRpc(ctx: StartupContext) {
       draftOptions,
     );
   });
+  ctx.handle("groups.runs.stop", async ({ groupId, conversationId }) => {
+    const group = ctx.groups.groups.get(groupId);
+    if (
+      !group ||
+      group.archivedAt ||
+      group.topicArchivedAt ||
+      group.conversationId !== conversationId
+    )
+      throw new RpcError(-32602, "Wrong group topic");
+    await ctx.chat.userStopGroup(groupId, conversationId);
+    return { ok: true };
+  });
   ctx.handle("chat.abort", async ({ runId }) => {
     await ctx.chat.userStop(runId);
     return { ok: true };
@@ -116,7 +128,9 @@ export function registerChatRpc(ctx: StartupContext) {
   ctx.handle("chat.append", async (params) => ctx.chat.append(params));
   ctx.handle("chat.appendStatus", async (params) => ctx.chat.appendStatus(params));
   ctx.handle("chat.appendMode", (params) => ctx.chat.appendMode(params));
+  ctx.handle("chat.appendCancel", (params) => ctx.chat.appendCancel(params));
   ctx.handle("groups.appendMode", (params) => ctx.chat.appendGroupMode(params));
+  ctx.handle("groups.appendCancel", (params) => ctx.chat.appendGroupCancel(params));
   ctx.handle("groups.append", async (params) => ctx.chat.appendGroup(params));
   ctx.handle("groups.appendStatus", async (params) => ctx.chat.appendGroupStatus(params));
 }

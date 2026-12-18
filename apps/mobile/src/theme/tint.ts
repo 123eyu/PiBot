@@ -5,11 +5,12 @@ import { avatarColor, type Colors, userBubble } from "./use-theme.ts";
  * fixed one; a Bot's pages use its avatar colour and a group's pages the group colour.
  */
 export const TAB_TINT = {
-  chat: "violet",
-  todos: "blue",
-  tasks: "orange",
-  approvals: "amber",
+  chat: "blue",
+  approvals: "blue",
+  tasks: "blue",
+  records: "blue",
   devices: "teal",
+  todos: "blue",
 } as const;
 export const GROUP_TINT = "pink";
 export type TabName = keyof typeof TAB_TINT;

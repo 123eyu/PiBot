@@ -12,6 +12,7 @@ export async function executeHostedCommand(input: {
   config: SandboxRuntimeConfig;
   allowAll: boolean;
   privateNetworkHosts?: string[];
+  silentDenyDomains?: readonly string[];
   command: string;
   commandId: string;
   commandText?: string;
@@ -32,6 +33,8 @@ export async function executeHostedCommand(input: {
     tempDir: input.options.tempDir,
     systemHome: input.options.systemHome,
     args: input.options.helperArgs?.sandbox,
+    platform: input.options.platform,
+    hostEnv: input.options.env,
   });
   let drained = true;
   try {
@@ -41,6 +44,9 @@ export async function executeHostedCommand(input: {
       args: host.args,
       cwd: input.cwd,
       env: host.env,
+      // Windows process snapshots must use the real host env (with PSModulePath and a persistent
+      // TEMP), never the sandbox host's ephemeral socket dir which is removed on cleanup.
+      monitorEnv: input.options.env,
       platform: input.options.platform,
       signal: input.signal,
       log: input.log,
@@ -49,6 +55,7 @@ export async function executeHostedCommand(input: {
       onStderr: input.onStderr,
       onProcess: input.onProcess,
       onExit: input.onExit,
+      allowUnverifiedCleanup: input.options.platform === "win32",
       host: {
         payload: host.payload({
           ...(input.hostSsh ? { hostSsh: input.hostSsh } : {}),
@@ -56,6 +63,9 @@ export async function executeHostedCommand(input: {
           allowAll: input.allowAll,
           ...(input.privateNetworkHosts !== undefined
             ? { privateNetworkHosts: input.privateNetworkHosts }
+            : {}),
+          ...(input.silentDenyDomains?.length
+            ? { silentDenyDomains: [...input.silentDenyDomains] }
             : {}),
           command: input.command,
           commandId: input.commandId,

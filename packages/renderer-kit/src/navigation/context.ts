@@ -9,9 +9,24 @@ export type SettingsTarget =
   | "passwords"
   | "network-proxy"
   | "direct-runs"
-  | "messaging";
+  | "messaging"
+  | "language-packs"
+  | "live-island"
+  | "provider-add"
+  | "web-search"
+  | "permissions-local"
+  | "permissions-network"
+  | "permissions-computer"
+  | "permissions-connections"
+  | "permissions-bots"
+  | "permissions-remembered"
+  | "permissions-advanced"
+  | "permissions-ssh"
+  | "permissions-sites"
+  | "remote-privacy"
+  | "remote-advanced";
 /** `agent`: an external agent Bot's settings, program and sandbox; not in navigation events. */
-export type BotPanelTab = "details" | "agent" | "topics" | "memory" | "permissions";
+export type BotPanelTab = "details" | "agent" | "topics" | "skills" | "memory" | "permissions";
 export interface MessageFocus {
   messageId: string;
   toolCallId?: string;
@@ -37,6 +52,7 @@ export type View = {
   /** Open the Knowledge tab focused on this knowledge source's Details panel. */
   knowledgeSourceId?: string;
   /** Open a built-in pure-data official plugin drawer (e.g., Language Packs) on Connections › Apps. */
+  /** Legacy destination for links created before language packs moved into Settings. */
   builtinPlugin?: "language-packs";
   /** Opens the Connections page's Access tokens dialog, optionally focused on one shared token. */
   tokens?: { secretName?: string };
@@ -48,11 +64,12 @@ export type View = {
   topicTitle?: string;
   draftId?: string;
   groupId?: string;
-  /** Opens the group's skills and shared-memory tab from a scoped memory notice. */
-  groupPanel?: "capabilities";
+  /** Opens a specific tab of the group profile panel (e.g. skills or shared memory). */
+  groupPanel?: "capabilities" | "memory";
   threadId?: string;
   focus?: MessageFocus;
   approvalFocus?: { id: string };
+  inboxCursor?: string;
 };
 export type TeamOverlay =
   | { name: "team" }
@@ -65,7 +82,7 @@ export type TeamOverlay =
 export type WorkspaceOverlay =
   | TeamOverlay
   | { name: "profile"; botId: string; target?: BotPanelTab }
-  | { name: "inbox" };
+  | { name: "inbox"; approvalId?: string; cursor?: string };
 export interface SettingsOverlay {
   section: SettingsSectionId;
   target?: SettingsTarget;

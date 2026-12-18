@@ -19,6 +19,7 @@ import {
 import { ExternalAgentEvents, ExternalAgentMethods } from "@pibot/external-agents-contract";
 import { ImageArtifactMethods } from "@pibot/images-contract";
 import { ImportEvents, ImportMethods } from "@pibot/import-contract";
+import { JudgmentMethods } from "@pibot/judgment-contract";
 import { ModelProviderEvents, ModelProviderMethods } from "@pibot/models-contract";
 import { OfficeMethods } from "@pibot/office-contract";
 import {
@@ -48,7 +49,6 @@ import {
   BotHooksEvents,
   BotHooksMethods,
   BotMethods,
-  BotPanelTabSchema,
   BotPatchSchema,
   BotSchema,
   BrowserHostMethods,
@@ -65,6 +65,8 @@ import {
   ChatRecoveryMethods,
   ChatRouteFields,
   ChatTargetSchema,
+  CommandConsentEvents,
+  CommandConsentMethods,
   ConnectorImportHostMethods,
   ContinuationEvents,
   ContinuationMethods,
@@ -119,6 +121,8 @@ import {
   PermissionEvents,
   PermissionMethods,
   PersonalTodoMethods,
+  PhoneConsentEvents,
+  PhoneConsentMethods,
   PreviewMethods,
   ReviewExecutionMethods,
   RunLogMethods,
@@ -145,6 +149,8 @@ import {
   UiNavigationSchema,
   WebUrlSchema,
   WorkplaceMethods,
+  WslIsolationEvents,
+  WslIsolationMethods,
   YoloEvents,
   YoloMethods,
 } from "@pibot/protocol-base";
@@ -219,6 +225,7 @@ export const Events = {
   ...ApprovalEvents,
   ...ToolCallEvents,
   ...PermissionEvents,
+  ...WslIsolationEvents,
   ...RoutineEvents,
   ...RuntimeEvents,
   ...ChatEvents,
@@ -242,6 +249,8 @@ export const Events = {
   ...UserSecretEvents,
   ...BackgroundCommandEvents,
   ...YoloEvents,
+  ...PhoneConsentEvents,
+  ...CommandConsentEvents,
   ...GoogleCompatEvents,
   ...AutoCheckEvents,
   ...BotHooksEvents,
@@ -298,6 +307,7 @@ export const EventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("endpoints.changed"),
   eventSchema("remote.state"),
   eventSchema("remote.latency"),
+  eventSchema("remote.locations.progress"),
   eventSchema("remote.offline.changed"),
   eventSchema("remote.interactive"),
   eventSchema("groups.execution.changed"),
@@ -329,6 +339,7 @@ export const EventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("chat.tool"),
   eventSchema("chat.activity"),
   eventSchema("permissions.changed"),
+  eventSchema("permissions.wslIsolation.changed"),
   eventSchema("chat.delta"),
   eventSchema("chat.compaction"),
   eventSchema("chat.status"),
@@ -377,6 +388,8 @@ export const EventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("backgroundCommands.changed"),
   eventSchema("foregroundCommands.changed"),
   eventSchema("conversations.yolo.changed"),
+  eventSchema("conversations.phones.changed"),
+  eventSchema("conversations.commands.changed"),
   eventSchema("browser.googleCompat.changed"),
   eventSchema("browserExtension.changed"),
   eventSchema("autoCheck.changed"),
@@ -508,6 +521,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   typeof ExternalAgentMethods &
   typeof ChannelMethods &
   typeof RoutineMethods &
+  typeof JudgmentMethods &
   typeof ModelProviderMethods &
   typeof TeamMethods &
   typeof PiDispatchMethods &
@@ -575,6 +589,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   ...RunsRetryMethods,
   ...RunsResumeMethods,
   ...RunReceiptMethods,
+  ...WslIsolationMethods,
   ...RuntimeMethods,
   ...BotMethods,
   ...TopicMethods,
@@ -590,6 +605,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   ...SidebarMethods,
   ...SearchMethods,
   ...ModelProviderMethods,
+  ...JudgmentMethods,
   ...TeamMethods,
   ...PiDispatchMethods,
   ...BotContactMethods,
@@ -608,6 +624,8 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   ...UserSecretMethods,
   ...BackgroundCommandMethods,
   ...YoloMethods,
+  ...PhoneConsentMethods,
+  ...CommandConsentMethods,
   ...GoogleCompatMethods,
   ...BuiltinMethods,
   ...RoleCatalogMethods,
@@ -686,21 +704,6 @@ export const HostMethods = {
         supply: z.enum(["ac", "battery", "unknown"]),
       })
       .nullable(),
-  },
-  "host.notify": {
-    params: z.strictObject({
-      title: z.string().trim().min(1).max(200),
-      body: z.string().trim().min(1).max(2000),
-      botId: IdSchema,
-      tab: BotPanelTabSchema.optional(),
-      conversationId: IdSchema.optional(),
-      messageId: IdSchema.optional(),
-      routineRunId: IdSchema.optional(),
-    }),
-    result: z.strictObject({
-      shown: z.boolean(),
-      reason: z.enum(["foreground", "unsupported", "failed"]).optional(),
-    }),
   },
   "host.openPath": {
     params: z.strictObject({

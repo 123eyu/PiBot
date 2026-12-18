@@ -106,6 +106,7 @@ async function previewResult(
     ...(preview.plugin
       ? {
           plugin: {
+            ...(preview.plugin.assetSource ? { assetSource: preview.plugin.assetSource } : {}),
             components: preview.plugin.components,
             config: preview.plugin.config,
             skillCount: preview.plugin.skills.length,
@@ -388,11 +389,16 @@ export async function importStep(
     preview.plugin &&
     pluginSettingsTemplate(preview.plugin, preview.installationId, preview.installationRoot);
   signal?.throwIfAborted();
-  const targets = input.skillTargets ?? { bots: [], groups: [] };
+  const assetSource = preview.plugin?.assetSource;
+  const targets = assetSource
+    ? { bots: [], groups: [] }
+    : (input.skillTargets ?? { bots: [], groups: [] });
+  const enable = input.enable && !assetSource;
   this.deps.skillCopies?.validate(targets);
   // Bringing a plugin over gives it to nobody yet; its skills wait in 「给 Bot 用」.
   if (
     !discovery &&
+    !assetSource &&
     !preview.manifest.servers.length &&
     !targets.bots.length &&
     !targets.groups.length
@@ -400,7 +406,7 @@ export async function importStep(
     throw new RpcError(RpcErrorCodes.invalidParams, "skill_target_required");
 
   const requiresWindowsConsent =
-    input.enable &&
+    enable &&
     !input.botInstall &&
     (this.deps.platform ?? process.platform) === "win32" &&
     finalized.manifest.servers.some((server) => server.transport === "stdio");
@@ -472,7 +478,7 @@ export async function importStep(
     }
     this.emitPluginsChanged(installation.id, "imported");
     const connections = this.deps.plugins.connections(installation.id);
-    if (input.enable)
+    if (enable)
       for (const connector of connections) {
         const operation = this.deps.operations.request(
           {
@@ -511,6 +517,7 @@ export async function importStep(
             name: { zh: discovery.name, en: discovery.name },
           }
         : finalized.manifest,
+      ...(assetSource ? { accessMode: "selected" as const } : {}),
       ...(discovery ? { origin: { tool: discovery.tool, key: discovery.key } } : {}),
       ...(selection?.broughtOver ? { setupOrigin: selection.broughtOver } : {}),
       ...(discovery && sourcePath ? { originPath: sourcePath } : {}),
@@ -531,8 +538,8 @@ export async function importStep(
       ),
       actorBotId: this.deps.actorBotId,
       enableWithoutConnectors:
-        input.enable && finalized.manifest.servers.length === 0 && !!preview.plugin?.skills.length,
-      ...(input.enable &&
+        enable && finalized.manifest.servers.length === 0 && !!preview.plugin?.skills.length,
+      ...(enable &&
         !requiresWindowsConsent && {
           // Enable intents ride the install transaction: committing the receipt
           // without them would let a later retry silently rewrite an interrupted
@@ -582,7 +589,7 @@ export async function importStep(
     // enable while nothing is enabled is ambiguous — the intent either
     // belonged to a commit the user later disabled, or predates the atomic
     // transaction — so refuse instead of overriding the user's choice.
-    if (input.enable && !receipt.installation.enabled)
+    if (enable && !receipt.installation.enabled)
       throw new RpcError(
         RpcErrorCodes.pluginImportCommitted,
         "Already imported and currently disabled; enable it from the connector list",

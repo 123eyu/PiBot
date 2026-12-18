@@ -2,7 +2,7 @@
 // is judged as the Pi Bot tool it resembles, so permission levels, remembered grants, YOLO limits,
 // danger rules, the approval card and the audit all apply unchanged. Pi Bot only answers; the
 // agent performs the action itself, inside its outer sandbox (none on Windows).
-import { resolve } from "node:path";
+import { resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RequestPermissionParams, SessionUpdate, ToolKind } from "@pibot/acp-schemas";
 import type { LocalToolCall } from "@pibot/agent";
@@ -17,8 +17,9 @@ import {
   type LocalService,
   type ToolRunContext,
 } from "@pibot/brain/kit";
+import { windowsPathFromWsl } from "@pibot/execution";
 import type { ExternalAgentId } from "@pibot/external-agents-contract";
-import { externalAgentPermissionDenial } from "@pibot/policy";
+import { expandHome, externalAgentPermissionDenial } from "@pibot/policy";
 import { BRIDGE_TOOLS } from "../bridge/bridge-tools.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 
@@ -70,6 +71,7 @@ interface InputFacts {
   /** The folder the command runs in (Claude/Codex `cwd`, Antigravity `Cwd`, OpenCode `workdir`). */
   cwd?: string;
   paths: string[];
+  pathsIncomplete: boolean;
   url?: string;
   /** A web search's terms (Claude, OpenCode `query`; Cursor `searchTerm`). */
   query?: string;
@@ -173,7 +175,7 @@ function inputFacts(
   const located = (locations ?? []).map((location) => location.path);
   const named = [
     field(rawInput, "file_path", "filePath", "filepath", "path", "Path", "notebook_path"),
-    ...NAMED_KINDS.map(([name]) => localPath(field(rawInput, name))),
+    ...NAMED_KINDS.map(([name]) => field(rawInput, name)),
     // A move writes its destination too (security review: judge both ends).
     ...(kind === "move"
       ? [field(rawInput, "new_path", "newPath", "destination", "target", "to")]
@@ -186,16 +188,20 @@ function inputFacts(
   const directories = [
     field(rawInput, "parentDir"),
     ...(Array.isArray(raw.directories) ? raw.directories : []),
-  ]
-    .filter((item): item is string => typeof item === "string" && !!item)
-    .slice(0, MAX_PATHS);
+  ].filter((item): item is string => typeof item === "string" && !!item);
   const command = commandOf(rawInput);
+  const paths = [...new Set([...located, ...named])];
   const facts: InputFacts = {
     commandReported: !!command,
     ...(command && command.length <= MAX_COMMAND_CHARS ? { command } : {}),
-    paths: [...new Set([...located, ...named])].slice(0, MAX_PATHS),
+    paths: paths.slice(0, MAX_PATHS),
+    pathsIncomplete:
+      paths.length > MAX_PATHS ||
+      directories.length > MAX_PATHS ||
+      (Array.isArray(content) &&
+        content.filter((item) => item?.type === "diff").length > MAX_PATHS),
     searchScope: !!field(rawInput, "pattern", "path", "query"),
-    directories,
+    directories: directories.slice(0, MAX_PATHS),
   };
   const cwd = field(rawInput, "Cwd", "cwd", "workdir");
   const url = field(rawInput, "url", "uri");
@@ -369,6 +375,7 @@ function mergeFacts(previous: InputFacts | undefined, next: InputFacts): InputFa
     ...next,
     commandReported: next.commandReported || previous.commandReported,
     paths: next.paths.length ? next.paths : previous.paths,
+    pathsIncomplete: next.pathsIncomplete || previous.pathsIncomplete,
     directories: next.directories.length ? next.directories : previous.directories,
     searchScope: next.searchScope || previous.searchScope,
     // A file permission URI ("File <path>") says less than the step's own tool arguments.
@@ -430,7 +437,7 @@ export class TurnPermissionCalls {
    * (never a title, never a command), absolute against the session folder. Steps that failed or
    * whose request Pi Bot refused (`skip`) wrote nothing of their own.
    */
-  written(cwd: string, skip: ReadonlySet<string>) {
+  written(cwd: string, skip: ReadonlySet<string>, wslDistro?: string) {
     const paths = new Set<string>();
     for (const [id, call] of this.calls) {
       if (call.executes || call.status === "failed" || skip.has(id)) continue;
@@ -442,7 +449,18 @@ export class TurnPermissionCalls {
             : call.facts.namedKind
           : call.kind;
       if (kind !== "edit" && kind !== "move") continue;
-      for (const path of call.facts.paths) paths.add(resolve(cwd, path));
+      for (const raw of call.facts.paths) {
+        if (wslDistro) {
+          if (raw.startsWith("/")) {
+            const mapped = windowsPathFromWsl(raw);
+            if (mapped) paths.add(mapped);
+            continue;
+          }
+          paths.add(win32.resolve(cwd, raw.replaceAll("/", "\\")));
+          continue;
+        }
+        paths.add(resolve(cwd, raw));
+      }
     }
     return [...paths];
   }
@@ -487,7 +505,7 @@ function mappedCalls(
   webSearch: boolean,
 ): Omit<LocalToolCall, "id">[] {
   // The same file can arrive as a location, an argument and a diff, relative or absolute.
-  const paths = [...new Set(facts.paths.map((path) => resolve(root, path)))];
+  const paths = [...new Set(facts.paths)];
   if (kind === "execute") {
     return facts.command && commandFolder
       ? [{ tool: "run_command", input: { command: facts.command, cwd: commandFolder } }]
@@ -525,6 +543,8 @@ export interface PermissionScope {
   agentName: string;
   cwd: string;
   unisolated: boolean;
+  /** Windows: WSL2 distribution when this agent runs inside WSL (maps /mnt/<drive> paths back). */
+  wslDistro?: string;
   confirmReadOnlyCommand?: boolean;
   /** The run that handed this work over; its topic shows the cards. */
   cardContext?: ToolRunContext;
@@ -618,6 +638,45 @@ function errorKind(error: unknown) {
   };
 }
 
+/** Keep ambiguous spellings out of the approval instead of previewing a different target. */
+function permissionPath(scope: PermissionScope, spelling: string) {
+  if (spelling.length > 4096 || /(?:^|[\\/])(?:\.|%2e){2}(?:[\\/]|$)/i.test(spelling))
+    return undefined;
+  if (scope.wslDistro) {
+    let guest = spelling;
+    if (/^file:\/\//i.test(guest)) {
+      try {
+        const parsed = new URL(guest);
+        if (parsed.hostname && parsed.hostname !== "localhost") return undefined;
+        guest = decodeURIComponent(parsed.pathname);
+      } catch {
+        return undefined;
+      }
+    } else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(guest)) {
+      return undefined;
+    }
+    if (!guest || guest.includes("\0") || guest.split(/[\\/]/).includes("..")) return undefined;
+    // Inside WSL, `~` points to the Linux guest home, not Windows USERPROFILE: keep the approval card.
+    if (guest.startsWith("~")) return undefined;
+    if (guest.startsWith("/")) return windowsPathFromWsl(guest);
+    if (/^[a-z]:(?![\\/])/i.test(guest) || /^\\/.test(guest)) return undefined;
+    return win32.resolve(scope.cwd, guest.replaceAll("/", "\\"));
+  }
+  const path = localPath(spelling);
+  if (
+    !path ||
+    path.includes("\0") ||
+    path.split(/[\\/]/).includes("..") ||
+    (scope.local.deps.platform === "win32" &&
+      (/^[a-z]:(?![\\/])/i.test(path) || /^[\\/](?![\\/])/.test(path)))
+  )
+    return undefined;
+  if (!path.startsWith("~")) return resolve(scope.cwd, path);
+  const home = scope.context.delegatedHome;
+  if (!home || !/^(?:~$|~[\\/])/.test(path)) return undefined;
+  return resolve(scope.cwd, expandHome(path, home));
+}
+
 export async function answerPermission(
   scope: PermissionScope,
   params: RequestPermissionParams,
@@ -656,17 +715,14 @@ export async function answerPermission(
   // A command runs where the request says, else where the announced same command said, else in
   // the session folder. OpenCode's outside-folder ask names the folder; with several, the card.
   const announcedCwd = announced?.facts.command === command ? announced?.facts.cwd : undefined;
-  const commandFolder = own.cwd
-    ? resolve(scope.cwd, own.cwd)
-    : outside
-      ? own.directories.length === 1
-        ? resolve(scope.cwd, own.directories[0] as string)
-        : announcedCwd
-          ? resolve(scope.cwd, announcedCwd)
-          : undefined
-      : announcedCwd
-        ? resolve(scope.cwd, announcedCwd)
-        : scope.cwd;
+  const requestedCwd =
+    own.cwd ?? (outside && own.directories.length === 1 ? own.directories[0] : announcedCwd);
+  const commandFolder =
+    requestedCwd === undefined
+      ? outside
+        ? undefined
+        : scope.cwd
+      : permissionPath(scope, requestedCwd);
   // Agents' own web search, judged as Pi Bot's web search (Cursor's id, OpenCode's search service).
   const webSearch =
     webId === "search" ||
@@ -701,15 +757,21 @@ export async function answerPermission(
   const files = outsideKind
     ? facts.paths.filter((path) => !own.directories.includes(path))
     : facts.paths;
-  const calls = bridge
-    ? []
-    : mappedCalls(
-        kind,
-        { ...facts, paths: files.length ? files : facts.paths },
-        scope.cwd,
-        commandFolder,
-        webSearch,
-      );
+  const paths = (files.length ? files : facts.paths).map((path) => permissionPath(scope, path));
+  const badPath =
+    facts.pathsIncomplete ||
+    paths.some((path) => !path) ||
+    (requestedCwd !== undefined && !commandFolder);
+  const calls =
+    bridge || badPath
+      ? []
+      : mappedCalls(
+          kind,
+          { ...facts, paths: paths.filter((path): path is string => !!path) },
+          scope.cwd,
+          commandFolder,
+          webSearch,
+        );
   const denial = externalAgentPermissionDenial(params.options);
   if (denial) {
     scope.audit({ allowed: false, reason: denial }, kind, bridge || calls.length > 0);
@@ -724,6 +786,14 @@ export async function answerPermission(
   if (bridge) {
     scope.audit({ allowed: true, reason: PIBOT_BRIDGE_GATED }, kind, true);
     return chooseOption(params, ["allow_once"]);
+  }
+  if (
+    badPath ||
+    (LOCAL_KINDS.has(kind) && kind !== "search" && !calls.length) ||
+    (kind === "move" && calls.length < 2)
+  ) {
+    scope.audit({ allowed: false, reason: "path_resolution_failed" }, kind, false);
+    return chooseOption(params, ["reject_once", "reject_always"]);
   }
   const conflictingKind =
     kind === "execute" && reportedKind !== "execute" && reportedKind !== "other";
@@ -828,22 +898,32 @@ export async function answerPermission(
   let decision: DelegatedDecision = { allowed: true, reason: "no_action" };
   try {
     if (!calls.length) decision = await ask();
-    else
-      for (const [index, call] of calls.entries()) {
-        decision = await authorizeDelegatedAction(
-          local,
-          context,
-          { ...call, id: calls.length > 1 ? `${id}-${index}` : id },
-          {
-            unisolated: scope.unisolated,
-            ...(scope.confirmReadOnlyCommand ? { confirmReadOnlyCommand: true } : {}),
-            signal,
-            title: cardTitle,
-            ...(scope.cardContext ? { cardContext: scope.cardContext } : {}),
-          },
-        );
-        if (!decision.allowed) break;
-      }
+    else {
+      const authorize = (call: LocalToolCall, inspectOnly = false) =>
+        authorizeDelegatedAction(local, context, call, {
+          unisolated: scope.unisolated,
+          ...(scope.confirmReadOnlyCommand ? { confirmReadOnlyCommand: true } : {}),
+          signal,
+          title: cardTitle,
+          ...(calls.length > 1 ? { inspectOnly, allowRemember: false } : {}),
+          ...(scope.cardContext ? { cardContext: scope.cardContext } : {}),
+        });
+      const mapped = calls.map((call, index) => ({
+        ...call,
+        id: calls.length > 1 ? `${id}-${index}` : id,
+      }));
+      // Refuse the whole request before a card if any destination has a hard boundary.
+      if (mapped.length > 1)
+        for (const call of mapped) {
+          decision = await authorize(call, true);
+          if (!decision.allowed) break;
+        }
+      if (decision.allowed)
+        for (const call of mapped) {
+          decision = await authorize(call);
+          if (!decision.allowed) break;
+        }
+    }
   } catch (error) {
     // Fail closed: nothing below may leave an earlier "allowed" standing.
     decision = { allowed: false, reason: "authorization_failed" };
@@ -859,12 +939,7 @@ export async function answerPermission(
           ...errorKind(error),
         }),
       );
-    try {
-      // Command preparation must succeed before command policy can allow the request.
-      if (!signal.aborted && kind !== "execute" && !unisolatedCommand) decision = await ask();
-    } catch {
-      // Stopped while the card was open: handled below.
-    }
+    // A mapped action with failed preparation has no trustworthy facts for a generic card.
     if (signal.aborted) {
       // Stop while the card was open: tell the agent the request was cancelled, and keep the row.
       scope.audit({ allowed: false, reason: "stopped" }, kind, calls.length > 0);

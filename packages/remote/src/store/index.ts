@@ -5,4 +5,8 @@ export {
   type OfflineTopicRecord,
   RemoteOfflineRepo,
 } from "./offline/repository.ts";
+export {
+  type PhoneControlSettings,
+  PhoneControlSettingsRepo,
+} from "./phone-control/repository.ts";
 export { RemoteSettingsRepo } from "./settings/repository.ts";

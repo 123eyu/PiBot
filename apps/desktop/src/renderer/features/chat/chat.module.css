@@ -8,26 +8,12 @@
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   line-height: 1.5;
-  /* Message reading sizes, chosen in Settings › General (chatFontSize). Only the message text,
-     code and the message box scale; the sidebar, header and cards keep the app's type scale. */
-  --chat-text: 15px;
-  --chat-code: 13px;
-  --chat-input: 15px;
+  --chat-text: var(--font-size-body);
+  --chat-code: var(--font-size-small);
+  --chat-input: var(--font-size-body);
   --chat-input-line: 22px;
-}
-.shell[data-chat-font="small"] {
-  --chat-text: 14px;
-  --chat-code: 12.5px;
-  --chat-input: 14px;
-  --chat-input-line: 21px;
-}
-.shell[data-chat-font="large"] {
-  --chat-text: 16.5px;
-  --chat-code: 14.5px;
-  --chat-input: 16.5px;
-  --chat-input-line: 25px;
 }
 .main {
   position: relative;
@@ -57,37 +43,27 @@
   z-index: 3;
   right: 18px;
   bottom: 14px;
-  width: 38px;
-  height: 38px;
+  min-height: 34px;
+  padding: 0 12px;
   border: 1px solid var(--b2);
-  border-radius: 50%;
+  border-radius: var(--radius-pill);
   background: var(--card);
   color: var(--text);
   box-shadow: var(--shadow-soft);
   cursor: pointer;
   transition:
-    opacity 160ms ease,
-    transform 160ms ease;
+    opacity var(--dur-small) var(--ease-out),
+    transform var(--dur-small) var(--ease-out);
 }
 .jumpLatest:hover {
   transform: translateY(-1px);
 }
-.jumpCount {
-  position: absolute;
-  right: -5px;
-  top: -6px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: 9px;
-  background: var(--chat-c, var(--accent));
-  color: var(--onPrim);
-  font-size: 11px;
-  line-height: 17px;
-}
 @media (prefers-reduced-motion: reduce) {
   .jumpLatest {
-    transition: none;
+    transition: opacity var(--dur-reduced-motion) ease-out;
+  }
+  .jumpLatest:hover {
+    transform: none;
   }
 }
 .header {
@@ -108,7 +84,9 @@
   -webkit-app-region: drag;
 }
 .profileTrigger {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   align-self: flex-start;
   min-width: 0;
   max-width: 100%;
@@ -120,7 +98,7 @@
   color: var(--text);
   text-align: left;
   font: inherit;
-  font-size: 15px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
   line-height: 20px;
   overflow: hidden;
@@ -171,8 +149,26 @@
   flex: 1;
   min-width: 0;
 }
+.headerNameRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.headerNameRow svg {
+  flex: none;
+}
+.headerBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-inline-size: 0;
+  max-inline-size: 60%;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
 .headerSubtitle {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 18px;
   color: var(--text2);
   white-space: nowrap;
@@ -180,25 +176,14 @@
 .headerSubline {
   --subtitle-trigger-chevron-size: 12px;
   --subtitle-trigger-radius: 6px;
-  position: relative;
   display: flex;
   align-items: center;
+  gap: 5px;
   min-width: 0;
-  height: 20px;
 }
-/*
- * The topic title is the longest and least needed item (the topic list names it too), so it gives
- * way first; the folder and model keep their width up to a cap and do not shrink at all above
- * 900 px (flex-shrink is proportional, so any shrink factor still cut them by a pixel and showed an
- * ellipsis while the title had room). At 1280 px in English with YOLO on, an equal share cut them
- * to "Bot's own fol…" / "Default mo…". The caps keep title + folder + model inside the narrowest
- * header above 900 px.
- */
 .headerTopic {
+  min-inline-size: 0;
   display: flex;
-  flex: 0 100 auto;
-  /* A short topic keeps its own width; a long one keeps at least 5em once the others need room. */
-  min-width: calc-size(max-content, min(size, 5em + 22px));
 }
 .modelOverride {
   position: relative;
@@ -213,18 +198,6 @@
   align-items: center;
   gap: 4px;
 }
-/* In the header each picker shares the same line as the topic and folder. Only the
-   model name needs to truncate; the short thinking level stays readable. */
-.headerSubline .modelOverride,
-.headerSubline .modelOverridePickers {
-  display: contents;
-}
-/* The model name stays whole while the topic title still has room to give way (0.2.1). */
-:where(.headerSubline) .modelOverridePickers > :first-child {
-  flex: none;
-  max-width: 12em;
-  min-width: calc(var(--subtitle-trigger-chevron-size) + 11px);
-}
 .modelOverrideThinking {
   flex: none;
   -webkit-app-region: no-drag;
@@ -232,90 +205,142 @@
 .modelOverrideError {
   display: block;
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: normal;
-}
-.headerSubline .modelOverrideError {
-  position: absolute;
-  z-index: 2;
-  top: 100%;
-  inset-inline-end: 0;
-  min-width: 14em;
-  padding: 8px;
-  border-radius: 8px;
-  background: var(--card);
-}
-@container chat-header (680px < width <= 780px) {
-  .headerTopic {
-    min-width: calc-size(max-content, min(size, 4em + 22px));
-  }
-  .headerSubline .headerSeparator {
-    margin-inline: 5px;
-  }
-}
-@container chat-header (max-width: 680px) {
-  .headerTopic {
-    min-width: calc(var(--subtitle-trigger-chevron-size) + 11px);
-  }
-  .headerSubline .headerSeparator {
-    margin-inline: 3px;
-  }
-}
-/* Below the action buttons there is a full line for the topic, folder, model and level. */
-@container chat-header (max-width: 520px) {
-  .header:has(.modelOverride) > * {
-    align-self: flex-start;
-    margin-block-start: 3px;
-  }
-  .headerLead:has(.modelOverride) {
-    min-width: 0;
-  }
-  .headerSubline:has(.modelOverride) {
-    position: absolute;
-    inset-inline: 16px 20px;
-    bottom: 3px;
-  }
 }
 .headerSeparator {
   flex: none;
-  margin: 0 8px;
-}
-.headerFolder {
-  display: flex;
-  flex: none;
-  max-width: min(14em, 100%);
-}
-.headerTopic ~ .headerFolder {
-  max-width: min(14em, calc(100% - 5em - 44px));
-}
-.headerFolder > .subtitleText {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  margin-inline: 4px;
 }
 .composerControls {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
-  margin: 0 0 8px;
+  gap: 8px;
+  min-inline-size: 0;
+  padding-bottom: 1px;
 }
-.composerControls:empty {
-  display: none;
+/* After flying in from the header (--dur-upgrade), the moved toolbar glows once. */
+.composerArea:has([data-layout-hint="composer"]) .composerControls {
+  border-radius: var(--radius-row);
+  animation: chat-controls-moved var(--dur-pulse) var(--ease-out) var(--dur-upgrade);
 }
-.draftFolders {
+@keyframes chat-controls-moved {
+  40% {
+    background: var(--tert);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .composerArea:has([data-layout-hint="composer"]) .composerControls {
+    animation: none;
+  }
+}
+.composerActions {
   display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.composerFolder {
+  min-inline-size: 0;
+  max-inline-size: 30%;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+.composerModel {
+  min-inline-size: 0;
+  max-inline-size: 45%;
+}
+.composerModel:empty,
+/* Two chips may share this slot (auto-approve and a lasting answer): keep them apart when they wrap. */
+.composerYolo {
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 0 4px;
-  color: var(--text2);
-  font-size: 13px;
 }
-.draftFoldersNote {
-  font-size: 12px;
+.composerYolo:empty {
+  display: none;
+}
+.composerModel .modelOverride {
+  max-inline-size: none;
+  margin: 0;
+}
+.composerModel .modelOverridePickers {
+  flex-wrap: nowrap;
+}
+:where(.composerModel) .modelOverridePickers > * {
+  min-inline-size: 0;
+}
+.thinkingSignal {
+  display: inline-flex;
+  flex: none;
+  align-items: end;
+  gap: 2px;
+  block-size: 14px;
+}
+.thinkingSignal > span {
+  inline-size: 2px;
+  block-size: 4px;
+  border-radius: 1px;
+  background: var(--b3);
+}
+.thinkingSignal > span:nth-child(2) {
+  block-size: 6px;
+}
+.thinkingSignal > span:nth-child(3) {
+  block-size: 8px;
+}
+.thinkingSignal > span:nth-child(4) {
+  block-size: 10px;
+}
+.thinkingSignal > span:nth-child(5) {
+  block-size: 12px;
+}
+.thinkingSignal > [data-lit="true"] {
+  background: var(--accent);
+}
+.thinkingPulse {
+  display: block;
+  animation: thinking-pulse var(--dur-small) var(--ease-spring);
+}
+@keyframes thinking-pulse {
+  50% {
+    transform: scale(var(--scale-complete));
+  }
+}
+@keyframes thinking-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thinkingPulse {
+    animation: thinking-fade var(--dur-reduced-motion) var(--ease-out);
+  }
+}
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.chatShortcuts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.chatShortcuts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.chatShortcuts dd {
+  margin: 0;
 }
 .newTopic {
   flex: none;
@@ -323,44 +348,20 @@
   min-height: 34px;
   padding: 0 14px 0 11px;
   border-radius: 17px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   -webkit-app-region: no-drag;
   /* Header buttons float as soft cards over the colour wash. */
   border-color: transparent;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  transition: transform 150ms ease;
+  transition: transform var(--dur-quick) ease;
 }
 .newTopic:hover:not(:disabled) {
   transform: translateY(-1px);
   background: var(--card);
 }
-/* With the YOLO badge in the header, "New topic" gives its words to the folder and model sooner. */
-@container chat-header (max-width: 1120px) {
-  .header:has([data-yolo-badge]) .newTopicLabel {
-    display: none;
-  }
-  .header:has([data-yolo-badge]) .newTopic {
-    width: 34px;
-    padding: 0;
-    justify-content: center;
-  }
-}
-/* The header's content width includes sidebar and window-control space, on every platform. */
-@container chat-header (max-width: 900px) {
-  .headerLead {
-    min-width: calc(8 * 12.5px + 70px);
-  }
-  /* Too narrow to reserve words for each item: all of them truncate, chevrons stay visible. */
-  .headerTopic {
-    min-width: calc-size(max-content, min(size, 3em + 22px));
-  }
-  .headerFolder,
-  .headerSubline .modelOverride {
-    flex: 0 1 auto;
-    min-width: calc(var(--subtitle-trigger-chevron-size) + 30px);
-  }
-  .newTopicLabel {
+@container chat-header (width <= 740px) {
+  .newTopic .newTopicLabel {
     display: none;
   }
   .newTopic {
@@ -397,12 +398,12 @@
 .noteAction {
   margin-left: 4px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .noteError {
   margin-left: 6px;
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .body {
   display: flex;
@@ -413,7 +414,7 @@
 .sender {
   grid-column: 2;
   grid-row: 1;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--sender, var(--text2));
   margin-bottom: 4px;
@@ -443,14 +444,14 @@
   max-width: var(--chat-column-max, 816px);
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 24px 28px 16px;
+  padding: 24px 28px 34px;
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
 .notice {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   margin: 0;
 }
 /* What the Bot is doing right now reads as a pill in the conversation's colour. */
@@ -464,8 +465,8 @@
   margin: 0;
   padding: 7px 8px 7px 14px;
   border-radius: 12px;
-  font-size: 12.5px;
-  animation: drop 350ms var(--ease-out);
+  font-size: var(--font-size-secondary);
+  animation: drop var(--dur-move) var(--ease-out);
 }
 .band[data-tone="info"] {
   background: color-mix(in srgb, var(--avatar-blue) 11%, transparent);
@@ -489,7 +490,7 @@
   border-radius: var(--radius-pill);
   background: var(--card);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .runActivity {
   display: inline-flex;
@@ -500,7 +501,7 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--chat-c, var(--text2)) 12%, transparent);
   color: var(--chat-ink, var(--text2));
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -511,7 +512,7 @@
   height: 6px;
   border-radius: 50%;
   background: var(--chat-c, var(--text2));
-  animation: breathe 1.6s ease-in-out infinite;
+  animation: breathe var(--dur-loading) ease-in-out infinite;
 }
 @keyframes breathe {
   50% {
@@ -528,8 +529,9 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--chat-c, var(--text2)) 12%, transparent);
   color: var(--chat-ink, var(--text2));
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .typing[data-waiting] {
   background: var(--warnBg);
@@ -544,7 +546,7 @@
   height: 5px;
   border-radius: 50%;
   background: currentColor;
-  animation: typingDot 1.2s infinite;
+  animation: typingDot var(--dur-pulse) infinite;
 }
 .typingDots i:nth-child(2) {
   animation-delay: 150ms;
@@ -579,10 +581,10 @@
   margin: 12px auto 0;
   padding: 8px 12px;
   border-radius: 12px;
-  animation: drop 350ms var(--ease-out);
+  animation: drop var(--dur-move) var(--ease-out);
   background: var(--warnBg);
   color: var(--warn);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .health > span {
   flex: 1 1 200px;
@@ -597,27 +599,32 @@
 .earlier {
   align-self: center;
 }
+.messages:has(> [data-chat-empty]) {
+  min-height: 100%;
+}
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  padding: 56px 16px 32px;
+  /* Center vertically when tall enough, and collapse to 0 so overflow scrolls cleanly instead of clipping. */
+  margin: auto 0;
+  padding: 16px 16px 24px;
 }
 /* The hello avatar floats on a soft glow in the Bot's colour. */
 .empty > :first-child {
   /* A drop shadow follows the avatar's own shape (blob, circle, square …). */
   filter: drop-shadow(0 14px 18px color-mix(in srgb, var(--chat-c, var(--b3)) 40%, transparent));
-  animation: rise 450ms var(--ease-out) both;
+  animation: rise var(--dur-scene) var(--ease-out) both;
 }
 .empty h1 {
-  margin: 20px 0 6px;
-  font-size: 26px;
+  margin: 16px 0 6px;
+  font-size: var(--font-size-display);
   letter-spacing: -0.02em;
 }
 .empty p {
   color: var(--text2);
-  margin: 0 0 26px;
+  margin: 0 0 20px;
 }
 /* The starters after a role Bot's greeting sit centred under it (StarterCards draws them). */
 .suggestions {
@@ -628,10 +635,28 @@
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(var(--move-card));
+  }
+}
+@keyframes fadeOnly {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes sendShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
   }
 }
 .user {
+  position: relative;
   align-self: flex-end;
   /* Keep long user prompts readable and visually distinct from full-width assistant replies when
      the chat column expands on wide screens. */
@@ -650,6 +675,21 @@
   box-shadow: 0 6px 16px -10px var(--chat-c, var(--b3));
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  animation: rise var(--dur-small) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .user {
+    animation: fadeOnly var(--dur-reduced-motion) ease-out;
+  }
+}
+/* Hover actions sit beneath the bubble without setting its size. */
+.user > :global([data-message-toolbar]) {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  margin: 0;
+  max-width: none;
 }
 /* A message the default Pi sent on the person's request: a quiet label above the bubble. */
 .fromPi {
@@ -659,7 +699,7 @@
   gap: 6px;
   margin: 0 4px -4px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 /* The first line beside the avatar is always content, with or without a group sender line. */
 .assistant {
@@ -674,6 +714,7 @@
   display: flex;
 }
 .reply {
+  position: relative;
   grid-column: 2;
   display: flex;
   flex-direction: column;
@@ -682,6 +723,17 @@
   flex: 1;
   min-width: 0;
 }
+/* Hover actions float beneath the reply just like user bubbles, so resting replies do not reserve
+   empty vertical space between split parts of a turn. */
+.reply > :global([data-message-toolbar]) {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + 2px);
+  inset-inline-start: 0;
+  margin: 0;
+  max-width: none;
+  box-shadow: var(--shadow-soft);
+}
 .reply > * {
   min-width: 0;
   max-width: 100%;
@@ -689,6 +741,10 @@
 .reply > div:not(.bubble) {
   align-self: stretch;
 }
+.reply > section:is([data-work-receipt], :has([data-work-receipt])) {
+  align-self: stretch;
+}
+
 .withSender > .avatar,
 .withSender > .reply {
   grid-row: 2;
@@ -699,7 +755,13 @@
   visibility: hidden;
 }
 .assistant[data-continued] {
-  margin-top: -6px;
+  margin-top: -10px;
+}
+/* A part that only ran steps has nothing to show once they moved into the turn's receipt. It takes
+   no line of its own: its avatar ends up beside the reply that follows it. */
+.assistant:not(.withSender, [data-selecting]):has(> .reply:empty, > .reply > :only-child:empty) {
+  height: 0;
+  margin-bottom: -8px;
 }
 .bubble {
   max-width: 100%;
@@ -776,12 +838,12 @@
   padding: 8px 12px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--chat-c, var(--text2)) 7%, var(--tert));
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .bubble section[data-footnotes] > h2 {
   margin: 0 0 4px;
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 .bubble section[data-footnotes] ol {
@@ -801,7 +863,7 @@
   border-radius: 2px;
   vertical-align: middle;
   background: var(--chat-c, var(--text));
-  animation: blink 1s steps(2, start) infinite;
+  animation: blink var(--dur-pulse) steps(2, start) infinite;
 }
 .error {
   background: var(--dangerBg);
@@ -817,7 +879,7 @@
 }
 .errorDetails {
   margin: 0 0 10px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .errorDetails summary {
@@ -856,7 +918,13 @@
 .composerNotice {
   padding-block: 8px;
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
+  animation: sendShake var(--dur-base) var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .composerNotice {
+    animation: fadeOnly var(--dur-reduced-motion) ease-out;
+  }
 }
 .noModel {
   display: flex;
@@ -867,8 +935,8 @@
   border-radius: 12px;
   background: var(--warnBg);
   color: var(--warn);
-  font-size: 12.5px;
-  animation: drop 350ms var(--ease-out);
+  font-size: var(--font-size-secondary);
+  animation: drop var(--dur-move) var(--ease-out);
 }
 @keyframes drop {
   from {
@@ -882,26 +950,29 @@
 .composer {
   --composer-max-height: 160px;
   display: flex;
-  align-items: flex-end;
-  gap: 10px;
+  flex-direction: column;
+  gap: 4px;
   min-height: 52px;
   box-sizing: border-box;
-  padding: 6px 6px 6px 8px;
+  padding: 8px 10px 6px;
   /* The composer is ringed in the conversation's colour and glows when focused. */
   border: 1.5px solid color-mix(in srgb, var(--chat-c, var(--b3)) 45%, transparent);
   border-radius: 24px;
   background: var(--card);
   box-shadow: var(--shadow-soft);
   transition:
-    border-color 200ms ease,
-    box-shadow 200ms ease;
+    border-color var(--dur-small) var(--ease-out),
+    box-shadow var(--dur-small) var(--ease-out);
+}
+.composer:has([data-yolo-badge]) {
+  border-color: color-mix(in srgb, var(--avatar-orange) 55%, transparent);
 }
 /* The send button is filled with the conversation's colour; Stop and confirm keep their look. */
 .composer button[type="submit"]:not(:disabled) {
   background: var(--chat-c, var(--prim));
   color: var(--on-tone);
   box-shadow: 0 6px 16px -8px var(--chat-c, var(--b3));
-  transition: transform 120ms ease;
+  transition: transform var(--dur-quick) var(--ease-out);
 }
 .composer button[type="submit"]:not(:disabled):active {
   transform: scale(0.92);
@@ -920,7 +991,7 @@
 }
 .additionStatus {
   margin: 6px 0 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   opacity: 0.8;
   white-space: normal;
 }
@@ -998,13 +1069,18 @@
   align-items: center;
   gap: 6px 10px;
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
-.hint {
-  text-align: center;
-  font-size: 11px;
-  color: var(--text2);
+/* The Enter / Shift+Enter keys are named in the send button's tooltip; this copy is only for
+   screen readers, so the composer no longer carries a permanent line of key help. */
+.inputHint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 @keyframes blink {
   to {
@@ -1044,7 +1120,7 @@
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   cursor: pointer;
   -webkit-app-region: no-drag;
@@ -1095,7 +1171,7 @@
 .timeSeparator {
   align-self: center;
   text-align: center;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   padding: 2px 10px;
   border-radius: var(--radius-pill);
@@ -1108,10 +1184,26 @@
   max-width: 90%;
   margin: 0;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 18px;
   color: var(--text2);
   overflow-wrap: anywhere;
+}
+
+/* Starts where assistant message content starts (28px avatar column + 10px gap of `.assistant`),
+   matching other in-chat notice cards so a collapsed step-only avatar never covers the card title. */
+.noticeCard {
+  align-self: flex-start;
+  box-sizing: border-box;
+  width: min(560px, calc(100% - 38px));
+  min-width: 0;
+  margin-block: 0;
+  margin-inline: 38px 0;
+  overflow-wrap: anywhere;
+}
+.noticeCard > div {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .sandboxLine {
@@ -1131,10 +1223,85 @@
   text-decoration: underline;
   cursor: pointer;
 }
+.sandboxRecovery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--b1);
+  border-radius: 10px;
+  background: var(--tert);
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.sandboxRecoveryActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sandboxRecoveryBtn {
+  border: 1px solid var(--b2);
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+.sandboxRecoveryBtn:hover {
+  background: var(--hover);
+}
+.sandboxRecoveryBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.extensionActionBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-self: stretch;
+  max-width: 600px;
+  margin: 4px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--b2);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--text);
+  font-size: var(--font-size-secondary);
+  line-height: 1.45;
+}
+.extensionActionIcon {
+  flex: none;
+  color: var(--text2);
+}
+.extensionActionText {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.extensionActionStatus {
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.extensionActionBtn {
+  flex: none;
+  min-height: 28px;
+  padding: 4px 11px;
+  font-size: var(--font-size-secondary);
+  white-space: nowrap;
+}
 
 .sandboxWebsiteDialog {
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   line-height: 1.6;
   text-align: start;
 }
@@ -1144,7 +1311,7 @@
   outline: 2px solid var(--accent);
   outline-offset: 4px;
   border-radius: 12px;
-  animation: messageFocusReveal 180ms ease-out;
+  animation: messageFocusReveal var(--dur-quick) ease-out;
 }
 .user.messageFocus {
   color: var(--text);
@@ -1164,8 +1331,8 @@
   border-radius: 12px;
   background: color-mix(in srgb, var(--avatar-blue) 11%, transparent);
   color: var(--ink-blue);
-  font-size: 12.5px;
-  animation: drop 350ms var(--ease-out);
+  font-size: var(--font-size-secondary);
+  animation: drop var(--dur-move) var(--ease-out);
 }
 @media (prefers-reduced-motion: reduce) {
   .messageFocus,
@@ -1179,7 +1346,8 @@
   }
   .composer,
   .composer button[type="submit"],
-  .newTopic {
+  .newTopic,
+  .sandboxRecoveryBtn {
     transition: none;
   }
 }
@@ -1196,7 +1364,7 @@
 
 .imageDelivery {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   padding: 10px 12px;
   max-width: 100%;
 }
@@ -1218,7 +1386,7 @@
   background: color-mix(in srgb, var(--avatar-blue) 11%, transparent);
   padding: 6px 10px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .user[data-selecting="true"],
 .assistant[data-selecting="true"] {
@@ -1230,7 +1398,7 @@
 .user[data-selecting="true"],
 .assistant[data-selecting="true"] {
   border-radius: 14px;
-  transition: background-color 180ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 /* A picked message is washed in the conversation's colour rather than outlined. */
 .user[data-selected="true"],
@@ -1251,7 +1419,7 @@
   /* Spacing comes from .composerControls, the row it shares with a draft's folder line. */
   margin: 0;
   padding: 0 4px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   --accent-ink: var(--chat-ink, var(--text));
 }
 .modeEntry {
@@ -1262,7 +1430,7 @@
 }
 .modeName {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: nowrap;
 }
 .modeSwitch fieldset label span {
@@ -1286,10 +1454,18 @@
     ),
     var(--card);
   box-shadow: var(--shadow-soft);
-  animation: drop 350ms var(--ease-out);
+  animation: drop var(--dur-move) var(--ease-out);
 }
-.turnEnd:empty {
+.turnEnd:not(:has(> *)) {
   display: none;
+}
+/* A quiet receipt keeps its hover and keyboard trigger without drawing an empty card. */
+.turnEnd:has(> [data-work-receipt="quiet"] > button[aria-expanded="false"]):not(
+  :has(> :not([data-work-receipt]))
+) {
+  padding: 0;
+  background: none;
+  box-shadow: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .turnEnd {
@@ -1311,11 +1487,11 @@
   flex: none;
   padding-bottom: 2px;
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   opacity: 0;
-  transition: opacity 160ms ease;
+  transition: opacity var(--dur-quick) ease;
 }
 .assistant:hover .sentAt,
 .assistant:focus-within .sentAt {
@@ -1328,13 +1504,244 @@
 }
 
 .jumpLatest {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-small);
 }
 .jumpLatest[data-visible="false"] {
   opacity: 0;
+  transform: translateY(var(--move-menu)) scale(0.96);
   pointer-events: none;
 }
-.jumpLatest > svg {
-  transform: rotate(180deg);
+@media (prefers-reduced-motion: reduce) {
+  .jumpLatest[data-visible="false"] {
+    transform: none;
+  }
+}
+
+@container chat-column (max-width: 620px) {
+  .composerControls {
+    gap: 4px;
+  }
+  /* Narrow chats keep every control one click away: the folder shrinks to its icon (its name
+     stays in the tooltip and accessible name) and thinking shows its short level. */
+  .composerFolder {
+    flex: none;
+  }
+  .composerFolder [data-folder-trigger-text],
+  .composerFolder [data-folder-trigger-chevron] {
+    display: none;
+  }
+}
+
+/* Queued follow-up strip above the composer while a run is active. */
+@keyframes queueStripIn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--move-menu));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes queueStripFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.queueStrip {
+  display: grid;
+  gap: 6px;
+  margin-block-end: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  animation: queueStripIn var(--dur-small) var(--ease-out) both;
+}
+.queueHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.queueHeading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+.queueClearAll {
+  padding: 2px 8px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+  transition:
+    background var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+.queueClearAll:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--danger);
+}
+.queueClearAll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.queueClearAll:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.queueList {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.queueItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 6px;
+  border-radius: var(--radius-row);
+  background: var(--tert);
+  animation: queueStripIn var(--dur-small) var(--ease-out) both;
+}
+.queueModeBadge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.queueModeBadge[data-mode="steer"] {
+  background: var(--warnBg);
+  color: var(--warn);
+}
+.queueModeBadge[data-mode="followUp"] {
+  background: var(--accentBg);
+  color: var(--accent);
+}
+.queueModeBadge[data-interactive="true"] {
+  cursor: pointer;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    filter var(--dur-quick) var(--ease-out);
+}
+.queueModeBadge[data-interactive="true"]:hover:not(:disabled) {
+  border-color: currentColor;
+}
+.queueModeBadge[data-interactive="true"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.queueModeBadge:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.queuePreview {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: var(--font-size-body);
+}
+.queueAttachmentTag {
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.queueLate {
+  flex: none;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+}
+.queueActions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.queueAction,
+.queueRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+  transition:
+    background var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+.queueAction {
+  padding: 3px 7px;
+}
+.queueRemove {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+.queueAction:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.queueRemove:hover:not(:disabled) {
+  background: var(--dangerBg);
+  color: var(--danger);
+}
+.queueAction:focus-visible,
+.queueRemove:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.queueAction:disabled,
+.queueRemove:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .queueStrip,
+  .queueItem {
+    animation-name: queueStripFade;
+    animation-duration: var(--dur-reduced-motion);
+  }
+  .queueClearAll,
+  .queueModeBadge[data-interactive="true"],
+  .queueAction,
+  .queueRemove {
+    transition: none;
+  }
 }

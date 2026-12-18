@@ -134,6 +134,7 @@ export class RemoteOfflineService {
         };
       }),
       pending: grants.some((grant) => !grant.deliveredAt),
+      judgment: this.fallback.judgmentView(deviceId),
       search: {
         provider: this.fallback.searchProvider(),
         shared: this.fallback.searchShared(deviceId),
@@ -147,6 +148,25 @@ export class RemoteOfflineService {
       );
     }
     return result;
+  }
+  /** The judgment page only needs consent metadata, not the phone's model catalog. */
+  judgmentShares() {
+    return {
+      items: this.r.devices
+        .page({ limit: 32 })
+        .items.filter((device) => device.kind === "phone" && device.publicKey && device.room)
+        .map((device) => ({
+          deviceId: device.id,
+          name: device.name,
+          shared: this.fallback.judgmentShared(device.id),
+        })),
+    };
+  }
+  onJudgmentChanged() {
+    return this.fallback.judgmentPort()?.onChanged(() => {
+      for (const phone of this.judgmentShares().items) this.notify(phone.deviceId, {});
+      this.r.ctx.peer.emit("devices.changed", {});
+    });
   }
   /**
    * Maintainers 2026-11-12 (自动同步，保留每个 Bot 的开关): the models of the Bots that may answer
@@ -197,6 +217,14 @@ export class RemoteOfflineService {
         this.repo.setBot(deviceId, bot.botId, bot.offline);
         this.audit(deviceId, bot.offline ? "bot_offline_on" : "bot_offline_off", "user");
       }
+      if (input.judgmentShare !== undefined) {
+        this.fallback.setJudgmentShared(deviceId, input.judgmentShare);
+        this.audit(
+          deviceId,
+          input.judgmentShare ? "judgment_key_shared" : "judgment_key_unshared",
+          "user",
+        );
+      }
       if (input.searchShare !== undefined) {
         this.fallback.setSearchShared(deviceId, input.searchShare);
         this.audit(
@@ -206,8 +234,13 @@ export class RemoteOfflineService {
         );
       }
     });
+    if (input.judgmentShare !== undefined) {
+      // Do not delay withdrawal behind unrelated model-catalog work.
+      this.notify(deviceId, {});
+      this.r.ctx.peer.emit("devices.changed", {});
+    }
     await this.syncGrants(deviceId, catalog);
-    this.notify(deviceId, {});
+    if (input.judgmentShare === undefined) this.notify(deviceId, {});
     return this.view(deviceId, catalog);
   }
   /** Revoke / unpair: inside the caller's transaction; the phone is told before its link closes. */
@@ -225,7 +258,7 @@ export class RemoteOfflineService {
     method: OfflinePhoneMethod,
     input: unknown,
     signal: AbortSignal,
-    flags: { extendedThinking: boolean; phoneFallback: boolean },
+    flags: { extendedThinking: boolean; phoneFallback: boolean; judgmentFallback?: boolean },
     dispatch?: FallbackDispatch,
   ) {
     this.phone(deviceId);
@@ -244,6 +277,7 @@ export class RemoteOfflineService {
         OfflineFallbackMethods[method].params.parse(input),
         dispatch,
         signal,
+        flags.judgmentFallback === true,
       );
     }
     if (method === "remote.runnerControl.pull") {

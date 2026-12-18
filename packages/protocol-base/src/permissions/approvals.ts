@@ -72,6 +72,22 @@ export const ApprovalModelOptionSchema = z.strictObject({
   localized: z.strictObject({ zh: ApprovalTextSchema, en: ApprovalTextSchema }),
 });
 export type ApprovalModelOption = z.infer<typeof ApprovalModelOptionSchema>;
+export const ApprovalPreflightItemSchema = z.strictObject({
+  kind: z.enum(["domain", "folder", "outside_program"]),
+  target: text.max(512),
+  why: z.string().max(400),
+});
+export type ApprovalPreflightItem = z.infer<typeof ApprovalPreflightItemSchema>;
+export const ApprovalPlainSummarySchema = z.strictObject({
+  /** Which user-facing areas this action touches: files, accounts/money, computer, or privacy. */
+  concerns: z.array(z.enum(["files", "account_money", "computer", "privacy"])).max(4),
+  undoable: z.boolean(),
+  recommended: z.enum(["allow", "allow_once", "deny"]),
+  targetLabel: z.strictObject({ zh: z.string().max(300), en: z.string().max(300) }).optional(),
+  dataExposure: z.strictObject({ zh: z.string().max(400), en: z.string().max(400) }).optional(),
+  denyImpact: z.strictObject({ zh: z.string().max(400), en: z.string().max(400) }).optional(),
+});
+export type ApprovalPlainSummary = z.infer<typeof ApprovalPlainSummarySchema>;
 export const ApprovalSchema = z
   .strictObject({
     id: IdSchema,
@@ -115,6 +131,20 @@ export const ApprovalSchema = z
     grantScope: z.lazy(() => GrantScopeSchema).optional(),
     // Display only: a paid image scope names its provider by id, which is not for people.
     grantScopeProviderName: z.string().max(200).optional(),
+    /**
+     * The phone's screen when a Bot asked to act on it, so the person sees what the step targets.
+     * Downscaled JPEG/PNG; display only, the decision is bound by the call itself.
+     */
+    screenshot: z
+      .strictObject({
+        mimeType: z.enum(["image/jpeg", "image/png"]),
+        data: z
+          .string()
+          .min(1)
+          .max(1_400_000)
+          .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+      })
+      .optional(),
     // Grant card payload; resolved through `computer.grant.resolve`, never remembered.
     computer: ComputerApprovalRequestSchema.optional(),
     // First-login card; resolved through `credentials.login.resolve` (account choice).
@@ -176,6 +206,28 @@ export const ApprovalSchema = z
      * directly" records the consent and allows this round, answered with `grantWindowsConsent`.
      */
     windowsConsentOffer: z.literal(true).optional(),
+    /**
+     * Unisolated Windows command card when WSL cannot be enabled and the native Windows sandbox
+     * fallback is available to install right from the card.
+     */
+    winNativeSandboxOffer: z.literal(true).optional(),
+    /** Plain-language summary rendered above collapsible technical details. */
+    plainSummary: ApprovalPlainSummarySchema.optional(),
+    /** Redacted source label when requested after reading untrusted web or email content. */
+    afterUntrustedSource: z.string().min(1).max(200).optional(),
+    /** Prompt shown on the 3rd+ approval card of one task to offer broader folder trust or remembering. */
+    repeatSuggestion: z
+      .strictObject({
+        count: z.number().int().min(3),
+        kind: z.string().min(1).max(64),
+        projectFolder: z.boolean(),
+        folderPath: z.string().min(1).max(4096).optional(),
+      })
+      .optional(),
+    /** Declared level-2 needs for a single preflight approval card before a task begins. */
+    preflightItems: z.array(ApprovalPreflightItemSchema).min(1).max(32).optional(),
+    /** Shared identifier grouping concurrent level-2 cards emitted in the same assistant turn. */
+    batchGroupId: IdSchema.optional(),
     expiresAt: time,
     isolation: IsolationSchema,
     status: ApprovalStatusSchema,
@@ -241,9 +293,10 @@ export const ApprovalSchema = z
     (a) =>
       a.directRunRemember === undefined ||
       (a.category === "run_command" &&
-        a.risk === "danger" &&
-        !a.canRemember &&
-        (a.directRunRemember === false || (!a.routineRunId && !a.secretUses?.length))),
+        // Recoverable project work outside the sandbox may be remembered by kind instead.
+        (a.directRunRemember === false
+          ? !a.canRemember || a.risk === "normal"
+          : !a.canRemember && !a.routineRunId && !a.secretUses?.length)),
     "Invalid direct-run consent",
   )
   .refine(
@@ -321,6 +374,12 @@ export const ApprovalMethods = {
       conversationId: IdSchema.optional(),
       connectorConsent: z.enum(["once", "bot", "all"]).optional(),
       modelOptionId: ApprovalModelOptionSchema.shape.id.optional(),
+      /** Record a revocable project-folder trust grant for this Bot and exact folder. */
+      trustProjectFolder: z.literal(true).optional(),
+      /** Selected zero-based item indexes approved on a preflight needs card (omitted means all). */
+      preflightApproved: z.array(z.number().int().nonnegative()).max(32).optional(),
+      /** Desktop-main caller surface (`island` vs OS `notification`); ignored/rejected elsewhere. */
+      surface: z.enum(["island", "notification"]).optional(),
     }),
     /** `superseded`: the paused card was out of date and is now closed; nothing was run. */
     result: ok.extend({ superseded: z.literal(true).optional() }),
@@ -339,3 +398,61 @@ export type Approval = z.infer<typeof ApprovalSchema>;
 export type ApprovalFact = z.infer<typeof ApprovalFactSchema>;
 export type ApprovalStatus = z.infer<typeof ApprovalStatusSchema>;
 export type ApprovalFinalStatus = z.infer<typeof ApprovalFinalStatusSchema>;
+
+/**
+ * Whether a pending approval is a simple confirmation that may be answered directly on the
+ * Live Island (calendar, send draft, or normal-risk one-time allow). Dangerous, outside-sandbox,
+ * persistent/multi-choice, computer-access, login, secret or security-settings cards always open
+ * in the main window.
+ */
+export function isSimpleIslandApproval(
+  approval: Pick<
+    Approval,
+    | "status"
+    | "risk"
+    | "category"
+    | "isolation"
+    | "computer"
+    | "login"
+    | "connectorConsent"
+    | "connectorNetworkSite"
+    | "modelOptions"
+    | "secretUses"
+    | "canAddWritableFolder"
+    | "taskAutoApprove"
+    | "windowsConsentOffer"
+    | "directRunRemember"
+    | "pibotConfirmation"
+    | "draft"
+  >,
+): boolean {
+  if (approval.status !== "pending" || approval.risk !== "normal") return false;
+  if (
+    approval.isolation.reason === "outside_sandbox" ||
+    approval.isolation.windowsYoloConsent === true
+  )
+    return false;
+  if (
+    approval.computer ||
+    approval.login ||
+    approval.connectorConsent ||
+    approval.connectorNetworkSite ||
+    approval.modelOptions?.length ||
+    approval.secretUses?.length ||
+    approval.windowsConsentOffer ||
+    approval.pibotConfirmation ||
+    approval.category === "settings_change"
+  )
+    return false;
+  if (approval.draft) return true;
+  if (approval.category === "run_command" && !approval.isolation.available) return false;
+  return (
+    approval.category === "read_file" ||
+    approval.category === "write_file" ||
+    approval.category === "web" ||
+    approval.category === "connector" ||
+    approval.category === "send_out" ||
+    approval.category === "memory" ||
+    approval.category === "run_command"
+  );
+}

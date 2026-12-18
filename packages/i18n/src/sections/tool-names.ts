@@ -37,6 +37,8 @@ export const toolNamesZh = {
   "tool.contacts_count": "统计联系人数量",
   "tool.contacts_search": "搜索联系人",
   "tool.contacts_create": "创建联系人",
+  "tool.exitSuccess": "成功",
+  "tool.exitFailed": "未成功",
 } as const;
 
 export const toolNamesEn = {
@@ -80,4 +82,6 @@ export const toolNamesEn = {
   "tool.contacts_count": "Count contacts",
   "tool.contacts_search": "Search contacts",
   "tool.contacts_create": "Create contact",
+  "tool.exitSuccess": "Succeeded",
+  "tool.exitFailed": "Failed",
 } as const;

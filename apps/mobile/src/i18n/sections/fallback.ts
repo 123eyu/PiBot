@@ -2,7 +2,7 @@
 export const fallbackZh = {
   replierComputer: "由电脑回复",
   replierResident: "由常驻主机回复",
-  replierRunner: "由手机的模型回复 · 命令在执行端「{name}」上运行",
+  replierRunner: "由手机的模型回复 · 命令在工作位置「{name}」上运行",
   replierPhone: "由手机的模型回复",
   fallbackReminderTitle: "提醒",
   fallbackRoutineDueTitle: "例行任务「{name}」到点了",
@@ -10,6 +10,9 @@ export const fallbackZh = {
   fallbackRoutineRunLabel: "例行任务「{name}」在手机上运行（主机连不上）",
   fallbackQueuedReply: "这件事要在主机上做，已排队：主机回来后先提醒你，再照常检查和审批。",
   fallbackQueuedDeclined: "这件事要在主机上做。没有排队，需要时再告诉我。",
+  fallbackPartialTask: "「{request}」剩下需要主机的步骤；不要重复手机上已完成的工作。",
+  fallbackPartialQueued: "剩下需要主机的步骤已排队；主机回来后先提醒你，再照常检查和审批。",
+  fallbackPartialDeclined: "剩下需要主机的步骤没有排队。",
   fallbackFetchTitle: "读这个网页？",
   fallbackFetchBody:
     "Bot 想在手机上读取 {host} 的公开网页。只读一次，不带登录信息，读到的内容只当参考资料。",
@@ -51,7 +54,7 @@ export const fallbackZh = {
 export const fallbackEn: Record<keyof typeof fallbackZh, string> = {
   replierComputer: "The computer replies",
   replierResident: "The resident host replies",
-  replierRunner: "The phone's model replies · commands run on the runner “{name}”",
+  replierRunner: "The phone's model replies · commands run on the work location “{name}”",
   replierPhone: "The phone's model replies",
   fallbackReminderTitle: "Reminder",
   fallbackRoutineDueTitle: "Routine “{name}” is due",
@@ -60,6 +63,11 @@ export const fallbackEn: Record<keyof typeof fallbackZh, string> = {
   fallbackQueuedReply:
     "This needs a host, so it is queued: when a host is back you are told first, then it runs with the usual checks and approvals.",
   fallbackQueuedDeclined: "This needs a host. Nothing was queued; tell me again when you want it.",
+  fallbackPartialTask:
+    "Remaining host-only steps of: {request}. Do not redo work already completed on the phone.",
+  fallbackPartialQueued:
+    "The remaining host-only steps are queued; when a host is back you are told first, then it runs with the usual checks and approvals.",
+  fallbackPartialDeclined: "The remaining host-only steps were not queued.",
   fallbackFetchTitle: "Read this page?",
   fallbackFetchBody:
     "The Bot wants to read a public page on {host} from the phone. Once, without sign-ins; what it reads is treated as reference material only.",

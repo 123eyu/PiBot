@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { Icon } from "../Icon.tsx";
 import type { Tone } from "../lively.tsx";
+import { usePresence } from "../use-presence.ts";
 import { Calendar } from "./Calendar.tsx";
 import {
   type DatePickerMode,
@@ -114,6 +115,7 @@ export function DatePicker({
   const [now, setNow] = useState(today);
   const [active, setActive] = useState(now);
   const shown = open && !disabled;
+  const { present, closing, onExitEnd } = usePresence(shown, { ref: popup, fallbackMs: 220 });
   const parts = parseValue(mode, value);
   const text = valueText(mode, parts, locale, now);
   const close = (restoreFocus: boolean) => {
@@ -142,7 +144,7 @@ export function DatePicker({
   useLayoutEffect(() => {
     if (shown && popup.current?.hasAttribute("popover")) popup.current.showPopover();
   }, [shown]);
-  const position = usePopupPosition(shown, trigger, popup);
+  const position = usePopupPosition(shown, present, trigger, popup);
   useEffect(() => {
     if (!shown) return;
     const dismiss = (event: Event) => {
@@ -252,7 +254,7 @@ export function DatePicker({
           }}
         />
       )}
-      {shown &&
+      {present &&
         createPortal(
           <div
             ref={popup}
@@ -260,8 +262,13 @@ export function DatePicker({
             aria-label={label}
             popover={host?.tagName === "DIALOG" ? "manual" : undefined}
             className={styles.popup}
-            style={{ ...position, ...toneStyle(tone) }}
+            data-placement={position.placement}
+            data-closing={closing ? "true" : undefined}
+            inert={closing || undefined}
+            aria-hidden={closing || undefined}
+            style={{ ...position.style, ...toneStyle(tone) }}
             onKeyDown={onPopupKeyDown}
+            onAnimationEnd={onExitEnd}
           >
             {mode !== "time" && (
               <Calendar
@@ -322,6 +329,13 @@ const UNPLACED: CSSProperties = { opacity: 0, pointerEvents: "none" };
 // Below this much room a scrolling card would hide most of the month; flipping up reads better.
 const MODAL_MIN_BELOW = 260;
 
+interface PopupPositionState {
+  style: CSSProperties;
+  placement: "above" | "below";
+}
+
+const UNPLACED_STATE: PopupPositionState = { style: UNPLACED, placement: "below" };
+
 /**
  * Below the field, or above when it does not fit; measured so the card never leaves the window.
  * Inside a modal dialog, flipping up covered the dialog's own header and first fields and looked
@@ -330,40 +344,49 @@ const MODAL_MIN_BELOW = 260;
  */
 function usePopupPosition(
   open: boolean,
+  present: boolean,
   trigger: RefObject<HTMLElement | null>,
   popup: RefObject<HTMLElement | null>,
 ) {
-  const [position, setPosition] = useState<CSSProperties>(UNPLACED);
+  const [position, setPosition] = useState<PopupPositionState>(UNPLACED_STATE);
   useLayoutEffect(() => {
-    if (!open) {
-      setPosition(UNPLACED);
+    if (!present) {
+      setPosition(UNPLACED_STATE);
       return;
     }
+    if (!open) return;
     const update = () => {
       if (!trigger.current || !popup.current) return;
       const field = trigger.current.getBoundingClientRect();
       const card = popup.current.getBoundingClientRect();
-      // The natural height, also while a max-height below makes the card scroll: measuring the
-      // clipped box would flip the decision back and forth on every resize.
-      const height = Math.max(card.height, popup.current.scrollHeight);
       const margin = 8;
       const gap = 6;
       const below = window.innerHeight - field.bottom - gap - margin;
       const left = Math.max(margin, Math.min(field.left, window.innerWidth - card.width - margin));
       const modal = !!trigger.current.closest("dialog");
-      if (modal && below < height && below >= MODAL_MIN_BELOW) {
-        setPosition({ left, top: field.bottom + gap, maxHeight: below, overflowY: "auto" });
+      // Keep the cap even when the last measured box fits: measuring a capped box can
+      // otherwise remove maxHeight and make ResizeObserver toggle between two sizes.
+      if (modal && below >= MODAL_MIN_BELOW) {
+        setPosition({
+          style: { left, top: field.bottom + gap, maxHeight: below, overflowY: "auto" },
+          placement: "below",
+        });
         return;
       }
+      // Include content that still overflows the height cap while the anchor is scrolling.
+      const height = Math.max(card.height, popup.current.scrollHeight);
       const upward = below < height && field.top - gap - margin > below;
       setPosition({
-        left,
-        top: Math.max(
-          margin,
-          upward
-            ? field.top - gap - height
-            : Math.min(field.bottom + gap, window.innerHeight - height - margin),
-        ),
+        style: {
+          left,
+          top: Math.max(
+            margin,
+            upward
+              ? field.top - gap - height
+              : Math.min(field.bottom + gap, window.innerHeight - height - margin),
+          ),
+        },
+        placement: upward ? "above" : "below",
       });
     };
     update();
@@ -378,6 +401,6 @@ function usePopupPosition(
       window.removeEventListener("resize", update);
       observer.disconnect();
     };
-  }, [open, trigger, popup]);
+  }, [open, present, trigger, popup]);
   return position;
 }

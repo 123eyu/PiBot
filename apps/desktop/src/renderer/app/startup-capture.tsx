@@ -98,6 +98,7 @@ export function StartupCapture() {
       })),
       inboxCount: Math.min(1_000_000, workspace.inboxCount),
       ...(settings.userAvatar ? { userAvatarImage: true } : {}),
+      ...(settings.userAvatarColor ? { userAvatarColor: settings.userAvatarColor } : {}),
       ...(conversation ? { conversation } : {}),
     };
     const timer = setTimeout(() => {

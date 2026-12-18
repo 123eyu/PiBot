@@ -7,8 +7,15 @@ import {
   RpcErrorCodes,
 } from "@pibot/browser-contract/full";
 import { botBrowserZh } from "@pibot/browser-contract/i18n";
-import { avatarColors, type Peer, useT, WorkspaceContext } from "@pibot/renderer-kit";
-import { Button, CloseButton, IconTile } from "@pibot/ui";
+import {
+  avatarColors,
+  hostPlatform,
+  NavigationContext,
+  type Peer,
+  useT,
+  WorkspaceContext,
+} from "@pibot/renderer-kit";
+import { Button, CloseButton, formatShortcut, IconTile, OneLineText } from "@pibot/ui";
 import {
   type CSSProperties,
   type ReactNode,
@@ -153,7 +160,7 @@ export function BrowserPane({
   teaching = false,
   agent,
 }: BrowserPaneProps) {
-  const { SaveLoginPrompt, TakeoverAccounts } = useBrowserUiPorts();
+  const { PopupMenu, SaveLoginPrompt, TakeoverAccounts } = useBrowserUiPorts();
   const t = useT();
   const workspace = useContext(WorkspaceContext);
   const chatColor = paneColor(
@@ -165,7 +172,7 @@ export function BrowserPane({
   const sink = useRef<HTMLTextAreaElement>(null);
   const frameBox = useRef<HTMLDivElement>(null);
   const activity = useBrowserActivity(botId, { running, peer, groupId });
-  const { visible, onScreen } = usePaneVisible(root);
+  const { visible } = usePaneVisible(root);
   const state = activity.state;
   const open = !!state?.open;
   const takeover = !!state?.takeover;
@@ -192,7 +199,25 @@ export function BrowserPane({
   const [busy, setBusy] = useState(false);
   // The refusal banner offers this Bot's Google compatibility switch, behind a confirm.
   const googleCompat = useGoogleCompat(peer, botId, groupId);
+  const navigation = useContext(NavigationContext);
   const [compatConfirm, setCompatConfirm] = useState(false);
+  const [compatMove, setCompatMove] = useState(false);
+  useEffect(() => {
+    if (!googleRefused) return;
+    try {
+      setCompatMove(localStorage.getItem("pibot.browser.compat-move") !== "seen");
+    } catch {
+      // A restricted renderer can still use the always-present Why disclosure.
+    }
+  }, [googleRefused]);
+  const dismissCompatMove = () => {
+    setCompatMove(false);
+    try {
+      localStorage.setItem("pibot.browser.compat-move", "seen");
+    } catch {
+      // Storage denial cannot block the compatibility control.
+    }
+  };
   // "+" focuses the address bar of the new blank tab.
   const [focusAddress, setFocusAddress] = useState(0);
   const [error, setError] = useState<Notice | null>(null);
@@ -308,8 +333,8 @@ export function BrowserPane({
   };
 
   // Leaving the view while driving hands the browser back so the Bot carries on instead of
-  // waiting out the takeover limit. Closing the pane, another tab and another chat unmount this
-  // pane or change its Bot; another page hides it. A minimized or locked window does neither.
+  // waiting out the takeover limit. Closing the pane or switching chats unmounts this pane or
+  // changes its Bot; switching side-pane tabs keeps it mounted (hidden) so takeover stays active.
   const driving = useRef<{ botId: string; groupId?: string; peer: Peer } | null>(null);
   useEffect(() => {
     driving.current = takeover && peer ? { botId, groupId, peer } : null;
@@ -332,16 +357,6 @@ export function BrowserPane({
     },
     [botId, groupId, peer],
   );
-  const handBackRef = useRef(handBack);
-  handBackRef.current = handBack;
-  const wasOnScreen = useRef(false);
-  useEffect(() => {
-    // Only the visible → hidden edge counts: a pane mounted mid-takeover is not "leaving".
-    const left = wasOnScreen.current && !onScreen;
-    wasOnScreen.current = onScreen;
-    if (left && takeover) handBackRef.current();
-  }, [onScreen, takeover]);
-
   const takeoverButton = takeover ? (
     <Button
       variant="primary"
@@ -382,7 +397,7 @@ export function BrowserPane({
   // The Bot-at-work layer: over the picture only while this run works here (or waits for the
   // person who took it over); paused while the person drives, waiting while a card is open.
   const overlayState =
-    !agent || teaching || state?.recording || !frames.meta || sleeping
+    !agent || teaching || state?.recording || sleeping
       ? undefined
       : takeover
         ? running
@@ -390,7 +405,7 @@ export function BrowserPane({
           : undefined
         : agent.waiting && agent.acting
           ? ("waiting" as const)
-          : agent.acting && running
+          : frames.meta && agent.acting && running
             ? ("working" as const)
             : undefined;
   const pointer = useMemo(() => {
@@ -415,14 +430,34 @@ export function BrowserPane({
       aria-label={t("botBrowser.title", { name: botName })}
     >
       <header className={styles.head}>
-        <strong className={styles.title}>{t("botBrowser.title", { name: botName })}</strong>
-        {tag && (
-          <span className={`${styles.tag} ${tag.className}`}>
-            <i className={styles.dot} aria-hidden="true" />
-            {tag.label}
-          </span>
-        )}
+        <IconTile icon="globe" tone="blue" size="sm" />
+        <div className={styles.heading}>
+          <div className={styles.titleRow}>
+            <h2 className={styles.title} title={t("botBrowser.title", { name: botName })}>
+              <OneLineText>{t("botBrowser.title", { name: botName })}</OneLineText>
+            </h2>
+            {tag && (
+              <span className={`${styles.tag} ${tag.className}`}>
+                <i className={styles.dot} aria-hidden="true" />
+                {tag.label}
+              </span>
+            )}
+          </div>
+          {(open || sleeping) && (
+            <OneLineText className={styles.headStatus}>
+              {takeover
+                ? t("botBrowser.takeoverStatus", {
+                    time: elapsed(now - (since ?? now)),
+                    name: botName,
+                  })
+                : status}
+            </OneLineText>
+          )}
+        </div>
         <span className={styles.spacer} />
+        <PopupMenu label={t("botBrowser.displayInfo")} icon="info">
+          <p className={styles.displayInfo}>{t("botBrowser.footnote")}</p>
+        </PopupMenu>
         {fullscreen ? (
           <>
             <span className={styles.escHint}>{t("botBrowser.escHint")}</span>
@@ -440,10 +475,16 @@ export function BrowserPane({
               </Button>
             )}
             {onToggleWide && (
-              <Button variant="ghost" className={styles.mini} onClick={onToggleWide}>
+              <button
+                type="button"
+                className={styles.headAction}
+                aria-pressed={wide}
+                aria-label={t(wide ? "botBrowser.narrow" : "botBrowser.wide")}
+                title={`${t(wide ? "botBrowser.narrow" : "botBrowser.wide")} (${formatShortcut({ key: "E", mod: true, shift: true }, hostPlatform())})`}
+                onClick={onToggleWide}
+              >
                 <BrowserIcon name={wide ? "shrink" : "expand"} />
-                {t(wide ? "botBrowser.narrow" : "botBrowser.wide")}
-              </Button>
+              </button>
             )}
             {onClose && <CloseButton label={t("botBrowser.close")} onClick={onClose} />}
           </>
@@ -551,6 +592,7 @@ export function BrowserPane({
             key={shown?.id ?? "none"}
             url={shown?.url ?? ""}
             editable={!!shown && !!peer && !sleeping}
+            loading={shown?.loading}
             focusRequest={focusAddress}
             actions={
               peer && conversationId && !teaching ? (
@@ -591,11 +633,23 @@ export function BrowserPane({
               <BrowserIcon name={googleRefused ? "alert" : "hand"} />
               <span className={styles.bannerText}>
                 {googleRefused
-                  ? t("botBrowser.googleSigninRefused")
+                  ? t("botBrowser.googleRefusedShort")
                   : inWindow
                     ? t("botBrowser.takeoverWindowBanner", { name: botName })
                     : t("botBrowser.takeoverBanner", { name: botName })}
               </span>
+              {googleRefused && (
+                <details className={styles.compatDetail}>
+                  <summary>{t("botBrowser.googleWhy")}</summary>
+                  <p>
+                    {t(
+                      googleCompat.state?.enabled
+                        ? "botBrowser.googleSigninRefusedCompatOn"
+                        : "botBrowser.googleSigninRefused",
+                    )}
+                  </p>
+                </details>
+              )}
               {((takeover && !teaching && !state?.recording && peer) || inWindow) && (
                 <div className={styles.bannerActions}>
                   {takeover && !teaching && !state?.recording && peer && (
@@ -628,6 +682,23 @@ export function BrowserPane({
                   {t("googleCompat.bannerButton")}
                 </button>
               )}
+              {googleRefused && googleCompat.state?.enabled && navigation && (
+                <button
+                  type="button"
+                  className={styles.bannerAction}
+                  onClick={() => navigation.navigate({ name: "connectors" })}
+                >
+                  {t("googleCompat.officialButton")}
+                </button>
+              )}
+            </div>
+          )}
+          {googleRefused && compatMove && (
+            <div className={styles.compatMoved} role="status">
+              <span>{t("botBrowser.compatMoved")}</span>
+              <Button variant="ghost" onClick={dismissCompatMove}>
+                {t("errors.action.dismiss")}
+              </Button>
             </div>
           )}
           {loadError && shown && (
@@ -669,11 +740,27 @@ export function BrowserPane({
               onConfirm={async () => {
                 await googleCompat.set(true);
                 setCompatConfirm(false);
+                if (peer && shown) {
+                  void run(() =>
+                    peer.call("browser.navigate", {
+                      botId,
+                      ...(groupId ? { groupId } : {}),
+                      tabId: shown.id,
+                      action: "reload",
+                    }),
+                  );
+                }
               }}
             />
           )}
           {sleeping ? (
-            <button type="button" className={styles.sleeping} disabled={busy} onClick={wake}>
+            <button
+              type="button"
+              data-browser-sleeping
+              className={styles.sleeping}
+              disabled={busy}
+              onClick={wake}
+            >
               <strong>{busy ? t("botBrowser.waking") : t("botBrowser.sleeping")}</strong>
               <span>{t("botBrowser.sleepingBody")}</span>
             </button>
@@ -697,8 +784,7 @@ export function BrowserPane({
                   doing={agent.doing}
                   step={agent.step}
                   pointer={pointer}
-                  // Beside the chat the same card is already in view; full screen hides the chat.
-                  card={fullscreen ? agent.card : undefined}
+                  card={agent.card}
                   busy={busy || agent.stopping}
                   size={box}
                   onStop={agent.onStop}
@@ -727,28 +813,27 @@ export function BrowserPane({
       )}
       {/* "Save this account?" after a takeover login (only site and username here). */}
       {!takeover && !groupId && <SaveLoginPrompt botId={botId} />}
-      <footer className={styles.foot}>
-        {error && (
-          <p className={styles.error} role="alert">
-            {t(error, { name: botName })}
-          </p>
-        )}
-        {(open || sleeping) && (
-          <div className={styles.footRow}>
-            <span className={styles.status}>
-              {takeover
-                ? t("botBrowser.takeoverStatus", {
-                    time: elapsed(now - (since ?? now)),
-                    name: botName,
-                  })
-                : status}
-            </span>
-            {/* The overlay's pill carries Take over / Let it continue: never the same button twice. */}
-            {!teaching && !(agent && overlayState) && takeoverButton}
-          </div>
-        )}
-        <p className={styles.footnote}>{t("botBrowser.footnote")}</p>
-      </footer>
+      {agent?.card && !overlayState && (
+        <div className={styles.pageApproval} aria-live="polite">
+          {agent.card}
+        </div>
+      )}
+      {(error || ((open || sleeping) && !teaching && !(agent && overlayState))) && (
+        <footer className={styles.foot}>
+          {error && (
+            <p className={styles.error} role="alert">
+              {t(error, { name: botName })}
+            </p>
+          )}
+          {/* The overlay's pill carries Take control / Hand back: never the same button twice. */}
+          {(open || sleeping) && !teaching && !(agent && overlayState) && (
+            <div className={styles.footRow}>
+              <span className={styles.spacer} />
+              {takeoverButton}
+            </div>
+          )}
+        </footer>
+      )}
     </section>
   );
 }

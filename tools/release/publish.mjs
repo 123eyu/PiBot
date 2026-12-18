@@ -233,8 +233,8 @@ const runnerFiles = desktopOnly
       ],
     ];
 const runnerMacVariants = [
-  ["runner-mac-arm64", "arm64", "执行端 · macOS (Apple 芯片)"],
-  ["runner-mac", "x64", "执行端 · macOS (Intel 芯片)"],
+  ["runner-mac-arm64", "arm64", "工作位置程序 · macOS (Apple 芯片)"],
+  ["runner-mac", "x64", "工作位置程序 · macOS (Intel 芯片)"],
 ];
 for (const [button, arch, label] of runnerMacVariants) {
   const zipName = `PiBot-Runner-${version}-mac-${arch}.zip`;

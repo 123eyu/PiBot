@@ -2,11 +2,11 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { decodeRunnerPairCode } from "@pibot/link";
 import { prepareRunnerDataDir } from "../data-dir.ts";
 import { RUNNER_FATAL_EXIT } from "../fatal.ts";
+import { waitRunnerExit } from "../linux-process.ts";
 import { isRunnerMessageCode, type RunnerMessageCode, runnerMessages } from "../messages.ts";
 import { readPairedDesktop } from "../paired-desktop.ts";
 import {
@@ -16,6 +16,8 @@ import {
   requestRunner,
   requestRunnerComputerPermissions,
   requestRunnerPairingCode,
+  runnerOwnerAlive,
+  type State,
 } from "../state.ts";
 
 import { endRunnerProcess, isStateRunner } from "./force-stop.ts";
@@ -161,23 +163,45 @@ export async function runRunnerTray(options: RunnerTrayOptions): Promise<void> {
     code = undefined;
     send({ connecting: false, pairing: null });
   };
+  const stateKey = (state: State) =>
+    `${state.pid}:${state.startedAt}:${state.status === "drain_incomplete" ? "drain" : state.token}`;
+  // Avoid spawning a process-start lookup on every 1 s tray refresh for a claim already checked.
+  let confirmedOwner: string | undefined;
+  let confirmedGone: string | undefined;
+  const isOwnerAlive = async (state: State) => {
+    const key = stateKey(state);
+    if (confirmedGone === key) return false;
+    if (confirmedOwner === key) {
+      if (processAlive(state.pid)) return true;
+      confirmedOwner = undefined;
+      return false;
+    }
+    const alive = await runnerOwnerAlive(state);
+    if (alive) confirmedOwner = key;
+    else confirmedGone = key;
+    return alive;
+  };
+  const runOfflineRevoke = () =>
+    new Promise<void>((resolve, reject) => {
+      const child = spawn(options.executable, [...options.argsPrefix, "runner", "revoke"], {
+        windowsHide: true,
+        stdio: "ignore",
+        env: { ...process.env, PIBOT_DATA_DIR: options.dataDir },
+        signal: AbortSignal.timeout(20_000),
+      });
+      child.once("error", reject);
+      child.once("close", (value) =>
+        value === 0 ? resolve() : reject(new Error("runner_revoke_failed")),
+      );
+    });
   const stopOwner = async (operation: "stop" | "revoke" = "stop") => {
     const state = await readRunnerState(options.dataDir);
-    if (!state || !processAlive(state.pid)) {
-      if (operation === "revoke") {
-        await new Promise<void>((resolve, reject) => {
-          const child = spawn(options.executable, [...options.argsPrefix, "runner", "revoke"], {
-            windowsHide: true,
-            stdio: "ignore",
-            env: { ...process.env, PIBOT_DATA_DIR: options.dataDir },
-            signal: AbortSignal.timeout(20_000),
-          });
-          child.once("error", reject);
-          child.once("close", (value) =>
-            value === 0 ? resolve() : reject(new Error("runner_revoke_failed")),
-          );
-        });
+    if (!state || !(await runnerOwnerAlive(state))) {
+      if (state) {
+        confirmedOwner = undefined;
+        confirmedGone = stateKey(state);
       }
+      if (operation === "revoke") await runOfflineRevoke();
       return;
     }
     if (state.status === "drain_incomplete") throw new Error("runner_drain_incomplete");
@@ -186,34 +210,57 @@ export async function runRunnerTray(options: RunnerTrayOptions): Promise<void> {
     } catch (error) {
       // Quit reaches the runner through its control port; a runner that no longer answers there is
       // ended directly (force-stop.ts), so the tray can still close. Revoking needs the runner.
-      if (operation !== "stop" || !(await isStateRunner(state))) throw error;
-      await endRunnerProcess(state.pid);
-      return;
+      if (operation === "stop" && (await isStateRunner(state))) {
+        await endRunnerProcess(state);
+        confirmedOwner = undefined;
+        return;
+      }
+      if (!(await runnerOwnerAlive(state))) {
+        confirmedOwner = undefined;
+        confirmedGone = stateKey(state);
+        if (operation === "revoke") await runOfflineRevoke();
+        return;
+      }
+      throw error;
     }
     // A stop acknowledgement means admission closed, not that processes have drained.
-    const deadline = Date.now() + 120_000;
-    while (processAlive(state.pid)) {
-      if (Date.now() >= deadline) throw new Error("runner_stop_timeout");
-      await delay(100);
+    const timeout = AbortSignal.timeout(120_000);
+    try {
+      await waitRunnerExit(state, timeout);
+    } catch (error) {
+      if (timeout.aborted) throw new Error("runner_stop_timeout");
+      throw error;
     }
+    confirmedOwner = undefined;
   };
   let timer: ReturnType<typeof setInterval> | undefined;
   try {
     const initial = await readRunnerState(options.dataDir);
-    if (!initial || !processAlive(initial.pid)) launch("start");
+    if (!initial || !(await isOwnerAlive(initial))) launch("start");
     const refresh = async () => {
       const currentPairingChild = pairingChild;
       const paired = await readPairedDesktop(options.dataDir);
       const state = await readRunnerState(options.dataDir);
-      const status =
-        state && state.status !== "drain_incomplete" && processAlive(state.pid)
-          ? await requestRunner(state, "status")
+      const runningState =
+        state && state.status !== "drain_incomplete" && (await isOwnerAlive(state))
+          ? state
           : undefined;
+      let status: Awaited<ReturnType<typeof requestRunner>> | undefined;
+      if (runningState) {
+        try {
+          status = await requestRunner(runningState, "status");
+          confirmedOwner = stateKey(runningState);
+        } catch (error) {
+          confirmedOwner = undefined;
+          if (await runnerOwnerAlive(runningState)) throw error;
+          confirmedGone = stateKey(runningState);
+        }
+      }
       if (currentPairingChild && currentPairingChild === pairingChild && paired) {
         finishPairing();
-      } else if (pairing === "generate" && state && state.status !== "drain_incomplete" && status) {
+      } else if (pairing === "generate" && runningState && status) {
         const child = pairingChild;
-        const nextCode = await requestRunnerPairingCode(state);
+        const nextCode = await requestRunnerPairingCode(runningState);
         if (pairingChild === child && nextCode && nextCode !== code) {
           code = nextCode;
           send({ connecting: false, pairing: code });
@@ -223,8 +270,8 @@ export async function runRunnerTray(options: RunnerTrayOptions): Promise<void> {
         ...(process.platform === "darwin"
           ? {
               permissions:
-                state && state.status !== "drain_incomplete" && processAlive(state.pid)
-                  ? await requestRunnerComputerPermissions(state)
+                runningState && status
+                  ? await requestRunnerComputerPermissions(runningState)
                   : {
                       accessibility: "unknown",
                       screenRecording: "unknown",

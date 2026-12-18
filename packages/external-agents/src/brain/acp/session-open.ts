@@ -2,6 +2,7 @@
 // can, else starts a new one, then applies the topic's saved picks with the agent's own values.
 import { setTimeout as delay } from "node:timers/promises";
 import { loadSessionResult, newSessionResult } from "@pibot/acp-schemas";
+import { type ExternalAgentId, isNoAskMode } from "@pibot/external-agents-contract";
 import type { AgentPreferences } from "../../store/index.ts";
 import { AcpRemoteError } from "./acp-connection.ts";
 import { AgentModelRefused, type AgentSession, applyModel } from "./agent-process.ts";
@@ -11,8 +12,10 @@ import { sessionOptions, withMode, withSetting } from "./session-options.ts";
 export const AUTH_REQUIRED = -32000;
 
 export interface SessionOpenInput {
-  agentId: string;
+  agentId: ExternalAgentId;
   cwd: string;
+  /** Mapped path sent to ACP (WSL `/mnt/<drive>/...` when running inside WSL; defaults to `cwd`). */
+  sessionCwd?: string;
   /** The stored session of this topic, resumed when the agent can. */
   stored?: { sessionId: string; cwd: string };
   preferences: AgentPreferences;
@@ -42,7 +45,7 @@ export async function openSession(
 ) {
   const { connection, info } = session;
   const base = {
-    cwd: input.cwd,
+    cwd: input.sessionCwd ?? input.cwd,
     mcpServers: input.mcpServers ?? [],
     ...(input.sessionMeta ? { _meta: input.sessionMeta } : {}),
   };
@@ -74,12 +77,15 @@ export async function openSession(
         state = undefined;
       }
   }
-  if (!session.sessionId) {
+  const fresh = !session.sessionId;
+  if (fresh) {
     const created = newSessionResult.parse(await connection.request("session/new", base, signal));
     session.sessionId = created.sessionId;
     state = created;
   }
   const opened = sessionOptions(state);
+  if (input.agentId === "codex" && fresh && opened.model?.current)
+    opened.reportedDefaultModel = opened.model.current;
   // Replay notifications may already have delivered a list while load/new was in flight.
   session.options = {
     ...opened,
@@ -135,7 +141,18 @@ export async function openSession(
     });
     return false;
   };
-  const mode = input.preferences.mode ?? input.defaultMode;
+  const current = session.options.mode?.options.find(
+    ({ id }) => id === session.options.mode?.current,
+  );
+  const nativeNoAsk =
+    session.process.isolation === "unisolated" &&
+    current &&
+    isNoAskMode(input.agentId, current) &&
+    input.preferences.modeConfirmed !== current.id;
+  const safeMode = nativeNoAsk
+    ? session.options.mode?.options.find((option) => !isNoAskMode(input.agentId, option))?.id
+    : undefined;
+  const mode = input.preferences.mode ?? input.defaultMode ?? safeMode;
   if (
     mode &&
     session.options.mode &&
@@ -147,6 +164,8 @@ export async function openSession(
       .then(() => true, refused("session/set_mode"));
     if (done) session.options = withMode(session.options, mode);
   }
+  if (nativeNoAsk && session.options.mode?.current === current.id)
+    throw new Error("agent_mode_needs_confirmation");
   const fallback =
     input.defaultModel && session.options.model?.options.some((o) => o.id === input.defaultModel)
       ? input.defaultModel

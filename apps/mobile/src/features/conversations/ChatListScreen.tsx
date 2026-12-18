@@ -1,7 +1,7 @@
 import { approvalText } from "@pibot/client-core";
 import { useRouter } from "expo-router";
-import { memo, useCallback, useMemo, useRef, useState } from "react";
-import { FlatList, RefreshControl, Text, View } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, Pressable, RefreshControl, Text, View } from "react-native";
 import { useOffline } from "../../offline/OfflineProvider.tsx";
 import {
   useLanguage,
@@ -10,17 +10,25 @@ import {
   useRuntime,
   useText,
 } from "../../runtime/context.tsx";
-import { space, type } from "../../theme/scale.ts";
+import { radius, space, type } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
-import { Banner, EmptyState, ErrorLine, SearchField } from "../../ui/controls.tsx";
-import { ComputerStatus, HeaderPill, OfflineBanner, TabHeader } from "../../ui/headers.tsx";
-import { StatRow } from "../../ui/stats.tsx";
+import {
+  Banner,
+  Button,
+  EmptyState,
+  ErrorLine,
+  ListCard,
+  SearchField,
+  Separator,
+} from "../../ui/controls.tsx";
+import { ComputerStatus, HeaderPill, TabHeader } from "../../ui/headers.tsx";
+import { Icon } from "../../ui/icons.tsx";
+import { OptionRow, Sheet, SheetTitle } from "../../ui/sheet.tsx";
 import { useTabBarInset } from "../../ui/tab-bar.tsx";
+import { useTimeText } from "../../ui/time.ts";
 import { useApprovals } from "../approvals/approvals-context.tsx";
 import { useRemoteValue } from "../chat/controls/use-remote-value.ts";
 import { OfflineDetailsSheet } from "../offline/OfflineDetailsSheet.tsx";
-import { greetingKey, taskCounts } from "../tasks/counts.ts";
-import { useTaskCenter } from "../tasks/tasks-context.tsx";
 import { ConversationRow } from "./ConversationRow.tsx";
 import { useConversations } from "./conversations-context.tsx";
 import { type Conversation, conversationKey } from "./model.ts";
@@ -42,34 +50,7 @@ function Skeleton() {
     </View>
   );
 }
-/** One line on what needs the user, then working / waiting / done today. */
-function HomeSummary() {
-  const colors = useColors(),
-    t = useText(),
-    tasks = useTaskCenter(),
-    approvals = useApprovals(),
-    list = useConversations();
-  const running = Object.values(list.running).filter(Boolean).length;
-  const counts = taskCounts(tasks.center, approvals.waiting, running);
-  const greet = t(greetingKey());
-  const line = counts.waiting
-    ? t("homeWaiting", { greet, count: counts.waiting })
-    : counts.working
-      ? t("homeWorking", { greet, count: counts.working })
-      : t("homeIdle", { greet });
-  return (
-    <View style={{ paddingTop: 10 }}>
-      <Text style={[type.caption, { color: colors.text2, paddingHorizontal: 20 }]}>{line}</Text>
-      <StatRow
-        stats={[
-          { label: t("statWorking"), value: counts.working },
-          { label: t("statWaiting"), value: counts.waiting, warn: true },
-          { label: t("statDoneToday"), value: counts.doneToday },
-        ]}
-      />
-    </View>
-  );
-}
+
 /** A list row that re-renders only when its conversation or marks change, not with the page. */
 const Row = memo(function Row({
   row,
@@ -100,9 +81,135 @@ const Row = memo(function Row({
     />
   );
 });
+
 const rowKey = (row: Conversation) => row.key;
 const RowGap = () => <View style={{ height: 2 }} />;
 const SKELETON = ["a", "b", "c", "d", "e"].map((key) => <Skeleton key={key} />);
+
+/** Single calm notice card on the Chats tab linking straight to Inbox when anything needs action. */
+function WaitingNoticeCard({
+  count,
+  summary,
+  onPress,
+}: {
+  count: number;
+  summary: string;
+  onPress: () => void;
+}) {
+  const colors = useColors(),
+    t = useText();
+  const title = t(count === 1 ? "chatWaitingTitleOne" : "chatWaitingTitle", { count });
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${summary}`}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        marginHorizontal: space.page,
+        marginBottom: 10,
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        borderRadius: radius.card,
+        borderWidth: 1,
+        borderColor: colors.b2,
+        backgroundColor: pressed ? colors.hover : colors.accentBg,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+      })}
+    >
+      <View
+        style={{
+          width: 34,
+          height: 34,
+          borderRadius: 10,
+          backgroundColor: colors.warnBg,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Icon name="hand" color={colors.warn} size={18} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text numberOfLines={1} style={[type.rowTitle, { color: colors.text }]}>
+          {title}
+        </Text>
+        <Text numberOfLines={2} style={[type.caption, { color: colors.text2 }]}>
+          {summary}
+        </Text>
+      </View>
+      <Icon name="chevronRight" color={colors.text2} size={16} />
+    </Pressable>
+  );
+}
+
+/** Computer-offline card: elapsed time, which Bots reply on the phone, and tap for details. */
+function ComputerOfflineCard({
+  lastSeen,
+  readyNames,
+  onPress,
+}: {
+  lastSeen?: number;
+  readyNames: string[];
+  onPress: () => void;
+}) {
+  const colors = useColors(),
+    t = useText(),
+    language = useLanguage(),
+    time = useTimeText();
+  const elapsedMs = lastSeen ? Math.max(0, Date.now() - lastSeen) : undefined;
+  const title =
+    elapsedMs !== undefined && elapsedMs >= 60_000
+      ? t("chatOfflineCardTitle", { duration: time.duration(elapsedMs) })
+      : t("chatOfflineCardTitlePlain");
+  const separator = language === "zh" ? "、" : ", ";
+  const body = readyNames.length
+    ? t("chatOfflineWithPhone", { names: readyNames.slice(0, 3).join(separator) })
+    : t("chatOfflineWaitOnly");
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${body}`}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        marginHorizontal: space.page,
+        marginBottom: 10,
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        borderRadius: radius.card,
+        borderWidth: 1,
+        borderColor: colors.b2,
+        backgroundColor: pressed ? colors.hover : colors.warnBg,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+      })}
+    >
+      <View
+        style={{
+          width: 34,
+          height: 34,
+          borderRadius: 10,
+          backgroundColor: colors.card,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Icon name="phone" color={colors.warn} size={18} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text numberOfLines={1} style={[type.rowTitle, { color: colors.text }]}>
+          {title}
+        </Text>
+        <Text numberOfLines={3} style={[type.caption, { color: colors.text2 }]}>
+          {body}
+        </Text>
+      </View>
+      <Icon name="chevronRight" color={colors.text2} size={16} />
+    </Pressable>
+  );
+}
+
 /** The desktop sidebar as a page: pinned chats first, then every chat by last activity. */
 export function ChatListScreen() {
   const colors = useColors(),
@@ -115,19 +222,35 @@ export function ChatListScreen() {
       reconnecting: s.reconnecting,
       devices: s.devices,
       selectedId: s.selectedId,
+      lastSeen: s.lastSeen,
     })),
     list = useConversations(),
     approvals = useApprovals(),
     offline = useOffline(),
     resident = useResidentHost();
+  const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
   const [offlineDetails, setOfflineDetails] = useState(false);
+  const [backOnlineBanner, setBackOnlineBanner] = useState(false);
+  const prevStatus = useRef(mobile.status);
   const opening = useRef(0);
   const tabInset = useTabBarInset();
   const online = mobile.status === "online";
   const connecting = mobile.status === "connecting";
   const canReplyOffline = offline.unreachable && offline.ready.length > 0;
   const computer = mobile.devices.find((d) => d.id === mobile.selectedId)?.name ?? "";
+
+  // Brief calm confirmation when transitioning from offline back to online, then collapse.
+  useEffect(() => {
+    const wasOffline = prevStatus.current === "offline";
+    prevStatus.current = mobile.status;
+    if (!wasOffline || mobile.status !== "online") return;
+    setBackOnlineBanner(true);
+    const timer = setTimeout(() => setBackOnlineBanner(false), 1_500);
+    return () => clearTimeout(timer);
+  }, [mobile.status]);
+
   const inbox = useRemoteValue(
     approvals.total > 0 ? "chat-list-approval-origins" : undefined,
     (signal) => runtime.call("inbox.list", { kind: "approval", limit: 50 }, signal),
@@ -146,6 +269,7 @@ export function ChatListScreen() {
       );
     return [...pinned, ...list.rows.filter((row) => !row.pinned)];
   }, [list.rows, query]);
+
   // One pass over the approvals instead of a search per row: the waiting line of each chat.
   const waitingByKey = useMemo(() => {
     const groupTopics = new Set(
@@ -184,6 +308,35 @@ export function ChatListScreen() {
     }
     return byKey;
   }, [list.rows, list.bots, approvals.items, inbox.value, language, t]);
+
+  const waitingSummary = useMemo(() => {
+    const parts: string[] = [];
+    for (const card of approvals.items.slice(0, 2)) {
+      const bot = list.bots.get(card.botId)?.name;
+      const title = approvalText(card, language).title;
+      parts.push(bot ? `${bot}${language === "zh" ? "" : ": "}${title}` : title);
+    }
+    if (parts.length < 2) {
+      for (const plan of approvals.held.plans.slice(0, 2 - parts.length)) {
+        parts.push(plan.card.plan.name);
+      }
+    }
+    if (parts.length < 2) {
+      for (const item of approvals.proposals.items.slice(0, 2 - parts.length)) {
+        if (item.proposal.payload.draft.name) parts.push(item.proposal.payload.draft.name);
+      }
+    }
+    return parts.length ? parts.join(" · ") : t("chatWaitingFallback");
+  }, [approvals.items, approvals.held.plans, approvals.proposals.items, list.bots, language, t]);
+
+  const readyBotNames = useMemo(
+    () =>
+      offline.ready
+        .map((id) => list.bots.get(id)?.name ?? list.find("bot", id)?.name)
+        .filter((name): name is string => !!name),
+    [offline.ready, list],
+  );
+
   const open = useCallback(
     async (row: Conversation) => {
       const request = ++opening.current;
@@ -206,9 +359,38 @@ export function ChatListScreen() {
     },
     [online, router, runtime, waitingByKey],
   );
+
   const header = (
     <View style={{ paddingBottom: 2 }}>
-      <SearchField value={query} onChangeText={setQuery} placeholder={t("search")} />
+      {searching && <SearchField value={query} onChangeText={setQuery} placeholder={t("search")} />}
+      {backOnlineBanner && online && (
+        <View
+          accessibilityRole="text"
+          style={{
+            marginHorizontal: space.page,
+            marginBottom: 10,
+            paddingVertical: 8,
+            paddingHorizontal: 12,
+            borderRadius: radius.row,
+            backgroundColor: colors.okBg,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
+          <Icon name="check" color={colors.ok} size={15} />
+          <Text style={[type.caption, { color: colors.ok, fontWeight: "600" }]}>
+            {t("computerBackOnline")}
+          </Text>
+        </View>
+      )}
+      {online && approvals.waiting > 0 && (
+        <WaitingNoticeCard
+          count={approvals.waiting}
+          summary={waitingSummary}
+          onPress={() => router.navigate("/(tabs)/approvals")}
+        />
+      )}
       {online && resident.setupNeeded && (
         <View style={{ marginHorizontal: space.page, marginBottom: 10 }}>
           <Banner
@@ -222,31 +404,26 @@ export function ChatListScreen() {
           />
         </View>
       )}
-      {/* While cached chats are already painted, TabHeader's ComputerStatus shows connecting/reconnecting
-          calmly without shifting the conversation list up and down when online arrives. When the phone's
-          own fallback is active, TabHeader's OfflineHelpBar already covers this state. */}
-      {!online && !canReplyOffline && (!connecting || !list.rows.length) && (
+      {!online && !connecting && (
+        <ComputerOfflineCard
+          lastSeen={mobile.lastSeen}
+          readyNames={readyBotNames}
+          onPress={() => (canReplyOffline ? router.push("/offline") : setOfflineDetails(true))}
+        />
+      )}
+      {!online && connecting && !list.rows.length && (
         <View style={{ marginHorizontal: space.page, marginBottom: 10 }}>
-          {connecting ? (
-            <Banner
-              tone="accent"
-              icon="spinner"
-              text={
-                mobile.reconnecting ? t("reconnecting") : t("listConnecting", { name: computer })
-              }
-            />
-          ) : (
-            <OfflineBanner
-              text={t("listOffline")}
-              onDetails={() => setOfflineDetails(true)}
-              singleLine
-            />
-          )}
+          <Banner
+            tone="accent"
+            icon="spinner"
+            text={mobile.reconnecting ? t("reconnecting") : t("listConnecting", { name: computer })}
+          />
         </View>
       )}
       <ErrorLine text={list.action.error && t(list.action.error)} />
     </View>
   );
+
   const empty =
     connecting && !list.rows.length ? (
       <View style={{ gap: 2 }}>{SKELETON}</View>
@@ -257,6 +434,7 @@ export function ChatListScreen() {
         hint={query ? undefined : t("noChatsHint")}
       />
     ) : undefined;
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <TabHeader
@@ -265,18 +443,44 @@ export function ChatListScreen() {
         subtitle={<ComputerStatus />}
         actions={
           <>
-            <HeaderPill title={t("contacts")} onPress={() => router.push("/contacts")} />
             <HeaderPill
-              icon="plus"
-              label={t("newGroup")}
-              disabled={!online}
-              onPress={() => router.push("/settings/new-group")}
+              icon={searching ? "close" : "search"}
+              label={t("chatSearchPlaceholder")}
+              onPress={() => {
+                if (searching) setQuery("");
+                setSearching((openSearch) => !openSearch);
+              }}
             />
+            <HeaderPill icon="plus" label={t("chatAddTitle")} onPress={() => setAddOpen(true)} />
           </>
         }
-      >
-        <HomeSummary />
-      </TabHeader>
+      />
+      <Sheet visible={addOpen} onClose={() => setAddOpen(false)}>
+        <SheetTitle text={t("chatAddTitle")} />
+        <ListCard flush>
+          <OptionRow
+            title={t("contacts")}
+            lead={<Icon name="users" color={colors.text} size={18} />}
+            right={<Icon name="chevronRight" color={colors.text2} size={16} />}
+            onPress={() => {
+              setAddOpen(false);
+              router.push("/contacts");
+            }}
+          />
+          <Separator />
+          <OptionRow
+            title={t("newGroup")}
+            lead={<Icon name="plus" color={colors.text} size={18} />}
+            disabled={!online}
+            right={<Icon name="chevronRight" color={colors.text2} size={16} />}
+            onPress={() => {
+              setAddOpen(false);
+              router.push("/settings/new-group");
+            }}
+          />
+        </ListCard>
+        <Button size="lg" variant="ghost" title={t("close")} onPress={() => setAddOpen(false)} />
+      </Sheet>
       <OfflineDetailsSheet
         visible={offlineDetails}
         can={canReplyOffline ? t("offlineDetailsList") : undefined}

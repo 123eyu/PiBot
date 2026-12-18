@@ -99,7 +99,7 @@ export const PluginSummarySchema = z.strictObject({
   managedByKnowledge: z.literal(true).optional(),
   applicationPlatforms: z.array(z.enum(["darwin", "win32", "linux"])).default([]),
   /** The other AI tool it was brought over from. */
-  originTool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode"]).optional(),
+  originTool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode", "dsh"]).optional(),
   /** Bots / groups that received a copy of its skills (the row's faces for skill-only plugins). */
   skillTargets: z
     .strictObject({ bots: z.array(IdSchema).max(500), groups: z.array(IdSchema).max(500) })
@@ -231,6 +231,7 @@ export const ConnectorMethods = {
         .optional(),
       plugin: z
         .strictObject({
+          assetSource: ClaudePluginBundleSchema.shape.assetSource,
           components: z.array(ClaudePluginComponentSchema).max(300),
           config: z.array(ClaudePluginConfigFieldSchema).max(100),
           skillCount: count,

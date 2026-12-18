@@ -14,7 +14,7 @@ export const externalAgentsZh = {
   "externalAgents.detectAgain": "重新检测",
   "externalAgents.detecting": "正在查看这台电脑上装了哪些……",
   "externalAgents.detectFailed": "没能查看这台电脑上的程序，请稍后重试。",
-  "externalAgents.retry": "重试",
+  "externalAgents.retry": "再试一次",
   "externalAgents.privacyNote":
     "Pi Bot 在启动后不久和你打开这一类时查看这些程序装没装（只看程序路径和版本），不读它们的账号和对话。",
   "externalAgents.installed": "已安装",
@@ -28,12 +28,16 @@ export const externalAgentsZh = {
     "在 Pi Bot 的沙箱里运行，不逐条询问：只能改这个话题的工作文件夹、只能连上面列出的网站；被沙箱挡住的命令，Pi Bot 会弹审批卡问你要不要代它执行。改了什么在「改动」里都能看到；它的全局配置和其他启动配置在沙箱里只读",
   "externalAgents.localProgram": "{vendor} · 本机 {version}",
   "externalAgents.localProgramNoVersion": "{vendor} · 已在这台电脑上找到",
-  "externalAgents.custom": "自定义启动命令",
-  "externalAgents.customHint": "任何支持 ACP 的 agent",
-  "externalAgents.customFill": "填写命令",
+  "externalAgents.custom": "其他",
+  "externalAgents.customHint": "使用社区预设或自己填写 ACP 命令",
+  "externalAgents.customFill": "自定义 ACP",
   "externalAgents.vendor.custom": "自定义",
   "externalAgents.create.title": "把 {name} 加为 Bot",
   "externalAgents.create.subtitle": "使用你电脑上已安装的 {program}",
+  "externalAgents.create.programMissing":
+    "这台电脑上没找到 {program}。请先安装它，或点「返回修改」检查程序路径。",
+  "externalAgents.create.unavailable":
+    "没找到 {program}，或适配器、沙箱不可用。请点「返回修改」检查程序路径，或确认已安装后再试。",
   "externalAgents.create.account": "账号与计费",
   "externalAgents.create.accountValue":
     "用 {name} 自己的登录，由 {vendor} 计费；Pi Bot 不读、不保存它的令牌",
@@ -48,7 +52,9 @@ export const externalAgentsZh = {
   "externalAgents.create.allowNone": "不需要",
   "externalAgents.create.run": "运行方式",
   "externalAgents.create.modeSandbox": "在 Pi Bot 沙箱里",
-  "externalAgents.create.modeWindows": "不隔离（Windows）",
+  "externalAgents.create.modeWindows": "不隔离运行",
+  "externalAgents.create.chooseUnisolated":
+    "这里没有 Pi Bot 的沙箱可用。要创建，请先选「不隔离运行」并确认。",
   "externalAgents.create.runSandbox":
     "在 Pi Bot 的沙箱里运行；它要动手前会在 Pi Bot 里弹审批卡；改了什么在「改动」里都能看到。它的钩子、权限规则、插件配置和项目里的 .git 钩子在沙箱里只读",
   "externalAgents.create.runWindows":
@@ -71,7 +77,23 @@ export const externalAgentsZh = {
   "externalAgents.create.create": "创建",
   "externalAgents.create.confirmWindows": "我了解，继续",
   "externalAgents.create.failed": "没能创建：{reason}",
-  "externalAgents.custom.title": "自定义启动命令",
+  "externalAgents.custom.title": "自定义 ACP",
+  "externalAgents.custom.plainCli": "这是 {name} 的命令行，不是 ACP Agent。用内置的 {name} 就行。",
+  "externalAgents.custom.useBuiltIn": "使用内置的 {name}",
+  "externalAgents.custom.geminiCli":
+    "Gemini CLI 当前以交互模式启动。切换到 ACP 模式后，Pi Bot 才能连上它。",
+  "externalAgents.custom.useGeminiAcp": "使用 Gemini ACP",
+  "externalAgents.presets.label": "社区预设",
+  "externalAgents.presets.manual": "手动填写",
+  "externalAgents.presets.review": "检查配置",
+  "externalAgents.presets.ampAdapter":
+    "连接 Amp 还需要单独的 ACP 适配器。下方是 Amp 官方命令行的安装说明。",
+  "externalAgents.presets.disclaimer": "社区配置，Pi Bot 没有逐个测试。",
+  "externalAgents.presets.install": "安装 {name}",
+  "externalAgents.presets.installHint": "在终端按官方说明安装，装好后回来重新检测。",
+  "externalAgents.presets.installLink": "打开官方安装说明",
+  "externalAgents.presets.copyFailed": "复制失败。你可以手动选中并复制命令。",
+  "externalAgents.presets.back": "返回修改",
   "externalAgents.custom.name": "名字",
   "externalAgents.custom.command": "程序",
   "externalAgents.custom.commandHint": "程序的完整路径，或 PATH 上的命令名；不经过 shell",
@@ -81,7 +103,20 @@ export const externalAgentsZh = {
   "externalAgents.custom.program": "程序",
   "externalAgents.custom.required": "请填写名字和程序。",
   "externalAgents.custom.access": "它能碰的",
-  "externalAgents.custom.argsHint": "每行一个参数，例如 acp",
+  "externalAgents.custom.useBuiltinHint":
+    "这是 {name} 的命令行。用 Pi Bot 为它准备的方式连接，启动和权限设置已经配好。",
+  "externalAgents.custom.useBuiltin": "使用 {name} 的配置",
+  "externalAgents.custom.systemShell":
+    "这是 Windows 的命令提示符。要添加 Command Code，请用下面的配置。",
+  "externalAgents.custom.shellScript":
+    "请选择程序本身。这里不能用 PowerShell 或批处理脚本启动 Agent。",
+  "externalAgents.custom.needsAcpFlag": "请添加 --acp 启动 ACP 模式。单独写 acp 会被当作一条消息。",
+  "externalAgents.custom.requiresBuiltinAdapter":
+    "这个程序本身不支持直接以 ACP 模式启动，需要通过 Pi Bot 内置适配器连接。请点击下面的按钮使用内置配置。",
+  "externalAgents.errors.start.program":
+    "启动不了这个程序。请检查路径，或选择程序本身，别选启动脚本。",
+  "externalAgents.errors.start.arguments": "这个程序不认识启动参数。请检查它的 ACP 启动方式。",
+  "externalAgents.custom.argsHint": "每行填一个该程序支持的启动参数",
   "externalAgents.custom.folders": "它自己的数据文件夹",
   "externalAgents.custom.foldersHint":
     "每行一个，相对你的用户文件夹，例如 .config/goose；受保护的文件夹不能放行",
@@ -126,6 +161,8 @@ export const externalAgentsZh = {
   "externalAgents.profile.modelEndpointsNote": "每次启动时从它自己的设置读出来，也让它连：{list}",
   "externalAgents.profile.allowed": "放行",
   "externalAgents.profile.reachCount": "{count} 个域名",
+  "externalAgents.profile.chooseProgram": "使用哪个安装版本",
+  "externalAgents.profile.newestProgram": "自动使用最新版本",
   "externalAgents.profile.programMissing": "没在这台电脑上找到",
   "externalAgents.session.mode": "模式",
   "externalAgents.session.model": "模型",
@@ -162,13 +199,17 @@ export const externalAgentsZh = {
   "externalAgents.session.commands": "它自己的命令",
   "externalAgents.session.commandsHint": "在消息开头输入 /名字，{name} 会自己执行。",
   "externalAgents.profile.settings": "Agent 设置",
-  "externalAgents.status.login": "{name} 需要重新登录：在终端运行 {command}，登录后点“重新检查”。",
-  "externalAgents.status.loginManual":
-    "{name} 需要重新登录：没有已知的登录命令，请按它自己的方式登录后点“重新检查”。",
+  "externalAgents.status.login": "{name} 需要登录。在终端运行 {command}，登录后点“重新检查”。",
+  "externalAgents.status.loginQwen":
+    "{name} 需要登录。在终端运行 {command}，然后输入 /auth。登录后点“重新检查”。",
+  "externalAgents.status.loginManual": "{name} 需要登录。请按它自己的方式登录，然后点“重新检查”。",
   "externalAgents.status.quota":
     "{name} 的账号额度或套餐已用尽：升级套餐、充值或换个账号后点“重新检查”；也可以在资料页给它换模型。",
   "externalAgents.status.loginBadge": "需要登录",
   "externalAgents.status.versionBadge": "需要更新",
+  "externalAgents.status.minimum": "请更新到 {version} 或更新的版本，再重新检测。",
+  "externalAgents.status.qwenAuth": "在终端启动 Qwen Code，再输入 /auth 登录。",
+  "externalAgents.status.remoteLogin": "在没有桌面的电脑上使用设备码登录",
   "externalAgents.status.version": "{name} 的连接协议版本不兼容，请按官方说明更新后重试。",
   "externalAgents.status.updateGuide": "打开更新说明",
   "errors.agent_version_incompatible": "外部 Agent 的连接协议版本不兼容，请更新 Agent 后重试。",
@@ -179,6 +220,13 @@ export const externalAgentsZh = {
   "externalAgents.errors.launchDenied":
     "这个 Bot 的权限不允许启动外部 Agent：它的「运行命令」或「改文件」设成了「从不」。在 Bot 的权限里调整后再试。",
   "externalAgents.errors.agentSaid": "{name} 的原话：{detail}",
+  "externalAgents.errors.codexModelRejected":
+    "Codex 现在设的模型 {model} 用不了，你的登录方式或这个版本不支持。",
+  "externalAgents.errors.codexPickAndRetry": "使用 {model} 并重试",
+  "externalAgents.session.codexDefault": "Codex 默认",
+  "externalAgents.session.codexDefaultValue": "Codex 默认模型为 {model}",
+  "externalAgents.session.codexModelUnknown": "这个版本的 Codex 可能不认识这个模型",
+  "externalAgents.errors.notAcp": "这个程序不是 ACP Agent。外部 Agent 需要支持 ACP 协议。",
   "externalAgents.errors.dshProviderKeyMissing":
     "DeepSeek Harness 里的 {provider} 没有保存 API 密钥。如果它在终端里能用，那是因为密钥放在终端的环境变量里，而 Pi Bot 启动的 DeepSeek Harness 读不到这些环境变量。请在终端运行 dsh web，打开「设置 → 模型」，点 {provider} 旁的「编辑」，在「API 密钥」里填好密钥并点「保存」（这样密钥存在 DeepSeek Harness 自己那里，不靠环境变量），然后回来再发一次。",
   "externalAgents.errors.providerKeyMissing":
@@ -186,14 +234,40 @@ export const externalAgentsZh = {
   "externalAgents.panel.botDefaults": "这个 Bot 的默认",
   "externalAgents.panel.thisTopic": "这个话题",
   "externalAgents.panel.signIn": "没登录时在终端运行 {command}",
-  "externalAgents.panel.moved": "{name} 的模型、模式、程序和沙箱在「Agent」标签里设置。",
+  "externalAgents.panel.moved": "{name} 的模型、模式、程序和沙箱可在下方「Agent」里设置。",
   "externalAgents.session.fastOn": "开",
   "externalAgents.session.fastOff": "关",
+  "externalAgents.session.thinking": "深度思考",
+  "externalAgents.session.loadingModels": "获取模型中…",
   "externalAgents.session.modelValue": "发给它的值：",
   "externalAgents.settings.update": "更新",
-  "externalAgents.unisolated.badge": "不隔离运行",
-  "externalAgents.unisolated.hint":
-    "Windows 上没有命令沙箱：它直接在这台电脑上运行，只靠它自己的审批。",
+  "externalAgents.unisolated.badge": "未隔离",
+  "externalAgents.unisolated.hint": "这个 Agent 在 Pi Bot 沙箱外运行，能做什么由它自己的设置决定。",
+  "externalAgents.unisolated.auditLaunch": "{name} 进程已在沙箱外启动",
+  "externalAgents.unisolated.auditEnabled": "已允许 {name} 不隔离运行",
+  "externalAgents.unisolated.auditRevoked": "已撤销 {name} 的不隔离运行许可",
+  "externalAgents.unisolated.auditDanger": "已确认 {name} 在沙箱外不询问就执行",
+  "externalAgents.unisolated.title": "让 {name} 不隔离运行？",
+  "externalAgents.unisolated.access":
+    "{name} 能像你一样读取和修改电脑上的文件、联网，以及使用你的登录和系统里保存的凭据。",
+  "externalAgents.unisolated.controls":
+    "它发给 Pi Bot 的权限请求仍会经过检查，需要时会弹卡，并留下记录。你可以随时停止它。Pi Bot 不会把自己的密钥交给它，每次启动也会留下记录。",
+  "externalAgents.unisolated.undo": "可在 Bot 资料页改回沙箱，下次开始对话时生效。",
+  "externalAgents.unisolated.stay": "留在沙箱里",
+  "externalAgents.unisolated.confirm": "我明白，不隔离运行",
+  "externalAgents.unisolated.dangerTitle": "让 {name} 在沙箱外不询问就执行？",
+  "externalAgents.unisolated.dangerBody": "同时开启后，{name} 可以不问你就改动你电脑上的任何东西。",
+  "externalAgents.unisolated.dangerConfirm": "我明白，同时开启",
+  "externalAgents.unisolated.strict": "严格沙箱开着时不能不隔离运行。",
+  "externalAgents.unisolated.openSettings": "打开权限设置",
+  "externalAgents.unisolated.next": "下次开始对话时生效。",
+  "externalAgents.unisolated.restart": "现在重启它",
+  "externalAgents.unisolated.restartDone": "已结束当前 Agent 进程。下次对话会用新设置启动。",
+  "errors.agent_unisolated_local_only": "只能在运行这个 Bot 的电脑上打开不隔离运行。",
+  "errors.strict_sandbox_on": "严格沙箱开着时不能不隔离运行。",
+  "errors.agent_unisolated_danger": "同时开启不隔离运行和不询问就执行，需要再确认一次。",
+  "externalAgents.create.copilotMacLogin":
+    "Copilot 的安全登录保存在 macOS 钥匙串中。Pi Bot 的沙箱无法只开放 Copilot 的登录项。",
   "externalAgents.unisolated.note":
     "直接在这台电脑上运行，不经 Pi Bot 的沙箱；第一次使用前要你确认，它要动手前仍会在 Pi Bot 里弹审批卡。",
   "externalAgents.commands.title": "{name} 的命令",
@@ -242,6 +316,8 @@ export const externalAgentsZh = {
     "这轮群聊没有分配任务。请在群聊中 @ 这个外部 Agent，或让统筹在计划里给它分配一个步骤。",
   "errors.agent_folder_required":
     "先给这个话题选一个工作文件夹；如果只读参考与可写文件夹重叠，请将它们分开后重试。",
+  "errors.agent_wsl_path_unsupported":
+    "WSL 里的外部 Agent 只能访问本机本地盘符上的文件夹，不支持网络共享或映射盘。请改选本地盘符上的工作文件夹。",
   "errors.agent_login_required":
     "这个外部 Agent 还没登录。请在终端运行它自己的登录命令（用你自己的账号或 API Key），登录好后再发一次。",
   "errors.agent_unconfirmed":
@@ -262,6 +338,21 @@ export const externalAgentsZh = {
   "errors.adapter_archive": "下载的连接组件解不开，已丢弃。请再试一次。",
   "errors.adapter_unsupported": "这台电脑的系统或芯片暂时不支持这个 Agent 的连接组件。",
   "externalAgents.startupNotice": "{agent} 启动提示：{text}",
+  "externalAgents.wsl.promptTitle": "看看 WSL 里装了哪些 Agent",
+  "externalAgents.wsl.promptBody":
+    "这台电脑上有 WSL 发行版（{distros}）。同意后，Pi Bot 会在检测外部 Agent 时只读查看里面装了哪些编程助手（路径和版本）；检查已停止的发行版会先唤醒它。Pi Bot 不会修改你的发行版，也不读里面的账号或对话。",
+  "externalAgents.wsl.allow": "查看 WSL 里的 Agent",
+  "externalAgents.wsl.disable": "停止检查 WSL",
+  "externalAgents.wsl.enabledHint": "已开启 WSL 检查（{distros}）",
+  "externalAgents.wsl.badge": "WSL · {distro}",
+  "externalAgents.wsl.createSubtitle": "使用 WSL（{distro}）里已安装的 {program}",
+  "externalAgents.wsl.sandboxHint":
+    "在 Pi Bot 的 WSL2 隔离沙箱里运行（{distro}）：只能改这个话题的工作文件夹、只能连上面列出的网站，无法调用 Windows 程序或访问其他盘符；要动手前会在 Pi Bot 里弹审批卡。",
+  "externalAgents.wsl.unisolatedHint":
+    "这个 WSL 发行版（{distro}）不是 Pi Bot 的隔离沙箱：它会在该发行版里直接运行（不隔离）；要动手前仍会在 Pi Bot 里弹审批卡。",
+  "externalAgents.wsl.nodeMissing":
+    "在 WSL（{distro}）里运行 {name} 需要 Linux 版 Node.js，请先在该发行版里安装 Node.js 后重新检测。",
+  "externalAgents.wsl.loginCommand": "wsl -d {distro} -- {command}",
 } as const;
 
 export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } = {
@@ -279,7 +370,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.detectAgain": "Detect again",
   "externalAgents.detecting": "Checking what is installed on this computer…",
   "externalAgents.detectFailed": "Could not check the programs on this computer. Try again later.",
-  "externalAgents.retry": "Retry",
+  "externalAgents.retry": "Try again",
   "externalAgents.privacyNote":
     "Pi Bot checks whether these programs are installed (their paths and versions only) shortly after it starts and when you open this category. It never reads their accounts or chats.",
   "externalAgents.installed": "Installed",
@@ -293,12 +384,16 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
     "Runs in Pi Bot's sandbox without asking before each step: it can only change this topic's working folder and reach the websites listed above. When the sandbox blocks one of its commands, Pi Bot shows an approval card asking whether to run it for the agent. Everything it changes shows under Changes; its global settings and other launch profiles are read-only in the sandbox",
   "externalAgents.localProgram": "{vendor} · installed {version}",
   "externalAgents.localProgramNoVersion": "{vendor} · found on this computer",
-  "externalAgents.custom": "Custom launch command",
-  "externalAgents.customHint": "Any agent that speaks ACP",
-  "externalAgents.customFill": "Enter a command",
+  "externalAgents.custom": "Other",
+  "externalAgents.customHint": "Choose a community preset or enter your own ACP command",
+  "externalAgents.customFill": "Custom ACP",
   "externalAgents.vendor.custom": "Custom",
   "externalAgents.create.title": "Add {name} as a Bot",
   "externalAgents.create.subtitle": "Uses the {program} installed on your computer",
+  "externalAgents.create.programMissing":
+    "Could not find {program} on this computer. Install it first, or click Back to check the command path.",
+  "externalAgents.create.unavailable":
+    "Could not find {program}, or its adapter or sandbox is unavailable. Click Back to check the command path, or make sure it is installed and try again.",
   "externalAgents.create.account": "Account and billing",
   "externalAgents.create.accountValue":
     "{name}'s own sign-in, billed by {vendor}; Pi Bot never reads or stores its tokens",
@@ -314,7 +409,9 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.create.allowNone": "Nothing",
   "externalAgents.create.run": "How it runs",
   "externalAgents.create.modeSandbox": "In Pi Bot’s sandbox",
-  "externalAgents.create.modeWindows": "Unisolated (Windows)",
+  "externalAgents.create.modeWindows": "Run without isolation",
+  "externalAgents.create.chooseUnisolated":
+    "Pi Bot has no sandbox here. To create this Bot, first choose to run it without isolation and confirm.",
   "externalAgents.create.runSandbox":
     "Inside Pi Bot's sandbox; before it acts it asks in Pi Bot with an approval card; what it changed shows in Changes. Its hooks, permission rules, plugin settings and the project's .git hooks are read-only there",
   "externalAgents.create.runWindows":
@@ -338,7 +435,27 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.create.create": "Create",
   "externalAgents.create.confirmWindows": "I understand, continue",
   "externalAgents.create.failed": "Could not create it: {reason}",
-  "externalAgents.custom.title": "Custom launch command",
+  "externalAgents.custom.title": "Custom ACP",
+  "externalAgents.custom.plainCli":
+    "This is the {name} command line. Use the built-in {name} setup to connect it over ACP.",
+  "externalAgents.custom.useBuiltIn": "Use built-in {name}",
+  "externalAgents.custom.geminiCli":
+    "Gemini CLI is set to start in interactive mode. Switch to ACP mode to connect it to Pi Bot.",
+  "externalAgents.custom.useGeminiAcp": "Use Gemini ACP",
+  "externalAgents.presets.label": "Community preset",
+  "externalAgents.presets.manual": "Enter a command",
+  "externalAgents.presets.review": "Review configuration",
+  "externalAgents.presets.ampAdapter":
+    "Pi Bot needs a separate ACP adapter for Amp. The link shows how to install the official Amp CLI.",
+  "externalAgents.presets.disclaimer":
+    "Community configuration. Pi Bot hasn’t tested every preset.",
+  "externalAgents.presets.install": "Install {name}",
+  "externalAgents.presets.installHint":
+    "Follow the official instructions in your terminal, then check again here.",
+  "externalAgents.presets.installLink": "Open official installation instructions",
+  "externalAgents.presets.copyFailed":
+    "Couldn’t copy the command. You can select and copy it yourself.",
+  "externalAgents.presets.back": "Back to editing",
   "externalAgents.custom.name": "Name",
   "externalAgents.custom.command": "Program",
   "externalAgents.custom.commandHint":
@@ -349,7 +466,22 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.custom.program": "Program",
   "externalAgents.custom.required": "Enter a name and program.",
   "externalAgents.custom.access": "What it can access",
-  "externalAgents.custom.argsHint": "One argument per line, for example acp",
+  "externalAgents.custom.useBuiltinHint":
+    "This is the {name} command-line program. Pi Bot already has a setup for starting it with the right permissions.",
+  "externalAgents.custom.useBuiltin": "Use the {name} setup",
+  "externalAgents.custom.systemShell":
+    "This is the Windows Command Prompt. To add Command Code, use the setup below.",
+  "externalAgents.custom.shellScript":
+    "Choose the program itself. A PowerShell or batch script cannot start the agent here.",
+  "externalAgents.custom.needsAcpFlag":
+    "Add --acp to start ACP mode. The program treats acp on its own as a message.",
+  "externalAgents.custom.requiresBuiltinAdapter":
+    "This CLI does not speak ACP directly and needs Pi Bot’s built-in adapter. Click the button below to use the built-in setup instead.",
+  "externalAgents.errors.start.program":
+    "The program could not start. Check its path, or choose the program itself instead of a launcher script.",
+  "externalAgents.errors.start.arguments":
+    "The program did not recognize its launch arguments. Check how it starts in ACP mode.",
+  "externalAgents.custom.argsHint": "Enter one supported launch argument per line",
   "externalAgents.custom.folders": "Its own data folders",
   "externalAgents.custom.foldersHint":
     "One per line, relative to your home folder, for example .config/goose; protected folders cannot be opened",
@@ -396,6 +528,8 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
     "Read from its own settings at every start and opened for it too: {list}",
   "externalAgents.profile.allowed": "Allowed",
   "externalAgents.profile.reachCount": "{count} domains",
+  "externalAgents.profile.chooseProgram": "Installation to use",
+  "externalAgents.profile.newestProgram": "Use the newest version automatically",
   "externalAgents.profile.programMissing": "Not found on this computer",
   "externalAgents.session.mode": "Mode",
   "externalAgents.session.model": "Model",
@@ -436,13 +570,18 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.session.commandsHint": "Start a message with /name and {name} runs it itself.",
   "externalAgents.profile.settings": "Agent settings",
   "externalAgents.status.login":
-    "{name} needs you to sign in again: run {command} in a terminal, then check again.",
+    "{name} needs you to sign in. Run {command} in a terminal, then select Check again.",
+  "externalAgents.status.loginQwen":
+    "{name} needs you to sign in. Run {command} in a terminal, then enter /auth. After signing in, select Check again.",
   "externalAgents.status.loginManual":
-    "{name} needs you to sign in again: no login command is known for it; sign in using its own login flow, then check again.",
+    "{name} needs you to sign in. Use its own sign-in flow, then select Check again.",
   "externalAgents.status.quota":
     "{name}'s account quota or plan is exhausted: upgrade, top up or change accounts, then check again. You can also change its model in the profile.",
   "externalAgents.status.loginBadge": "Sign in needed",
   "externalAgents.status.versionBadge": "Update needed",
+  "externalAgents.status.minimum": "Update to {version} or later, then check again.",
+  "externalAgents.status.qwenAuth": "Start Qwen Code in a terminal, then enter /auth to sign in.",
+  "externalAgents.status.remoteLogin": "Sign in with a device code on a computer without a desktop",
   "externalAgents.status.version":
     "{name}'s connection protocol is incompatible. Follow the official update guide, then try again.",
   "externalAgents.status.updateGuide": "Open update guide",
@@ -455,6 +594,14 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.errors.launchDenied":
     'This Bot\'s permissions do not allow starting an external agent: its "run commands" or "edit files" is set to Never. Change it in the Bot\'s permissions and try again.',
   "externalAgents.errors.agentSaid": "{name} said: {detail}",
+  "externalAgents.errors.codexModelRejected":
+    "Codex can’t use {model} with this sign-in method or version.",
+  "externalAgents.errors.codexPickAndRetry": "Use {model} and retry",
+  "externalAgents.session.codexDefault": "Codex default",
+  "externalAgents.session.codexDefaultValue": "Codex default: {model}",
+  "externalAgents.session.codexModelUnknown": "This version of Codex may not recognize this model",
+  "externalAgents.errors.notAcp":
+    "This program did not start as an ACP agent. External agents need to speak ACP.",
   "externalAgents.errors.dshProviderKeyMissing":
     "{provider} has no API key saved in DeepSeek Harness. If it works in your terminal, that is because the key is in the terminal's environment variables, which the DeepSeek Harness that Pi Bot starts cannot see. In a terminal, run dsh web, open Settings → Models, click Edit next to {provider}, enter the key under API key and click Apply (this saves it inside DeepSeek Harness instead of relying on environment variables), then come back and send again.",
   "externalAgents.errors.providerKeyMissing":
@@ -463,14 +610,48 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "externalAgents.panel.thisTopic": "This topic",
   "externalAgents.panel.signIn": "If it is not signed in, run {command} in a terminal",
   "externalAgents.panel.moved":
-    "{name}'s model, mode, program and sandbox are set in the Agent tab.",
+    "{name}'s model, mode, program and sandbox are in the Agent section below.",
   "externalAgents.session.fastOn": "On",
   "externalAgents.session.fastOff": "Off",
+  "externalAgents.session.thinking": "Thinking",
+  "externalAgents.session.loadingModels": "Loading models…",
   "externalAgents.session.modelValue": "Sent as:",
   "externalAgents.settings.update": "Update",
-  "externalAgents.unisolated.badge": "Runs without sandbox",
+  "externalAgents.unisolated.badge": "Unisolated",
   "externalAgents.unisolated.hint":
-    "Windows has no command sandbox: it runs directly on this computer, guarded only by its own approvals.",
+    "This agent runs outside the Pi Bot sandbox. Its own settings determine what it can do.",
+  "externalAgents.unisolated.auditLaunch": "Started the {name} process outside the sandbox",
+  "externalAgents.unisolated.auditEnabled": "Allowed {name} to run outside the sandbox",
+  "externalAgents.unisolated.auditRevoked":
+    "Revoked permission for {name} to run outside the sandbox",
+  "externalAgents.unisolated.auditDanger":
+    "Confirmed that {name} can act outside the sandbox without asking",
+  "externalAgents.unisolated.title": "Run {name} without isolation?",
+  "externalAgents.unisolated.access":
+    "{name} can read and change files on this computer, connect to the internet, and use your sign-ins and saved system credentials as you can.",
+  "externalAgents.unisolated.controls":
+    "Pi Bot still checks and records requests the agent sends it, and asks you when approval is needed. You can stop the agent at any time. Pi Bot keeps its own keys private and records each launch.",
+  "externalAgents.unisolated.undo":
+    "You can switch back to the sandbox in the Bot profile. The change takes effect the next time you start a conversation.",
+  "externalAgents.unisolated.stay": "Stay in the sandbox",
+  "externalAgents.unisolated.confirm": "I understand, run without isolation",
+  "externalAgents.unisolated.dangerTitle": "Let {name} act outside the sandbox without asking?",
+  "externalAgents.unisolated.dangerBody":
+    "With both options on, {name} can change anything on your computer without asking you.",
+  "externalAgents.unisolated.dangerConfirm": "I understand, enable both",
+  "externalAgents.unisolated.strict": "Strict sandbox must be off to run without isolation.",
+  "externalAgents.unisolated.openSettings": "Open permissions settings",
+  "externalAgents.unisolated.next": "Applies the next time you start a conversation.",
+  "externalAgents.unisolated.restart": "Restart agent now",
+  "externalAgents.unisolated.restartDone":
+    "The agent stopped. It will start with the new settings in the next conversation.",
+  "errors.agent_unisolated_local_only":
+    "You can turn off isolation only on the computer running this Bot.",
+  "errors.strict_sandbox_on": "Strict sandbox must be off to run without isolation.",
+  "errors.agent_unisolated_danger":
+    "Confirm again to let this agent run outside the sandbox without asking.",
+  "externalAgents.create.copilotMacLogin":
+    "Copilot saves its secure sign-in in the macOS Keychain. Pi Bot’s sandbox cannot open just the Copilot sign-in item.",
   "externalAgents.unisolated.note":
     "Runs directly on this computer, outside Pi Bot's sandbox; you confirm it before its first use, and it still asks in Pi Bot before it acts.",
   "externalAgents.commands.title": "{name} commands",
@@ -521,6 +702,8 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
     "This group turn had no assigned task. Mention the external agent in the group or have the coordinator assign it a plan step.",
   "errors.agent_folder_required":
     "Choose a working folder for this topic first. If a read-only reference overlaps a writable folder, separate them and try again.",
+  "errors.agent_wsl_path_unsupported":
+    "External agents in WSL can only work in folders on a local Windows drive, not network shares or mapped drives. Choose a folder on a local drive.",
   "errors.agent_login_required":
     "This external agent is not signed in. Run its own sign-in command in a terminal (with your own account or API key), then send again.",
   "errors.agent_unconfirmed":
@@ -546,4 +729,19 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "errors.adapter_unsupported":
     "This agent's connector doesn't support this computer's system or chip yet.",
   "externalAgents.startupNotice": "{agent} startup notice: {text}",
+  "externalAgents.wsl.promptTitle": "Look for agents installed inside WSL",
+  "externalAgents.wsl.promptBody":
+    "This computer has WSL distros ({distros}). With your permission, Pi Bot will inspect them read-only for installed coding agents (paths and versions only). Checking a stopped distro wakes it up. Pi Bot never modifies your distros or reads accounts or chats.",
+  "externalAgents.wsl.allow": "Look inside WSL",
+  "externalAgents.wsl.disable": "Stop checking WSL",
+  "externalAgents.wsl.enabledHint": "Checking WSL ({distros})",
+  "externalAgents.wsl.badge": "WSL · {distro}",
+  "externalAgents.wsl.createSubtitle": "Uses {program} installed inside WSL ({distro})",
+  "externalAgents.wsl.sandboxHint":
+    "Runs inside Pi Bot's WSL2 isolation sandbox ({distro}): can only edit this topic's work folder and reach the listed sites, with Windows interop and other drives blocked. Asks in Pi Bot before acting.",
+  "externalAgents.wsl.unisolatedHint":
+    "This WSL distro ({distro}) is not Pi Bot's isolation sandbox: it runs directly inside that distro without sandbox isolation. It still asks in Pi Bot before acting.",
+  "externalAgents.wsl.nodeMissing":
+    "Running {name} inside WSL ({distro}) requires Linux Node.js in that distro. Install Node.js there and detect again.",
+  "externalAgents.wsl.loginCommand": "wsl -d {distro} -- {command}",
 };

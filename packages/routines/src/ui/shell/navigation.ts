@@ -8,6 +8,8 @@ export interface RoutineOverlay {
   botId?: string;
   /** New-task prefill, e.g. 「做成调度任务」 from a skill. */
   initial?: RoutinePrefill;
+  /** Open directly into the delete confirmation for an existing routine. */
+  confirmDelete?: boolean;
 }
 export interface RoutinePrefill {
   name?: string;
@@ -28,23 +30,35 @@ const isRoutineDialog = (dialog: ShellDialog | undefined): dialog is Dialog =>
 export function useRoutineNavigation() {
   const { openPage, dialog, showDialog, closeDialog, revisions, bumpRevision } = useNavigation();
   const openRoutines = useCallback(
-    (routineId?: string, botId?: string, initial?: RoutinePrefill) => {
+    (
+      routineId?: string,
+      botId?: string,
+      initial?: RoutinePrefill,
+      options?: { confirmDelete?: boolean },
+    ) => {
       if (!routineId) {
         openPage("routines");
         return;
       }
       const id = routineId === "new" ? undefined : routineId;
+      const confirmDelete = id ? options?.confirmDelete : undefined;
       // Repeated requests for the same task keep its draft and the original focus owner.
       showDialog((current) =>
         isRoutineDialog(current) &&
         current.state.id === id &&
         (id !== undefined || current.state.botId === botId) &&
-        !initial
+        !initial &&
+        !confirmDelete
           ? current
           : {
               owner,
               key: crypto.randomUUID(),
-              state: { id, botId, ...(initial && !id ? { initial } : {}) },
+              state: {
+                id,
+                botId,
+                ...(initial && !id ? { initial } : {}),
+                ...(confirmDelete ? { confirmDelete } : {}),
+              },
             },
       );
     },

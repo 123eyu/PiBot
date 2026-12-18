@@ -240,6 +240,7 @@ describe("database and migrations", () => {
       "group_memories",
       "group_memory_proposals",
       "group_permissions",
+      "group_sensitive_folders",
       "group_task_handoffs",
       "group_task_origins",
       "group_task_results",
@@ -379,8 +380,8 @@ describe("database and migrations", () => {
       "worktree_allocations",
     ]);
     const versions = db.prepare("SELECT * FROM schema_migrations").all();
-    expect(versions).toHaveLength(211);
-    expect(versions.at(-1)?.version).toBe(311);
+    expect(versions).toHaveLength(215);
+    expect(versions.at(-1)?.version).toBe(322);
     expect(versions[0]?.version).toBe(1);
     expect(String(versions[0]?.applied_at)).toMatch(/Z$/);
     const bot = new BotsRepo(db).ensureMainBot();
@@ -426,7 +427,7 @@ describe("database and migrations", () => {
 
     runMigrations(db);
     expect(triggersAndIndexes()).toEqual(priorSchema);
-    expect(rows()).toEqual(before);
+    expect(rows()).toEqual(before.map((row) => ({ ...row, sandbox_command_mode: null })));
     expect(conversations.get(topic.id)).toEqual(savedTopic);
     expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(db.prepare("PRAGMA foreign_keys").get()?.foreign_keys).toBe(1);

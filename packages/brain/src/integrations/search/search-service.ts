@@ -18,6 +18,7 @@ import { endpoint } from "../../core/endpoint.ts";
 import { SearchCircuit } from "./search-circuit.ts";
 
 const KEENABLE_SEARCH_URL = "https://api.keenable.ai/v1/search";
+const KEENABLE_OBJECTIVE_MAX = 1000;
 const YOUCOM_KEYLESS_URL = "https://api.you.com/v1/agents/search";
 const YOUCOM_KEYED_URL = "https://ydc-index.io/v1/search";
 const YOUCOM_USER_AGENT = "youdotcom-integration/w01fb0ss-pibot";
@@ -288,6 +289,7 @@ export class SearchService {
     signal: AbortSignal,
     recipient = this.recipient(),
     authorization?: TransientSearchAuthorization,
+    objective?: string,
   ): Promise<SearchResult[]> {
     const config = this.get();
     if (!config?.configured) throw new RpcError(-32602, "search_not_configured");
@@ -361,7 +363,14 @@ export class SearchService {
       headers["Content-Type"] = "application/json";
       // Only this app name goes out; no user or device information.
       headers["X-Keenable-Title"] = "Pi Bot";
-      body = JSON.stringify({ query, max_results: Math.min(count, 50), snippet_max_length: 1000 });
+      // Optional, Keenable only; trimmed, capped, left out when blank. Never logged.
+      const goal = objective?.trim().slice(0, KEENABLE_OBJECTIVE_MAX).trim();
+      body = JSON.stringify({
+        query,
+        max_results: Math.min(count, 50),
+        snippet_max_length: 1000,
+        ...(goal ? { objective: goal } : {}),
+      });
     } else if (config.provider === "you") {
       headers["User-Agent"] = YOUCOM_USER_AGENT;
       const capped = Math.min(count, 50);

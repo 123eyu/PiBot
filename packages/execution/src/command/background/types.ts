@@ -62,6 +62,7 @@ export interface BackgroundJob {
   ports(): number[];
   /** Redacted recent output, at most `maxChars`; presentation notices are separate facts. */
   output(maxChars: number): string;
+  errorOutput?(maxChars: number): string;
   record(): BackgroundProcessRecord;
   writeInput(
     text: string,

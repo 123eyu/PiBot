@@ -16,6 +16,10 @@ export const MobileRemoteMethods = {
   // Share upload slices and the phone's data switches.
   "remote.share.upload": RemoteMethods["remote.share.upload"],
   "remote.phoneData.state": RemoteMethods["remote.phoneData.state"],
+  // The person stopped a Bot operating this phone (Stop button or touching the screen).
+  "remote.phoneControl.stopped": RemoteMethods["remote.phoneControl.stopped"],
+  "remote.phoneControl.paused": RemoteMethods["remote.phoneControl.paused"],
+  "remote.phoneControl.presence": RemoteMethods["remote.phoneControl.presence"],
   "chat.send": {
     ...Methods["chat.send"],
     params: Methods["chat.send"].params.safeExtend({ clientMessageId: IdSchema }),

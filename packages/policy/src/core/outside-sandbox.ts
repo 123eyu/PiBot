@@ -8,6 +8,10 @@ export const OUTSIDE_SANDBOX_REASON = "outside_sandbox_once";
 /** A command the user listed in settings; asked the same way, every time. */
 export const LISTED_OUTSIDE_SANDBOX_REASON = "sandbox_outside_command";
 export const LOCAL_SERVICE_REASON = "local_service_once";
+/** Ran outside the sandbox without a card: the second check proved that it only looks. */
+export const OUTSIDE_LOOK_REASON = "outside_look_only";
+/** The person allowed these programs outside the sandbox for the rest of this conversation. */
+export const CONVERSATION_COMMAND_REASON = "conversation_command_allowed";
 
 /** Brain's pure facts about whether this call may leave the sandbox; policy alone decides. */
 export const OutsideSandboxFactsSchema = z.discriminatedUnion("status", [
@@ -24,6 +28,8 @@ export const OutsideSandboxFactsSchema = z.discriminatedUnion("status", [
     localService: z
       .strictObject({ kind: z.literal("local_service"), rule: z.string(), target: z.string() })
       .optional(),
+    /** True when the preceding sandboxed run on Windows hit a Schannel/WinHTTP TLS error. */
+    windowsTlsBlock: z.boolean().optional(),
   }),
   z.strictObject({
     status: z.literal("unavailable"),

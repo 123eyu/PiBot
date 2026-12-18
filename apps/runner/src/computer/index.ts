@@ -10,6 +10,7 @@ import {
   createCuaLoader,
   createPlatformDriver,
   isSupportedPlatform,
+  waylandSession,
 } from "@pibot/computer";
 import { windowsProgramFiles } from "@pibot/execution";
 import type { ComputerStatus, HostComputerParams, HostComputerResults } from "@pibot/protocol-base";
@@ -91,6 +92,7 @@ export function createRunnerComputerHost(options: {
         load: loader.load,
         session,
         ...(platform === "win32" ? { windowsProgramFiles: windowsProgramFiles(options.env) } : {}),
+        ...(platform === "linux" ? { wayland: waylandSession(options.env) } : {}),
       });
       const captureDisplay = driver.captureDisplay?.bind(driver);
       displaySupported = !!captureDisplay;

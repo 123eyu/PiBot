@@ -11,6 +11,7 @@ import {
   OUTSIDE_SANDBOX_REASON,
   type OutsideSandboxFacts,
   type Platform,
+  WINDOWS_TLS_OUTSIDE_SANDBOX_REASON,
 } from "@pibot/policy";
 import type { PreparedTool } from "../../core/local-types.ts";
 
@@ -116,6 +117,14 @@ export class SandboxBlockRegistry {
       ? record.block.items.find((item) => item.kind === "local_service")
       : undefined;
   }
+  windowsTlsBlock(call: { command: string; cwd?: string }) {
+    const record = this.records.get(SandboxBlockRegistry.key(call.command, call.cwd));
+    return (
+      !!record &&
+      !record.consumed &&
+      record.block.items.some((item) => item.rule === "tls_schannel")
+    );
+  }
   systemService(call: { command: string; cwd?: string }) {
     const record = this.records.get(SandboxBlockRegistry.key(call.command, call.cwd));
     if (!record || record.consumed) return undefined;
@@ -168,9 +177,11 @@ export function outsideSandboxFacts(input: {
   registry: SandboxBlockRegistry | undefined;
   localService?: SandboxBlockItem;
   systemService?: string;
+  winNativeActive?: boolean;
 }): OutsideSandboxFacts {
+  const winTls = input.platform === "win32" && input.winNativeActive === true;
   if (
-    (input.platform !== "darwin" && input.platform !== "linux") ||
+    (input.platform !== "darwin" && input.platform !== "linux" && !winTls) ||
     !input.local ||
     input.args.background ||
     input.args.docker ||
@@ -180,12 +191,14 @@ export function outsideSandboxFacts(input: {
   )
     return { status: "unavailable", reason: "unsupported" };
   if (input.strict) return { status: "unavailable", reason: "strict" };
+  const windowsTlsBlock = winTls ? (input.registry?.windowsTlsBlock(input.args) ?? false) : false;
   return {
     status: "eligible",
     blockRecorded: input.registry?.available(input.args) ?? false,
     ...(input.systemService ? { systemService: input.systemService } : {}),
     listed: [...input.listed],
     automatic: [...(input.automatic ?? [])],
+    ...(windowsTlsBlock ? { windowsTlsBlock: true } : {}),
     ...(input.localService?.kind === "local_service"
       ? {
           localService: {
@@ -243,6 +256,54 @@ export function outsideSandboxPermit(
       filters,
     });
   }
+  const tlsOutside = prepared.result.facts.some(
+    (fact) => fact.kind === "warning" && fact.value === WINDOWS_TLS_OUTSIDE_SANDBOX_REASON,
+  );
+  if (tlsOutside) {
+    if (
+      prepared.call.tool !== "run_command" ||
+      typeof input.command !== "string" ||
+      (input.cwd !== undefined && typeof input.cwd !== "string") ||
+      !(
+        (prepared.result.decision === "allow" && prepared.result.reason === "grant_matched") ||
+        (prepared.result.decision === "ask" &&
+          prepared.result.reason === WINDOWS_TLS_OUTSIDE_SANDBOX_REASON &&
+          prepared.confirmedNow === true)
+      )
+    )
+      throw new ExecError("authorization_changed");
+    // Consume any runtime TLS block record if present; static TLS tool matches need none.
+    registry?.consume({ command: input.command, cwd: input.cwd }, prepared.cwd);
+    return issueOutsideSandboxPermit({
+      command: input.command,
+      cwd: prepared.cwd,
+      filters: [],
+    });
+  }
+  if (prepared.result.outsideAllowed && prepared.result.decision === "allow") {
+    // Policy allowed this run itself (folder trust, or a command that only looks).
+    if (
+      prepared.call.tool !== "run_command" ||
+      typeof input.command !== "string" ||
+      (input.cwd !== undefined && typeof input.cwd !== "string") ||
+      listing.strict
+    )
+      throw new ExecError("authorization_changed");
+    // A listed command has no block record; for any other the block it answers is spent now.
+    const filters = listedOutsideFilters(
+      input.command,
+      prepared.result.analysis,
+      listing.patterns,
+      listing.platform,
+    );
+    if (!filters && !registry?.consume({ command: input.command, cwd: input.cwd }, prepared.cwd))
+      throw new ExecError("authorization_changed");
+    return issueOutsideSandboxPermit({
+      command: input.command,
+      cwd: prepared.cwd,
+      filters: filters ?? [],
+    });
+  }
   const listed = prepared.result.reason === LISTED_OUTSIDE_SANDBOX_REASON;
   // Policy sends a program that needs the person's own login (gh, aws…) straight to
   // the outside-sandbox card. The person confirmed that outside run on the card, so it must not
@@ -259,8 +320,10 @@ export function outsideSandboxPermit(
     prepared.confirmedNow !== true ||
     prepared.result.decision !== "ask" ||
     (prepared.result.reason !== OUTSIDE_SANDBOX_REASON && !listed) ||
-    prepared.result.canRemember ||
-    prepared.result.grantScope ||
+    // Recoverable work may be remembered by its kind; nothing else on this card can be.
+    (prepared.result.grantScope
+      ? prepared.result.grantScope.kind !== "outside_command"
+      : prepared.result.canRemember) ||
     // A listed command has no block record to spend; its permit is still single-use.
     (!listed &&
       !fixed &&

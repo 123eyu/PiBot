@@ -9,20 +9,32 @@ export const runnerMessages = {
     zh: "无法识别命令或参数。运行 pibot runner --help 查看用法。",
     en: "The command or an option was not recognized. Run pibot runner --help.",
   },
+  linux_only_command: {
+    zh: "这个命令只能在 Linux 上用。在 Mac 和 Windows 上，请直接打开 Pi Bot Runner，它会留在菜单栏或任务栏里。",
+    en: "This command is only for Linux. On Mac and Windows, open Pi Bot Runner and it stays in the menu bar or tray.",
+  },
   runner_already_running: {
-    zh: "执行端已经在运行。请查看任务栏或菜单栏，或运行 pibot runner status。",
+    zh: "工作位置程序已经在运行。请查看任务栏或菜单栏，或运行 pibot runner status。",
     en: "Pi Bot Runner is already running. Check the tray, or run pibot runner status.",
   },
   runner_lock_invalid: {
-    zh: "无法确认哪个执行端正在运行。请重启这台电脑后再试。",
+    zh: "无法确认哪个工作位置程序正在运行。请重启这台电脑后再试。",
     en: "Pi Bot Runner could not tell which copy is running. Restart this computer and try again.",
   },
   runner_lock_recovery_busy: {
-    zh: "另一份执行端正在恢复。请稍候，再试一次。",
+    zh: "另一个工作位置程序正在恢复。请稍候，再试一次。",
     en: "Another copy of Pi Bot Runner is recovering. Wait a moment, then try again.",
   },
+  container_data_dir_invalid: {
+    zh: "请将私有数据卷挂载到 /data，目录须归容器运行用户所有。",
+    en: "Mount a private data volume at /data and make the container user its owner.",
+  },
+  container_volume_lock_required: {
+    zh: "未取得数据卷的占用锁。请使用部署示例启动工作位置程序。",
+    en: "The data volume is not locked for Pi Bot Runner. Start it with the deployment example.",
+  },
   passphrase_required: {
-    zh: "需要口令才能保护或打开配对信息。请从终端运行执行端并输入口令。",
+    zh: "需要口令才能保护或打开配对信息。请从终端运行工作位置程序并输入口令。",
     en: "A passphrase is needed to protect or open the pairing details. Run Pi Bot Runner in a terminal to enter it.",
   },
   passphrase_invalid: {
@@ -38,7 +50,7 @@ export const runnerMessages = {
     en: "This computer's pairing details could not be read. Restore a backup or start with a fresh data folder and pair again.",
   },
   system_credentials_failed: {
-    zh: "打不开系统的安全凭据存储。请解锁电脑上的凭据存储，然后重新启动执行端。",
+    zh: "打不开系统的安全凭据存储。请解锁电脑上的凭据存储，然后重新启动工作位置程序。",
     en: "The system's protected credential store could not be opened. Unlock it and start Pi Bot Runner again.",
   },
   drain_incomplete: {
@@ -50,11 +62,11 @@ export const runnerMessages = {
     en: "The operation was cancelled. You can start again.",
   },
   runner_pair_required: {
-    zh: "尚未配对。请在桌面或手机 Pi Bot 中选择「添加执行端」，将配对码传给 PIBOT_RUNNER_PAIR_CODE 后重新启动。",
-    en: "Not paired yet. Choose Add a runner in Pi Bot on your desktop or phone, then restart with the code in PIBOT_RUNNER_PAIR_CODE.",
+    zh: "尚未配对。请在桌面或手机 Pi Bot 中选择「添加工作位置」，将配对码传给 PIBOT_RUNNER_PAIR_CODE 后重新启动。",
+    en: "Not paired yet. Choose Add work location in Pi Bot on your desktop or phone, then restart with the code in PIBOT_RUNNER_PAIR_CODE.",
   },
   runner_already_paired: {
-    zh: "执行端已与一台电脑配对。若要更换，请先解除配对。",
+    zh: "这个工作位置已与一台电脑配对。若要更换，请先解除配对。",
     en: "Pi Bot Runner is already paired. Unpair before switching computers.",
   },
   runner_pair_failed: {
@@ -62,7 +74,7 @@ export const runnerMessages = {
     en: "Pairing did not finish. Keep the pairing screen open on your computer and try a fresh code.",
   },
   runner_pair_unreachable: {
-    zh: "执行端连不上设备所用的转发服务。请检查这台电脑能否上网，再试一次。",
+    zh: "工作位置程序连不上设备所用的转发服务。请检查这台电脑能否上网，再试一次。",
     en: "Pi Bot Runner could not reach the service that links devices. Check this computer's internet connection and try again.",
   },
   invalid_relay: {
@@ -74,15 +86,15 @@ export const runnerMessages = {
     en: "The pairing code uses a different connection address from the launch options. Remove --relay and try again.",
   },
   invalid_pairing: {
-    zh: "执行端无法识别这个配对码。请从电脑上重新复制完整的配对码。",
+    zh: "工作位置程序无法识别这个配对码。请从电脑上重新复制完整的配对码。",
     en: "Pi Bot Runner could not read this pairing code. Copy the entire code from your computer again.",
   },
   runner_start_failed: {
-    zh: "没能启动执行端。请重新打开 Pi Bot 执行端。",
+    zh: "没能启动工作位置程序。请重新打开 Pi Bot Runner。",
     en: "Pi Bot Runner could not start. Open it again.",
   },
   runner_stop_failed: {
-    zh: "执行端还没有停止。请等正在运行的任务结束后，再点「退出」。",
+    zh: "工作位置程序还没有停止。请等正在运行的任务结束后，再点「退出」。",
     en: "Pi Bot Runner has yet to stop. Wait for running tasks to finish, then choose Quit again.",
   },
   runner_revoke_failed: {
@@ -90,11 +102,11 @@ export const runnerMessages = {
     en: "Unpairing could not be confirmed. Wait for running tasks to finish, then choose Unpair again.",
   },
   runner_login_failed: {
-    zh: "没能更改登录时启动的设置。请从安装好的 Pi Bot 执行端再试一次。",
+    zh: "没能更改登录时启动的设置。请从安装好的 Pi Bot Runner 再试一次。",
     en: "The start-at-login setting could not be changed. Try again from the installed Pi Bot Runner.",
   },
   runner_logs_failed: {
-    zh: "打不开日志文件夹。请确认你已登录安装执行端的系统账户，再试一次。",
+    zh: "打不开日志文件夹。请确认你已登录安装工作位置程序的系统账户，再试一次。",
     en: "The log folder could not be opened. Sign in to the account that installed Pi Bot Runner and try again.",
   },
   runner_control_failed: {
@@ -102,19 +114,19 @@ export const runnerMessages = {
     en: "The operation did not finish. Wait for running tasks to finish and try again.",
   },
   runner_tray_unsupported: {
-    zh: "Linux 上没有执行端菜单。请运行 pibot runner --help 查看可用命令。",
+    zh: "Linux 上没有工作位置程序菜单。请运行 pibot runner --help 查看可用命令。",
     en: "The Pi Bot Runner tray is unavailable on Linux. Run pibot runner --help for available commands.",
   },
   unsafe_sandbox_environment: {
-    zh: "当前的启动配置可能暴露命令内容或允许写入受保护的文件夹。请从系统菜单重新打开已安装的执行端。",
+    zh: "当前的启动配置可能暴露命令内容或允许写入受保护的文件夹。请从系统菜单重新打开已安装的 Pi Bot Runner。",
     en: "The current launch settings could expose command text or allow writes to protected folders. Reopen the installed Pi Bot Runner from the system menu.",
   },
   lifecycle_failed: {
-    zh: "执行端启动或关闭未完成。请重启这台电脑后再试。",
+    zh: "工作位置程序启动或关闭未完成。请重启这台电脑后再试。",
     en: "Pi Bot Runner could not finish starting or shutting down. Restart this computer and try again.",
   },
   internal: {
-    zh: "执行端遇到意外问题。请重新打开 Pi Bot 执行端。",
+    zh: "工作位置程序遇到意外问题。请重新打开 Pi Bot Runner。",
     en: "Pi Bot Runner ran into a problem. Open it again.",
   },
 } satisfies Record<string, RunnerText>;

@@ -1,7 +1,11 @@
 import { messageChannelSource } from "@pibot/channels-contract";
 import {
   chatPermissionFailureText,
+  ERROR_ACTION_LABELS,
+  errorActionSpec,
+  errorTextKey,
   interruptedMessage,
+  isQuietStep,
   messageBubbleText,
   providerFailureText,
   runErrorText,
@@ -15,6 +19,7 @@ import {
   answeredOnPhone,
   type Bot,
   backgroundRestartUsage,
+  chatAddition,
   imageGenerationResults,
   isBackgroundRestart,
   type Message,
@@ -40,12 +45,14 @@ import { Button, Card, Icon } from "@pibot/ui";
 import { GitInstallCard, TurnCard } from "@pibot/workspaces/ui";
 import { type CSSProperties, memo, type ReactNode, useCallback, useMemo, useState } from "react";
 import { RunReceipt } from "../../receipt/RunReceipt.tsx";
+import { useRunReceipt } from "../../receipt/receipt-store.ts";
 import styles from "../chat.module.css";
 import { BackgroundFinished } from "../status/BackgroundFinished.tsx";
 import { BackgroundCommandLine } from "../status/BackgroundLine.tsx";
 import { InterruptedRecovery } from "../status/InterruptedRecovery.tsx";
 import { ModelRecovery } from "../status/ModelRecovery.tsx";
-import { RunActivityLine } from "../status/RunActivityLine.tsx";
+import { LiveActivityLine, RunActivityLine } from "../status/RunActivityLine.tsx";
+import { StoppedContinue } from "../status/StoppedContinue.tsx";
 import { useBackgroundRun } from "../status/use-background-run.ts";
 import type { ApprovalDecision } from "../tools/ApprovalCard.tsx";
 import { BotMessageRecords } from "../tools/BotMessageRecords.tsx";
@@ -53,6 +60,7 @@ import { DispatchReceipts } from "../tools/DispatchReceipts.tsx";
 import { HealthReports } from "../tools/HealthReports.tsx";
 import type { ActivityState } from "../tools/local-activity.ts";
 import { ToolActivity } from "../tools/ToolActivity.tsx";
+import { CodexModelRecovery } from "./CodexModelRecovery.tsx";
 import { MessageSelectionToggle, MessageTranslation } from "./MessageActionParts.tsx";
 import { useMessageActions } from "./MessageActionsContext.tsx";
 import { MessageAttachmentOverflow } from "./MessageAttachmentOverflow.tsx";
@@ -60,10 +68,26 @@ import { MessageAttachments } from "./MessageAttachments.tsx";
 import { MessageForwardCard } from "./MessageForwardCard.tsx";
 import { MessageImageDelivery } from "./MessageImageDelivery.tsx";
 import { MessageImageResults } from "./MessageImageResults.tsx";
-import { QuotedMessage, useMessageReplyMenu } from "./MessageReply.tsx";
+import { MessageToolbar, QuotedMessage, useMessageReplyMenu } from "./MessageReply.tsx";
 import { mentionText } from "./markdown-mentions.tsx";
 import { ReplyContent } from "./ReplyContent.tsx";
 import { VideoJobCard } from "./VideoJobCard.tsx";
+
+const NON_RETRYABLE_ERROR_CODES = new Set<string>([
+  "auth_failed",
+  "no_model",
+  "billing",
+  "quota_exhausted",
+  "claude_subscription_unsupported",
+  "subscription_unsupported",
+  "chatgpt_plan_denied",
+  "chatgpt_plan_not_eligible",
+  "output_limit",
+  "provider_rejected",
+  "context_overflow",
+  "context_too_large",
+  "session_unavailable",
+]);
 
 interface ChatMessageProps {
   message: Message;
@@ -73,6 +97,7 @@ interface ChatMessageProps {
   name: string;
   busy: boolean;
   retry?: string;
+  retryLabel?: "group.retryOneBot";
   retryAttachments?: string[];
   onRetry(text: string, attachmentIds?: string[]): void;
   onModelsSettings(): void;
@@ -105,7 +130,10 @@ interface ChatMessageProps {
   turn?: {
     continued: boolean;
     last: boolean;
+    /** No reply of this run has said anything before this one. */
+    leading?: boolean;
     tools?: Message["tools"];
+    parts?: readonly Message[];
     /** Maintainers 2026-11-13 (layout A): every file the turn delivered, by the reply that sent it. */
     attachments?: { messageId: string; attachments: Message["attachments"] }[];
     /** The user message that started this run (从这里重来 on a Bot reply retries from it). */
@@ -123,6 +151,7 @@ export const ChatMessage = memo(function ChatMessage({
   name,
   busy,
   retry,
+  retryLabel,
   retryAttachments,
   onRetry,
   onModelsSettings,
@@ -153,12 +182,25 @@ export const ChatMessage = memo(function ChatMessage({
   const navigation = useNavigation();
   const replyMenu = useMessageReplyMenu(message, name, preview, turn?.origin);
   const messageActions = useMessageActions();
-  const [stoppedReceiptMessage, setStoppedReceiptMessage] = useState<string | null>(null);
+  const [receiptOwnsSteps, setReceiptOwnsSteps] = useState(false);
+  // Steps a run took before its first words: once the turn's receipt is out (under a later reply,
+  // which lists every step of the turn), they live there instead of in a line above the reply.
+  const stepsBeforeWords =
+    !preview &&
+    !!turn?.leading &&
+    !turn.last &&
+    !heading &&
+    !imageActor?.groupId &&
+    message.role === "assistant" &&
+    message.status !== "streaming" &&
+    !message.content.trim();
+  const turnReceipt = useRunReceipt(
+    peer,
+    stepsBeforeWords ? (message.runId ?? undefined) : undefined,
+  ).data;
+  const stepsInTurnReceipt =
+    !!turnReceipt && turnReceipt.outcome !== "running" && turnReceipt.messageId !== message.id;
   const [retryingKeychain, setRetryingKeychain] = useState(false);
-  const onReceiptStoppedChange = useCallback(
-    (stopped: boolean) => setStoppedReceiptMessage(stopped ? message.id : null),
-    [message.id],
-  );
   // An external agent that never started did no work; no receipt for that send.
   const runId =
     message.role === "assistant" &&
@@ -175,22 +217,78 @@ export const ChatMessage = memo(function ChatMessage({
   const background = useBackgroundRun(message.botId ?? botId, runId);
   // An agent turn's own figures; parsed once so the memoised receipt keeps its props stable.
   const agentFacts = useMemo(() => agentTurnFacts(receiptMessage.usage), [receiptMessage.usage]);
-  // The run's work receipt, merged into the turn's changed-files card when there is one.
+  const codexModelRejected = agentFacts?.codexModelRejected;
+  const recoveryBot = message.botId ?? botId;
   const receipt = useCallback(
-    (embedded: boolean) =>
-      runId && receiptMessageId ? (
+    (embedded: boolean) => {
+      if (!runId || !receiptMessageId) return null;
+      const parts = turn?.parts ?? [receiptMessage];
+      const tools = turn?.tools ?? receiptMessage.tools ?? [];
+      const recorded = tools.filter((tool) => !isQuietStep(tool));
+      const ids = new Set(parts.map((part) => part.id));
+      const approvals = activity?.approvals.filter(
+        (approval) =>
+          !!approval.messageId && ids.has(approval.messageId) && approval.status !== "pending",
+      );
+      const historical =
+        botId && activity && refreshApprovals && decideApproval
+          ? parts.map((part) => (
+              <ToolActivity
+                key={part.id}
+                messageId={part.id}
+                conversationId={part.conversationId}
+                runId={runId}
+                botId={botId}
+                messageStatus={part.status}
+                paths={toolPaths}
+                records={part.tools}
+                live={activity.tools}
+                approvals={activity.approvals}
+                approvalContext={approvalContext}
+                inlineApprovals={inlineApprovals}
+                refresh={refreshApprovals}
+                decide={decideApproval}
+                focusToolCallId={focusToolCallId}
+                receiptHistory
+              />
+            ))
+          : undefined;
+      return (
         <RunReceipt
           runId={runId}
           messageId={receiptMessageId}
           embedded={embedded || endCard}
           files={!embedded}
+          attachments={Boolean(turn?.attachments?.length || receiptMessage.attachments?.length)}
           agent={agentFacts}
-          onStoppedChange={onReceiptStoppedChange}
+          onReady={historical ? setReceiptOwnsSteps : undefined}
+          steps={historical}
+          stepCount={recorded.length}
+          failedSteps={recorded.filter((tool) => tool.status === "error").length}
+          focusSteps={!!focusToolCallId}
+          approvalTrail={approvals}
         />
-      ) : null,
-    [runId, receiptMessageId, agentFacts, onReceiptStoppedChange, endCard],
+      );
+    },
+    [
+      runId,
+      receiptMessageId,
+      receiptMessage,
+      turn,
+      botId,
+      activity,
+      refreshApprovals,
+      decideApproval,
+      toolPaths,
+      approvalContext,
+      inlineApprovals,
+      focusToolCallId,
+      endCard,
+      agentFacts,
+    ],
   );
   if (silentWake(message)) return null;
+  if (chatAddition(message)?.state === "cancelled") return null;
   // The restart notice is one model-facing message whose content also lists command ids;
   // the interface shows the event in the current language instead of repeating that raw text.
   if (isBackgroundRestart(message.usage)) {
@@ -289,6 +387,7 @@ export const ChatMessage = memo(function ChatMessage({
           />
           {userFooter}
           {!preview && <MessageTranslation message={message} />}
+          {!preview && <MessageToolbar message={message} name={name ?? ""} />}
         </article>
       </>
     );
@@ -299,6 +398,9 @@ export const ChatMessage = memo(function ChatMessage({
     !Array.isArray(message.usage) &&
     message.usage.imageGeneration === true;
   const imageResults = imageGenerationResults(message.usage);
+  const imageFailure = paidImage || bot?.category === "image";
+  const openRouterKeyFailure =
+    imageFailure && bot?.modelProvider === "openrouter" && message.errorCode === "auth_failed";
   const failureCode = messageFailureCode(message);
   const permissionFailure = failureCode === "permission_denied";
   const providerFailure = failureCode && providerFailureText(message, t);
@@ -320,7 +422,11 @@ export const ChatMessage = memo(function ChatMessage({
   );
   const streaming = message.status === "streaming" && showProgress;
   // Every private chat used to say "Pi is replying", whichever Bot was answering.
-  const generating = generatingLabel ?? t("chat.generating", { name: bot?.name ?? name ?? "Pi" });
+  const speakerName = bot?.name ?? name ?? "Pi";
+  const generating = generatingLabel ?? t("chat.generating", { name: speakerName });
+  const generatingPhase = generatingLabel ?? t("chat.generatingPhase", { name: speakerName });
+  const hasContent = !!message.content.trim();
+  const liveRunActivity = !preview && streaming ? activity?.runActivity : undefined;
   // Maintainers 2026-11-13: a direct chat's split replies read "what I'm about to do", then the steps
   // it ran (the brain keeps steps run before any words in their own message). Groups keep the
   // steps above the reply, which there is one message per turn.
@@ -347,6 +453,7 @@ export const ChatMessage = memo(function ChatMessage({
         decide={decideApproval}
         focusToolCallId={focusToolCallId}
         slim={stepsAfterText}
+        receiptOwnsSteps={receiptOwnsSteps || stepsInTurnReceipt}
       />
     );
   return (
@@ -407,8 +514,8 @@ export const ChatMessage = memo(function ChatMessage({
         )}
         {stepsAfterText && steps}
         <VideoJobCard message={message} readOnly={!!preview} />
-        {!message.content.trim() && streaming && (
-          // Before the first words arrive, the speaker shows a typing pill in its colour.
+        {!hasContent && streaming && (
+          // Before the first words arrive, merge the replying label and live phase into one pill.
           <span
             className={styles.typing}
             data-waiting={waiting || undefined}
@@ -428,7 +535,17 @@ export const ChatMessage = memo(function ChatMessage({
               <i />
               <i />
             </span>
-            {waiting ? t("approval.pending") : generating}
+            {waiting ? (
+              t("approval.pending")
+            ) : liveRunActivity ? (
+              <>
+                <span>{generatingPhase}</span>
+                <span aria-hidden="true">·</span>
+                <RunActivityLine activity={liveRunActivity} inline />
+              </>
+            ) : (
+              generating
+            )}
           </span>
         )}
         {!preview &&
@@ -531,13 +648,22 @@ export const ChatMessage = memo(function ChatMessage({
               receipt={runId ? receipt : undefined}
             />
           ))}
-        {!preview && streaming && activity?.runActivity && (
-          <RunActivityLine activity={activity.runActivity} />
+        {!preview && streaming && hasContent && !waiting && (
+          <LiveActivityLine activity={liveRunActivity} />
         )}
         {answeredOnPhone(message.usage) && (
           <p className={styles.notice}>{t("chat.answeredOnPhone")}</p>
         )}
         {!preview && <MessageTranslation message={message} />}
+        {!preview &&
+          (hasContent ||
+            !!message.attachments?.length ||
+            !!imageResults ||
+            failed ||
+            !turn ||
+            turn.last) && (
+            <MessageToolbar message={message} name={name ?? ""} retryFrom={turn?.origin} />
+          )}
         {background.pending && (
           <p className={styles.notice} role="status">
             {t(background.waiting ? "background.taskWaiting" : "background.continued")}
@@ -546,18 +672,27 @@ export const ChatMessage = memo(function ChatMessage({
         {failed && !background.pending && (
           <Card className={styles.error} role="alert">
             <p>
-              {permissionFailure
-                ? chatPermissionFailureText(message.usage, !!agentFacts, t)
-                : agentProviderKey
-                  ? t(agentProviderKey.key, agentProviderKey.values)
-                  : failureCode === "secrets_unavailable"
-                    ? t(keychainShortKey())
-                    : failureCode === "image_unsupported" && (agentFacts || bot?.kind === "agent")
-                      ? t("errors.agentImageUnsupported", {
-                          agent: agentFacts?.name ?? bot?.name ?? "",
-                        })
-                      : t(`errors.${failureCode ?? "internal"}`)}
+              {codexModelRejected
+                ? t("externalAgents.errors.codexModelRejected", { model: codexModelRejected })
+                : permissionFailure
+                  ? chatPermissionFailureText(message.usage, !!agentFacts, t)
+                  : agentProviderKey
+                    ? t(agentProviderKey.key, agentProviderKey.values)
+                    : failureCode === "secrets_unavailable"
+                      ? t(keychainShortKey())
+                      : failureCode === "image_unsupported" && (agentFacts || bot?.kind === "agent")
+                        ? t("errors.agentImageUnsupported", {
+                            agent: agentFacts?.name ?? bot?.name ?? "",
+                          })
+                        : imageFailure
+                          ? t("media.modelFailure", { reason: t(errorTextKey(failureCode)) })
+                          : t(errorTextKey(failureCode))}
             </p>
+            {agentFacts?.startReason && (
+              <p>{t(`externalAgents.errors.start.${agentFacts.startReason}`)}</p>
+            )}
+            {agentFacts?.notAcp && <p>{t("externalAgents.errors.notAcp")}</p>}
+            {agentFacts?.startStderr && <p className={styles.notice}>{agentFacts.startStderr}</p>}
             {(providerFailure || agentFacts?.errorDetail) && (
               <details className={styles.errorDetails}>
                 <summary>{t("chat.technicalDetails")}</summary>
@@ -586,77 +721,174 @@ export const ChatMessage = memo(function ChatMessage({
                   {t("media.multi.actionLogs")}
                 </Button>
               )}
-              {!preview && bot?.kind === "agent" && failureCode?.startsWith("agent_") && (
-                <Button
-                  variant="secondary"
-                  onClick={() => navigation.openBotPanel(bot.id, "agent", true)}
-                >
-                  {t("externalAgents.profile.settings")}
-                </Button>
-              )}
-              {!preview && (
-                <ModelRecovery message={{ ...message, errorCode: failureCode ?? null }} bot={bot} />
-              )}
-              {(paidImage || bot?.category === "image") &&
-                message.errorCode === "quota_exhausted" && (
-                  <Button variant="secondary" onClick={onModelsSettings}>
-                    {t("chat.changeModel")}
+              {!preview &&
+                !codexModelRejected &&
+                bot?.kind === "agent" &&
+                failureCode?.startsWith("agent_") && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => navigation.openBotPanel(bot.id, "agent", true)}
+                  >
+                    {t("externalAgents.profile.settings")}
                   </Button>
                 )}
-              {!paidImage && failureCode !== "output_limit" && (
+              {!preview && !codexModelRejected && !imageFailure && (
+                <ModelRecovery message={{ ...message, errorCode: failureCode ?? null }} bot={bot} />
+              )}
+              {imageFailure && !openRouterKeyFailure && bot?.category === "image" && (
                 <Button
                   variant="secondary"
-                  loading={retryingKeychain}
-                  disabled={
-                    busy || retryingKeychain || (retry === undefined && !retryAttachments?.length)
-                  }
-                  onClick={() => {
-                    if (failureCode !== "secrets_unavailable") {
-                      onRetry(retry ?? "", retryAttachments);
-                      return;
-                    }
-                    // Clear the brain's thirty-second keychain back-off so an explicit retry asks
-                    // macOS Keychain again immediately instead of failing from the cached refusal.
-                    setRetryingKeychain(true);
-                    void (peer?.call("app.retryKeychain", undefined) ?? Promise.resolve(null))
-                      // An older brain without the method still runs the retry, as before.
-                      .catch(() => null)
-                      .then(() => {
-                        setRetryingKeychain(false);
-                        onRetry(retry ?? "", retryAttachments);
-                      });
-                  }}
+                  onClick={() => navigation.openBotPanel(bot.id, "details", true)}
                 >
-                  {t(
-                    message.errorCode === "quota_exhausted"
-                      ? "chat.retryAfterQuota"
-                      : "common.retry",
-                  )}
+                  {t("media.chooseImageModel")}
                 </Button>
               )}
-              {(message.errorCode === "auth_failed" ||
-                message.errorCode === "claude_subscription_unsupported" ||
-                message.errorCode === "subscription_unsupported") && (
-                <Button variant="ghost" onClick={onCredentialsSettings ?? onModelsSettings}>
-                  {t("chat.checkKey")}
-                </Button>
+              {!preview && codexModelRejected && recoveryBot && (
+                <CodexModelRecovery
+                  botId={recoveryBot}
+                  conversationId={message.conversationId}
+                  rejected={codexModelRejected}
+                  disabled={busy || (retry === undefined && !retryAttachments?.length)}
+                  retry={() => onRetry(retry ?? "", retryAttachments)}
+                  openProfile={() => navigation.openBotPanel(recoveryBot, "agent", true)}
+                />
               )}
-              {message.errorCode === "no_model" && (
-                <Button variant="ghost" onClick={onModelsSettings}>
-                  {t("chat.goToSettings")}
-                </Button>
-              )}
-              {message.errorCode === "workplace_unavailable" && onWorkplaceSettings && (
-                <Button variant="ghost" onClick={onWorkplaceSettings}>
-                  {t("chat.openWorkplace")}
-                </Button>
-              )}
+              {!codexModelRejected &&
+                !paidImage &&
+                (!failureCode || !NON_RETRYABLE_ERROR_CODES.has(failureCode)) && (
+                  <Button
+                    variant="secondary"
+                    loading={retryingKeychain}
+                    disabled={
+                      busy || retryingKeychain || (retry === undefined && !retryAttachments?.length)
+                    }
+                    onClick={() => {
+                      if (failureCode !== "secrets_unavailable") {
+                        onRetry(retry ?? "", retryAttachments);
+                        return;
+                      }
+                      // Clear the brain's thirty-second keychain back-off so an explicit retry asks
+                      // macOS Keychain again immediately instead of failing from the cached refusal.
+                      setRetryingKeychain(true);
+                      void (peer?.call("app.retryKeychain", undefined) ?? Promise.resolve(null))
+                        // An older brain without the method still runs the retry, as before.
+                        .catch(() => null)
+                        .then(() => {
+                          setRetryingKeychain(false);
+                          onRetry(retry ?? "", retryAttachments);
+                        });
+                    }}
+                  >
+                    {t(retryLabel ?? "common.retry")}
+                  </Button>
+                )}
+              {(() => {
+                const spec = errorActionSpec(failureCode);
+                const actions = new Set([spec.primaryAction, spec.secondaryAction].filter(Boolean));
+                return (
+                  <>
+                    {!preview && !permissionFailure && actions.has("open_permissions") && (
+                      <Button
+                        variant="ghost"
+                        onClick={() =>
+                          navigation.openAudit(message.botId ?? botId, imageActor?.groupId)
+                        }
+                      >
+                        {t(ERROR_ACTION_LABELS.open_permissions)}
+                      </Button>
+                    )}
+                    {(actions.has("open_credentials") ||
+                      message.errorCode === "auth_failed" ||
+                      message.errorCode === "claude_subscription_unsupported" ||
+                      message.errorCode === "subscription_unsupported") && (
+                      <Button variant="ghost" onClick={onCredentialsSettings ?? onModelsSettings}>
+                        {t(openRouterKeyFailure ? "media.checkOpenRouterKey" : "chat.checkKey")}
+                      </Button>
+                    )}
+                    {actions.has("open_network") && (
+                      <Button
+                        variant="ghost"
+                        onClick={() => navigation.openSettings("dataNetwork", "network-proxy")}
+                      >
+                        {t(ERROR_ACTION_LABELS.open_network)}
+                      </Button>
+                    )}
+                    {actions.has("open_remote") && (
+                      <Button variant="ghost" onClick={() => navigation.openSettings("remote")}>
+                        {t(ERROR_ACTION_LABELS.open_remote)}
+                      </Button>
+                    )}
+                    {actions.has("open_workplace") && onWorkplaceSettings && (
+                      <Button variant="ghost" onClick={onWorkplaceSettings}>
+                        {t("chat.openWorkplace")}
+                      </Button>
+                    )}
+                    {message.errorCode === "no_model" && !imageFailure && (
+                      <Button variant="ghost" onClick={onModelsSettings}>
+                        {t("chat.goToSettings")}
+                      </Button>
+                    )}
+                    {!preview &&
+                      actions.has("new_topic") &&
+                      (message.botId ?? botId) &&
+                      !imageActor?.groupId && (
+                        <Button
+                          variant="ghost"
+                          onClick={() =>
+                            navigation.navigate({
+                              name: "chat",
+                              botId: message.botId ?? botId,
+                              draftId: crypto.randomUUID(),
+                            })
+                          }
+                        >
+                          {t(ERROR_ACTION_LABELS.new_topic)}
+                        </Button>
+                      )}
+                    {!preview &&
+                      spec.primaryAction === "export_logs" &&
+                      typeof window.pibot?.exportLogs === "function" && (
+                        <Button variant="ghost" onClick={() => void window.pibot.exportLogs()}>
+                          {t(ERROR_ACTION_LABELS.export_logs)}
+                        </Button>
+                      )}
+                  </>
+                );
+              })()}
             </div>
             {!heading &&
-              failureCode !== "output_limit" &&
+              !codexModelRejected &&
+              !paidImage &&
+              (!failureCode || !NON_RETRYABLE_ERROR_CODES.has(failureCode)) &&
               retry === undefined &&
               !retryAttachments?.length && (
-                <span className={styles.notice}>{t("chat.retryNeedsHistory")}</span>
+                <div className={styles.actions}>
+                  <span className={styles.notice}>{t("chat.retryNeedsHistory")}</span>
+                  <Button
+                    variant="ghost"
+                    onClick={(event) => {
+                      if (turn?.origin?.id && navigation.view.name === "chat") {
+                        navigation.navigate({
+                          ...navigation.view,
+                          focus: { messageId: turn.origin.id },
+                        });
+                        return;
+                      }
+                      const scroller =
+                        event.currentTarget.closest<HTMLElement>("[data-sandbox-scope]");
+                      if (!scroller) return;
+                      scroller.scrollTo({
+                        top: 0,
+                        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+                          ? "instant"
+                          : "smooth",
+                      });
+                      scroller.querySelector<HTMLButtonElement>("[data-load-earlier]")?.click();
+                    }}
+                  >
+                    {t("chat.jumpToOrigin")}
+                  </Button>
+                </div>
               )}
           </Card>
         )}
@@ -665,20 +897,21 @@ export const ChatMessage = memo(function ChatMessage({
           (interrupted ? (
             !preview && <InterruptedRecovery message={message} botId={message.botId ?? botId} />
           ) : (
-            // A reply the user stopped reads as a band carrying its model action.
+            // A reply the user stopped says so and offers to go on; a group stop keeps its cause.
             <div className={`${styles.band} ${styles.stoppedBand}`} data-tone="warn">
               <span className={styles.notice}>
                 {runErrorText(stoppedGroupCause, t) ??
                   t(
                     // Only say text was kept when there is some (a stop before any words keeps none).
-                    !message.content.trim()
-                      ? "chat.stoppedEmpty"
-                      : !preview && stoppedReceiptMessage === message.id
-                        ? "chat.stoppedPreserved"
-                        : "chat.stopped",
+                    !message.content.trim() ? "chat.stoppedEmpty" : "chat.stoppedByYou",
                   )}
               </span>
-              {!preview && <ModelRecovery message={message} bot={bot} />}
+              {!preview &&
+                (imageActor?.groupId || heading ? (
+                  <ModelRecovery message={message} bot={bot} />
+                ) : (
+                  <StoppedContinue message={message} bot={bot} />
+                ))}
             </div>
           ))}
         {footer}

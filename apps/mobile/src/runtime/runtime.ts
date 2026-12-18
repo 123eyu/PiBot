@@ -5,12 +5,18 @@ import {
   type MethodParams,
   type MethodResults,
   Methods,
+  type PhoneControlDeviceMethod,
+  type PhoneControlStopReason,
+  type PhoneDataMethod,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
 import { z } from "zod";
 import { scopeTarget } from "../features/chat/controls/scope.ts";
 import { CachedConversationsSchema } from "../features/conversations/model.ts";
+import type { IosShortcutsBridge } from "../features/phone-control/ios-shortcuts.ts";
+import type { PhoneControlNative, PhoneControlStatus } from "../features/phone-control/native.ts";
+import { phoneControlHandler } from "../features/phone-control/serve.ts";
 import { appendPhoneDataLog, readPhoneDataPrefs } from "../features/phone-data/prefs.ts";
 import {
   type PhoneDataDeps,
@@ -28,7 +34,7 @@ import {
   StoredTopicsSchema,
   storeKeys,
 } from "../storage/phone-store.ts";
-import type { MobileStorage } from "../storage/state.ts";
+import { MAX_COMPUTERS, type MobileStorage } from "../storage/state.ts";
 import { ComputerSchema, PendingSchema } from "../storage/types.ts";
 import { reportLinkEvent } from "../transport/diagnostics.ts";
 import { createLenient } from "../transport/lenient.ts";
@@ -95,8 +101,15 @@ export interface MobileSnapshot extends SessionState {
    * the background. Off by default; on-demand push wake is the default (follow-up task).
    */
   keepConnected: boolean;
+  /** True while a Bot is actively operating this phone (shows the in-app banner with Stop). */
+  phoneControlActive: boolean;
+  /** The person stopped Bots on this phone; the banner offers "Continue" until a Bot resumes. */
+  phoneControlStopped: boolean;
 }
 const KEEP_CONNECTED_KEY = "app:keepConnected";
+const STOPPED_BANNER_MS = 2 * 60_000;
+/** A little longer than the phone lets a pause last (PibotAccessibilityService). */
+const PAUSE_LINK_MS = 11 * 60_000;
 /** Chats whose topic and messages are read into memory at start (the top of the chat list). */
 const WARM_CHATS = 8;
 // Proposal 5: 已送达 stays until the thread's history carries the message (the thread hides it
@@ -132,26 +145,43 @@ export interface LinkService {
 }
 /**
  * Calls / notifications follow native support and the local switch (system permission is
- * checked at read time). Accessibility (phone.ui) and Shizuku (phone.shell) have no operation
- * contract yet, so they stay unsupported whatever is saved or granted.
+ * checked at read time). Accessibility (`phone.ui`) reports Android support, local switch and
+ * Accessibility service state; iOS reports `unsupported_platform`. Shizuku (`phone.shell`) has
+ * no operation contract yet.
  */
 function androidCapability(
   id: (typeof ANDROID_PHONE_CAPABILITIES)[number]["id"],
   version: number,
   key: (typeof ANDROID_PHONE_CAPABILITIES)[number]["key"],
   platform: "ios" | "android",
-  support: { calls: boolean; notifications: boolean },
-  prefs: { calls: boolean; notifications: boolean },
+  support: { calls: boolean; notifications: boolean; ui?: PhoneControlStatus },
+  prefs: { calls: boolean; notifications: boolean; ui: boolean },
 ) {
   if (platform !== "android")
     return { id, version, availability: "unsupported" as const, reason: "unsupported_platform" };
-  if (key === "ui" || key === "shell")
+  if (key === "shell")
     return {
       id,
       version,
       availability: "unsupported" as const,
       reason: "operation_contract_pending",
     };
+  if (key === "ui") {
+    if (!support.ui?.supported)
+      return {
+        id,
+        version,
+        availability: "unsupported" as const,
+        reason: "native_adapter_missing",
+      };
+    if (!prefs.ui) return { id, version, availability: "local_switch_off" as const };
+    return {
+      id,
+      version,
+      availability: "available" as const,
+      ...(!support.ui.accessibilityEnabled ? { reason: "accessibility_off" } : {}),
+    };
+  }
   if (!support[key])
     return { id, version, availability: "unsupported" as const, reason: "native_adapter_missing" };
   return {
@@ -163,12 +193,15 @@ function androidCapability(
 /** This phone's data sources; absent ones answer "unsupported". */
 export interface PhoneDataNative {
   readPages?: PhoneDataDeps["readPages"];
+  phoneControl?: PhoneControlNative;
   appVersion?: string;
   platform: "ios" | "android";
   media?: PhoneMediaSource;
   sms?: PhoneSmsSource;
   /** iPhone: SMS codes handed over by the owner's Shortcuts automation. */
   smsShortcut?: SmsShortcutInbox;
+  /** iPhone: fixed-action bridge over Apple Shortcuts x-callback-url. */
+  iosShortcuts?: IosShortcutsBridge;
 }
 /** The link went away under the call; nothing about the message itself. */
 function linkLost(error: unknown) {
@@ -226,6 +259,8 @@ export class MobileRuntime {
     phoneDataRevision: 0,
     skipped: 0,
     keepConnected: false,
+    phoneControlActive: false,
+    phoneControlStopped: false,
     status: "offline",
     peer: null,
   };
@@ -237,6 +272,8 @@ export class MobileRuntime {
   private flushAgain = false;
   private candidate?: PairResult;
   private foreground = true;
+  /** Selected computer has Android Accessibility actions enabled; keeps the link alive in background. */
+  private phoneControlUiEnabled = false;
   private disposed = false;
   private wakeUntil = 0;
   private wakeWork?: Promise<void>;
@@ -385,7 +422,9 @@ export class MobileRuntime {
         computerId,
         version: answer.version,
         level: answer.phoneCompat,
+        preflightSelection: answer.phonePreflightSelection,
         platform: answer.platform,
+        showRunReceipts: answer.showRunReceipts,
       };
     } catch {
       if (current.signal.aborted) return;
@@ -400,25 +439,182 @@ export class MobileRuntime {
    * the link ends after it) with this computer's switches, and tells it which are on.
    */
   private connected(computer: Computer, connection: LinkConnection, signal: AbortSignal) {
-    const handler = phoneDataHandler({
+    const dataHandler = phoneDataHandler({
       ...this.phone,
       prefs: () => readPhoneDataPrefs(this.storage.data, computer.id),
       localRevoked: () => this.localSwitches(computer.id),
       log: (entry) => appendPhoneDataLog(this.storage.data, computer.id, entry),
     });
-    const off = connection.serve(async (...args) => {
+    const control = phoneControlHandler({
+      platform: this.phone.platform,
+      native: this.phone.phoneControl,
+      iosShortcuts: this.phone.iosShortcuts,
+      prefs: () => readPhoneDataPrefs(this.storage.data, computer.id),
+      localRevoked: () => this.localSwitches(computer.id),
+      onOperatingChange: (active) => {
+        // A Bot operating again means the phone accepted a new run: the earlier Stop is over.
+        if (active) {
+          this.showStopped(false);
+          clearTimeout(this.backgroundTimer);
+          this.backgroundTimer = undefined;
+        }
+        if (this.state.phoneControlActive !== active) this.patch({ phoneControlActive: active });
+        if (active && this.linkService) {
+          this.wakeUntil = Math.max(this.wakeUntil, Date.now() + 60_000);
+          this.syncService();
+        }
+      },
+      log: (entry) => appendPhoneDataLog(this.storage.data, computer.id, entry),
+    });
+    void this.sendPause();
+    const offStopped = this.phone.phoneControl?.onStopped((reason) => {
+      this.phonePause = undefined;
+      this.patch({ phoneControlActive: false });
+      this.showStopped(reason !== "disabled");
+      void connection
+        .notifyPhoneControlStopped?.(reason, AbortSignal.any([signal, AbortSignal.timeout(5_000)]))
+        .catch(() => {
+          // Best-effort notice to the computer; the next call also sees the native stop latch.
+        });
+    });
+    const off = connection.serve(async (method, params, requestSignal) => {
       this.wakeReads++;
       try {
-        return await handler(...args);
+        if (method.startsWith("phoneControl.")) {
+          return await control.handle(method as PhoneControlDeviceMethod, params, requestSignal);
+        }
+        return await dataHandler(method as PhoneDataMethod, params, requestSignal);
       } finally {
         this.wakeReads--;
-        if (this.wakeUntil) this.wakeUntil = Date.now() + 60_000;
+        if (this.wakeUntil) this.wakeUntil = Math.max(this.wakeUntil, Date.now() + 60_000);
       }
     });
     void this.reportPhoneData(computer.id, connection, signal);
     // The computer keeps the last state per phone across sessions; say where this one starts.
     this.sendForeground(connection, signal);
-    return off;
+    return () => {
+      off();
+      offStopped?.();
+      control.dispose();
+      void this.phone.phoneControl?.stop("done").catch(() => undefined);
+    };
+  }
+  /** The last pause or Continue the computer has not confirmed yet, or a pause still on. */
+  private phonePause?: boolean;
+  private offPhonePaused?: () => void;
+  /**
+   * The person took the phone in hand, or handed it back. While they use it the link stays up, or
+   * their Continue could not reach the waiting Bot.
+   */
+  private phoneControlPaused(paused: boolean) {
+    this.phonePause = paused;
+    if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
+    if (paused && this.linkService) {
+      this.wakeUntil = Math.max(this.wakeUntil, Date.now() + PAUSE_LINK_MS);
+      this.syncService();
+    }
+    void this.sendPause();
+  }
+  /** Also sent by each new connection: the link may have dropped while the person used the phone. */
+  private async sendPause() {
+    const paused = this.phonePause;
+    if (paused === undefined) return;
+    let current: ReturnType<MobileSession["current"]>;
+    try {
+      current = this.session.current();
+    } catch {
+      return; // Offline: the next connection sends it.
+    }
+    const within = () => AbortSignal.any([current.signal, AbortSignal.timeout(5_000)]);
+    try {
+      await current.connection.notifyPhoneControlPaused?.(paused, within());
+      if (!paused && this.phonePause === false) this.phonePause = undefined;
+    } catch {
+      if (!paused || current.signal.aborted) return;
+      // An older computer cannot wait: it gets the stop it knows.
+      await current.connection.notifyPhoneControlStopped?.("user_touch", within()).catch(() => {
+        // The next call meets the phone's own latch.
+      });
+    }
+  }
+  /** Whether the person is at the computer; unknown (offline, older computer) counts as no. */
+  private async personAtComputer() {
+    try {
+      const { connection, signal } = this.session.current();
+      return (
+        (await connection.personAtComputer?.(
+          AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
+        )) === true
+      );
+    } catch {
+      return false;
+    }
+  }
+  /** Immediately stops any active Bot phone control and notifies the paired computer. */
+  async stopPhoneControl(reason: PhoneControlStopReason = "user_stop") {
+    this.patch({ phoneControlActive: false });
+    this.showStopped(reason !== "disabled");
+    await this.phone.phoneControl?.stop(reason).catch(() => undefined);
+    try {
+      const { connection, signal } = this.session.current();
+      await connection.notifyPhoneControlStopped?.(
+        reason,
+        AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+      );
+    } catch {
+      // Offline or older computer; the local stop already took effect.
+    }
+  }
+  /** "Continue" on the phone: the person lets the stopped Bot run go on. */
+  async resumePhoneControl() {
+    this.showStopped(false);
+    await this.phone.phoneControl?.resume().catch(() => undefined);
+  }
+  private stoppedTimer?: ReturnType<typeof setTimeout>;
+  /** The "stopped · Continue" banner; it leaves on its own after a while (the Stop stays). */
+  private showStopped(on: boolean) {
+    clearTimeout(this.stoppedTimer);
+    this.stoppedTimer = on
+      ? setTimeout(() => {
+          this.stoppedTimer = undefined;
+          if (this.state.phoneControlStopped) this.patch({ phoneControlStopped: false });
+        }, STOPPED_BANNER_MS)
+      : undefined;
+    if (this.state.phoneControlStopped !== on) this.patch({ phoneControlStopped: on });
+  }
+  /**
+   * A phone-control approval arrived while a Bot operates this phone: hide the operating banner
+   * and, when `openCard` is true (high-risk commitment approvals), bring the card to the front.
+   * Ordinary per-round approvals only pause the operating banner so desktop-initiated runs do not
+   * hijack the phone screen. Someone at the computer answers there, so the phone stays as it is.
+   * Says whether the card opened, or why not.
+   */
+  async pausePhoneControlForApproval(approvalId: string, openCard = true) {
+    if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
+    const pc = this.phone.phoneControl;
+    await pc?.stop("approval_pending").catch(() => undefined);
+    if (!openCard) return "not_needed" as const;
+    if (await this.personAtComputer()) return "at_computer" as const;
+    if (this.foreground || !pc) return "failed" as const;
+    return (await pc.showApproval(approvalId)) ? ("opened" as const) : ("failed" as const);
+  }
+  /**
+   * One Android Accessibility service serves every paired computer: it stays on while any of
+   * them has "Let Bots operate this phone" on, and is turned off when none has (also when the person
+   * enabled it in Android Settings without turning a switch on).
+   */
+  async syncAccessibilityService(justEnabled = false) {
+    const pc = this.phone.phoneControl;
+    if (this.phone.platform !== "android" || !pc || this.disposed) return;
+    const devices = await this.storage.computers();
+    for (const device of devices)
+      if ((await readPhoneDataPrefs(this.storage.data, device.id)).ui) return;
+    const status = await pc.status();
+    if (!status.accessibilityEnabled) return;
+    if (this.state.phoneControlActive) this.patch({ phoneControlActive: false });
+    await pc.disableAccessibilityService(
+      justEnabled ? { page: devices.length ? "phone-data" : "" } : undefined,
+    );
   }
   /** `serviceStarted`: the push handler already started the short service; this run owns it. */
   wake(id: string, signal: AbortSignal, serviceStarted = false) {
@@ -558,6 +754,10 @@ export class MobileRuntime {
    * only lets it start in the foreground; updates and the stop work from the background too.
    */
   private offServiceTick?: () => void;
+  private offServiceConnected?: () => void;
+  private get keepLinkInBackground() {
+    return this.state.keepConnected || this.phoneControlUiEnabled;
+  }
   private syncService() {
     const service = this.linkService;
     if (!service) return;
@@ -568,7 +768,7 @@ export class MobileRuntime {
       device && !this.disposed
         ? Date.now() < this.wakeUntil
           ? ("wake" as const)
-          : this.state.keepConnected && this.session.running()
+          : this.keepLinkInBackground && this.session.running()
             ? this.state.status === "online"
               ? ("online" as const)
               : ("reconnecting" as const)
@@ -596,11 +796,18 @@ export class MobileRuntime {
           if (this.disposed) return;
           this.serviceKey = this.serviceOn ? key : undefined;
           this.session.setNativeClock(
-            this.serviceOn && !this.foreground && this.state.keepConnected,
+            this.serviceOn &&
+              !this.foreground &&
+              (this.keepLinkInBackground || Date.now() < this.wakeUntil),
           );
           if (this.serviceOn)
             this.offServiceTick = service.onTick?.(() => {
-              if (!this.disposed && !this.foreground && this.serviceOn && this.state.keepConnected)
+              if (
+                !this.disposed &&
+                !this.foreground &&
+                this.serviceOn &&
+                (this.keepLinkInBackground || Date.now() < this.wakeUntil)
+              )
                 this.session.backgroundTick();
             });
           reportLinkEvent(this.serviceOn ? "service_started" : "service_refused");
@@ -623,13 +830,26 @@ export class MobileRuntime {
   // object is no key). A newer report — a switch change or a new session — supersedes older ones
   // still waiting on prefs or the native probe, so a stale manifest is never sent after it.
   private readonly reportGenerations = new Map<string, number>();
-  private async reportPhoneData(id: string, connection: LinkConnection, signal: AbortSignal) {
+  private reported?: { connection: LinkConnection; content: string };
+  private async reportPhoneData(
+    id: string,
+    connection: LinkConnection,
+    signal: AbortSignal,
+    changedOnly = false,
+  ) {
     const generation = (this.reportGenerations.get(id) ?? 0) + 1;
     this.reportGenerations.set(id, generation);
     const latest = () => !signal.aborted && this.reportGenerations.get(id) === generation;
     try {
       const prefs = await readPhoneDataPrefs(this.storage.data, id);
       if (!latest()) return;
+      if (id === this.state.selectedId) {
+        const nextUi = this.phone.platform === "android" && prefs.ui === true;
+        if (this.phoneControlUiEnabled !== nextUi) {
+          this.phoneControlUiEnabled = nextUi;
+          this.syncService();
+        }
+      }
       // A probe failure must not withhold the whole manifest: it only reports that kind unsupported.
       const supported = (kind: "calls" | "notifications") =>
         this.phone.platform === "android" && this.phone.readPages
@@ -639,49 +859,64 @@ export class MobileRuntime {
       if (!latest()) return;
       const notifications = await supported("notifications");
       if (!latest()) return;
-      const support = { calls, notifications };
+      const ui =
+        this.phone.platform === "android" && this.phone.phoneControl
+          ? await this.phone.phoneControl.status(signal).catch(() => undefined)
+          : undefined;
+      if (!latest()) return;
+      const support = { calls, notifications, ...(ui ? { ui } : {}) };
+      const state = {
+        ...(connection.supportsEndpointCapabilities?.()
+          ? {
+              manifest: {
+                endpointKind: "phone" as const,
+                platform: this.phone.platform,
+                appVersion: this.phone.appVersion ?? "unknown",
+                capabilities: [
+                  ...ANDROID_PHONE_CAPABILITIES.map(({ id, version, key }) =>
+                    androidCapability(id, version, key, this.phone.platform, support, prefs),
+                  ),
+                  {
+                    id: "phone.media",
+                    version: 1,
+                    availability: !this.phone.media
+                      ? ("unsupported" as const)
+                      : prefs.media
+                        ? ("available" as const)
+                        : ("local_switch_off" as const),
+                  },
+                  {
+                    id: "phone.sms",
+                    version: 1,
+                    availability: !(this.phone.platform === "android"
+                      ? this.phone.sms
+                      : this.phone.smsShortcut)
+                      ? ("unsupported" as const)
+                      : prefs.smsCode
+                        ? ("available" as const)
+                        : ("local_switch_off" as const),
+                  },
+                ],
+              },
+            }
+          : {}),
+        platform: this.phone.platform,
+        media: prefs.media,
+        smsCode: prefs.smsCode && this.phone.platform === "android",
+      };
+      const content = JSON.stringify(state);
+      // Sending the same state again would make the computer check its grants anew mid-task.
+      if (
+        changedOnly &&
+        this.reported?.connection === connection &&
+        this.reported.content === content
+      )
+        return;
       await connection.reportPhoneData(
-        {
-          ...(connection.supportsEndpointCapabilities?.()
-            ? {
-                manifest: {
-                  endpointKind: "phone" as const,
-                  platform: this.phone.platform,
-                  appVersion: this.phone.appVersion ?? "unknown",
-                  capabilities: [
-                    ...ANDROID_PHONE_CAPABILITIES.map(({ id, version, key }) =>
-                      androidCapability(id, version, key, this.phone.platform, support, prefs),
-                    ),
-                    {
-                      id: "phone.media",
-                      version: 1,
-                      availability: !this.phone.media
-                        ? ("unsupported" as const)
-                        : prefs.media
-                          ? ("available" as const)
-                          : ("local_switch_off" as const),
-                    },
-                    {
-                      id: "phone.sms",
-                      version: 1,
-                      availability: !(this.phone.platform === "android"
-                        ? this.phone.sms
-                        : this.phone.smsShortcut)
-                        ? ("unsupported" as const)
-                        : prefs.smsCode
-                          ? ("available" as const)
-                          : ("local_switch_off" as const),
-                    },
-                  ],
-                },
-              }
-            : {}),
-          platform: this.phone.platform,
-          media: prefs.media,
-          smsCode: prefs.smsCode && this.phone.platform === "android",
-        },
+        state,
         AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
       );
+      this.reported = { connection, content };
     } catch {
       // Modern sessions remain denied without an accepted enabled list; retry on reconnect or switch change.
     }
@@ -705,11 +940,29 @@ export class MobileRuntime {
     // The transport is invalidated too, without waiting for the new manifest's native probe.
     this.localRevocations.get(computerId)?.abort();
     this.localRevocations.delete(computerId);
+    void this.syncAccessibilityService().catch(() => {
+      // Storage or the native module is unavailable now; the next start or foreground retries.
+    });
     if (computerId !== this.state.selectedId || this.state.status !== "online") return;
     try {
+      this.session.current().connection.invalidatePhoneReads?.();
+      // Reads stay refused until the computer answers a new report, even an identical one.
+      this.reported = undefined;
+    } catch {
+      // Went offline meanwhile; the next session starts without old reads.
+    }
+    this.reportPhoneDataNow(false);
+  }
+  /**
+   * What this phone offers may have changed without a switch here: the person turned Accessibility
+   * or another access on or off in Android Settings, and the computer still shows the old state.
+   */
+  private reportPhoneDataNow(changedOnly = true) {
+    const id = this.state.selectedId;
+    if (!id || this.state.status !== "online") return;
+    try {
       const { connection, signal } = this.session.current();
-      connection.invalidatePhoneReads?.();
-      void this.reportPhoneData(computerId, connection, signal);
+      void this.reportPhoneData(id, connection, signal, changedOnly);
     } catch {
       // Went offline meanwhile; the next session reports on connect.
     }
@@ -742,6 +995,18 @@ export class MobileRuntime {
       devices,
       ready: true,
       keepConnected: !!this.linkService && keepConnected === true,
+    });
+    this.offPhonePaused ??= this.phone.phoneControl?.onPaused((paused) =>
+      this.phoneControlPaused(paused),
+    );
+    this.offServiceConnected ??= this.phone.phoneControl?.onServiceConnected(() => {
+      this.reportPhoneDataNow();
+      void this.syncAccessibilityService(true).catch(() => {
+        // Retried on the next foreground or switch change.
+      });
+    });
+    void this.syncAccessibilityService().catch(() => {
+      // Retried on the next foreground or switch change.
     });
     if (devices[0]) await this.select(devices[0].id);
     // Defer stale share-file cleanup off the cold-start paint path so cached screens open first.
@@ -850,7 +1115,9 @@ export class MobileRuntime {
   setForeground(active: boolean) {
     if (this.foreground === active) return Promise.resolve();
     this.foreground = active;
-    this.session.setNativeClock(!active && this.serviceOn && this.state.keepConnected);
+    this.session.setNativeClock(
+      !active && this.serviceOn && (this.keepLinkInBackground || Date.now() < this.wakeUntil),
+    );
     this.reportForeground();
     if (!active && this.backgroundGraceMs <= 0) {
       this.cancelPair();
@@ -882,6 +1149,11 @@ export class MobileRuntime {
     this.openMetrics.markReadable(true);
     if (this.state.status === "online") this.openMetrics.markUsable();
     this.syncService();
+    this.reportPhoneDataNow();
+    // Back from Android Settings, where the person may have enabled the service directly.
+    void this.syncAccessibilityService().catch(() => {
+      // Retried on the next foreground or switch change.
+    });
     return this.serial(async () => {
       if (this.disposed) return;
       // Still linked (or retrying) after the background: probe a link that reads online (the OS
@@ -904,6 +1176,9 @@ export class MobileRuntime {
   }
   async preparePair(qr: string, name: string) {
     this.cancelPair();
+    // Before the computer is contacted: it would list this phone as paired although the phone has
+    // no room left to save it.
+    if (this.state.devices.length >= MAX_COMPUTERS) throw new Error("device_limit");
     if (
       !this.foreground ||
       qr.length > 8192 ||
@@ -1001,10 +1276,15 @@ export class MobileRuntime {
       throw new Error("offline");
     }
     const { peer, signal: sessionSignal } = this.session.current();
-    return peer.call(method, params, {
-      signal: AbortSignal.any([sessionSignal, ...(signal ? [signal] : [])]),
-      timeoutMs,
-    }) as Promise<MethodResults[K]>;
+    try {
+      return (await peer.call(method, params, {
+        signal: AbortSignal.any([sessionSignal, ...(signal ? [signal] : [])]),
+        timeoutMs,
+      })) as MethodResults[K];
+    } catch (error) {
+      if (error instanceof RpcError && error.code === RpcErrorCodes.timeout) this.session.verify();
+      throw error;
+    }
   }
   /**
    * Runs one bounded RPC sequence against a paired computer even when invoked from a headless
@@ -1070,7 +1350,7 @@ export class MobileRuntime {
         startedHere &&
         !this.disposed &&
         !this.foreground &&
-        !this.state.keepConnected &&
+        !this.keepLinkInBackground &&
         Date.now() >= this.wakeUntil
       ) {
         await this.session.stop(true).catch(() => undefined);
@@ -1345,7 +1625,7 @@ export class MobileRuntime {
       registered &&
         !!this.linkService &&
         token !== null &&
-        (prefs.media || prefs.smsCode || prefs.calls || prefs.notifications),
+        (prefs.media || prefs.smsCode || prefs.calls || prefs.notifications || prefs.ui),
     );
     this.pushWakeDirty.delete(computerId);
   }
@@ -1373,9 +1653,16 @@ export class MobileRuntime {
   }
   private async stop() {
     this.disposed = true;
+    await this.phone.phoneControl?.stop("done").catch(() => undefined);
     this.phone.smsShortcut?.dispose();
+    this.phone.iosShortcuts?.dispose();
     this.offServiceTick?.();
     this.offServiceTick = undefined;
+    this.offServiceConnected?.();
+    this.offServiceConnected = undefined;
+    this.offPhonePaused?.();
+    this.offPhonePaused = undefined;
+    clearTimeout(this.stoppedTimer);
     clearTimeout(this.backgroundTimer);
     this.cancelPair();
     await this.session.stop();

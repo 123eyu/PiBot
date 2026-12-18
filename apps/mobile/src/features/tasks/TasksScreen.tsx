@@ -1,21 +1,23 @@
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
 import type { MobileKey } from "../../i18n/messages.ts";
 import { useLinkState, useText } from "../../runtime/context.tsx";
 import { useColors } from "../../theme/use-theme.ts";
-import { ErrorLine, FootNote, SectionTitle } from "../../ui/controls.tsx";
+import { Button, ErrorLine, FootNote, SectionTitle } from "../../ui/controls.tsx";
 import { HeaderPill, OfflineBanner, TabHeader } from "../../ui/headers.tsx";
-import { StatRow } from "../../ui/stats.tsx";
+import { Sheet, SheetText, SheetTitle } from "../../ui/sheet.tsx";
 import { useTabBarInset } from "../../ui/tab-bar.tsx";
 import { useToast } from "../../ui/toast.tsx";
-import { useApprovals } from "../approvals/approvals-context.tsx";
-import { latestFinished, routineCounts, routineRuns } from "./counts.ts";
+import { useConversations } from "../conversations/conversations-context.tsx";
+import { routineRuns } from "./counts.ts";
 import { FallbackTasks } from "./FallbackTasks.tsx";
 import type { RoutineRun } from "./pages.ts";
 import { RoutinesSection } from "./RoutinesSection.tsx";
 import { RoutineRow, Rows } from "./TaskRows.tsx";
 import { useTaskCenter } from "./tasks-context.tsx";
 
+/** Routines tab: clean schedule list with per-routine toggles, weekly savings and pause controls. */
 export function TasksScreen() {
   const colors = useColors(),
     t = useText(),
@@ -23,15 +25,21 @@ export function TasksScreen() {
     router = useRouter(),
     mobile = useLinkState(),
     tasks = useTaskCenter(),
-    tabInset = useTabBarInset(),
-    approvals = useApprovals();
+    conversations = useConversations(),
+    tabInset = useTabBarInset();
+  const [pauseOpen, setPauseOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const online = mobile.status === "online";
   const disabled = !online || tasks.write.busy;
   const center = tasks.center;
   const routines = routineRuns(center);
+  const paused = !!center?.pausedUntil && Date.parse(center.pausedUntil) > Date.now();
+  const routineCount = center?.routineList?.length ?? center?.checkRoutines?.length ?? 0;
+
   const act = async (work: Promise<unknown>, message: MobileKey) => {
     if ((await work) !== undefined) toast(t(message));
   };
+
   const routineRow = (run: RoutineRun) => (
     <RoutineRow
       run={run}
@@ -42,26 +50,43 @@ export function TasksScreen() {
       }
     />
   );
+
   const error = tasks.write.error ?? tasks.action.error;
-  const counts = routineCounts(center, approvals.waiting);
+  const subtitle = paused
+    ? t("routinesSubtitlePaused")
+    : routineCount > 0
+      ? t(routineCount === 1 ? "routinesSubtitle.one" : "routinesSubtitle", {
+          count: routineCount,
+        })
+      : t("routinesSubtitleEmpty");
+  const mainBot =
+    conversations.rows.find((row) => row.kind === "bot" && row.main) ??
+    conversations.rows.find((row) => row.kind === "bot");
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <TabHeader
         title={t("tasks")}
         tab="tasks"
+        subtitle={subtitle}
         actions={
-          // The computer's run records, read-only, last 3 days.
-          <HeaderPill icon="audit" title={t("records")} onPress={() => router.push("/records")} />
+          <>
+            <HeaderPill
+              icon={paused ? "play" : "pause"}
+              label={t(paused ? "resumeAll" : "pauseAll")}
+              disabled={disabled}
+              onPress={() =>
+                paused ? void act(tasks.resume(), "resumedAllToast") : setPauseOpen(true)
+              }
+            />
+            <HeaderPill
+              icon="plus"
+              label={t("routinesAddTitle")}
+              onPress={() => setAddOpen(true)}
+            />
+          </>
         }
-      >
-        <StatRow
-          stats={[
-            { label: t("summaryRunning"), value: counts.working },
-            { label: t("summaryWaiting"), value: counts.waiting, warn: true },
-            { label: t("summaryDone"), value: counts.doneToday },
-          ]}
-        />
-      </TabHeader>
+      />
       <ScrollView
         contentContainerStyle={{ paddingBottom: tabInset }}
         refreshControl={
@@ -73,30 +98,50 @@ export function TasksScreen() {
         }
       >
         {!online && (
-          <View style={{ marginHorizontal: 16, marginTop: 2 }}>
+          <View style={{ marginHorizontal: 16, marginTop: 2, marginBottom: 8 }}>
             <OfflineBanner text={t("tasksOffline")} />
           </View>
         )}
         <ErrorLine text={error && t(error)} />
-        {/* Counts live in the section title, as on the desktop task panel. */}
-        <SectionTitle title={t("sectionActiveCount", { count: routines.active.length })} />
-        <Rows
-          rows={routines.active}
-          empty={t(tasks.loading ? "loading" : "noActive")}
-          keyOf={(run) => run.id}
-          render={routineRow}
+        {routines.active.length > 0 && (
+          <>
+            <SectionTitle title={t("sectionActiveCount", { count: routines.active.length })} />
+            <Rows
+              rows={routines.active}
+              empty={t("noActive")}
+              keyOf={(run) => run.id}
+              render={routineRow}
+            />
+          </>
+        )}
+        <RoutinesSection
+          center={center}
+          tasks={tasks}
+          disabled={disabled}
+          act={act}
+          pauseOpen={pauseOpen}
+          onClosePause={() => setPauseOpen(false)}
         />
         <FallbackTasks />
-        <RoutinesSection center={center} tasks={tasks} disabled={disabled} act={act} />
-        <SectionTitle title={t("sectionDone")} />
-        <Rows
-          rows={latestFinished(routines.finished).slice(0, 30)}
-          empty={t(tasks.loading ? "loading" : "noDone")}
-          keyOf={(run) => run.id}
-          render={routineRow}
-        />
         <FootNote text={t("tasksFoot")} />
       </ScrollView>
+
+      <Sheet visible={addOpen} onClose={() => setAddOpen(false)}>
+        <SheetTitle text={t("routinesAddTitle")} />
+        <SheetText text={t("routinesAddHint")} />
+        {mainBot && (
+          <Button
+            size="lg"
+            variant="prim"
+            title={t("routinesAddAction")}
+            onPress={() => {
+              setAddOpen(false);
+              router.push(`/conversation/bot/${mainBot.id}`);
+            }}
+          />
+        )}
+        <Button size="lg" variant="ghost" title={t("close")} onPress={() => setAddOpen(false)} />
+      </Sheet>
     </View>
   );
 }

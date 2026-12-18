@@ -15,6 +15,7 @@ import type {
   WorkspaceSnapshot,
 } from "@pibot/protocol-base";
 import type { WindowsUserPaths } from "../commands/windows-approval-shape.ts";
+import type { ConversationCommand } from "./outside-effect.ts";
 
 export type PolicyStep = import("@pibot/protocol-base").PolicyStep;
 
@@ -201,6 +202,18 @@ export type PolicyRequest =
       /** The Bot's always-list, supplied by brain from its repository. */
       alwaysApps?: string[];
     }
+  /**
+   * Operating a phone. Built per call by the remote capability from the step and the screen it
+   * starts from: `risks` are the commitments that always ask, `blocked` what is never allowed.
+   */
+  | {
+      category: "phone_control";
+      operation: "screen" | "act" | "run" | "shortcut";
+      /** The phone the step would run on; a conversation consent is bound to it. */
+      phone?: { id: string; name: string };
+      risks?: import("./phone-control.ts").PhoneControlRisk[];
+      blocked?: "finance_app" | "protected_app" | "secret_field" | "unsafe_link";
+    }
   | { category: "read_ai_config" };
 export interface FileSystem {
   realpath(path: string, signal: AbortSignal): Promise<string>;
@@ -317,6 +330,48 @@ export interface EvaluationInput {
   /** Trusted target probe for command risk and automatic execution; absent means unconfirmed. */
   commandIsolation?: (signal: AbortSignal) => Promise<boolean>;
   /**
+   * Explicit isolation kind supplied by execution ("srt", verified "wsl2", or "none").
+   * Policy never guesses isolation; absence counts as "none" for sandbox-contained auto-allow.
+   */
+  isolation?: import("./sandbox-level1.ts").CommandIsolationKind;
+  /** Marks the active working folder as sensitive (disables automatic package/code-host allowlists). */
+  sensitiveFolder?: boolean;
+  /** Hostnames parsed read-only from the user's global package-manager config (credentials stripped). */
+  userGlobalRegistries?: readonly { tool: string; host: string }[];
+  /**
+   * Canonical paths explicitly provided by the person in this run (attachments, drag-and-drop,
+   * file picker, or user message). Never populated from tool outputs, web pages, or emails.
+   */
+  userReferencedPaths?: readonly string[];
+  /** True only after brain captures a restorable backup checkpoint for this user-referenced write. */
+  userReferencedBackedUp?: boolean;
+  /** Set once this run has read untrusted web, email, or external content (redacted source label only). */
+  afterUntrustedContent?: {
+    source?: string;
+    /** Some of it was written by other people (web, mail, messages), not only local files. */
+    external?: true;
+    /** Since then the Bot changed files here, so the project's own scripts may be steered. */
+    projectChanged?: true;
+  };
+  /**
+   * Set by brain only where named outside reads may run without a card: this computer, the
+   * default sandbox tier, not a guest or an external agent. `earlier` is what this conversation
+   * already read; `external` means content written by others (web, mail, messages, connections).
+   */
+  outsideReads?: {
+    personalRoots: readonly string[];
+    /** A tool that only reads: uploads, sends and deletes share the category but still ask. */
+    readTool?: boolean;
+    earlier?: { paths: readonly string[]; external: boolean; approved: boolean };
+  };
+  /** In-memory level-2 needs approved on this task's preflight card; expires when the task ends. */
+  taskPreflightGrants?: readonly {
+    kind: "domain" | "folder" | "outside_program";
+    target: string;
+  }[];
+  /** Trusted host selected WSL for this foreground command before applying policy. */
+  wslCommand?: true;
+  /**
    * Optional DNS lookup port injected by brain for Bot-browser web checks so internal domains
    * resolving to private IPs can be evaluated in policy without direct network calls here.
    */
@@ -349,6 +404,8 @@ export interface EvaluationInput {
   hostSsh?: HostSshFacts;
   /** Ephemeral, user-approved public GET sites of this Bot and conversation only. */
   conversationWebDomains?: readonly string[];
+  /** Keys of the commands this conversation lets this Bot run outside the sandbox. */
+  conversationCommands?: readonly string[];
   /** Trusted ephemeral consent for the current live group task/plan, never a durable grant. */
   taskWebReadAllowed?: boolean;
   /** Trusted ordinary DM owner; absent for routines, groups and delegated work. */
@@ -363,7 +420,12 @@ export interface EvaluationInput {
    * would have handed another Bot's data over for good. `allowed` names the roots of the
    * current Bot and group that stay readable inside the same layout.
    */
-  botData?: { roots: readonly string[]; allowed: readonly string[] };
+  botData?: {
+    roots: readonly string[];
+    allowed: readonly string[];
+    /** Pi Bot's whole data directory; a command outside the sandbox may never name a file in it. */
+    dataDir?: string;
+  };
   boundary?: WorkspaceSnapshot;
   cwd?: string;
   botId: string;
@@ -440,6 +502,8 @@ export interface PolicyResult {
   commandNetwork?: { allowAll: boolean; domains: string[] };
   /** Present only for a safely scoped public GET, never browser or search calls. */
   conversationWebDomain?: string;
+  /** The phone an ordinary step would operate; never set on a step that commits to anything. */
+  phone?: { id: string; name: string };
   taskWebReadAvailable?: boolean;
   explanation: PolicyStep[];
   /** A target-derived permission category; the underlying tool identity stays intact. */
@@ -473,8 +537,19 @@ export interface PolicyResult {
    */
   outsideWrites?: string[];
   outsideWriteRoots?: string[];
+  /** Named outside paths this call opens read-only in the sandbox (or a file tool reads). */
+  outsideReads?: string[];
   /** Every outside write is a path remembered for this folder and program. */
   outsideWritesRemembered?: boolean;
+  /**
+   * This allow is for a run outside the sandbox. Only with it may execution issue the permit
+   * without a person's answer to this very call.
+   */
+  outsideAllowed?: true;
+  /** A card for this command may offer "allow in this conversation" for exactly this. */
+  conversationCommand?: ConversationCommand;
+  /** Trusting the current project folder would have allowed this command instead of asking. */
+  projectTrustHelps?: true;
   /**
    * Maintainers 2026-11-14: the local-network targets this call reaches (browser origins or command
    * hosts). With PRIVATE_NETWORK_REASON they are what a person's answer opens for this run.
@@ -485,8 +560,15 @@ export interface PolicyResult {
    * ACP session only (`applyEditorTerminal`). Absent when the command must ask every time.
    */
   editorSessionShape?: string;
+  /** Confidence probability from Jev when optional low-risk auto-allow permitted this call. */
+  jevAutoAllowProbability?: number;
+  /** Redacted source label attached to cards raised after reading untrusted content. */
+  afterUntrustedSource?: string;
+  /** Populated when asking once about a company/private registry from the user's global config. */
+  userGlobalRegistry?: { tool: string; host: string };
 }
 export interface PolicyOptions {
+  judgment?: import("@pibot/judgment-contract").JudgmentPort;
   /** Trusted local host variables used by the Windows read-only path resolver. */
   windowsUserPaths?: WindowsUserPaths;
   windowsSystemDrive?: string;

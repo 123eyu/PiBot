@@ -20,10 +20,12 @@ export function PersonalTodoNote({
   todo,
   close,
   refresh,
+  onDelete,
 }: {
   todo: Todo;
   close(): void;
   refresh(): Promise<void>;
+  onDelete?(): void;
 }) {
   const t = useT();
   const { peer } = useRpc();
@@ -115,7 +117,10 @@ export function PersonalTodoNote({
               id: "delete",
               label: t("personalTodos.delete"),
               danger: true,
-              run: () => setDeleting(true),
+              run: () => {
+                if (onDelete) onDelete();
+                else setDeleting(true);
+              },
             },
           ]}
         />

@@ -1,4 +1,5 @@
 /** Routines, store entry: the repositories of routine tables (migrations stay in @pibot/storage). */
+export * from "./definitions/check-noise.ts";
 export * from "./definitions/checks.ts";
 export * from "./definitions/preauth.ts";
 export * from "./definitions/routines.ts";

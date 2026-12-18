@@ -47,7 +47,8 @@ export function routinesCapability(
       const wake = new RoutineWakeRepo(ctx.db);
       ctx.sleep.wakeSource(routineWakeSource(wake, routines));
       ctx.sleep.participate({
-        idle: () => routines.execution.isIdle() && !wake.hasDueRuns(),
+        idle: () =>
+          routines.execution.isIdle() && !wake.hasDueRuns() && !routines.webhooks.info().listening,
         pause: () => routines.pauseAutomation(),
         resume: () => routines.resumeAutomation(),
       });

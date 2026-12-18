@@ -16,8 +16,9 @@ export function SaveLoginPrompt({ botId }: { botId: string }) {
   const { peer } = useRpc();
   const t = useT();
   const bots = useBrowserBots();
-  const { status, loading: statusLoading, reload: reloadStatus } = useCredentialStatus();
   const [capture, setCapture] = useState<CredentialCapture | null>(null);
+  // Only check keyring availability once a login capture actually exists to save.
+  const { status, loading: statusLoading, reload: reloadStatus } = useCredentialStatus(!!capture);
   const [botIds, setBotIds] = useState<string[]>([botId]);
   const [busy, setBusy] = useState<"save" | "dismiss">();
   const [result, setResult] = useState<"saved" | "failed" | "keychain">();

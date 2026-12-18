@@ -1,0 +1,46 @@
+.search {
+  position: absolute;
+  inset: 8px 12px auto auto;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  padding: 3px 5px 3px 10px;
+  background: var(--card);
+  color: var(--text2);
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  box-shadow: var(--shadow-soft);
+  font-size: var(--font-size-small);
+}
+.search input {
+  width: 132px;
+  min-width: 0;
+  background: var(--tert);
+  color: var(--text);
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-row);
+  padding: 4px 7px;
+  font: inherit;
+}
+.search output {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.search button {
+  width: 26px;
+  height: 26px;
+  min-height: 0;
+}
+.prevIcon {
+  transform: rotate(180deg);
+}
+::highlight(pibot-chat-search) {
+  background: var(--warnBg);
+  color: var(--text);
+}
+::highlight(pibot-chat-search-current) {
+  background: var(--warn);
+  color: var(--card);
+}

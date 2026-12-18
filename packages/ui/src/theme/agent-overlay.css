@@ -12,7 +12,7 @@
     inset 0 0 0 2px color-mix(in srgb, var(--agent-glow) 70%, transparent),
     inset 0 0 16px 2px color-mix(in srgb, var(--agent-glow) 40%, transparent),
     inset 0 0 40px 4px color-mix(in srgb, var(--agent-glow) 12%, transparent);
-  animation: agent-breathe 2.6s ease-in-out infinite;
+  animation: agent-breathe var(--dur-breathe) ease-in-out infinite;
 }
 .agent-glow[data-state="waiting"] {
   animation: none;
@@ -37,7 +37,7 @@
   width: 22px;
   height: 22px;
   pointer-events: none;
-  transition: transform 320ms var(--ease-out);
+  transition: transform var(--dur-move) var(--ease-out);
   will-change: transform;
 }
 .agent-cursor svg {
@@ -65,10 +65,10 @@
   opacity: 0;
 }
 .agent-ring[data-on="a"] {
-  animation: agent-ring-a 700ms ease-out;
+  animation: agent-ring-a var(--dur-upgrade) var(--ease-out);
 }
 .agent-ring[data-on="b"] {
-  animation: agent-ring-b 700ms ease-out;
+  animation: agent-ring-b var(--dur-upgrade) var(--ease-out);
 }
 @keyframes agent-ring-a {
   from {
@@ -102,7 +102,7 @@
   gap: 8px;
   max-width: calc(100% - 32px);
   pointer-events: none;
-  transition: opacity 180ms ease;
+  transition: opacity var(--dur-quick) var(--ease-out);
 }
 /* The Bot is working near the pill: it fades and lets clicks through until the Bot moves on. */
 .agent-dock > * {
@@ -142,7 +142,7 @@
     inset 0 0 0 1px var(--agent-edge),
     var(--agent-shadow);
   font-family: var(--font-sans);
-  font-size: 12.5px;
+  font-size: var(--font-size-small);
   white-space: nowrap;
   user-select: none;
 }
@@ -157,7 +157,7 @@
   height: 46px;
   gap: 8px;
   padding: 0 7px 0 9px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .agent-pill[data-state="paused"] {
   --pill-ink: var(--agent-paused-ink);
@@ -185,7 +185,7 @@
   margin: 0 2px;
   border-radius: 50%;
   background: var(--avatar-pink);
-  animation: agent-pulse 1.2s ease-in-out infinite;
+  animation: agent-pulse var(--dur-pulse) ease-in-out infinite;
 }
 .agent-pill[data-state="waiting"] .agent-dot,
 .agent-pill[data-state="paused"] .agent-dot {
@@ -215,7 +215,7 @@
 }
 .agent-hint {
   flex: none;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   opacity: 0.6;
   margin-right: 2px;
 }
@@ -228,9 +228,9 @@
   background: color-mix(in srgb, var(--pill-ink) 16%, transparent);
   color: inherit;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-small);
   cursor: pointer;
-  transition: background 120ms ease;
+  transition: background var(--dur-quick) var(--ease-out);
 }
 .agent-btn:hover {
   background: color-mix(in srgb, var(--pill-ink) 26%, transparent);
@@ -271,13 +271,33 @@
   border-radius: 2px;
   background: currentColor;
 }
+@keyframes agent-ring-fade-a {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes agent-ring-fade-b {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .agent-glow,
   .agent-dot,
-  .agent-ring[data-on="a"],
-  .agent-ring[data-on="b"],
   .agent-pill[data-state] .agent-dot {
     animation: none;
+  }
+  .agent-ring[data-on="a"] {
+    animation: agent-ring-fade-a var(--dur-reduced-motion) var(--ease-out);
+  }
+  .agent-ring[data-on="b"] {
+    animation: agent-ring-fade-b var(--dur-reduced-motion) var(--ease-out);
   }
   .agent-cursor {
     transition: none;
@@ -301,7 +321,7 @@
   color: var(--text);
   box-shadow: var(--shadow-soft);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
 }
 .agent-ask-row {

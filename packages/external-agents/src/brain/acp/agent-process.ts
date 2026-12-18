@@ -33,6 +33,7 @@ export class AgentProcess {
    * until it exits, so its size caps sharing and a topic that left is never loaded here again.
    */
   readonly known = new Set<string>();
+  retiring = false;
   private idle?: ReturnType<typeof setTimeout>;
 
   constructor(
@@ -40,6 +41,7 @@ export class AgentProcess {
     readonly info: InitializeResult,
     readonly signature: string,
     readonly botId: string,
+    readonly isolation: "sandbox" | "unisolated",
   ) {}
 
   /** The session an agent frame names; "" (a session still opening) matches nothing. */

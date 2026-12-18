@@ -14,6 +14,11 @@ import {
 import { createSandboxProfiles } from "../sandbox/sandbox-profiles.ts";
 import { createViolationMonitor } from "../sandbox/violation-monitor.ts";
 import { verifyWorkspace } from "../sandbox/workspace.ts";
+import {
+  type WslCommandScope,
+  wslCommandProvider,
+  wslProxyAvailabilityProbe,
+} from "../wsl/command-route.ts";
 import { type BackgroundProcessRecord, createBackgroundJobs } from "./background.ts";
 import type { CommandDependencies } from "./command-context.ts";
 import { commandFailure, snapshotReporter } from "./command-diagnostics.ts";
@@ -34,6 +39,12 @@ const WINDOWS_CLEANUP_GRACE_MS = 32_000;
 /** One owner per brain; each isolated command runs in its own SRT host process. */
 export function createExec(options: ExecOptions) {
   const windows = options.platform === "win32";
+  const wsl = options.wsl
+    ? wslCommandProvider({ ...options.wsl, platform: options.platform, env: options.env })
+    : undefined;
+  const wslProxyProbe = options.wsl
+    ? wslProxyAvailabilityProbe({ ...options.wsl, platform: options.platform, env: options.env })
+    : undefined;
   // The SDK uses these settings from its actual host environment; removing them only from a
   // snapshot would leave debug output or the TMPDIR override active.
   UnsafeSandboxEnvironmentError.assertSafe(options.env);
@@ -89,6 +100,7 @@ export function createExec(options: ExecOptions) {
   };
   const dependencies: CommandDependencies = {
     options,
+    wsl,
     sandbox,
     temps,
     violations,
@@ -189,6 +201,29 @@ export function createExec(options: ExecOptions) {
       available();
       return sandbox.isolationStatus(signal);
     },
+    invalidateIsolationStatus() {
+      sandbox.invalidateIsolationStatus();
+    },
+    async wslCommandBinding(scope: WslCommandScope, signal: AbortSignal) {
+      available();
+      return (await wsl?.(scope, signal, true))?.binding;
+    },
+    async wslProxyAvailable(signal: AbortSignal, runId: string) {
+      available();
+      return (
+        (await wslProxyProbe?.(signal, (reason, facts) =>
+          options.onDiagnostic?.({
+            event: "wsl.network_unavailable",
+            runId,
+            stage: "isolation",
+            readonlyRoots: 0,
+            code: "isolation_unavailable",
+            reason,
+            ...facts,
+          }),
+        )) ?? false
+      );
+    },
     runCommand(input: RunCommandOptions & { gitInitialization?: GitInitialization }) {
       available(input.runId);
       const commandLifetime = new AbortController();
@@ -253,6 +288,7 @@ export function createExec(options: ExecOptions) {
       );
     },
     startBackground(input: BackgroundStartOptions) {
+      if (input.wslBinding) throw new ExecError("isolation_unavailable");
       if (input.gitHook || input.hostSsh || input.gitOutput) throw new ExecError("invalid_input");
       if (input.docker) throw new ExecError("docker_unsupported");
       available(input.runId);
@@ -296,6 +332,8 @@ export function createExec(options: ExecOptions) {
       windows &&
       (background.drainFailed(runId) ||
         (runId !== undefined && [...active.values()].includes(runId))),
+    /** The same wait, once the first automatic check could not settle it: worth telling the person. */
+    windowsCommandCleanupNotice: () => windows && background.cleanupNotice(),
     /** The person asked to check again; proof is required exactly as for the automatic checks. */
     recheckCommandPause: () => background.recheck(),
     background: {

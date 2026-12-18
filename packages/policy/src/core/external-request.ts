@@ -12,6 +12,7 @@ const sensitive = new Set<PolicyRequest["category"]>([
   "image_generation",
   "list_dir",
   "local_network",
+  "phone_control",
   "phone_data",
   "plugin_install",
   "read_ai_config",
@@ -55,6 +56,7 @@ export function externalRequestDecision(
   delete bounded.grantScope;
   delete bounded.scriptScope;
   delete bounded.conversationWebDomain;
+  delete bounded.phone;
   delete bounded.taskWebReadAvailable;
   delete bounded.editorSessionShape;
   return explainPolicyResult(bounded, "boundary", "external_request_approval");

@@ -19,6 +19,16 @@ export const ROUTINE_CHECK_FAILURE_NOTICE_THRESHOLD = 3;
 export const ROUTINE_CHECK_DOMAIN_RATE_LIMIT_PER_MIN = 6;
 /** Maximum exponential backoff duration on repeated check failures (1 hour). */
 export const ROUTINE_CHECK_MAX_BACKOFF_MS = 60 * 60_000;
+/** Maximum noise rules retained per routine (auto-detected and user-ignored combined). */
+export const ROUTINE_CHECK_NOISE_RULES_MAX = 50;
+/** Maximum length of a stored noise pattern, context anchor, or display sample. */
+export const ROUTINE_CHECK_NOISE_PATTERN_MAX_CHARS = 200;
+/** Consecutive small (1–2 line) web changes before suggesting to ignore the noisy line. */
+export const ROUTINE_CHECK_NOISE_SUGGESTION_THRESHOLD = 3;
+/** Maximum non-empty lines changed in a single check to qualify as a small noisy change. */
+export const ROUTINE_CHECK_NOISE_SMALL_CHANGE_MAX_LINES = 2;
+/** Maximum remembered rule IDs the person chose to keep watching (never re-suggested). */
+export const ROUTINE_CHECK_NOISE_KEPT_MAX = 50;
 
 /** Strict HTTP(S) URL without embedded credentials, bounded in length. */
 export const CheckUrlSchema = z
@@ -120,6 +130,34 @@ export const RoutineCheckDailyStatsSchema = z.strictObject({
   totalDurationMs: z.number().int().nonnegative().safe(),
 });
 
+export const RoutineCheckNoiseRuleSchema = z.strictObject({
+  id: z.string().min(1).max(64),
+  pattern: z.string().min(1).max(ROUTINE_CHECK_NOISE_PATTERN_MAX_CHARS),
+  /** Optional preceding stable line pattern for purely numeric lines so unrelated numbers stay watched. */
+  context: z.string().min(1).max(ROUTINE_CHECK_NOISE_PATTERN_MAX_CHARS).optional(),
+  /** Bounded excerpt of the noisy line so the person can recognize and restore it. */
+  sample: z.string().min(1).max(ROUTINE_CHECK_NOISE_PATTERN_MAX_CHARS),
+  source: z.enum(["auto", "user"]),
+  createdAt: CanonicalTimeSchema,
+});
+
+export const RoutineCheckNoiseCandidateSchema = z.strictObject({
+  id: z.string().min(1).max(64),
+  pattern: z.string().min(1).max(ROUTINE_CHECK_NOISE_PATTERN_MAX_CHARS),
+  context: z.string().min(1).max(ROUTINE_CHECK_NOISE_PATTERN_MAX_CHARS).optional(),
+  sample: z.string().min(1).max(ROUTINE_CHECK_NOISE_PATTERN_MAX_CHARS),
+});
+
+export const RoutineCheckNoiseSuggestionSchema = z.strictObject({
+  rules: z
+    .array(RoutineCheckNoiseCandidateSchema)
+    .min(1)
+    .max(ROUTINE_CHECK_NOISE_SMALL_CHANGE_MAX_LINES),
+  sample: z.string().min(1).max(ROUTINE_CHECK_NOISE_PATTERN_MAX_CHARS),
+  consecutiveCount: z.number().int().min(ROUTINE_CHECK_NOISE_SUGGESTION_THRESHOLD).max(10_000),
+  suggestedAt: CanonicalTimeSchema,
+});
+
 export const RoutineCheckSummarySchema = z.strictObject({
   today: RoutineCheckDailyStatsSchema,
   lastCheckedAt: CanonicalTimeSchema.nullable(),
@@ -140,6 +178,22 @@ export const RoutineCheckSummarySchema = z.strictObject({
       wakes: z.number().int().nonnegative().safe(),
     })
     .optional(),
+  /** Rolling 7-day check and wake counts from routine_check_daily. */
+  week: z
+    .strictObject({
+      checks: z.number().int().nonnegative().safe(),
+      wakes: z.number().int().nonnegative().safe(),
+    })
+    .optional(),
+  /**
+   * Estimated USD saved this week by skipped checks, derived strictly from observed routine run
+   * budgets or known catalog prices of the Bot's model. Null/omitted when pricing is unknown.
+   */
+  estimatedSavedUsd: z.number().nonnegative().nullable().optional(),
+  /** Active suggestion when a web check changed 1–2 lines 3 times in a row. */
+  noiseSuggestion: RoutineCheckNoiseSuggestionSchema.nullable().optional(),
+  /** Active ignored noise rules (auto-detected and user-ignored) for reversible management. */
+  noiseRules: z.array(RoutineCheckNoiseRuleSchema).max(ROUTINE_CHECK_NOISE_RULES_MAX).optional(),
 });
 
 export const RoutineCheckNowResultSchema = z.strictObject({
@@ -209,6 +263,9 @@ export type RoutineCheckInput = z.input<typeof RoutineCheckSchema>;
 export type RoutineCheckKind = z.infer<typeof RoutineCheckKindSchema>;
 export type RoutineCheckOutcome = z.infer<typeof RoutineCheckOutcomeSchema>;
 export type RoutineCheckDailyStats = z.infer<typeof RoutineCheckDailyStatsSchema>;
+export type RoutineCheckNoiseRule = z.infer<typeof RoutineCheckNoiseRuleSchema>;
+export type RoutineCheckNoiseCandidate = z.infer<typeof RoutineCheckNoiseCandidateSchema>;
+export type RoutineCheckNoiseSuggestion = z.infer<typeof RoutineCheckNoiseSuggestionSchema>;
 export type RoutineCheckSummary = z.infer<typeof RoutineCheckSummarySchema>;
 export type RoutineCheckNowParams = z.input<typeof RoutineCheckNowParamsSchema>;
 export type RoutineCheckNowResult = z.infer<typeof RoutineCheckNowResultSchema>;

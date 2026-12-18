@@ -1,14 +1,24 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { LocalService } from "@pibot/brain/kit";
 import { CheckHttpStatusError, ExecError, fetchCheckTarget } from "@pibot/brain/kit";
 import {
   ROUTINE_CHECK_BODY_MAX_BYTES,
   ROUTINE_CHECK_COMMAND_TIMEOUT_MS,
+  ROUTINE_CHECK_NOISE_SMALL_CHANGE_MAX_LINES,
   ROUTINE_CHECK_WEB_TIMEOUT_MS,
   type RoutineCheck,
+  type RoutineCheckNoiseRule,
   type RoutineCheckOutcome,
 } from "@pibot/protocol";
-import type { RoutineCheckStateRecord } from "../../store/index.ts";
+import {
+  analyzeLineChanges,
+  applyNoiseRules,
+  detectBaselineNoise,
+  emptyNoiseState,
+  type NoiseOutcomeUpdate,
+  type RoutineCheckStateRecord,
+} from "../../store/index.ts";
 import { classifyAddresses } from "./access.ts";
 import {
   applyTextFilter,
@@ -27,6 +37,18 @@ import {
   type CheckPolicyOwner,
 } from "./policy.ts";
 
+/** Pause between the two initial web baseline fetches so dynamic lines reveal themselves. */
+const BASELINE_DOUBLE_FETCH_DELAY_MS = 2_500;
+/** Bounded timeout for the second baseline sample so a slow retry falls back without failing. */
+const BASELINE_SECOND_FETCH_TIMEOUT_MS = 10_000;
+
+export interface ExecuteRoutineCheckOptions {
+  /** Whether a fresh web baseline should double-fetch to auto-detect noisy lines (default true). */
+  detectBaselineNoise?: boolean;
+  /** Override for the inter-fetch delay during baseline noise detection. */
+  baselineDelayMs?: number;
+}
+
 export interface CheckExecutionOutput {
   outcome: RoutineCheckOutcome;
   durationMs: number;
@@ -36,6 +58,7 @@ export interface CheckExecutionOutput {
   fingerprint?: string | null;
   snapshotText?: string | null;
   seenIds?: string[];
+  noiseUpdate?: NoiseOutcomeUpdate;
   changeCount?: number;
   httpStatus?: number | null;
   exitCode?: number | null;
@@ -136,6 +159,7 @@ export async function executeRoutineCheck(
   check: RoutineCheck,
   previous: RoutineCheckStateRecord | undefined,
   signal: AbortSignal,
+  options: ExecuteRoutineCheckOptions = {},
 ): Promise<CheckExecutionOutput> {
   const started = performance.now();
   const checkedAt = new Date().toISOString();
@@ -240,24 +264,98 @@ export async function executeRoutineCheck(
           errorMessage: ERROR_MESSAGES.web_blocked ?? "Page blocked",
         };
       }
-      const rawText = normalizeText(fetched.text);
-      const filtered = check.textFilter ? applyTextFilter(rawText, check.textFilter) : rawText;
-      const fingerprint = sha256(filtered);
+      const existingNoise = previous?.noise ?? emptyNoiseState();
+      const focusText = (text: string) => {
+        const normalized = normalizeText(text);
+        return check.textFilter ? applyTextFilter(normalized, check.textFilter) : normalized;
+      };
+      const textFiltered = focusText(fetched.text);
+
       if (!previous?.fingerprint) {
+        let baselineSource = textFiltered;
+        let autoRules: RoutineCheckNoiseRule[] = [];
+        const shouldDoubleFetch =
+          (options.detectBaselineNoise ?? true) && !existingNoise.baselineDone;
+
+        if (shouldDoubleFetch) {
+          const delayMs = options.baselineDelayMs ?? BASELINE_DOUBLE_FETCH_DELAY_MS;
+          if (delayMs > 0) await sleep(delayMs, undefined, { signal });
+          const secondStarted = performance.now();
+          try {
+            const secondSignal = AbortSignal.any([
+              signal,
+              AbortSignal.timeout(
+                Math.min(ROUTINE_CHECK_WEB_TIMEOUT_MS, BASELINE_SECOND_FETCH_TIMEOUT_MS),
+              ),
+            ]);
+            const secondFetched = await fetchCheckTarget({
+              url: check.url,
+              mode: "web",
+              method: "GET",
+              ...(check.selector ? { selector: check.selector } : {}),
+              maxBytes: ROUTINE_CHECK_BODY_MAX_BYTES,
+              timeoutMs: Math.min(ROUTINE_CHECK_WEB_TIMEOUT_MS, BASELINE_SECOND_FETCH_TIMEOUT_MS),
+              sameOriginRedirectsOnly: false,
+              proxy: local.deps.proxy?.(),
+              signal: secondSignal,
+              allowDomain,
+              ...(privateTarget ? { privateTarget } : {}),
+            });
+            const secondDurationMs = Math.max(0, Math.round(performance.now() - secondStarted));
+            auditWebCheckFetched(
+              local,
+              owner,
+              "web",
+              secondFetched.url,
+              secondFetched.domain,
+              secondFetched.bytesRead,
+              secondDurationMs,
+              secondFetched.privateNetwork === true,
+            );
+            if (!secondFetched.blocked) {
+              const textFiltered2 = focusText(secondFetched.text);
+              autoRules = detectBaselineNoise(
+                textFiltered,
+                textFiltered2,
+                existingNoise,
+                checkedAt,
+              );
+              baselineSource = textFiltered2;
+            }
+          } catch (secondError) {
+            if (signal.aborted) throw secondError;
+            // A transient second-fetch failure safely falls back to the first baseline rather than
+            // failing the whole check; the 3-in-a-row noise card still catches persistent noise.
+          }
+        }
+
+        const filtered = applyNoiseRules(baselineSource, [...existingNoise.rules, ...autoRules]);
+        const fingerprint = sha256(filtered);
+        const totalDurationMs = Math.max(0, Math.round(performance.now() - started));
         return {
           outcome: "baseline",
-          durationMs,
+          durationMs: totalDurationMs,
           checkedAt,
           target,
           summary: null,
           fingerprint,
           snapshotText: filtered,
+          noiseUpdate: { kind: "baseline", autoRules },
           httpStatus: fetched.status,
           errorCode: null,
           errorMessage: null,
         };
       }
-      if (fingerprint === previous.fingerprint) {
+
+      const filtered = applyNoiseRules(textFiltered, existingNoise.rules);
+      const fingerprint = sha256(filtered);
+      const currentFormat = fingerprint === previous.fingerprint;
+      const sameLegacyContent =
+        !currentFormat &&
+        fetched.legacyText !== undefined &&
+        sha256(applyNoiseRules(focusText(fetched.legacyText), existingNoise.rules)) ===
+          previous.fingerprint;
+      if (currentFormat || sameLegacyContent) {
         return {
           outcome: "unchanged",
           durationMs,
@@ -265,11 +363,22 @@ export async function executeRoutineCheck(
           target,
           summary: null,
           fingerprint,
+          // Existing watchers migrate only when the original extraction matches exactly.
+          ...(!currentFormat ? { snapshotText: filtered } : {}),
+          noiseUpdate: { kind: "unchanged" },
           httpStatus: fetched.status,
           errorCode: null,
           errorMessage: null,
         };
       }
+
+      const skipIds = new Set<string>([
+        ...existingNoise.keptIds,
+        ...existingNoise.rules.map((rule) => rule.id),
+      ]);
+      const analyzed = analyzeLineChanges(previous.snapshotText ?? "", filtered, skipIds, {
+        maxCandidates: ROUTINE_CHECK_NOISE_SMALL_CHANGE_MAX_LINES + 1,
+      });
       const diff = await formatTextDiff(target, previous.snapshotText, filtered, signal);
       return {
         outcome: "changed",
@@ -279,6 +388,12 @@ export async function executeRoutineCheck(
         summary: diff,
         fingerprint,
         snapshotText: filtered,
+        noiseUpdate: {
+          kind: "changed",
+          changedLineCount: analyzed.changedLineCount,
+          candidates: analyzed.candidates.slice(0, ROUTINE_CHECK_NOISE_SMALL_CHANGE_MAX_LINES),
+          checkedAt,
+        },
         changeCount: 1,
         httpStatus: fetched.status,
         errorCode: null,

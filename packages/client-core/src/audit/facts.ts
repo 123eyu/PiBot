@@ -1,6 +1,6 @@
 import { type createTranslator, policyReasonKey, type TranslationKey } from "@pibot/i18n";
 import type { AuditDetail, AuditEntry } from "@pibot/protocol";
-import { auditActor, auditOwnerHidden } from "./actor.ts";
+import { auditActor, auditOwnerHidden, isIsolationSetupAudit } from "./actor.ts";
 import { agentAuditFacts, isAgentAudit } from "./agent-audit.ts";
 import { channelAuditFacts, isChannelAudit } from "./channel-audit.ts";
 import { checkpointAuditNote, isFileCheckpoint } from "./checkpoint.ts";
@@ -97,6 +97,9 @@ export function auditTarget(detail: AuditDetail): string {
  * new content; the command text itself is never shown.
  */
 export function commandOperation(detail: AuditDetail, t: AuditT): string {
+  // Not a command: its target is the request's own id, which would read as a program name.
+  if (detail.reasonCode === "conversation_retry_from_message")
+    return t("activity.conversationRetry");
   const command = { ...detail, toolName: detail.toolName ?? "run_command" };
   if (command.toolName !== "run_command" || auditTarget(command)) return auditOperation(command, t);
   const folder = leaf(detail.cwd);
@@ -104,6 +107,18 @@ export function commandOperation(detail: AuditDetail, t: AuditT): string {
 }
 const operationKeys: Record<string, TranslationKey> = {
   git_install: "audit.git.operation",
+  "wsl.download": "audit.wsl.download",
+  "wsl.import": "audit.wsl.import",
+  "wsl.initialize": "audit.wsl.initialize",
+  "wsl.unregister": "audit.wsl.unregister",
+  "wsl.self_test": "audit.wsl.selfTest",
+  "wsl.select_commands": "audit.wsl.selectCommands",
+  "wsl.clear_commands": "audit.wsl.clearCommands",
+  "wsl.decline_setup": "audit.wsl.declineSetup",
+  "wsl.enable_feature": "audit.wsl.enableFeature",
+  "win_sandbox.win_sandbox_install": "audit.winSandbox.install",
+  "win_sandbox.win_sandbox_uninstall": "audit.winSandbox.uninstall",
+  "win_sandbox.win_sandbox_dismiss": "audit.wsl.declineSetup",
   tool_discover: "tool.tool_discover",
   connector_discover: "tool.connector_discover",
   image_generation: "media.audit.operation",
@@ -152,6 +167,7 @@ function changesOperation(tool: string, detail: AuditDetail, t: AuditT): string 
       ? t("audit.operation.changesCommitFiles", { count })
       : t("audit.operation.changesCommit");
   }
+  if (tool === "changes.undoDiscard") return t("audit.operation.changesUndoDiscard");
   if (tool === "changes.discard") {
     const file = leaf(detail.path);
     const label = t("audit.operation.changesDiscard");
@@ -169,7 +185,8 @@ export function auditOperation(detail: AuditDetail, t: AuditT): string {
     operationKeys[auditTool(detail) ?? ""] ??
       (detail.category === "send_out" ? "audit.operation.send" : "audit.operation.generic"),
   );
-  const target = auditTarget(detail);
+  // The target of an isolation setup step is an internal name such as "managed".
+  const target = isIsolationSetupAudit({ detail }) ? "" : auditTarget(detail);
   return target ? `${label} ${target}` : label;
 }
 /**
@@ -276,6 +293,7 @@ const reasonSentences: readonly (readonly [string, TranslationKey])[] = [
     "audit.reason.appIdentity",
   ],
   ["The permission check took too long (the computer is busy)", "audit.reason.policyTimeout"],
+  ["/ Stopped", "audit.reason.stopped"],
 ];
 function reasonSentenceKey(reason: string | undefined): TranslationKey | undefined {
   return reason ? reasonSentences.find(([text]) => reason.includes(text))?.[1] : undefined;
@@ -434,10 +452,14 @@ export function auditFactRows(entry: AuditEntry, t: AuditT, fallbackName?: strin
   // The row shows the person or the app; the Bot the record belongs to is named here instead.
   if (auditOwnerHidden(entry)) add("audit.bot", fallbackName);
   add("remote.audit.device", detail.deviceId);
-  // Agent, editor and phone records keep a method or event name in their target; the title
-  // already says what it was, and the raw name would only read as jargon here.
+  // Some records use the target for a method name or an internal ID. The title already
+  // describes the action, and the original target is still available in the exported log.
   const plain =
-    isAgentAudit(entry) || entry.kind === "remote.request" || entry.kind === "remote.changed";
+    isAgentAudit(entry) ||
+    isIsolationSetupAudit(entry) ||
+    entry.kind === "remote.request" ||
+    entry.kind === "remote.changed" ||
+    entry.kind === "personal_todo.changed";
   if (isAgentAudit(entry)) facts.push(...agentAuditFacts(entry, t));
   // A sent file keeps the tool that produced it (an external agent's turn, an image re-share);
   // the operation is still sending a file.

@@ -52,6 +52,8 @@ export function registerHostRpc(
     ): Promise<HostResults["host.trashPath"]>;
     setLoginItem(openAtLogin: boolean): Promise<void>;
     onBusyChange?(busy: boolean): void;
+    answerNotification?(id: string, decision: "allow" | "deny"): Promise<void>;
+    notificationLanguage?(): "zh" | "en";
     memoryOllama?(
       action: HostParams["host.memoryOllama"]["action"],
       signal: AbortSignal,
@@ -216,12 +218,16 @@ export function registerHostRpc(
         JSON.stringify({ module: "host", event: "secure_storage_probe", stage: "started" }),
       );
     try {
-      result = await options.storage.isAsyncEncryptionAvailable();
-      // The async API can fall back to an unprotected Linux provider. Refuse unknown/basic.
+      // The async API can fall back to an unprotected Linux provider. Check the selected backend
+      // before probing encryption so an insecure backend never triggers an unnecessary keyring prompt.
       if (options.storage.getSelectedStorageBackend) {
         const backend = options.storage.getSelectedStorageBackend();
-        if (backend === "basic_text" || backend === "unknown") result = false;
+        if (backend === "basic_text" || backend === "unknown") {
+          result = false;
+          return false;
+        }
       }
+      result = await options.storage.isAsyncEncryptionAvailable();
       return result;
     } finally {
       if (trace)
@@ -329,7 +335,19 @@ export function registerHostRpc(
     capabilities().teams.cancel();
     return null;
   });
-  handle("host.notify", async (params) => capabilities().notify(params));
+  handle("host.notify", async (params) => {
+    const id = params.approvalId;
+    const answer = options.answerNotification;
+    return capabilities().notify(
+      params,
+      id && answer
+        ? {
+            locale: options.notificationLanguage?.() ?? "en",
+            answer: (decision) => answer(id, decision),
+          }
+        : undefined,
+    );
+  });
   handle("host.openPath", async (params) => {
     await capabilities().openPath(params);
     return null;

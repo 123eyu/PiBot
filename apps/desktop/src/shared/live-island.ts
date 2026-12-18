@@ -13,6 +13,8 @@ import { z } from "zod";
 export const LIVE_ISLAND_STATE = "pibot-island:state";
 export const LIVE_ISLAND_READY = "pibot-island:ready";
 export const LIVE_ISLAND_ACTION = "pibot-island:action";
+/** The largest window the page may ask for. */
+export const ISLAND_MAX_SIZE = { width: 1200, height: 520 };
 
 const line = z.string().min(1).max(400);
 export const IslandAvatarSchema = z.strictObject({
@@ -25,6 +27,40 @@ export const IslandAvatarSchema = z.strictObject({
     .regex(/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/u)
     .nullable(),
 });
+export const IslandCardSchema = z.discriminatedUnion("cardType", [
+  z.strictObject({
+    cardType: z.literal("approval"),
+    approvalId: z.string().min(1).max(200),
+    kind: z.enum(["calendar", "draft", "approval", "review"]),
+    highRisk: z.boolean().optional(),
+    title: line,
+    summary: line.optional(),
+    reviewNote: line.optional(),
+    reviewedDigest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    expiresAt: z.number().int().nonnegative(),
+    durationMs: z.number().int().positive(),
+    openLabel: line,
+    denyLabel: line,
+    allowLabel: line.optional(),
+    reviewLabel: line.optional(),
+  }),
+  z.strictObject({
+    cardType: z.literal("handoff"),
+    id: z.string().min(1).max(200),
+    title: line,
+    body: line,
+    expiresAt: z.number().int().nonnegative(),
+    durationMs: z.number().int().positive(),
+    openLabel: line,
+    declineLabel: line,
+    primaryLabel: line,
+    settingsPane: z.enum(["accessibility", "screen"]).optional(),
+    settingsLabel: line.optional(),
+  }),
+]);
 export const IslandItemSchema = z.strictObject({
   key: z.string().min(1).max(200),
   name: line,
@@ -35,26 +71,37 @@ export const IslandItemSchema = z.strictObject({
   open: line,
   avatar: IslandAvatarSchema,
   startedAt: z.number().int().nonnegative(),
-  /** Waiting for the user (an approval): the avatars-only island shows who and what. */
+  /** Waiting for the user (an approval or handoff): the avatars-only island shows who and what. */
   waiting: z.boolean().optional(),
+  /** Expanded card shown directly underneath the pill for simple confirmations and handoffs. */
+  card: IslandCardSchema.optional(),
 });
 export const IslandGuardRowSchema = z.strictObject({
   botId: z.string().min(1).max(200),
+  botName: line,
   avatar: IslandAvatarSchema,
   color: z
     .string()
     .regex(/^[a-z]{1,20}$/)
     .optional(),
-  mode: z.enum(["background", "foreground", "paused", "waiting"]),
+  mode: z.enum(["background", "foreground", "paused", "waiting", "done"]),
   text: line,
+  resumeLabel: line.optional(),
+  pausedAt: z.number().int().nonnegative().optional(),
+  hasTarget: z.boolean().optional(),
   canPause: z.boolean(),
   canResume: z.boolean(),
   showEscHint: z.boolean(),
+  showBackgroundHint: z.boolean().optional(),
   confirm: z
     .strictObject({
       requestId: z.string().min(1).max(200),
       text: line,
+      detail: line.optional(),
       allowLabel: line.optional(),
+      expiresAt: z.number().int().nonnegative().optional(),
+      durationMs: z.number().int().positive().optional(),
+      skipAppLabel: line.optional(),
     })
     .nullable(),
 });
@@ -66,7 +113,12 @@ export const IslandGuardStateSchema = z.strictObject({
     allow: line,
     skip: line,
     escHint: line,
+    backgroundHint: line,
     hint: line,
+    pausedFor: line,
+    viewLog: line,
+    openChat: line,
+    stopShortcut: line,
   }),
   rows: z.array(IslandGuardRowSchema).min(1).max(20),
 });
@@ -80,6 +132,7 @@ const IslandViewObjectSchema = z.strictObject({
     working: line,
     /** Template with `{count}` and `{summary}` for concurrent Bots tucked under computer-use. */
     othersWorking: line,
+    expand: line,
     cycle: line,
     seconds: line,
     minutes: line,
@@ -87,11 +140,29 @@ const IslandViewObjectSchema = z.strictObject({
   }),
   items: z.array(IslandItemSchema).max(20),
   guard: IslandGuardStateSchema.optional(),
+  /** One-time shortcut tip shown underneath the computer-use control bar. */
+  computerTip: z
+    .strictObject({
+      before: line,
+      shortcut: line,
+      after: z.string().max(400),
+      gotIt: line,
+    })
+    .optional(),
+  /** Brief outcome feedback shown right after answering a confirmation directly on the island. */
+  feedback: z
+    .strictObject({
+      text: line,
+      tone: z.enum(["ok", "neutral", "error"]),
+    })
+    .optional(),
 });
 export const IslandStateSchema = IslandViewObjectSchema.extend({
   theme: z.enum(["light", "dark"]),
 })
-  .refine((view) => view.items.length > 0 || view.guard !== undefined)
+  .refine(
+    (view) => view.items.length > 0 || view.guard !== undefined || view.feedback !== undefined,
+  )
   .refine((view) => !view.guard || view.opacity >= MIN_COMPUTER_USE_ISLAND_OPACITY);
 export type IslandState = z.infer<typeof IslandStateSchema>;
 export type IslandPresentation = { title: string; view: z.infer<typeof IslandViewObjectSchema> };
@@ -105,6 +176,7 @@ export const IslandGuardActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("foreground"),
     requestId: z.string().min(1).max(200),
     allow: z.boolean(),
+    skipFutureAsk: z.boolean().optional(),
   }),
 ]);
 export const IslandActionSchema = z.discriminatedUnion("kind", [
@@ -112,8 +184,8 @@ export const IslandActionSchema = z.discriminatedUnion("kind", [
   // The pill's laid-out size, so the window covers only the pill and not the screen around it.
   z.strictObject({
     kind: z.literal("size"),
-    width: z.number().int().min(1).max(1200),
-    height: z.number().int().min(1).max(480),
+    width: z.number().int().min(1).max(ISLAND_MAX_SIZE.width),
+    height: z.number().int().min(1).max(ISLAND_MAX_SIZE.height),
   }),
   z.strictObject({
     kind: z.literal("drag"),
@@ -123,7 +195,36 @@ export const IslandActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("guard"),
     action: IslandGuardActionSchema,
   }),
+  z.strictObject({
+    kind: z.literal("guardOpen"),
+    botId: z.string().min(1).max(200),
+    destination: z.enum(["chat", "log"]),
+  }),
+  z.strictObject({
+    kind: z.literal("approval"),
+    approvalId: z.string().min(1).max(200),
+    approvalKind: z.enum(["calendar", "draft", "approval", "review"]),
+    decision: z.enum(["allow", "deny"]),
+    reviewedDigest: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("handoff"),
+    id: z.string().min(1).max(200),
+    action: z.enum(["continue", "decline", "settings"]),
+    pane: z.enum(["accessibility", "screen"]).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("dismissTip"),
+    tip: z.literal("computer"),
+  }),
+  z.strictObject({
+    kind: z.literal("focus"),
+  }),
 ]);
+export type IslandAction = z.infer<typeof IslandActionSchema>;
 export type IslandSupport = "supported" | "wayland" | "no_display";
 /**
  * Whether this session can keep a small non-focusable window on top at a chosen position.

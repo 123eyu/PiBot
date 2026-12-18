@@ -1,7 +1,9 @@
-import { join } from "node:path";
+import { stat } from "node:fs/promises";
+import { join, win32 } from "node:path";
 import type { BrainRedactor } from "@pibot/brain/kit";
 import {
   type AgentBridgeEndpoint,
+  type AliasFileSystem,
   type ConnectorServerStream,
   startExternalAgent,
 } from "@pibot/execution";
@@ -11,7 +13,8 @@ import {
   type CustomAgent,
   type ExternalAgentId,
 } from "@pibot/external-agents-contract";
-import { agentModelEndpoints, withEndpoints } from "./model-endpoints.ts";
+import { agentNodeVersion } from "../detect/npm-package.ts";
+import { agentModelEndpoints, withEndpoints, wslAgentModelEndpoints } from "./model-endpoints.ts";
 
 type NetworkProxy = { url: string };
 
@@ -29,10 +32,15 @@ export interface LaunchDeps {
   tempDir: string;
   /** Packaged resources (ripgrep, seccomp helper); absent when running from the workspace. */
   resourcesDir?: string;
+  /** Physical file access for link scans: Electron's own shows `.asar` files as folders. */
+  aliasFileSystem?: AliasFileSystem;
   proxy?: () => NetworkProxy | undefined;
   redactor: BrainRedactor;
   /** Pi Bot's MCP bridge endpoint, once listening; the sandbox lets the agent reach it. */
   bridge?: () => AgentBridgeEndpoint | undefined;
+  /** Recheck consent at spawn, after asynchronous path and agent discovery. */
+  authorizeUnisolated?(input: LaunchInput): void;
+  unisolatedStarted?(input: LaunchInput): void;
 }
 
 /**
@@ -79,6 +87,7 @@ export function agentEnvironment(
   deps: LaunchDeps,
   extra: Record<string, string> = {},
   agentId?: ExternalAgentId,
+  isolation: LaunchInput["isolation"] = "sandbox",
 ) {
   const names = deps.platform === "win32" ? WINDOWS_ENV : POSIX_ENV;
   const env: NodeJS.ProcessEnv = {};
@@ -89,11 +98,14 @@ export function agentEnvironment(
   return {
     ...env,
     ...extra,
+    ...(agentId && agentId !== "custom" ? agentDescriptor(agentId).environment : {}),
     // OpenCode 1.19.5 defaults to allowing most actions without an ACP permission request. This
     // process-local override sends edits, commands, web fetch, web search and MCP calls to Pi
     // Bot's policy and approvals, leaving its own reads, searches and bookkeeping allowed, without
     // changing the person's config.
-    ...(agentId === "opencode" ? { OPENCODE_PERMISSION: OPENCODE_PERMISSION } : {}),
+    ...(agentId === "opencode" && (isolation === "sandbox" || deps.platform === "win32")
+      ? { OPENCODE_PERMISSION }
+      : {}),
   };
 }
 
@@ -140,6 +152,13 @@ export interface LaunchInput {
   /** Detection runs `--version` with no network at all. */
   offline?: boolean;
   env?: Record<string, string>;
+  /** Windows: launch an external agent installed inside a WSL2 distribution. */
+  wsl?: {
+    distro: string;
+    nodePath?: string;
+    isNodeEntry?: boolean;
+    appVersion?: string;
+  };
   signal: AbortSignal;
 }
 
@@ -147,35 +166,72 @@ export async function launchAgent(
   deps: LaunchDeps,
   input: LaunchInput,
 ): Promise<ConnectorServerStream> {
+  const effectivePlatform = input.wsl ? "linux" : deps.platform;
   // Detection runs offline; a custom agent declares its own domains.
   const allowances =
     input.offline || input.agent.id === "custom"
-      ? agentAllowances(input.agent, deps.platform)
+      ? agentAllowances(input.agent, effectivePlatform)
       : withEndpoints(
-          agentAllowances(input.agent, deps.platform),
-          await agentModelEndpoints(input.agent.id, deps.userHome, deps.platform, input.signal),
+          agentAllowances(input.agent, effectivePlatform),
+          input.wsl
+            ? await wslAgentModelEndpoints(input.agent.id, deps.env, input.wsl.distro, input.signal)
+            : await agentModelEndpoints(input.agent.id, deps.userHome, deps.platform, input.signal),
         );
   const nodePackage =
     input.agent.id === "custom" ? undefined : agentDescriptor(input.agent.id).nodePackage;
-  // Detection (offline) never talks to Pi Bot; Windows has no sandbox to open it in.
-  const bridge = input.offline ? undefined : deps.bridge?.();
-  return startExternalAgent({
+  const nodeEntry = input.wsl
+    ? input.target.kind === "program" && !!input.wsl.isNodeEntry
+    : input.target.kind === "program" &&
+      nodePackage &&
+      (await agentNodeVersion(input.target.path, nodePackage, deps.platform)) !== undefined;
+  // Detection (offline) never talks to Pi Bot; Windows and WSL have no local bridge socket.
+  const bridge = input.offline || input.wsl ? undefined : deps.bridge?.();
+  const kimiShell =
+    !input.wsl && deps.platform === "win32" && input.agent.id === "kimi"
+      ? Object.entries(deps.env).find(([name]) => name.toUpperCase() === "KIMI_SHELL_PATH")?.[1]
+      : undefined;
+  const kimiEnvironment: Record<string, string> =
+    kimiShell &&
+    win32.isAbsolute(kimiShell) &&
+    win32.basename(kimiShell).toLowerCase() === "bash.exe" &&
+    (await stat(kimiShell).catch(() => undefined))?.isFile()
+      ? { KIMI_SHELL_PATH: kimiShell }
+      : {};
+  const stream = await startExternalAgent({
     platform: deps.platform,
     isolation: input.isolation,
+    ...(input.wsl
+      ? {
+          wsl: {
+            distro: input.wsl.distro,
+            ...(input.wsl.nodePath ? { nodePath: input.wsl.nodePath } : {}),
+            ...(input.wsl.appVersion ? { appVersion: input.wsl.appVersion } : {}),
+          },
+        }
+      : {}),
+    ...(deps.authorizeUnisolated
+      ? { beforeUnisolatedSpawn: () => deps.authorizeUnisolated?.(input) }
+      : {}),
     program:
       input.target.kind === "adapter"
         ? { kind: "node", script: input.target.entry, args: [] }
-        : // Detection resolved the package's own entry script (detect.ts); Pi Bot's Node runs it.
-          nodePackage
+        : // Detection resolved the package's own entry script (detect.ts); Node runs it.
+          nodeEntry
           ? { kind: "node", script: input.target.path, args: input.target.args }
           : { kind: "program", path: input.target.path, args: input.target.args },
     cwd: input.cwd,
     env: agentEnvironment(
       deps,
-      input.agent.id === "dsh" ? { ...dshEnvironment(input.isolation), ...input.env } : input.env,
+      {
+        ...(input.agent.id === "dsh" ? dshEnvironment(input.isolation) : {}),
+        ...input.env,
+        ...kimiEnvironment,
+      },
       input.agent.id,
+      input.isolation,
     ),
     sandbox: {
+      agentKind: input.agent.id,
       systemHome: deps.userHome,
       env: deps.env,
       dataDir: deps.dataDir,
@@ -190,6 +246,7 @@ export async function launchAgent(
       ...(deps.proxy?.() ? { parentProxy: deps.proxy()?.url } : {}),
       tempDir: deps.tempDir,
       ...(deps.resourcesDir ? { resourcesDir: deps.resourcesDir } : {}),
+      ...(deps.aliasFileSystem ? { aliasFileSystem: deps.aliasFileSystem } : {}),
       ...(bridge && input.isolation === "sandbox" ? { bridge } : {}),
     },
     tempDir: deps.tempDir,
@@ -197,4 +254,13 @@ export async function launchAgent(
     signal: input.signal,
     redactor: deps.redactor,
   });
+  if (input.isolation === "unisolated") {
+    try {
+      deps.unisolatedStarted?.(input);
+    } catch (error) {
+      await stream.close();
+      throw error;
+    }
+  }
+  return stream;
 }

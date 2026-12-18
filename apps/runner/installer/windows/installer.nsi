@@ -71,7 +71,7 @@ VIAddVersionKey "LegalCopyright" "Pi Bot"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
-LangString SecMain ${LANG_SIMPCHINESE} "Pi Bot 执行端（必需）"
+LangString SecMain ${LANG_SIMPCHINESE} "Pi Bot 工作位置程序（必需）"
 LangString SecMain ${LANG_ENGLISH} "Pi Bot Runner (required)"
 LangString SecAutoStart ${LANG_SIMPCHINESE} "登录时自动启动"
 LangString SecAutoStart ${LANG_ENGLISH} "Start at sign-in"
@@ -79,20 +79,20 @@ LangString ShortcutPair ${LANG_SIMPCHINESE} "配对"
 LangString ShortcutPair ${LANG_ENGLISH} "Pair"
 LangString ShortcutStatus ${LANG_SIMPCHINESE} "状态"
 LangString ShortcutStatus ${LANG_ENGLISH} "Status"
-LangString StartMenuGroup ${LANG_SIMPCHINESE} "Pi Bot 执行端"
+LangString StartMenuGroup ${LANG_SIMPCHINESE} "Pi Bot 工作位置"
 LangString StartMenuGroup ${LANG_ENGLISH} "Pi Bot Runner"
-LangString DetailStopping ${LANG_SIMPCHINESE} "停止正在运行的执行端…"
-LangString DetailStopping ${LANG_ENGLISH} "Stopping the running runner..."
+LangString DetailStopping ${LANG_SIMPCHINESE} "停止正在运行的工作位置程序…"
+LangString DetailStopping ${LANG_ENGLISH} "Stopping Pi Bot Runner..."
 LangString DetailShortcuts ${LANG_SIMPCHINESE} "创建开始菜单快捷方式…"
 LangString DetailShortcuts ${LANG_ENGLISH} "Creating Start menu shortcuts..."
 LangString DetailPath ${LANG_SIMPCHINESE} "把 pibot 加入用户 PATH…"
 LangString DetailPath ${LANG_ENGLISH} "Adding pibot to the user PATH..."
-LangString MsgTaskFailed ${LANG_SIMPCHINESE} "无法创建登录启动项。安装已完成，可在执行端菜单中重试。"
-LangString MsgTaskFailed ${LANG_ENGLISH} "Could not set up start at sign-in. Installation is complete. Try again from the Runner tray."
-LangString MsgDeleteData ${LANG_SIMPCHINESE} "是否同时删除配对数据？$\r$\n$\r$\n删除后这台执行端需要重新配对。选「否」保留数据，以后重装可直接继续用。"
-LangString MsgDeleteData ${LANG_ENGLISH} "Delete the pairing data as well?$\r$\n$\r$\nThe runner would have to be paired again. Choose No to keep the data so a future install can reuse it."
-LangString MsgCredentialFailed ${LANG_SIMPCHINESE} "凭据管理器里的执行端条目没能删除（可能本来就不存在）。如果它还在，重装后可能沿用原来的设备身份；需要时请在「凭据管理器」里手动删除 secrets: 开头的条目。"
-LangString MsgCredentialFailed ${LANG_ENGLISH} "The runner's Credential Manager entry could not be removed (it may already be missing). If it is still there, a reinstall may reuse the old device identity; delete the entry starting with secrets: in Credential Manager."
+LangString MsgTaskFailed ${LANG_SIMPCHINESE} "无法创建登录启动项。安装已完成，可在工作位置程序的菜单中重试。"
+LangString MsgTaskFailed ${LANG_ENGLISH} "Could not set up start at sign-in. Installation is complete. Try again from the Pi Bot Runner tray."
+LangString MsgDeleteData ${LANG_SIMPCHINESE} "是否同时删除配对数据？$\r$\n$\r$\n删除后这个工作位置需要重新配对。选「否」保留数据，以后重装可直接继续用。"
+LangString MsgDeleteData ${LANG_ENGLISH} "Delete the pairing data as well?$\r$\n$\r$\nThis work location would have to be paired again. Choose No to keep the data so a future install can reuse it."
+LangString MsgCredentialFailed ${LANG_SIMPCHINESE} "凭据管理器里的 Pi Bot Runner 条目没能删除（可能本来就不存在）。如果它还在，重装后可能沿用原来的设备身份；需要时请在「凭据管理器」里手动删除 secrets: 开头的条目。"
+LangString MsgCredentialFailed ${LANG_ENGLISH} "The Pi Bot Runner entry in Credential Manager could not be removed (it may already be missing). If it is still there, a reinstall may reuse the old device identity; delete the entry starting with secrets: in Credential Manager."
 
 ; 同时识别旧目录包与显式注入的 SEA 文件名，绝不按目录前缀误杀其他 Node。
 Var RunnerWasRunning
@@ -218,6 +218,10 @@ Section "$(SecMain)" SEC_MAIN
   WriteRegDWORD HKCU "${PIBOT_UNINSTALL_KEY}" "NoRepair" 1
 
   DetailPrint "$(DetailShortcuts)"
+  ; 0.2.x used this folder name on Chinese systems; an upgrade must not leave two groups behind.
+  Delete "$SMPROGRAMS\Pi Bot 执行端\配对.lnk"
+  Delete "$SMPROGRAMS\Pi Bot 执行端\状态.lnk"
+  RMDir "$SMPROGRAMS\Pi Bot 执行端"
   CreateDirectory "$SMPROGRAMS\$(StartMenuGroup)"
   CreateShortCut "$SMPROGRAMS\$(StartMenuGroup)\$(ShortcutPair).lnk" "$WINDIR\System32\wscript.exe" \
     '"$INSTDIR\pibot-start.vbs"' "$INSTDIR\pibot-runner.ico" 0

@@ -23,10 +23,11 @@ export interface ConfigReader {
 /**
  * Variable names that can name a program or change where Git looks for one. A config file whose
  * text matches none of them (the usual core/remote/branch/user file) needs no parsing at all;
- * Git keys cannot span lines, so a line-start or after-`]` match is a sound pre-filter.
+ * Git keys cannot span lines, so a line-start or after-`]` match is a sound pre-filter. The last
+ * three decide which attribute files Git reads (git-entry-attributes.ts).
  */
 const INTERESTING =
-  /(?:^|\])[ \t]*(?:hookspath|fsmonitor|editor|askpass|gitproxy|alternaterefscommand|sshcommand|helper|clean|smudge|process|external|command|textconv|driver|program|defaultkeycommand|update|cmd|templatedir|path|worktree|worktreeconfig|uploadpack|receivepack|vcs|insteadof|pushinsteadof|allow|recurse)[ \t]*(?:=|$|[;#])/im;
+  /(?:^|\])[ \t]*(?:hookspath|fsmonitor|editor|askpass|gitproxy|alternaterefscommand|sshcommand|helper|clean|smudge|process|external|command|textconv|driver|program|defaultkeycommand|update|cmd|templatedir|path|worktree|worktreeconfig|tree|attributesfile|objectformat|uploadpack|receivepack|vcs|insteadof|pushinsteadof|allow|recurse)[ \t]*(?:=|$|[;#])/im;
 const SECTIONS = /\[[ \t]*(?:alias|include|includeif)\b/i;
 
 /**

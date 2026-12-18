@@ -14,10 +14,14 @@ import { type SelectList, SelectRow } from "./SelectRow.tsx";
 export function ModelPicker({
   label,
   list,
+  reportedDefault,
+  metadataMissing,
   onChange,
 }: {
   label: string;
   list: SelectList;
+  reportedDefault?: string;
+  metadataMissing?: string;
   onChange(value: string): void;
 }) {
   const t = useT();
@@ -38,6 +42,12 @@ export function ModelPicker({
   });
   // A typed id the agent did not list is still the current choice.
   if (!family && list.current) entries.unshift({ id: list.current, name: list.current });
+  for (const entry of entries) {
+    if (entry.id === reportedDefault)
+      entry.name = `${entry.name} · ${t("externalAgents.session.codexDefault")}`;
+    if (entry.id === metadataMissing)
+      entry.name = `${entry.name} · ${t("externalAgents.session.codexModelUnknown")}`;
+  }
   const controls = family && current ? variantControls(family, current) : [];
   const pick = (key: string, value: string) => {
     if (!family) return;
@@ -51,6 +61,13 @@ export function ModelPicker({
         list={{ current: list.current, options: entries }}
         onChange={onChange}
       />
+      {reportedDefault && !entries.some((entry) => entry.id === reportedDefault) && (
+        <p className={styles.note}>
+          {t("externalAgents.session.codexDefaultValue", { model: reportedDefault })}
+          {reportedDefault === metadataMissing &&
+            ` · ${t("externalAgents.session.codexModelUnknown")}`}
+        </p>
+      )}
       {controls.map((control) => {
         const name = control.key === "fast" ? t("externalAgents.session.speed") : control.key;
         return (

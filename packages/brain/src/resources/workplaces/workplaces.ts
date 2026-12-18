@@ -170,7 +170,8 @@ export class WorkplaceService {
         throw new RpcError(-32602, "runner_folder_invalid");
       const signal = AbortSignal.any([parent, this.shutdown, AbortSignal.timeout(20_000)]);
       const entry = this.targets.require(remote.location);
-      const canonical = await entry.target.canonicalizePath(remote.path, remote.path, signal);
+      const path = entry.mapPath ? await entry.mapPath(remote.path, signal) : remote.path;
+      const canonical = await entry.target.canonicalizePath(path, path, signal);
       if (!canonical.device || !canonical.inode)
         throw new RpcError(-32602, "runner_folder_invalid");
       await entry.target.listDir({
@@ -255,6 +256,23 @@ export class WorkplaceService {
       throw error;
     }
   }
+  /** Marks or clears a working folder's sensitivity flag, returning the updated registry. */
+  async setSensitive(
+    botId: string,
+    folderId: string,
+    sensitive: boolean,
+    audit: () => void,
+  ): Promise<Workplaces> {
+    await this.list(botId);
+    try {
+      this.repo.setSensitive(botId, folderId, sensitive, audit);
+    } catch (error) {
+      if (error instanceof TypeError) throw new RpcError(-32602, error.message);
+      throw error;
+    }
+    return this.list(botId);
+  }
+
   /** @deprecated The old "remove folder" is now "remove record". */
   async remove(botId: string, folderId: string) {
     await this.forget(botId, folderId);

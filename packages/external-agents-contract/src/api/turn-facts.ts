@@ -16,6 +16,7 @@ export const AgentTurnFactsSchema = z.object({
   externalAgent: z.object({
     name: z.string().max(200),
     agentId: z.string().max(40).optional(),
+    isolation: z.enum(["sandbox", "unisolated"]).optional(),
     steps: count.optional(),
     commands: count.optional(),
     edits: count.optional(),
@@ -46,6 +47,10 @@ export const AgentTurnFactsSchema = z.object({
     thoughts: z.string().max(8000).optional(),
     /** The agent's own refusal text on a failed turn (redacted, account-masked, capped). */
     errorDetail: z.string().max(1000).optional(),
+    codexModelRejected: z.string().max(120).optional(),
+    startStderr: z.string().max(200).optional(),
+    notAcp: z.literal(true).optional(),
+    startReason: z.enum(["program", "arguments"]).optional(),
     /**
      * The model provider the agent has no key for (its own words "Provider is not configured"):
      * only the provider's name, never its message. The reply is sent as `agent_login_required`

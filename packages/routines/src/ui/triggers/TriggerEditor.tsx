@@ -2,6 +2,7 @@ import type { RoutineDraft } from "@pibot/protocol";
 import { useSettings } from "@pibot/renderer-kit";
 import { Button, type IconName, IconTile, type Tone } from "@pibot/ui";
 import { useState } from "react";
+import { useRoutinesPorts } from "../shell/ports.tsx";
 import styles from "../shell/routines.module.css";
 import { CalendarFields } from "./CalendarFields.tsx";
 import {
@@ -13,6 +14,7 @@ import { CronFields } from "./CronFields.tsx";
 import { systemTimezone } from "./cron.ts";
 import { FolderFields } from "./FolderFields.tsx";
 import { OnceFields } from "./OnceFields.tsx";
+import { generateWebhookToken, WebhookFields } from "./WebhookFields.tsx";
 
 export type Trigger = RoutineDraft["triggers"][number];
 const TITLES = {
@@ -21,6 +23,7 @@ const TITLES = {
   folder: "routines.folder",
   connection: "routines.connection",
   calendar: "routines.calendar",
+  webhook: "routines.webhook",
   github: "routines.github",
 } as const;
 // Each trigger kind keeps one colour and mark on its tile and on the added trigger's card.
@@ -30,6 +33,7 @@ const MARKS: Record<Trigger["kind"], { icon: IconName; tone: Tone }> = {
   folder: { icon: "folder", tone: "amber" },
   connection: { icon: "link", tone: "blue" },
   calendar: { icon: "clock", tone: "teal" },
+  webhook: { icon: "link", tone: "violet" },
   github: { icon: "link", tone: "neutral" },
 };
 export function TriggerEditor({
@@ -51,6 +55,7 @@ export function TriggerEditor({
   initialOnce?: string;
 }) {
   const { t } = useSettings();
+  const { platform } = useRoutinesPorts();
   const [ids, setIds] = useState(() => values.map(() => crypto.randomUUID()));
   const single = values.some((v) => v.kind === "once");
   const full = disabled || single || values.length >= 32;
@@ -109,6 +114,8 @@ export function TriggerEditor({
               botId={botId}
               change={replace(index)}
             />
+          ) : value.kind === "webhook" ? (
+            <WebhookFields value={value} disabled={disabled} change={replace(index)} />
           ) : value.kind === "github" ? (
             <p className={styles.warn}>{t("routines.githubRetired")}</p>
           ) : (
@@ -190,6 +197,20 @@ export function TriggerEditor({
           <IconTile icon={MARKS.calendar.icon} tone={MARKS.calendar.tone} />
           {t("routines.calendar")}
         </Button>
+        <Button
+          variant="secondary"
+          disabled={full}
+          onClick={() =>
+            add({
+              kind: "webhook",
+              token: generateWebhookToken(),
+              cooldownSec: 10,
+            })
+          }
+        >
+          <IconTile icon={MARKS.webhook.icon} tone={MARKS.webhook.tone} />
+          {t("routines.webhook")}
+        </Button>
       </div>
       <div className={styles.triggerNotes}>
         {sources.value && !sources.value.connections.length && (
@@ -205,7 +226,13 @@ export function TriggerEditor({
           <span className={styles.note}>{t("routines.connection.noneCheckable")}</span>
         )}
         {sources.value && !calendar && (
-          <span className={styles.note}>{t("routines.calendar.needConnectionNote")}</span>
+          <span className={styles.note}>
+            {t(
+              platform === "darwin" || platform === "win32"
+                ? "routines.calendar.needConnectionNote"
+                : "routines.calendar.unsupportedNote",
+            )}
+          </span>
         )}
       </div>
       {sources.error && (

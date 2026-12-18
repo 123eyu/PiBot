@@ -26,18 +26,19 @@ export type TokensSlot = (controls: {
 }) => ReactNode;
 
 /**
- * 访问令牌: one dialog for every token Pi Bot keeps for connections
- * and commands. Tokens a connection carries (typed when connecting or brought over) are listed
- * here; the ones the person added come from the credentials capability through `secrets`.
+ * Shared body for Access tokens, rendered either inside the page-level Overlay or pushed into a
+ * connection's right-hand panel so returning keeps the caller's tab and scroll position intact.
  */
-export function TokensDialog({
+export function TokensContent({
   secrets,
   initialSecret,
   close,
+  embedded = false,
 }: {
   secrets: TokensSlot;
   initialSecret?: string;
   close(): void;
+  embedded?: boolean;
 }) {
   const t = useT();
   const navigation = useNavigation();
@@ -58,7 +59,7 @@ export function TokensDialog({
   };
   const formOpen = secretForm || !!replacing;
   return (
-    <Overlay icon="key" tone="blue" title={t("connections.tokens.title")} close={close}>
+    <>
       <div className={styles.tokens}>
         {replacing ? (
           <ReplaceToken
@@ -156,9 +157,29 @@ export function TokensDialog({
             ＋ {t("connectors.secrets.new")}
           </Button>
           <span />
-          <Button onClick={close}>{t("connections.tokens.done")}</Button>
+          {!embedded && <Button onClick={close}>{t("connections.tokens.done")}</Button>}
         </div>
       )}
+    </>
+  );
+}
+
+/**
+ * 访问令牌: one dialog for every token Pi Bot keeps for connections and commands.
+ */
+export function TokensDialog({
+  secrets,
+  initialSecret,
+  close,
+}: {
+  secrets: TokensSlot;
+  initialSecret?: string;
+  close(): void;
+}) {
+  const t = useT();
+  return (
+    <Overlay icon="key" tone="blue" title={t("connections.tokens.title")} close={close}>
+      <TokensContent secrets={secrets} initialSecret={initialSecret} close={close} />
     </Overlay>
   );
 }
@@ -193,7 +214,6 @@ function ReplaceToken({ token, close }: { token: ConnectionToken; close(): void 
       setValue("");
       close();
     } catch (failure) {
-      // The details panel shows the connection's own failure reason; here a retry is enough.
       setError(isKeychainError(failure) ? "keychain" : "save");
     } finally {
       setBusy(false);
@@ -227,7 +247,6 @@ function ReplaceToken({ token, close }: { token: ConnectionToken; close(): void 
           onChange={(event) => setValue(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") void save();
-            // Escape steps back to the list instead of closing the whole dialog.
             if (event.key === "Escape") {
               event.preventDefault();
               event.stopPropagation();

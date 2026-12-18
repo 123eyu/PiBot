@@ -9,7 +9,7 @@ const ALIAS_PATTERN = /^[a-z][a-z0-9_]{1,31}$/;
 
 /** Shown in Bot profile: where the Bot can be reached in messaging apps, and its optional alias. */
 export function BotChannelsSection({ bot }: { bot: Bot }) {
-  const { t, language } = useSettings();
+  const { t } = useSettings();
   const { peer } = useRpc();
   const navigation = useContext(NavigationContext);
   const [accounts, setAccounts] = useState<ChannelAccount[]>([]);
@@ -87,26 +87,34 @@ export function BotChannelsSection({ bot }: { bot: Bot }) {
     }
   };
 
-  const sep = language === "zh" ? "、" : ", ";
-  const platformNames = accounts.map((a) => t(`channels.platform.${a.platform}`)).join(sep);
+  const platforms = [...new Set(accounts.map(({ platform }) => platform))];
   const dirty = draft.trim().toLowerCase() !== savedAlias;
 
   return (
     <section className={styles.profileSection} aria-label={t("channels.profile.title")}>
       <div className={styles.profileHead}>
-        <strong>{t("channels.profile.title")}</strong>
-        {navigation && (
-          <Button variant="ghost" onClick={() => navigation.openSettings("remote", "messaging")}>
-            {t("channels.profile.openSettings")}
-          </Button>
-        )}
+        <h2>{t("channels.profile.title")}</h2>
       </div>
-      <p className={styles.profileNote}>
-        {accounts.length > 0
-          ? t("channels.profile.connected", { platforms: platformNames, name: bot.name })
-          : t("channels.profile.empty")}
-      </p>
-      {!bot.isMain && (
+      {platforms.length ? (
+        platforms.map((platform) => (
+          <p key={platform} className={styles.profileNote}>
+            {t("channels.profile.connected", {
+              platform: t(`channels.platform.${platform}`),
+              name: bot.name,
+            })}
+          </p>
+        ))
+      ) : (
+        <p className={styles.profileNote}>
+          {t("channels.profile.empty")}
+          {navigation && (
+            <Button variant="ghost" onClick={() => navigation.openSettings("remote", "messaging")}>
+              {t("channels.profile.openSettings")}
+            </Button>
+          )}
+        </p>
+      )}
+      {!bot.isMain && platforms.length > 0 && (
         <>
           <div className={styles.aliasRow}>
             <div className={styles.aliasField}>

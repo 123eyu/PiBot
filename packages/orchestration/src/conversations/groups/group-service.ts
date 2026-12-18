@@ -455,7 +455,7 @@ export class GroupService implements CollaborationPort {
       this.wakes.schedule();
     }
   }
-  async update({ groupId, ...given }: KernelMethodParams["groups.update"]) {
+  async update({ groupId, finishRound, ...given }: KernelMethodParams["groups.update"]) {
     const old = this.groups.get(groupId);
     if (!old) throw new RpcError(-32602, "Unknown group");
     // Pause test 2026-11-20: the parsed RPC params always carry the schema default
@@ -493,7 +493,10 @@ export class GroupService implements CollaborationPort {
     if (pauseOnly && patch.paused) this.pausing.add(groupId);
     let result: Group;
     try {
-      result = await this.updateNow(groupId, patch, pauseOnly);
+      result =
+        finishRound && pauseOnly && patch.paused
+          ? await this.pauseAfterRound(groupId)
+          : await this.updateNow(groupId, patch, pauseOnly);
     } finally {
       this.pausing.delete(groupId);
     }
@@ -512,6 +515,26 @@ export class GroupService implements CollaborationPort {
     if (!old.paused && result.paused && pauseOnly && !this.chatPausing.has(groupId))
       postProgramNotice(this, result, "pause");
     return result;
+  }
+  /** Keep the runs already in flight and prevent another automatic turn from starting. */
+  private async pauseAfterRound(groupId: string): Promise<Group> {
+    if (this.changing(groupId) || this.sender.preparing.has(groupId))
+      throw new RpcError(-32011, "Group busy");
+    this.locked.set(groupId, true);
+    try {
+      await this.deps.chat.queue.cancel((r) => r.groupId === groupId && r.automatic, "superseded", {
+        queuedOnly: true,
+        cause: { code: "group_paused" },
+      });
+      const group = this.safe(() => this.groups.update(groupId, { paused: true }));
+      if (!group) throw new RpcError(-32602, "Unknown group");
+      this.changed(groupId, "updated");
+      return group;
+    } finally {
+      this.locked.delete(groupId);
+      this.deps.chat.queue.resume();
+      this.wakes.schedule();
+    }
   }
   async continueRounds(params: KernelMethodParams["groups.rounds.continue"]) {
     if (this.sender.preparing.has(params.groupId)) throw new RpcError(-32011, "group_rounds_stale");

@@ -16,9 +16,16 @@ import { isOutputTarget } from "./output-targets.ts";
 import type { ScriptInputs } from "./scripts.ts";
 import { changesShellEnvironment, substituteShell } from "./shell-substitution.ts";
 
+/**
+ * An unquoted web address with a query (`https://site/?q=1`). The shell may match `?` against file
+ * names, but only after the host and for one character that is never "/": every possible result
+ * starts with the same site, so the text says where the command connects.
+ */
+const WEB_ADDRESS_WITH_QUERY = /^https?:\/\/[\w.:-]+\/[\w./:@,+%=?-]*$/iu;
+
 /** Shell quoting is decoded only for literal words; no expansion is executed here. */
 function literal(text: string): string | undefined {
-  if (text === "{}") return text;
+  if (text === "{}" || WEB_ADDRESS_WITH_QUERY.test(text)) return text;
   let quote = "";
   let value = "";
   for (let i = 0; i < text.length; i++) {

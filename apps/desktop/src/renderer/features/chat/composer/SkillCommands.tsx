@@ -271,6 +271,14 @@ export function useSkillCommands(options: {
                   const index = entryIndexes.get(entry);
                   const skill = entry.kind === "skill" ? entry.skill : undefined;
                   const name = entry.kind === "skill" ? entry.skill.name : entry.connection.name;
+                  const args = skill?.promptArguments;
+                  const hint =
+                    args?.hint ??
+                    (args?.rest
+                      ? t("skillCommands.argumentsAny")
+                      : args?.positions
+                        ? t("skillCommands.argumentsPositions", { count: args.positions })
+                        : undefined);
                   const token = entry.kind === "skill" ? undefined : entry.connection.token;
                   return (
                     <button
@@ -289,7 +297,10 @@ export function useSkillCommands(options: {
                         {name}
                         {options.groupId && <small> · {entry.owner.name}</small>}
                       </span>
-                      <small>{skill?.description ?? `/${token}`}</small>
+                      <small>
+                        {skill?.description ?? `/${token}`}
+                        {hint && <> · {hint}</>}
+                      </small>
                     </button>
                   );
                 })}

@@ -1,7 +1,13 @@
 import { mkdir, realpath, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { phoneFallbackTexts } from "@pibot/brain/kit";
-import { type Methods, RpcError, RpcErrorCodes } from "@pibot/protocol";
+import {
+  JUDGMENT_PHONE_PORT,
+  type JudgmentPhonePort,
+  type Methods,
+  RpcError,
+  RpcErrorCodes,
+} from "@pibot/protocol";
 import {
   OFFLINE_FALLBACK_ROUTINES,
   type OfflineDraft,
@@ -33,6 +39,7 @@ export type FallbackDispatch = (
 /** Planned runs the phone may carry on with: today and the next two days, on this computer's clock. */
 const PLANNED_DAYS = 3;
 const shareKey = (deviceId: string) => `remote.offline.searchShare:${deviceId}`;
+const judgmentShareKey = (deviceId: string) => `remote.offline.judgmentShare:${deviceId}`;
 const draftName = (draft: OfflineDraft) => {
   const stamp = draft.createdAt.slice(0, 16).replace(/[-:T]/g, "");
   const slug = draft.title
@@ -75,9 +82,67 @@ export class OfflineFallback {
         .run(shareKey(deviceId), "true");
     else this.db.prepare("DELETE FROM settings WHERE key=?").run(shareKey(deviceId));
   }
+  judgmentPort() {
+    return this.r.ctx.ports.get<JudgmentPhonePort>(JUDGMENT_PHONE_PORT);
+  }
+  judgmentShared(deviceId: string) {
+    return (
+      this.db.prepare("SELECT value FROM settings WHERE key=?").get(judgmentShareKey(deviceId))
+        ?.value === "true"
+    );
+  }
+  judgmentView(deviceId: string) {
+    const state = this.judgmentPort()?.state();
+    return { hasKey: state?.hasKey ?? false, shared: this.judgmentShared(deviceId) };
+  }
+  setJudgmentShared(deviceId: string, shared: boolean) {
+    if (shared) {
+      if (!this.judgmentPort()?.state().hasKey)
+        throw new RpcError(RpcErrorCodes.invalidParams, "judgment_key_unavailable");
+      this.db
+        .prepare(
+          "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        )
+        .run(judgmentShareKey(deviceId), "true");
+    } else this.db.prepare("DELETE FROM settings WHERE key=?").run(judgmentShareKey(deviceId));
+  }
+  private judgment(deviceId: string): OfflineFallbackData["judgment"] {
+    const state = this.judgmentPort()?.state();
+    if (!state) return undefined;
+    return {
+      enabled: state.enabled,
+      scenarioEnabled: state.scenarioEnabled,
+      shared: state.hasKey && this.judgmentShared(deviceId),
+      threshold: state.threshold,
+    };
+  }
+  /**
+   * The key leaves this computer only while the phone could actually use it: shared with this
+   * phone, Jev on and the phone fallback scenario on. Turning either off clears the phone's copy.
+   */
+  private deliverable(judgment: OfflineFallbackData["judgment"]) {
+    return !!judgment?.shared && judgment.enabled && judgment.scenarioEnabled;
+  }
+  private async judgmentKey(deviceId: string) {
+    if (!this.deliverable(this.judgment(deviceId))) return undefined;
+    let key: string | undefined;
+    try {
+      key = await this.judgmentPort()?.key();
+    } catch {
+      // A temporarily locked secret store must not prevent syncing updated consent.
+      this.r.ctx.logger.warn("judgment_phone_key_unavailable");
+      return undefined;
+    }
+    // The consent might have been withdrawn while the secret store was answering.
+    if (!key || !this.deliverable(this.judgment(deviceId))) return undefined;
+    this.r.devices.active(deviceId);
+    this.r.ctx.redactor.add(key);
+    return { key, digest: digest(JSON.stringify(["judgment", key])) };
+  }
   /** Revoke / unpair: inside the caller's transaction. */
   clear(deviceId: string) {
     this.setSearchShared(deviceId, false);
+    this.setJudgmentShared(deviceId, false);
   }
   /** The configured search service a phone can call with a key (keyless ones scrape pages). */
   searchProvider(): OfflineSearchProvider | null {
@@ -182,9 +247,15 @@ export class OfflineFallback {
   }
   async pull(
     deviceId: string,
-    params: { ifVersion?: string; searchDigest?: string },
+    params: {
+      ifVersion?: string;
+      searchDigest?: string;
+      judgmentDigest?: string;
+      judgmentExpired?: true;
+    },
     dispatch: FallbackDispatch | undefined,
     signal: AbortSignal,
+    judgmentFallback: boolean,
   ) {
     const offline = this.snapshots.enabled(deviceId);
     const body: Omit<OfflineFallbackData, "version"> = {
@@ -196,8 +267,14 @@ export class OfflineFallback {
       groups: this.groups(),
     };
     signal.throwIfAborted();
-    const version = digest(JSON.stringify(body));
     const key = body.search.shared ? await this.searchKey() : undefined;
+    const judgmentKey = judgmentFallback ? await this.judgmentKey(deviceId) : undefined;
+    // Compute this after the async reads so the consent accompanying a delivery is current.
+    const judgment = judgmentFallback ? this.judgment(deviceId) : undefined;
+    if (judgment) body.judgment = judgment;
+    signal.throwIfAborted();
+    this.r.devices.active(deviceId);
+    const version = digest(JSON.stringify(body));
     const sendKey = key && key.digest !== params.searchDigest;
     if (sendKey)
       new AuditRepo(this.db, this.r.ctx.redactor).append({
@@ -211,11 +288,41 @@ export class OfflineFallback {
           reasonCode: "search_key_sent",
         },
       });
+    if (judgmentFallback && params.judgmentExpired)
+      new AuditRepo(this.db, this.r.ctx.redactor).append({
+        botId: new BotsRepo(this.db).getMain()?.id ?? "",
+        kind: "remote.changed",
+        summary: "Phone removed its expired Jev key / 手机删除了过期的 Jev Key",
+        detail: {
+          actor: "phone",
+          deviceId,
+          target: "remote.offline",
+          reasonCode: "judgment_key_expired",
+        },
+      });
+    const deliveredJudgment = this.deliverable(judgment) ? judgmentKey : undefined;
+    const sendJudgment = deliveredJudgment && deliveredJudgment.digest !== params.judgmentDigest;
+    if (sendJudgment)
+      new AuditRepo(this.db, this.r.ctx.redactor).append({
+        botId: new BotsRepo(this.db).getMain()?.id ?? "",
+        kind: "remote.changed",
+        summary: "Phone direct model use / 手机直接用模型",
+        detail: {
+          actor: "automatic",
+          deviceId,
+          target: "remote.offline",
+          reasonCode: "judgment_key_sent",
+        },
+      });
     return {
       version,
       ...(params.ifVersion === version ? {} : { data: { ...body, version } }),
       ...(sendKey ? { searchKey: key } : {}),
       ...(!key && params.searchDigest ? { searchClear: true as const } : {}),
+      ...(sendJudgment ? { judgmentKey: deliveredJudgment } : {}),
+      ...(judgmentFallback && !deliveredJudgment && params.judgmentDigest
+        ? { judgmentClear: true as const }
+        : {}),
     };
   }
   /**

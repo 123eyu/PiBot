@@ -1,4 +1,4 @@
-import { replyCards } from "@pibot/client-core";
+import { errorTextKey, replyCards } from "@pibot/client-core";
 import type { TranslationKey } from "@pibot/i18n";
 import { useChatChanges } from "@pibot/workspaces/ui";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
@@ -130,7 +130,7 @@ export function useChatWorkspace({
     closeOtherPanel: closeBotPanel,
     preview: officePreview.open,
   });
-  const browserActive = useBrowserSlot(state.bot?.id, {
+  const browser = useBrowserSlot(state.bot?.id, {
     peer: disconnected ? null : peer,
     running: busy,
     pane: sidePane,
@@ -152,10 +152,14 @@ export function useChatWorkspace({
     const container = scroll.current;
     if (container) anchor.current = { height: container.scrollHeight, top: container.scrollTop };
   };
+  const [historyEnd, setHistoryEnd] = useState<string>();
   const loadMore = async () => {
     if (state.loadingMore || !state.hasMore || state.loading) return;
     captureScroll();
     await controller.loadMore();
+    const result = controller.getSnapshot();
+    if (!result.hasMore && !result.historyError && result.conversationId === state.conversationId)
+      setHistoryEnd(result.conversationId ?? undefined);
   };
   const requestKey: TranslationKey | undefined = state.appendUncertain
     ? "chat.appendUncertain"
@@ -174,7 +178,7 @@ export function useChatWorkspace({
                 : state.requestError === "quote_unavailable"
                   ? "chat.quoteUnavailable"
                   : state.requestError
-                    ? `errors.${state.requestError}`
+                    ? errorTextKey(state.requestError)
                     : undefined;
   return {
     sidePane,
@@ -186,10 +190,11 @@ export function useChatWorkspace({
     skillCommands,
     nextReply,
     changes,
-    browserActive,
+    browser,
     sendFromPane,
     captureScroll,
     loadMore,
+    showHistoryEnd: !!historyEnd && historyEnd === state.conversationId,
     requestKey,
   };
 }

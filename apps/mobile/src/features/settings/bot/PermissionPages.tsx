@@ -74,6 +74,25 @@ function scopeText(
       return scope.site;
     case "private_origin":
       return shared("permissions.privateOriginScope", { origin: scope.origin });
+    case "project_trust":
+      return shared("permissions.projectTrustScope", { root: scope.root });
+    case "account_cli_read":
+      return shared("permissions.accountCliReadScope", {
+        program: scope.program,
+        root: scope.root,
+      });
+    case "docker_project":
+      return shared("permissions.dockerProjectScope", { root: scope.root });
+    case "outside_command":
+      return shared("permissions.outsideCommandScope", {
+        command: scope.shape,
+        root: scope.root,
+      });
+    case "outside_tls":
+      return shared("permissions.outsideTlsScope", {
+        program: scope.program,
+        root: scope.root,
+      });
     default:
       return scope.domain;
   }

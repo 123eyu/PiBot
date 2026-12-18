@@ -17,9 +17,9 @@
   background: var(--card);
   color: var(--text);
   box-shadow: var(--shadow-soft);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
-  animation: barIn 260ms var(--ease-out);
+  animation: barIn var(--dur-base) var(--ease-out);
 }
 @keyframes barIn {
   from {
@@ -36,11 +36,11 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--chat-c, var(--text2)) 14%, transparent);
   color: var(--chat-ink, var(--text));
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .selectionBar [role="alert"] {
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 400;
 }
 .selectionCheck {
@@ -58,8 +58,8 @@
   color: var(--text);
   cursor: pointer;
   transition:
-    background-color 180ms ease,
-    border-color 180ms ease;
+    background-color var(--dur-quick) ease,
+    border-color var(--dur-quick) ease;
 }
 .selectionCheck[aria-pressed="true"] {
   background: var(--chat-c, var(--prim));
@@ -75,7 +75,7 @@
   background: var(--card);
   box-shadow: var(--shadow-soft);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .translationHead {
   display: flex;
@@ -120,15 +120,15 @@
   align-items: center;
   gap: 10px;
   margin: 0;
-  font-size: 17px;
+  font-size: var(--font-size-card-title);
 }
 /* Status bands inside the dialogs (sending, uncertain, failed …). */
 .banner {
   margin: 0;
   padding: 9px 12px;
   border-radius: 12px;
-  font-size: 12.5px;
-  animation: dropIn 350ms var(--ease-out);
+  font-size: var(--font-size-secondary);
+  animation: dropIn var(--dur-move) var(--ease-out);
 }
 .banner[data-tone="info"] {
   background: color-mix(in srgb, var(--avatar-blue) 11%, transparent);
@@ -178,7 +178,7 @@
   height: 5px;
   border-radius: 50%;
   background: var(--avatar-pink);
-  animation: dot 1.2s infinite;
+  animation: dot var(--dur-pulse) infinite;
 }
 .dots i:nth-child(2) {
   animation-delay: 150ms;
@@ -211,7 +211,7 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .dialogBody label {
   display: grid;
@@ -293,7 +293,7 @@ textarea.input {
 }
 .hint {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   margin: 4px 0;
 }
 .error {

@@ -29,13 +29,14 @@
     "@pibot/ui": "workspace:0.0.0",
     "qrcode": "1.5.4",
     "react": "19.3.0",
-    "zod": "4.6.5",
+    "zod": "4.6.6",
     "@pibot/link": "workspace:0.0.0",
     "@pibot/execution": "workspace:0.0.0",
-    "undici": "8.10.2",
+    "undici": "8.12.4",
     "multicast-dns": "7.2.5",
-    "ws": "8.22.0",
-    "@pibot/policy": "workspace:*"
+    "ws": "8.23.0",
+    "@pibot/policy": "workspace:*",
+    "@pibot/agent": "workspace:0.0.0"
   },
   "devDependencies": {
     "@types/qrcode": "1.5.6",

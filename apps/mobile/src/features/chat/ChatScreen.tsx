@@ -1,14 +1,16 @@
 import { ImportSourceSchema, type Message } from "@pibot/protocol";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Text, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, Text, View } from "react-native";
 import { z } from "zod";
 import { useOffline, useOfflineEngine } from "../../offline/OfflineProvider.tsx";
-import { useResidentHost, useSharedText, useText } from "../../runtime/context.tsx";
+import { useSharedText, useText } from "../../runtime/context.tsx";
 import { PageTint } from "../../theme/page-tint.tsx";
+import { slopFor, type } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
 import { Banner, EmptyState, ErrorLine } from "../../ui/controls.tsx";
-import { NavBar } from "../../ui/headers.tsx";
+import { HeaderPill, NavBar } from "../../ui/headers.tsx";
+import { Icon } from "../../ui/icons.tsx";
 import { LeaveGuard } from "../../ui/leave-guard.tsx";
 import { useToast } from "../../ui/toast.tsx";
 import { AttachmentTray } from "../compose/AttachmentTray.tsx";
@@ -18,7 +20,6 @@ import { OfflineDetailsSheet } from "../offline/OfflineDetailsSheet.tsx";
 import { usePlanBots } from "../offline/plan-bots.ts";
 import { ChatThread, type ThreadHandle } from "./ChatThread.tsx";
 import { Composer } from "./Composer.tsx";
-import { ControlStrip } from "./ControlStrip.tsx";
 import type { ChatScope } from "./controls/scope.ts";
 import { ChatSheets, type SheetState } from "./sheets/ChatSheets.tsx";
 import { type ChatPage, useChatPage } from "./use-chat-page.ts";
@@ -82,13 +83,32 @@ function folderChip(workplace: ChatPage["workplace"], t: ReturnType<typeof useTe
   const name = workplace.isHome ? t("folderHome") : (workplace.currentName ?? t("folderOther"));
   return workplace.runnerOffline ? t("folderRunnerOffline", { name }) : name;
 }
-function subtitle(
-  page: ChatPage,
-  t: ReturnType<typeof useText>,
-  translate: ReturnType<typeof useSharedText>,
-  resident: boolean,
-) {
-  const status = !page.online
+/** Compact second line under the chat name: topic picker and working folder picker, like desktop. */
+function ChatHeaderMeta({
+  page,
+  onTopic,
+  onFolder,
+}: {
+  page: ChatPage;
+  onTopic: () => void;
+  onFolder: () => void;
+}) {
+  const colors = useColors(),
+    t = useText(),
+    shared = useSharedText();
+  const source = ImportSourceSchema.safeParse(page.topics.importSource);
+  const imported = source.success
+    ? shared("conversationImport.topicSource", {
+        source: shared(`conversationImport.source.${source.data}`),
+      })
+    : page.topics.importSource
+      ? shared("conversationImport.importedTopic")
+      : undefined;
+  const topicName = imported
+    ? `${imported} · ${page.topics.title || t("untitledTopic")}`
+    : page.topics.title || t("untitledTopic");
+  const folder = page.workplace.enabled ? folderChip(page.workplace, t) : undefined;
+  const offlineNote = !page.online
     ? t(
         page.reconnecting
           ? "reconnecting"
@@ -98,25 +118,55 @@ function subtitle(
               ? "agentNeedsComputer"
               : "offline",
       )
-    : page.chat.runId
-      ? // Who answers now: the fixed order is computer, resident host, runner, the phone.
-        t(resident ? "replierResident" : "replierComputer")
-      : page.kind === "group"
-        ? t("groupMembers", {
-            count: page.entry?.memberIds?.length ?? page.entry?.looks.length ?? 0,
-          })
-        : t("idle");
-  const source = ImportSourceSchema.safeParse(page.topics.importSource);
-  const imported = source.success
-    ? translate("conversationImport.topicSource", {
-        source: translate(`conversationImport.source.${source.data}`),
-      })
-    : page.topics.importSource
-      ? translate("conversationImport.importedTopic")
-      : undefined;
-  return [imported, `# ${page.topics.title || t("untitledTopic")}`, status]
-    .filter(Boolean)
-    .join(" · ");
+    : undefined;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0 }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("switchTopic")}
+        hitSlop={slopFor(20)}
+        onPress={onTopic}
+        style={{ flexDirection: "row", alignItems: "center", gap: 2, flexShrink: 1, minWidth: 0 }}
+      >
+        <Text numberOfLines={1} style={[type.headSub, { color: colors.text2, flexShrink: 1 }]}>
+          {topicName}
+        </Text>
+        <Icon name="chevron" color={colors.text2} size={11} />
+      </Pressable>
+      {offlineNote ? (
+        <Text numberOfLines={1} style={[type.headSub, { color: colors.warn, flexShrink: 0 }]}>
+          · {offlineNote}
+        </Text>
+      ) : (
+        folder && (
+          <>
+            <Text style={[type.headSub, { color: colors.text2 }]}>·</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("folderTitle")}
+              hitSlop={slopFor(20)}
+              onPress={onFolder}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 3,
+                flexShrink: 1,
+                minWidth: 0,
+              }}
+            >
+              <Icon name="folder" color={colors.text2} size={12} />
+              <Text
+                numberOfLines={1}
+                style={[type.headSub, { color: colors.text2, flexShrink: 1 }]}
+              >
+                {folder}
+              </Text>
+            </Pressable>
+          </>
+        )
+      )}
+    </View>
+  );
 }
 /** Where the composer sits while an agent Bot's computer is offline. */
 function AgentOfflineBar() {
@@ -195,7 +245,6 @@ function ChatView({
   draft: RefObject<string>;
 }) {
   const page = useChatPage(kind, id, topic);
-  const resident = useResidentHost();
   const colors = useColors(),
     t = useText(),
     shared = useSharedText(),
@@ -230,10 +279,10 @@ function ChatView({
     thread.current?.toLatest();
   };
   const stop = async () => {
-    if (!chat.runId) return;
-    if ((await chat.stop(chat.runId)) === undefined) return;
+    const { runId } = chat;
+    if (!runId || (await chat.stop(runId)) === undefined) return;
     toast(t("stopped"));
-    page.setStopNotice(true);
+    page.noteStopped(runId);
   };
   const retry = async (source: Message) => {
     if ((await page.retry.prepare(source.id)) !== undefined) setSheet({ kind: "retry" });
@@ -247,7 +296,17 @@ function ChatView({
     ? t(page.reconnecting ? "reconnecting" : page.connecting ? "connecting" : "placeholderOffline")
     : kind === "group"
       ? t("placeholderGroup")
-      : t("placeholder");
+      : page.entry?.name
+        ? t("chatPlaceholderNamed", { name: page.entry.name })
+        : t("placeholder");
+  const panelAlert =
+    page.yolo.enabled ||
+    page.phones.allowed ||
+    page.commands.allowed ||
+    !!page.groupPlan.view?.retryable.size ||
+    page.browser.takeover;
+  const panelActive =
+    panelAlert || page.changes.files.length > 0 || page.browser.open || page.plan.items.length > 0;
   // An external agent runs only on the computer; offline its history stays readable and
   // the composer gives way to one line saying why (never the phone's own model, never a spinner).
   const agentOffline = kind === "bot" && !!page.entry?.agent && !page.online && !page.connecting;
@@ -263,12 +322,18 @@ function ChatView({
       >
         <NavBar
           title={page.entry?.name ?? ""}
-          subtitle={subtitle(page, t, shared, resident.isResident)}
+          subtitle={
+            <ChatHeaderMeta
+              page={page}
+              onTopic={() => setSheet({ kind: "topics" })}
+              onFolder={() => setSheet({ kind: "folder" })}
+            />
+          }
           lead={
             page.entry && (
               <ConversationAvatar
                 row={page.entry}
-                size={32}
+                size={34}
                 state={page.online && chat.runId ? "working" : "idle"}
               />
             )
@@ -276,31 +341,37 @@ function ChatView({
           titleHint={t("switchTopic")}
           onBack={() => router.back()}
           onTitlePress={() => setSheet({ kind: "topics" })}
-          onMore={() => setSheet({ kind: "more" })}
-        />
-        <ControlStrip
-          folder={folderChip(page.workplace, t)}
-          plan={
-            page.plan.items.length
-              ? { done: page.plan.done, total: page.plan.items.length }
-              : undefined
-          }
-          tasks={
-            page.groupPlan.view
-              ? {
-                  done: page.groupPlan.view.done,
-                  total: page.groupPlan.view.total,
-                  attention: page.groupPlan.view.retryable.size > 0,
-                }
-              : undefined
-          }
-          changes={page.changes.files.length}
-          yolo={page.yolo.enabled}
-          open={(kind) => setSheet({ kind })}
-          browser={
-            page.browser.open
-              ? { takeover: page.browser.takeover, onPress: openBrowser }
-              : undefined
+          right={
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginRight: 4 }}>
+              <View>
+                <HeaderPill
+                  icon="audit"
+                  label={t("chatTaskPanel")}
+                  onPress={() => setSheet({ kind: "panel" })}
+                />
+                {panelActive && (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      position: "absolute",
+                      top: 2,
+                      right: 2,
+                      width: 8,
+                      height: 8,
+                      borderRadius: 4,
+                      backgroundColor: panelAlert ? colors.warn : colors.accent,
+                      borderWidth: 1.5,
+                      borderColor: colors.bg,
+                    }}
+                  />
+                )}
+              </View>
+              <HeaderPill
+                icon="more"
+                label={t("more")}
+                onPress={() => setSheet({ kind: "more" })}
+              />
+            </View>
           }
         />
         {!page.online && !page.connecting && !agentOffline && (

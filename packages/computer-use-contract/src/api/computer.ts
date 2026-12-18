@@ -14,6 +14,7 @@ import {
   ComputerStateSchema,
   ComputerStepIdParamsSchema,
   ComputerStepSchema,
+  ComputerStopKeySchema,
   IdSchema,
   ImageContentSchema,
   PageSchema,
@@ -48,7 +49,11 @@ export const ComputerMethods = {
     result: ok,
   },
   "computer.foreground.resolve": {
-    params: z.strictObject({ requestId: IdSchema, allow: z.boolean() }),
+    params: z.strictObject({
+      requestId: IdSchema,
+      allow: z.boolean(),
+      skipFutureAsk: z.boolean().optional(),
+    }),
     result: ok,
   },
   // Snapshot for reconnecting windows; later changes arrive as `computer.state` events.
@@ -91,7 +96,14 @@ export const ComputerMethods = {
     result: ok,
   },
   "computer.settings.get": { params: noParams, result: ComputerSettingsSchema },
-  "computer.settings.set": { params: ComputerSettingsSchema, result: ComputerSettingsSchema },
+  "computer.settings.set": {
+    params: ComputerSettingsSchema.pick({ screenshotRetentionDays: true }),
+    result: ComputerSettingsSchema,
+  },
+  "computer.settings.stopKey": {
+    params: z.strictObject({ key: ComputerStopKeySchema }),
+    result: z.strictObject({ saved: z.boolean() }),
+  },
   "computer.steps": {
     params: PageSchema.extend({
       from: z.iso.datetime().optional(),

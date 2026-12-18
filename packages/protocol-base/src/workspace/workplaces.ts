@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { WorkspaceSnapshot } from "../core/boundaries.ts";
 import { AbsolutePathSchema, ExecutionLocationTargetSchema } from "../core/boundaries.ts";
 import { IdSchema } from "../core/ids.ts";
+import { GroupSchema } from "../groups/group.ts";
 
 const text = z.string().min(1);
 const time = z.iso.datetime();
@@ -15,6 +16,8 @@ export const WorkingFolderSchema = z.strictObject({
   role: z.enum(["primary", "readonly", "writable"]).optional(),
   association: z.enum(["user", "monitor"]).optional(),
   commandReadBlocked: z.boolean().optional(),
+  /** Marks a folder as sensitive so automatic package/code-host network allowlists stay off. */
+  sensitive: z.boolean().optional(),
   /** Last time a topic / routine picked this folder (the Bot's "used folders" list). */
   lastUsedAt: time.optional(),
 });
@@ -123,6 +126,27 @@ export const WorkplaceMethods = {
     params: botId.extend({ folderId: IdSchema }),
     result: z.strictObject({ ok: z.literal(true), inUse: count }),
   },
+  "workplaces.setSensitive": {
+    params: z
+      .union([
+        botId.extend({
+          folderId: IdSchema,
+          sensitive: z.boolean(),
+          confirmed: z.literal(true).optional(),
+        }),
+        z.strictObject({
+          groupId: IdSchema,
+          folderId: IdSchema,
+          sensitive: z.boolean(),
+          confirmed: z.literal(true).optional(),
+        }),
+      ])
+      .refine(
+        ({ sensitive, confirmed }) => sensitive || confirmed === true,
+        "Confirm clearing folder sensitivity",
+      ),
+    result: z.union([WorkplacesSchema, GroupSchema]),
+  },
 } as const;
 export type Workplaces = z.infer<typeof WorkplacesSchema>;
 export type WorkingFolder = z.infer<typeof WorkingFolderSchema>;
@@ -133,6 +157,8 @@ export type RunnerBrowse = z.infer<typeof RunnerBrowseSchema>;
 /** A run's resolved workplace; pure contract used by collaboration and capability ports. */
 export interface ResolvedWorkplace {
   value: Workplaces;
+  /** A group source stays sensitive when a run uses a derived worktree. */
+  sensitiveFolder?: true;
   /** Verified Git facts from the managed worktree inspection that resolved this workplace. */
   worktree?: { branch: string; head: string };
   /** Display spellings for roots that the policy workplace keeps separately, such as group folders. */

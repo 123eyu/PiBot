@@ -1,10 +1,19 @@
 import type { BudgetSnapshot, ExecutionSettings } from "@pibot/protocol";
 import { useRpc, useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styles from "./execution.module.css";
 
-export function BudgetPanel({ settings }: { settings: ExecutionSettings }) {
+export function BudgetPanel({
+  settings,
+  openLimits,
+  onRunKnown,
+}: {
+  settings: ExecutionSettings;
+  openLimits?(): void;
+  /** Tells the pane whether this topic has had a run, so empty topics show no usage folds. */
+  onRunKnown?(hasRun: boolean): void;
+}) {
   const t = useT();
   const { peer } = useRpc();
   const [budget, setBudget] = useState<BudgetSnapshot | null>();
@@ -54,9 +63,34 @@ export function BudgetPanel({ settings }: { settings: ExecutionSettings }) {
       for (const stop of off) stop();
     };
   }, [peer, settings.botId, settings.conversationId, refresh]);
+  const hasRun = budget === undefined ? undefined : budget !== null;
+  const notify = useRef(onRunKnown);
+  notify.current = onRunKnown;
+  useEffect(() => {
+    if (hasRun !== undefined) notify.current?.(hasRun);
+  }, [hasRun]);
+  // Before the first run there is nothing to count; the fold appears once a run starts (the
+  // budget event above), and a load failure still shows so it can be retried.
+  if (!failed && !budget) return null;
   return (
-    <div className={`${styles.steps} ${styles.budgetCard}`}>
-      <strong data-tone="green">{t("execution.usage")}</strong>
+    <details className={styles.paneFold}>
+      <summary>
+        {t("execution.usage")}
+        {budget && !failed && (
+          <small>
+            {t("execution.usageSummary", {
+              duration: t("agentWork.duration", {
+                minutes: Math.floor(budget.activeMillis / 60_000),
+                seconds: Math.floor(budget.activeMillis / 1000) % 60,
+              }),
+              requests: t("execution.usageRequests", { count: budget.requests }),
+              cost: budget.unknownCostRequests
+                ? t("execution.costUnavailable")
+                : t("agentWork.knownCost", { cost: budget.knownCostUsd.toFixed(4) }),
+            })}
+          </small>
+        )}
+      </summary>
       {failed ? (
         <p role="alert">
           {t("execution.loadError")}{" "}
@@ -74,7 +108,7 @@ export function BudgetPanel({ settings }: { settings: ExecutionSettings }) {
             {(
               [
                 [
-                  "agentWork.tools",
+                  "execution.operationsCount",
                   budget.tools,
                   budget.limits.toolCalls,
                   String(budget.tools),
@@ -137,7 +171,11 @@ export function BudgetPanel({ settings }: { settings: ExecutionSettings }) {
           )}
         </>
       )}
-      {/* The limits themselves are edited in the Bot's「设置」tab (BotLimits). */}
-    </div>
+      {openLimits && (
+        <Button variant="ghost" onClick={openLimits}>
+          {t("execution.nextRunLimits")}
+        </Button>
+      )}
+    </details>
   );
 }

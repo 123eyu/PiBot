@@ -15,6 +15,7 @@ import {
 import { RemoteGroupEvidenceMethods } from "./group-evidence.ts";
 import { OfflineEvents, OfflineMethods } from "./offline.ts";
 import { OfflineFallbackMethods } from "./offline-fallback.ts";
+import { PhoneControlMethods } from "./phone-control.ts";
 import {
   PhoneDataStateSchema,
   RemoteShareReceiptSchema,
@@ -24,10 +25,13 @@ import { RemotePreviewChunkSchema, RemotePreviewReadSchema } from "./preview.ts"
 import { ResidentBrowserStatusSchema, ResidentHostInfoSchema } from "./resident.ts";
 import { RunnerControlMethods } from "./runner-control.ts";
 
+import { WorkLocationEvents, WorkLocationMethods } from "./work-locations.ts";
+
 const empty = z.union([z.undefined(), z.strictObject({})]);
 const id = z.strictObject({ id: IdSchema });
 const ok = z.strictObject({ ok: z.literal(true) });
 export const RemoteMethods = {
+  ...WorkLocationMethods,
   "remote.settings.get": { params: empty, result: RemoteSettingsSchema },
   "remote.settings.set": {
     params: z.strictObject({
@@ -130,7 +134,7 @@ export const RemoteMethods = {
         inheritedModels: z.literal(1).optional(),
         // The phone stands in for its hosts while none is reachable (fallback tools, groups and
         // routines on the phone); only then does the computer offer it the fallback data.
-        phoneFallback: z.literal(1).optional(),
+        phoneFallback: z.union([z.literal(1), z.literal(2)]).optional(),
         // The phone shows the resident host's Bot browser state (ready / download / unavailable).
         residentBrowser: z.literal(1).optional(),
       })
@@ -196,8 +200,11 @@ export const RemoteMethods = {
   ...OfflineMethods,
   ...OfflineFallbackMethods,
   ...RunnerControlMethods,
+  // Which phones Bots may operate (desktop settings page).
+  ...PhoneControlMethods,
 } as const;
 export const RemoteEvents = {
+  ...WorkLocationEvents,
   "devices.changed": z.strictObject({}),
   "remote.state": RemoteStateSchema,
   "remote.latency": z.strictObject({

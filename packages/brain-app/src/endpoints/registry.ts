@@ -18,6 +18,10 @@ import {
 } from "@pibot/storage";
 import { legacyEndpoint } from "./legacy.ts";
 import { EndpointCapabilityUpdates } from "./updates.ts";
+
+/** The remote capability's phone-control tools; kept in step with `PHONE_CONTROL_TOOLS`. */
+const PHONE_CONTROL_TOOLS = new Set(["phone_screen", "phone_act", "phone_run", "phone_shortcut"]);
+
 import { endpointCapabilityView } from "./view.ts";
 
 export class EndpointCapabilityRegistry implements EndpointCapabilityPort {
@@ -218,6 +222,8 @@ export class EndpointCapabilityRegistry implements EndpointCapabilityPort {
     else if (tool.startsWith("browser_")) capability = "desktop.browser";
     else if (this.definitions.get("desktop.office-render")?.toolNames.includes(tool))
       capability = "desktop.office-render";
+    // Operating a phone picks its own phone and driver (Pinky needs no paired endpoint).
+    else if (PHONE_CONTROL_TOOLS.has(tool)) return;
     else if (tool.startsWith("phone_"))
       capability =
         tool === "phone_sms_code"
@@ -277,6 +283,12 @@ export class EndpointCapabilityRegistry implements EndpointCapabilityPort {
     );
   }
   allows(tool: string, context: EndpointToolScope) {
+    // Fixed iPhone shortcuts exist only while a paired iPhone is online; hide on Android/desktop-only.
+    if (tool === "phone_shortcut") {
+      return this.presence.some(
+        (d) => d.kind === "phone" && this.online.has(d.id) && d.phoneData?.platform === "ios",
+      );
+    }
     const target = this.resolve(tool, { ...context });
     if (!target) return true;
     const row = this.repo.get(target.id, target.def.id)?.row;

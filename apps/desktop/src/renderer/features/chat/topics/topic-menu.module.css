@@ -42,7 +42,7 @@
   box-shadow: var(--shadow-soft);
   font: 13px / 1.5 var(--font-sans);
   -webkit-app-region: no-drag;
-  animation: panelIn 180ms var(--ease-out);
+  animation: panelIn var(--dur-quick) var(--ease-out);
 }
 @keyframes panelIn {
   from {

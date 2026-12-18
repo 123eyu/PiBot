@@ -11,6 +11,7 @@ import {
 } from "@pibot/protocol";
 import type { AppUpdater as ElectronUpdater, ProgressInfo } from "electron-updater";
 import type { DailyCheck } from "./daily-check.ts";
+import { updateSignatureFailure } from "./signature-failure.ts";
 
 type UpdaterModule = typeof import("electron-updater");
 type CancellationToken = InstanceType<UpdaterModule["CancellationToken"]>;
@@ -98,6 +99,21 @@ export function createAppUpdater(options: AppUpdaterOptions) {
     state = next;
     for (const listener of listeners) listener(state);
   };
+  const markSignatureFailure = (error: unknown) => {
+    if (
+      disposed ||
+      token?.cancelled ||
+      (state.phase !== "downloading" &&
+        !(options.platform === "darwin" && state.phase === "downloaded"))
+    )
+      return false;
+    const reason = updateSignatureFailure(options.platform, error);
+    if (!reason) return false;
+    installer = undefined;
+    logger.warn(`Update rejected (${reason})`);
+    set({ phase: "error", error: "signature", percent: undefined, notice: true });
+    return true;
+  };
   const failure = (error: unknown) =>
     error instanceof Error && "code" in error && typeof error.code === "string"
       ? error.code.replace(/[^A-Z0-9_]/gi, "").slice(0, 60)
@@ -167,6 +183,7 @@ export function createAppUpdater(options: AppUpdaterOptions) {
     // Errors also reject the awaited call. Keep the emitter from throwing and publish the same
     // retryable state when an updater error arrives after its promise has settled.
     const error = (reason?: unknown) => {
+      if (markSignatureFailure(reason)) return;
       if (isMissingUpdateConfigError(reason)) {
         // A failed check emits this before rejecting; its catch decides (an automatic check stays quiet).
         if (["downloading", "downloaded", "installing"].includes(state.phase))
@@ -192,7 +209,8 @@ export function createAppUpdater(options: AppUpdaterOptions) {
   const staged = () => {
     if (state.phase === "downloading") set({ phase: "downloaded", percent: 100, notice: true });
   };
-  const stageFailed = () => {
+  const stageFailed = (error: Error) => {
+    if (markSignatureFailure(error)) return;
     if (state.phase === "downloading" || state.phase === "downloaded") {
       logger.warn("Update could not be staged for installation");
       set({ phase: "error", error: "install", percent: undefined });
@@ -247,6 +265,10 @@ export function createAppUpdater(options: AppUpdaterOptions) {
         return;
       }
       if (!version.success) throw new Error("update_version_invalid");
+      if (previous.error === "signature" && previous.version === version.data) {
+        set(previous);
+        return;
+      }
       const notes = releaseNotes(result.updateInfo.releaseNotes);
       logger.info(`Update ${version.data} found (${automatic ? "automatic" : "manual"} check)`);
       set({
@@ -333,7 +355,7 @@ export function createAppUpdater(options: AppUpdaterOptions) {
         return instance.downloadUpdate(current);
       })
       .then((files) => {
-        if (disposed || current.cancelled) return;
+        if (disposed || current.cancelled || state.error === "signature") return;
         installer = files?.find((file) => /\.exe$/i.test(file));
         logger.info(`Update ${state.version} downloaded`);
         // Squirrel.Mac verifies the signature after this; its own event marks the update ready.
@@ -341,6 +363,7 @@ export function createAppUpdater(options: AppUpdaterOptions) {
       })
       .catch((error: unknown) => {
         if (current.cancelled) set({ phase: "available", percent: undefined });
+        else if (markSignatureFailure(error)) return;
         else if (isMissingUpdateConfigError(error)) markUnsupportedCopy();
         else if (state.phase === "downloading") {
           logger.warn(`Update download failed (${failure(error)})`);

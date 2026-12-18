@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import {
   dockerFailureHint,
   ExecError,
+  OFFLINE_READ_RULE,
+  type SandboxBlock,
   SECRET_OUTPUT_WITHHELD,
   unisolatedWorktreeCommands,
 } from "@pibot/execution";
@@ -49,7 +51,14 @@ export async function executeRunCommand(
   signal: AbortSignal,
   output: (text: string) => void,
 ): Promise<ToolResult> {
-  const isolation = await runtime.target.isolationStatus(signal);
+  const isolation = prepared.wslBinding
+    ? { available: true, reason: "wsl_isolated" }
+    : await runtime.target.isolationStatus(signal);
+  const windowsUnisolated = isolation.reason === "windows_unisolated";
+  const wslFallback =
+    windowsUnisolated &&
+    (auditFields.reasonCode === "wsl_native_background" ||
+      auditFields.reasonCode === "wsl_native_network");
   if (!runtime.authorizationMatches(prepared)) throw new ExecError("invalid_input");
   if (!isolation.available && !prepared.docker && !runtime.allowsUnisolated(prepared.call.id))
     throw new ExecError("isolation_unavailable");
@@ -121,15 +130,19 @@ export async function executeRunCommand(
   if (args.background) {
     runtime.clearCommandChecks();
     await runtime.watchCommandRoots(prepared);
-    return runtime.startBackgroundCommand({
+    const result = await runtime.startBackgroundCommand({
       prepared,
       command: args.command,
       secretEnv,
       ...(skillEnv ? { skillEnv } : {}),
       allowUnisolated,
-      auditFields: commandAudit,
+      auditFields: {
+        ...commandAudit,
+        ...(allowUnisolated || windowsUnisolated ? { isolated: false } : {}),
+      },
       signal,
     });
+    return wslFallback ? { ...result, details: { ...result.details, isolated: false } } : result;
   }
 
   runtime.auditCommand("started", "Command started / 命令开始", commandAudit);
@@ -148,6 +161,7 @@ export async function executeRunCommand(
   } = args;
   const managedGit =
     isolation.available &&
+    !prepared.wslBinding &&
     !outsideSandbox &&
     !prepared.docker &&
     primary &&
@@ -156,6 +170,7 @@ export async function executeRunCommand(
     git.args.includes("init");
   // Automatic isolated consent covers a foreground lifetime, never automatic background promotion.
   const foreground =
+    !prepared.wslBinding &&
     !handles &&
     !skillSecrets &&
     !prepared.docker &&
@@ -170,6 +185,10 @@ export async function executeRunCommand(
   const localServices = runtime.commandLocalServices?.(prepared);
   const privateHosts =
     outsideSandbox || prepared.docker ? [] : (runtime.commandPrivateHosts?.() ?? []);
+  const silentDenyDomains =
+    !outsideSandbox && !prepared.docker && isolation.available
+      ? runtime.commandSilentDenyDomains?.()
+      : undefined;
   const network = withPrivateHosts(
     prepared.result.commandNetwork ?? prepared.settings.network,
     privateHosts,
@@ -180,11 +199,15 @@ export async function executeRunCommand(
     .runCommand({
       ...(foreground ? { promotion: foreground.promotion } : {}),
       ...commandArgs,
+      ...(prepared.wslBinding ? { wslBinding: prepared.wslBinding } : {}),
       ...(prepared.result.windowsReadProven && !prepared.docker && prepared.result.command
         ? { command: prepared.result.command }
         : {}),
       rootIdentities: prepared.boundary?.roots,
       denyWriteRoots: prepared.boundary?.denyWriteRoots,
+      ...(!outsideSandbox && !prepared.docker && prepared.result.outsideReads?.length
+        ? { readGrants: prepared.result.outsideReads }
+        : {}),
       cwd: prepared.cwd,
       dataDir: runtime.dataDir,
       botHome: prepared.home,
@@ -198,6 +221,7 @@ export async function executeRunCommand(
       writeRoots: runtime.writeRoots(prepared),
       network,
       privateNetworkHosts: privateHosts.map((host) => (host.includes(":") ? `[${host}]` : host)),
+      ...(silentDenyDomains?.length ? { silentDenyDomains } : {}),
       pathEntries: prepared.settings.pathEntries,
       ...(credentialProgram ? { credentialProgram } : {}),
       docker: prepared.docker,
@@ -257,6 +281,8 @@ export async function executeRunCommand(
         : {}),
     })
     .finally(() => foreground?.dispose());
+  if (result.sandboxBlock && !outsideSandbox)
+    result.sandboxBlock = offlineBlock(result.sandboxBlock, prepared.result.commandNetwork);
   if (
     (outsideSandbox ||
       prepared.result.reason === "local_service_once" ||
@@ -276,6 +302,7 @@ export async function executeRunCommand(
     runtime.auditCommand("finished", "Secret output withheld / 秘密输出已扣留", {
       ...commandAudit,
       exitCode: result.exitCode,
+      ...(allowUnisolated || windowsUnisolated ? { isolated: false } : {}),
       reasonCode: SECRET_OUTPUT_WITHHELD,
     });
     return { text: SECRET_OUTPUT_WITHHELD, isError: true };
@@ -293,6 +320,14 @@ export async function executeRunCommand(
       toolCallId: prepared.call.id,
       exitCode: result.exitCode,
       durationMs: result.durationMs,
+      // Keep outsideSandbox on the finished record too so receipts and activity tallies read it
+      // directly from exec.finished rather than missing commands that ran outside isolation.
+      ...(outsideSandbox ? { outsideSandbox: true as const } : {}),
+      ...(result.isolationBackend === "wsl" || result.isolationBackend === "srt_win"
+        ? { isolated: true, isolationBackend: result.isolationBackend }
+        : allowUnisolated || windowsUnisolated
+          ? { isolated: false }
+          : {}),
       timedOut: result.timedOut,
       stopped: result.stopped,
       ...(noMatches ? { noMatches: true as const } : {}),
@@ -336,27 +371,29 @@ export async function executeRunCommand(
     if (retried) return retried;
   }
   const offerOutside = block ? runtime.recordSandboxBlock(prepared, block) : false;
-  const commandHint = failed
-    ? runtime.commandFailureGuidance(
-        literal,
-        result.truncatedOutput,
-        block,
-        offerOutside,
-        isolation.available && !outsideSandbox && !prepared.docker,
-        network,
-        prepared.result.analysis?.commands,
-        !!outsideSandbox,
-      )
-    : block
-      ? // Only the block: the other failure hints describe output of a command that failed.
-        runtime.commandFailureGuidance(
-          undefined,
-          "",
+  const commandHint =
+    failed || result.timedOut
+      ? runtime.commandFailureGuidance(
+          literal,
+          result.truncatedOutput,
           block,
           offerOutside,
           isolation.available && !outsideSandbox && !prepared.docker,
+          network,
+          prepared.result.analysis?.commands,
+          !!outsideSandbox,
+          result.timedOut,
         )
-      : undefined;
+      : block
+        ? // Only the block: the other failure hints describe output of a command that failed.
+          runtime.commandFailureGuidance(
+            undefined,
+            "",
+            block,
+            offerOutside,
+            isolation.available && !outsideSandbox && !prepared.docker,
+          )
+        : undefined;
   const queriedProgram =
     literal?.program === "command" && literal.args.length === 2 && literal.args[0] === "-v"
       ? literal.args[1]
@@ -441,6 +478,7 @@ export async function executeRunCommand(
       stopped: result.stopped,
       durationMs: result.durationMs,
       logPath: result.logPath,
+      ...(wslFallback ? { isolated: false } : {}),
       ...(missingSkillAction ? { settingsAction: missingSkillAction } : {}),
     },
   };
@@ -609,6 +647,22 @@ export { backgroundText };
  * (network-target.ts); the run's allowed local-network hosts are added for this command only,
  * never to the stored network settings.
  */
+/** This command was run without a network on purpose, so no site card may offer to open one. */
+function offlineBlock(
+  block: SandboxBlock,
+  network: { allowAll: boolean; domains: string[] } | undefined,
+): SandboxBlock {
+  if (!network || network.allowAll || network.domains.length) return block;
+  return {
+    ...block,
+    items: block.items.map((item) =>
+      item.kind === "network"
+        ? { kind: item.kind, rule: OFFLINE_READ_RULE, target: item.target }
+        : item,
+    ),
+  };
+}
+
 function withPrivateHosts(
   network: { allowAll: boolean; domains: string[] },
   hosts: readonly string[],

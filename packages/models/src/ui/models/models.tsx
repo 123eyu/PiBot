@@ -12,6 +12,7 @@ import {
   SettingsBack,
   SettingsLinkRow,
   SettingsSection,
+  type SettingsTarget,
   setupStyles as styles,
   useRpc,
   useRpcEvent,
@@ -20,7 +21,7 @@ import {
 } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
 import type { ReactNode } from "react";
-import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { providerIdentity, requirePeer } from "../setup/operations.ts";
 import modelStyles from "./models.module.css";
 import { AddedModels } from "./providers/AddedModels.tsx";
@@ -37,32 +38,41 @@ import {
   resolveTestModelId,
 } from "./providers/provider-catalog.ts";
 import detailStyles from "./providers/provider-detail.module.css";
-import { ProviderForm } from "./providers/provider-form.tsx";
+import { type ConnectionState, ProviderForm } from "./providers/provider-form.tsx";
 import { AuxiliaryModelSettings } from "./selection/auxiliary-model.tsx";
 import { DefaultModelSettings } from "./selection/default-model.tsx";
 import { ModelCatalogRefresh } from "./selection/ModelCatalogRefresh.tsx";
 import { ModelHealthNotice, useModelHealth } from "./selection/model-health.tsx";
 
-type SubPage = "videos" | "search";
+type SubPage = "videos" | "search" | "catalog";
 
 export function ModelsSettings({
   active = true,
+  activation = 0,
   target,
   onDirtyChange,
+  onIssuesChange,
   searchEntry,
   searchSettings,
 }: {
   active?: boolean;
-  target?: "pi-model";
+  activation?: number;
+  target?: SettingsTarget;
   searchEntry?(open: (button: HTMLElement) => void): ReactNode;
   searchSettings?: ReactNode;
   onDirtyChange?(dirty: boolean): void;
+  onIssuesChange?(count: number): void;
 }) {
   const { t, settings } = useSettings();
   const { peer } = useRpc();
   const magpieDetection = useMagpieDetection(active);
   const [selection, setSelection] = useState<string>();
   const [subPage, setSubPage] = useState<SubPage>();
+  const [returnToCatalog, setReturnToCatalog] = useState(false);
+  const [connections, setConnections] = useState<Record<string, ConnectionState>>({});
+  const connectionChanged = useCallback((identity: string, state: ConnectionState) => {
+    setConnections((current) => ({ ...current, [identity]: state }));
+  }, []);
   // Ids the user chose to add from a provider's new-models hint; the form preselects, never saves.
   const [adding, setAdding] = useState<{ identity: string; ids: string[] }>();
   const task = useTask(selection ?? subPage);
@@ -127,6 +137,7 @@ export function ModelsSettings({
     setSelection(undefined);
     setSubPage(undefined);
     setProviders([]);
+    setConnections({});
     setModels([]);
     setAllModels([]);
     setPi(undefined);
@@ -138,6 +149,32 @@ export function ModelsSettings({
       lookup.current?.abort();
     };
   }, [peer, refresh]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A sidebar re-selection resets the section.
+  useLayoutEffect(() => {
+    if (!active) return;
+    setSelection(undefined);
+    setReturnToCatalog(false);
+    setSubPage(
+      target === "provider-add" ? "catalog" : target === "web-search" ? "search" : undefined,
+    );
+  }, [active, target, activation]);
+  // Before the first load the lists are empty, which the health check reads as missing models.
+  const issues = loading
+    ? 0
+    : Number(loadError) +
+      Number(Boolean(health.default)) +
+      Number(Boolean(health.auxiliary)) +
+      providers.filter(
+        (provider) =>
+          provider.configured &&
+          (connections[providerIdentity(provider)] === "failed" ||
+            connections[providerIdentity(provider)] === "rejected" ||
+            provider.chatgpt?.state === "reauthRequired" ||
+            provider.chatgpt?.state === "error"),
+      ).length;
+  useEffect(() => {
+    onIssuesChange?.(issues);
+  }, [issues, onIssuesChange]);
   useRpcEvent("providers.changed", () => {
     void refresh();
   });
@@ -162,7 +199,8 @@ export function ModelsSettings({
       root.current?.closest<HTMLElement>("[data-settings-scroll]")?.scrollTop ?? 0;
   }
   function selectProvider(provider: Provider, button: HTMLElement, ids?: string[]) {
-    rememberListPosition(button);
+    if (subPage !== "catalog") rememberListPosition(button);
+    setReturnToCatalog(subPage === "catalog");
     setSubPage(undefined);
     setAdding(ids ? { identity: providerIdentity(provider), ids } : undefined);
     setSelection(providerIdentity(provider));
@@ -174,7 +212,8 @@ export function ModelsSettings({
   }
   function closeDetail() {
     setSelection(undefined);
-    setSubPage(undefined);
+    setSubPage(returnToCatalog ? "catalog" : undefined);
+    setReturnToCatalog(false);
     setDirty(false);
     onDirtyChange?.(false);
   }
@@ -214,9 +253,10 @@ export function ModelsSettings({
       onDirtyChange?.(false);
     }
   }, [detailKey, onDirtyChange]);
-  if (loading) return <p role="status">{t("setup.loading")}</p>;
+
   return (
     <div ref={root} className={modelStyles.modelsPage}>
+      {loading && <p role="status">{t("setup.loading")}</p>}
       {loadError && (
         <div role="alert" className={styles.error}>
           {t("setup.failed")}{" "}
@@ -225,7 +265,7 @@ export function ModelsSettings({
           </Button>
         </div>
       )}
-      <div hidden={inDetail}>
+      <div hidden={inDetail || loading}>
         <div className={modelStyles.modelsList}>
           <MagpieDiscovery
             provider={magpie}
@@ -247,7 +287,6 @@ export function ModelsSettings({
               />
             </div>
           )}
-          {/* Keep model selection, video models and search above the provider catalog. */}
           <DefaultModelSettings
             pickerId={defaultPickerId}
             health={health.default}
@@ -255,7 +294,26 @@ export function ModelsSettings({
             providers={providers}
             task={modelTask}
             disabled={task.busy || auxiliaryTask.busy}
-            target={target}
+            target={target === "pi-model" ? target : undefined}
+          />
+          <div className={modelStyles.sectionHeading}>
+            <Button
+              variant="primary"
+              disabled={task.busy}
+              onClick={(event) => openSubPage("catalog", event.currentTarget)}
+            >
+              {t("settings.modelCatalog")}
+            </Button>
+          </div>
+          <ProviderCatalog
+            mode="configured"
+            providers={providers}
+            selection={selection}
+            disabled={task.busy || modelTask.busy || auxiliaryTask.busy}
+            onSelect={selectProvider}
+            connections={connections}
+            newModels={newModels}
+            onAddModels={(provider, ids, button) => selectProvider(provider, button, ids)}
           />
           <AuxiliaryModelSettings
             pickerId={auxiliaryPickerId}
@@ -278,20 +336,33 @@ export function ModelsSettings({
             </SettingsSection>
           )}
           {searchEntry ? searchEntry((button) => openSubPage("search", button)) : searchSettings}
+        </div>
+      </div>
+      {activeSubPage === "catalog" && (
+        <section
+          data-settings-subpage
+          ref={detail}
+          tabIndex={-1}
+          aria-label={t("settings.modelCatalog")}
+          className={layoutStyles.page}
+        >
+          <SettingsBack label={t("settings.models")} disabled={task.busy} onClick={closeDetail} />
+          <h2 className={layoutStyles.subTitle}>{t("settings.modelCatalog")}</h2>
           <ProviderCatalog
+            mode="browse"
+            initialGroup="all"
             providers={providers}
             magpieDetected={magpieDetected}
             selection={selection}
             disabled={task.busy || modelTask.busy || auxiliaryTask.busy}
             onSelect={selectProvider}
-            newModels={newModels}
-            onAddModels={(provider, ids, button) => selectProvider(provider, button, ids)}
           />
-        </div>
-      </div>
+        </section>
+      )}
       {activeSubPage === "videos" && (
         <section
           ref={detail}
+          data-settings-subpage
           tabIndex={-1}
           aria-label={t("video.models")}
           className={layoutStyles.page}
@@ -307,6 +378,7 @@ export function ModelsSettings({
       {activeSubPage === "search" && (
         <section
           ref={detail}
+          data-settings-subpage
           tabIndex={-1}
           aria-label={t("search.title")}
           className={layoutStyles.page}
@@ -319,12 +391,13 @@ export function ModelsSettings({
       {chosen && (
         <section
           ref={detail}
+          data-settings-subpage
           tabIndex={-1}
           aria-label={chosen.name}
           className={detailStyles.providerDetail}
         >
           <SettingsBack
-            label={t("models.backToProviders")}
+            label={t(returnToCatalog ? "settings.modelCatalog" : "models.backToProviders")}
             disabled={task.busy}
             onClick={closeDetail}
           />
@@ -341,27 +414,32 @@ export function ModelsSettings({
             task={task}
             refresh={refresh}
             onDirtyChange={dirtyChanged}
+            onConnectionChange={connectionChanged}
             addModelIds={adding?.identity === providerIdentity(chosen) ? adding.ids : undefined}
           />
-          <ProviderModels
-            key={`models-${providerIdentity(chosen)}`}
-            provider={chosen}
-            models={allModels}
-            testModelId={testModelId}
-          />
-          {active && chosenVideo && (
-            <BuiltinVideoModels providerId={chosenVideo.id} task={task} key={chosenVideo.id} />
-          )}
-          {chosen.auth === "apiKey" && chosen.available && chosen.configured && (
-            <AddedModels
-              key={`added-${providerIdentity(chosen)}`}
+          <details className={detailStyles.advanced}>
+            <summary>{t("settings.providerAdvanced")}</summary>
+            {chosen.baseUrl && <p>{t("models.endpoint", { url: chosen.baseUrl })}</p>}
+            <ProviderModels
+              key={`models-${providerIdentity(chosen)}`}
               provider={chosen}
               models={allModels}
-              task={task}
-              refresh={refresh}
+              testModelId={testModelId}
             />
-          )}
-          {chosen.id === "openrouter" && <ModelCatalogRefresh />}
+            {active && chosenVideo && (
+              <BuiltinVideoModels providerId={chosenVideo.id} task={task} key={chosenVideo.id} />
+            )}
+            {chosen.auth === "apiKey" && chosen.available && chosen.configured && (
+              <AddedModels
+                key={`added-${providerIdentity(chosen)}`}
+                provider={chosen}
+                models={allModels}
+                task={task}
+                refresh={refresh}
+              />
+            )}
+            {chosen.id === "openrouter" && <ModelCatalogRefresh />}
+          </details>
         </section>
       )}
     </div>

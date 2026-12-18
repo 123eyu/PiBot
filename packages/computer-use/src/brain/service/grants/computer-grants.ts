@@ -109,6 +109,10 @@ const IDENTITY_UNAVAILABLE =
 const PERMISSION_MISSING =
   "这台电脑还没给 Pi Bot 打开「辅助功能」和「屏幕录制」权限，所以不能操作电脑。不要换应用名重试；请告诉用户到「设置 › 操作电脑」按提示在系统设置里打开这两项，打开后再继续；如果系统设置里 Pi Bot 已经是打开的（更新后系统可能还记着旧版的授权），请用户在那个列表里选中 Pi Bot 点「−」移除，再点「+」加回来，回来再试（屏幕录制可能还要重新打开 Pi Bot） / " +
   "Pi Bot does not have Accessibility and Screen Recording permission on this computer, so it cannot operate apps. Do not retry with other app names; ask the user to open Settings › Computer use and turn both on in System Settings as prompted, then continue. If Pi Bot is already on there (after an update macOS may still remember the old version's permission), ask them to select Pi Bot in that list, click − to remove it, click + to add it back, then try again (Screen Recording may also need Pi Bot reopened)";
+/** Linux Wayland: no app can be listed or reached, so other names would fail the same way. */
+const WAYLAND_SESSION =
+  "这台电脑当前的桌面会话是 Wayland，Pi Bot 在这里看不到也操作不了其他应用。不要换应用名重试；请告诉用户：注销后，在登录界面把会话改成 X11（Ubuntu 上叫「Ubuntu on Xorg」）再登录，就可以使用 / " +
+  'This computer\'s desktop session is Wayland, where Pi Bot cannot see or operate other apps. Do not retry with other app names; tell the user to log out and choose an X11 session on the login screen ("Ubuntu on Xorg" on Ubuntu), then it works';
 const BLOCKED =
   "该应用在不能操作的应用名单里，请换办法 / This app is on the do-not-operate list; use another approach";
 const IDENTITY_LIST_LOADING =
@@ -252,8 +256,10 @@ export class ComputerGrantService implements ComputerGrantGate {
         error.code === -32602 &&
         error.message === "computer_app_identity_unavailable"
       ) {
-        if (await this.permissionMissing(context, signal))
+        const unavailable = await this.hostUnavailable(context, signal);
+        if (unavailable === "permission")
           return deny(PERMISSION_MISSING, "computer_permission_missing");
+        if (unavailable === "wayland") return deny(WAYLAND_SESSION, "computer_wayland_session");
         this.local.deps.logger.warn(
           JSON.stringify({
             module: "computer-grants",
@@ -344,10 +350,13 @@ export class ComputerGrantService implements ComputerGrantGate {
     return this.ask(run, call, apps, target.coordinates, always, result, signal);
   }
 
-  /** Whether the host reports the system permissions computer use needs as not granted. */
-  private async permissionMissing(context: ComputerRunContext, signal: AbortSignal) {
+  /** A lasting cause the host reports for not listing any app; undefined when there is none. */
+  private async hostUnavailable(
+    context: ComputerRunContext,
+    signal: AbortSignal,
+  ): Promise<"permission" | "wayland" | undefined> {
     const host = this.local.computerHost(context);
-    if (!host) return false;
+    if (!host) return undefined;
     try {
       const status = await host.call(
         "host.computer.status",
@@ -355,15 +364,16 @@ export class ComputerGrantService implements ComputerGrantGate {
         AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
       );
       const missing = (state: string) => state === "denied" || state === "not_determined";
-      return (
-        missing(status.permissions.accessibility) ||
+      if (status.unavailableReason?.toLowerCase().includes("wayland")) return "wayland";
+      return missing(status.permissions.accessibility) ||
         missing(status.permissions.screenRecording) ||
         status.unavailableReason?.toLowerCase() === "permission_missing"
-      );
+        ? "permission"
+        : undefined;
     } catch {
       // No status: keep the identity refusal, which is still true.
       signal.throwIfAborted();
-      return false;
+      return undefined;
     }
   }
 
@@ -520,6 +530,7 @@ export class ComputerGrantService implements ComputerGrantGate {
         throw new RpcError(-32602, "Paused approval requires a one-time user decision");
       if (params.decision === "allow") {
         if (
+          params.duration === "always" ||
           params.always ||
           params.preauthorize ||
           params.apps.some(

@@ -61,7 +61,7 @@ export function start(this: GroupSession) {
       if (!existing || this.reading) this.schedule();
       if (
         existing &&
-        existing.botId === e.botId &&
+        (existing.botId === e.botId || (existing.role === "user" && e.message.role === "user")) &&
         existing.runId === e.runId &&
         e.message.updatedAt >= existing.updatedAt &&
         !(existing.status !== "streaming" && e.message.status === "streaming")

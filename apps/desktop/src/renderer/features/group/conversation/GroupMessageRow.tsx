@@ -1,6 +1,7 @@
 // Renders one group message without re-rendering the full streaming conversation.
 import { type ChatPeer, silentWake } from "@pibot/client-core";
 import {
+  type Attachment,
   GroupExecutionReceiptSchema,
   GroupWorkflowDecisionSchema,
   type Message,
@@ -57,7 +58,10 @@ export const GroupMessageRow = memo(function GroupMessageRow({
   thread,
   confirmed,
   loading,
-  onRetry,
+  retryText,
+  retryAttachments,
+  retryBusy,
+  retryBot,
   onModelsSettings,
   onWorkplaceSettings,
 }: {
@@ -90,7 +94,10 @@ export const GroupMessageRow = memo(function GroupMessageRow({
   thread: boolean;
   confirmed: boolean;
   loading: boolean;
-  onRetry: ComponentProps<typeof ChatMessage>["onRetry"];
+  retryText?: string;
+  retryAttachments?: Attachment[];
+  retryBusy: boolean;
+  retryBot(failedMessageId: string, text: string, attachmentIds?: string[]): void;
   onModelsSettings: () => void;
   onWorkplaceSettings?: () => void;
 }) {
@@ -173,8 +180,13 @@ export const GroupMessageRow = memo(function GroupMessageRow({
         queued={run?.status === "queued"}
         showProgress={run ? !!active : loading}
         botId={message.botId ?? undefined}
-        busy
-        onRetry={onRetry}
+        busy={retryBusy}
+        retry={retryText}
+        retryAttachments={retryAttachments?.map((attachment) => attachment.id)}
+        retryLabel="group.retryOneBot"
+        onRetry={(text, ids) => {
+          if (message.botId) retryBot(message.id, text, ids);
+        }}
         onModelsSettings={onModelsSettings}
         onWorkplaceSettings={onWorkplaceSettings}
         activity={presentation.activity}
@@ -219,6 +231,7 @@ export const GroupMessageRow = memo(function GroupMessageRow({
                 highlighted={highlighted}
                 sendChanges={sendPlanChanges}
                 fillComposer={fillComposer}
+                openTasks={openTasks}
               />
             )}
             {!thread && group && <GroupPlanSave message={message} group={group} />}

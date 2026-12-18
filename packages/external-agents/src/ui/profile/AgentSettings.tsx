@@ -95,6 +95,12 @@ export function AgentSettingsForm({
         <ModelPicker
           label={t("externalAgents.session.model")}
           list={options.model}
+          {...(agentId === "codex" && !topic
+            ? {
+                reportedDefault: options.reportedDefaultModel,
+                metadataMissing: options.modelMetadataMissing,
+              }
+            : {})}
           onChange={(value) => void change({ kind: "model", value })}
         />
       )}
@@ -127,8 +133,16 @@ export function AgentSettingsForm({
         <ConfirmNoAskModeDialog
           botName={botName}
           modeName={confirming.name}
+          danger={state.unisolated}
           onClose={() => setConfirming(undefined)}
-          onConfirm={() => change({ kind: "mode", value: confirming.id, confirmed: true })}
+          onConfirm={() =>
+            change({
+              kind: "mode",
+              value: confirming.id,
+              confirmed: true,
+              ...(state.unisolated ? { dangerConfirmed: true } : {}),
+            })
+          }
         />
       )}
       {options?.settings.map((item) => (

@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { listenAddress } from "./direct.ts";
 import { runnerText } from "./messages.ts";
 export type RunnerCommand =
@@ -13,6 +14,7 @@ export type RunnerCommand =
 export type RunnerArguments =
   | { kind: "help" }
   | { kind: "version" }
+  | { kind: "stdio"; id: string; dataDir: string; protection: string[] }
   | {
       kind: "command";
       command: RunnerCommand;
@@ -67,6 +69,25 @@ export function parseArguments(input: readonly string[]): RunnerArguments {
   const args = input[0] === "runner" ? input.slice(1) : [...input];
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) return { kind: "help" };
   if (args.length === 1 && args[0] === "--version") return { kind: "version" };
+  if (
+    args[0] === "stdio" &&
+    args.length >= 5 &&
+    args.length <= 5 + 160 &&
+    args[1] === "--location-id" &&
+    args[3] === "--data-dir"
+  ) {
+    const id = args[2] ?? "";
+    const dataDir = args[4] ?? "";
+    const protection = args.slice(5);
+    if (
+      !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(id) ||
+      !isAbsolute(dataDir) ||
+      /[\p{Cc}]/u.test(dataDir) ||
+      protection.some((path) => !/^\/mnt\/[a-z]\/.+/.test(path) || /[\p{Cc}]/u.test(path))
+    )
+      throw new TypeError("invalid_arguments");
+    return { kind: "stdio", id, dataDir, protection };
+  }
   const command = args[0] as RunnerCommand;
   if (
     ![

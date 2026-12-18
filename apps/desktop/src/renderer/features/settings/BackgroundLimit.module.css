@@ -3,3 +3,13 @@
   align-items: flex-end;
   gap: 8px;
 }
+
+.row select {
+  max-width: 100%;
+  padding: 6px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+}

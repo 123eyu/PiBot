@@ -44,6 +44,7 @@ export const TaskAuthoritySchema = z.strictObject({
     roots: z.array(z.string().min(1).max(32_768)).max(202),
     home: z.string().min(1).max(32_768),
     boundary: WorkspaceSnapshotSchema,
+    sensitiveFolder: z.literal(true).optional(),
   }),
 });
 export type TaskAuthority = z.infer<typeof TaskAuthoritySchema>;

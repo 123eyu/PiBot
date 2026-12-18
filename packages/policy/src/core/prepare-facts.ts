@@ -3,6 +3,7 @@ import type { ScriptInputs } from "../commands/scripts.ts";
 import { decisionFileSystem } from "../paths/paths.ts";
 import { PolicyTargetError } from "./errors.ts";
 import type { PolicyTrace } from "./explain.ts";
+import { outsideReadApplies, sharedTempPath } from "./outside-read.ts";
 import { prepareRequestFacts, type RequestFacts } from "./request-facts.ts";
 import type { CommandAnalysis, EvaluationInput, PathContext, PolicyOptions } from "./types.ts";
 
@@ -18,6 +19,7 @@ export async function preparePolicyFacts(
   trace: PolicyTrace,
 ): Promise<RequestFacts> {
   const platform = input.boundary?.location?.platform ?? options.platform;
+  const wsl = input.wslCommand === true && platform === "win32";
   const signal = input.signal;
   const remoteTarget = input.boundary?.location?.target?.startsWith("runner:") === true;
   const unresolvedRemoteFileSystem = {
@@ -59,7 +61,28 @@ export async function preparePolicyFacts(
     prepared = await prepareRequestFacts(
       input,
       context,
-      (command, inputs) => analyze(command, platform, context.home, inputs),
+      (command, inputs) => {
+        const result = analyze(
+          command,
+          wsl ? "linux" : platform,
+          wsl ? undefined : context.home,
+          inputs,
+        );
+        if (wsl) {
+          const hostPath = (path: string) =>
+            path.replace(
+              /^\/mnt\/([a-z])(?:\/|$)/i,
+              (_prefix, drive: string) => `${drive.toUpperCase()}:/`,
+            );
+          // The guest's own /tmp is private to this command: it is neither a Windows path nor a
+          // place anything else reads, so there is nothing to ask about.
+          const guestTemp = (path: string) =>
+            outsideReadApplies(input) && sharedTempPath(path, "linux");
+          result.reads = result.reads.filter((path) => !guestTemp(path)).map(hostPath);
+          result.writes = result.writes.filter((path) => !guestTemp(path)).map(hostPath);
+        }
+        return result;
+      },
       trace,
     );
   } catch (error) {

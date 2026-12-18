@@ -133,14 +133,14 @@ Island and the Pi Bot Browser extension; images, video and the Media Desk.
 - **Connections.** Apps, MCP servers, skills and knowledge bases.
 - **Models.** Local models through Ollama, OpenRouter, your own API keys, and supported
   subscription sign-ins.
-- **More devices, optional.** An Android app, runners on other computers or servers, a relay you
+- **More devices, optional.** An Android app, work locations on other computers or servers, a relay you
   can host yourself, and use from editors over ACP.
 - **Community client:** [HarmonyOS NEXT](../../tree/community/harmony) (unofficial, maintained by its author).
 
 Pi Bot runs on macOS 13 Ventura or later, Windows 10 / 11 and 64-bit Linux. It has no telemetry,
 and Pi Bot's own servers never receive your chats or files. Besides the model provider you choose,
 it connects only for update checks, the websites and searches your Bots use, and features you turn
-on (phone, runners, connections), each explained first. See
+on (phone, work locations, connections), each explained first. See
 [docs/privacy](docs/privacy/en/outbound-connections.md) for every outbound connection.
 
 ## Install
@@ -191,8 +191,8 @@ Set `PIBOT_DATA_DIR` to keep development data apart from an installed Pi Bot. Ot
 |---|---|
 | `apps/desktop` | The Electron app (main process, renderer, packaging) |
 | `apps/mobile` | The Android app (React Native + Expo) |
-| `apps/relay` | The relay for phone and runner connections (Cloudflare Worker) |
-| `apps/runner`, `apps/cli` | The headless runner and command-line entry |
+| `apps/relay` | The relay for phone and work location connections (Cloudflare Worker) |
+| `apps/runner`, `apps/cli` | The headless work location program (runner) and command-line entry |
 | `apps/plugins` | Bundled plugins (MCP and/or skills) |
 | `packages/teams/builtin` | The roles and groups bundled for offline use; the full role library is [pibot-roles](https://github.com/pibotspace/pibot-roles) |
 | `packages/*` | The brain and its capabilities, in five layers; see [AGENTS.md](AGENTS.md) |

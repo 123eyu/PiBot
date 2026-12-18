@@ -14,6 +14,7 @@ import { ComboboxList } from "./ComboboxList.tsx";
 import field from "./components.module.css";
 import { Icon, type IconName } from "./Icon.tsx";
 import { useComboboxPosition } from "./use-combobox-position.ts";
+import { usePresence } from "./use-presence.ts";
 
 export interface ComboboxOption {
   value: string;
@@ -39,6 +40,7 @@ export interface ComboboxProps {
    * options' names and context lines; matching the trigger cut every option to a few letters.
    */
   popupMinWidth?: number;
+  placement?: "auto" | "above";
   hideLabel?: boolean;
   triggerIcon?: IconName;
   /** Display text for the trigger when it differs from the selected option's label. */
@@ -92,6 +94,7 @@ export function Combobox({
   id,
   variant = "field",
   popupMinWidth,
+  placement,
   hideLabel = false,
   triggerIcon,
   triggerLabel,
@@ -108,12 +111,18 @@ export function Combobox({
   const search = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const open = expanded && !disabled;
+  const { present, closing, onExitEnd } = usePresence(open, { ref: popup, fallbackMs: 220 });
   const subtitle = variant === "subtitle";
   const position = useComboboxPosition(
     open,
     trigger,
     popupMinWidth ?? (variant === "field" ? 0 : 360),
+    placement,
   );
+  const resolvedPlacement =
+    position?.bottom !== undefined || (position === undefined && placement === "above")
+      ? "above"
+      : "below";
   const { visible, remaining } = useMatches(options, query);
   const selected = useMemo(
     () => options.find((option) => option.value === value),
@@ -250,13 +259,18 @@ export function Combobox({
           </>
         )}
       </button>
-      {open &&
+      {present &&
         createPortal(
           <div
             ref={popup}
             popover={trigger.current?.closest("dialog") ? "manual" : undefined}
             className={styles.popup}
+            data-placement={resolvedPlacement}
+            data-closing={closing ? "true" : undefined}
+            inert={closing || undefined}
+            aria-hidden={closing || undefined}
             style={position}
+            onAnimationEnd={onExitEnd}
           >
             <input
               ref={search}

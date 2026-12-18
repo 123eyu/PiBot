@@ -1,6 +1,4 @@
-// Unisolated stdio MCP servers. Two callers only, both explicitly confirmed by the person:
-// Windows, which has no command sandbox, and a macOS / Linux MCP the person
-// moved outside the sandbox with its own switch. Never a fallback for a sandboxed
+// Unisolated stdio servers and ACP agents, explicitly confirmed by the person. Never a fallback for a sandboxed
 // start that failed: without `outsideSandbox` a POSIX caller is refused.
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { stat } from "node:fs/promises";
@@ -27,9 +25,9 @@ import {
   withoutConnectorProxyEnvironment,
 } from "./connector-proxy-env.ts";
 import type { ConnectorServerStream } from "./connector-server.ts";
+import { stderrCapture } from "./stderr-capture.ts";
 
 /** Same bounds as the sandboxed path. */
-const STDERR_TAIL_CHARS = 8 * 1024;
 const MAX_FRAME_BYTES = 4 * 1024 * 1024;
 const STOP_GRACE_MS = 3000;
 const EXIT_SETTLE_MS = 1000;
@@ -59,6 +57,7 @@ export interface UnisolatedServerOptions {
   proxy?: NetworkProxy;
   proxyEnv?: Readonly<NodeJS.ProcessEnv>;
   signal: AbortSignal;
+  beforeSpawn?(): void;
   redactor?: ExecRedactor;
   registerProxySecret?(value: string): void;
 }
@@ -205,6 +204,7 @@ export async function startUnisolatedConnectorServer(
   let child: ChildProcessWithoutNullStreams;
   try {
     options.signal.throwIfAborted();
+    options.beforeSpawn?.();
     child = spawn(launch.command, [...launch.args], {
       cwd: options.cwd,
       env,
@@ -239,7 +239,7 @@ export async function startUnisolatedConnectorServer(
   let spawnFailed = false;
   let stopRequested = false;
   let exit: { code: number | null; signal: string | null; own: boolean } | undefined;
-  let stderrTail = "";
+  const stderr = stderrCapture();
   let shutdown: Promise<void> | undefined;
   let writes = Promise.resolve();
   const decoder = new StringDecoder("utf8");
@@ -270,11 +270,11 @@ export async function startUnisolatedConnectorServer(
   const redacted = options.redactor?.stream();
   child.stderr.on("data", (chunk: Buffer) => {
     const text = redacted ? redacted.push(stderrDecoder.write(chunk)) : stderrDecoder.write(chunk);
-    stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
+    stderr.add(text);
   });
   child.stderr.once("end", () => {
     const text = redacted ? redacted.finish() : stderrDecoder.end();
-    stderrTail = (stderrTail + text).slice(-STDERR_TAIL_CHARS);
+    stderr.add(text);
   });
   child.stderr.once("error", () => {});
 
@@ -376,7 +376,8 @@ export async function startUnisolatedConnectorServer(
       hostFailed: false,
       spawnFailed,
       outsideSandbox: !windows,
-      stderrTail: stderrTail.slice(-DIAGNOSIS_STDERR_CHARS),
+      stderrTail: stderr.tail().slice(-DIAGNOSIS_STDERR_CHARS),
+      stderrFirstLine: stderr.firstLine(),
       denials: [],
     };
   };
@@ -425,7 +426,8 @@ export async function startUnisolatedConnectorServer(
       return () => closes.delete(listener);
     },
     close,
-    stderrTail: () => stderrTail,
+    stderrTail: stderr.tail,
+    stderrFirstLine: stderr.firstLine,
     diagnose,
   };
 }

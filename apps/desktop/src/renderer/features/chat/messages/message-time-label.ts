@@ -29,7 +29,7 @@ export function messageTimeLabel({
   const label =
     date.toDateString() === today
       ? t("workspace.messageToday", { time: messageClock(date, language) })
-      : messageDateTime(date, language);
+      : (relativeDay(date, today, language) ?? messageDateTime(date, language));
   return firstTopicMessage ? `${label} · ${t("workspace.newTopic")}` : label;
 }
 
@@ -47,4 +47,17 @@ export function messageDateTime(date: Date, language: Language) {
     minute: "2-digit",
     hour12: false,
   });
+}
+
+function relativeDay(date: Date, today: string, language: Language): string | undefined {
+  const now = new Date(today);
+  const dayNumber = (value: Date) =>
+    Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());
+  const days = (dayNumber(now) - dayNumber(date)) / 86_400_000;
+  if (days === 1) {
+    const day = new Intl.RelativeTimeFormat(language, { numeric: "auto" }).format(-1, "day");
+    return `${day.charAt(0).toLocaleUpperCase(language)}${day.slice(1)} ${messageClock(date, language)}`;
+  }
+  if (days > 1 && days < 7)
+    return `${date.toLocaleDateString(language, { weekday: "long" })} ${messageClock(date, language)}`;
 }

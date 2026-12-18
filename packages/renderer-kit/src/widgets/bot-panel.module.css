@@ -54,7 +54,7 @@
   text-align: center;
 }
 .name {
-  font-size: 18px;
+  font-size: var(--font-size-page-title);
   font-weight: 650;
 }
 /* The grip only while editing: at rest an (empty) description looked like a stray box. */
@@ -62,7 +62,7 @@
   resize: none;
   min-height: 42px;
   max-width: 300px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 19px;
   color: var(--text2);
 }
@@ -106,7 +106,7 @@
   border-radius: 15px;
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text);
   cursor: pointer;
 }
@@ -136,7 +136,7 @@
 }
 .section h2 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text2);
 }
@@ -145,12 +145,21 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .note,
 .rowLabel {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
+}
+.rowLabel > .rowHint {
+  display: block;
+  overflow: hidden;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .modelRows {
   display: flex;
@@ -173,7 +182,7 @@
   font-weight: 600;
 }
 .path {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .home {
@@ -181,7 +190,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .folderActions {
@@ -195,7 +204,7 @@
   border-radius: 10px;
   background: var(--okBg);
   color: var(--ok);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   display: inline-flex;
   align-items: center;
@@ -206,7 +215,7 @@
   height: 32px;
   padding: 0 12px;
   border-radius: 16px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .textButton {
   display: flex;
@@ -219,7 +228,7 @@
   border-radius: 15px;
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text);
   cursor: pointer;
@@ -233,7 +242,7 @@
   border: 1px solid var(--b2);
   border-radius: 12px;
   background: var(--card);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 19px;
   text-align: left;
   resize: vertical;
@@ -243,14 +252,14 @@
   align-items: center;
   gap: 8px;
   padding: 4px 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .soon > span:first-child {
   flex: 1;
 }
 .soon > span:last-child {
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .footer {
   display: flex;
@@ -264,7 +273,7 @@
 }
 .error {
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .search {
   display: flex;
@@ -288,7 +297,7 @@
   outline: none;
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text);
 }
 .topicGroups {
@@ -298,7 +307,7 @@
 }
 .groupTitle {
   padding: 8px 4px 4px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--text2);
 }
@@ -323,7 +332,7 @@
   min-height: 28px;
   height: 28px;
   padding: 0 10px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
 }
 .topicDelete.topicDelete {
@@ -383,7 +392,7 @@
   border: 1.6px solid currentColor;
   border-inline-end-color: transparent;
   border-radius: 50%;
-  animation: topic-run-spin 0.9s linear infinite;
+  animation: topic-run-spin var(--dur-pulse) linear infinite;
 }
 @keyframes topic-run-spin {
   to {
@@ -396,7 +405,7 @@
   }
 }
 .topicTitle {
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -406,7 +415,7 @@
   font-weight: 650;
 }
 .topicMeta {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .rename {
@@ -435,11 +444,11 @@
   min-height: 30px;
   padding: 0 14px;
   border-radius: 15px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .link {
   color: var(--accent);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 400;
   padding: 0;
   border: 0;
@@ -467,10 +476,10 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .permGlobal {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .stricter {
@@ -489,7 +498,7 @@
   padding: 0 4px 0 10px;
   border-radius: 14px;
   background: var(--tert);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .domainRemove {
   width: 22px;
@@ -507,7 +516,7 @@
   border: 1px dashed var(--b3);
   border-radius: 14px;
   background: transparent;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 @media (max-width: 1100px) {
   .panel {
@@ -529,7 +538,7 @@
 .memoryGroup h2 {
   padding: 0 4px 2px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--text2);
 }
@@ -554,13 +563,13 @@
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: pointer;
   color: var(--text);
 }
 .memoryText small {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .memoryText:focus-visible {
@@ -581,7 +590,7 @@
   height: 28px;
   padding: 0 10px;
   border-radius: 14px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .memoryEdit {
   display: flex;
@@ -596,7 +605,7 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   resize: vertical;
 }
 .memoryEdit textarea:focus-visible {
@@ -610,7 +619,7 @@
   gap: 8px;
   padding-top: 12px;
   border-top: 1px solid var(--b1);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .proposal {
@@ -620,11 +629,11 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .proposal > strong {
   color: var(--warn);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 .stack p,
@@ -642,7 +651,7 @@
   height: 28px;
   padding: 0 12px;
   border-radius: 14px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .permRow[data-level="always"] button[role="combobox"] {
   background: var(--okBg);
@@ -664,7 +673,7 @@
 }
 .activity h2 {
   margin: 0 0 4px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--text2);
 }
@@ -678,14 +687,14 @@
 .activityRow time {
   width: 40px;
   flex: none;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   font-variant-numeric: tabular-nums;
 }
 .activitySummary {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -693,7 +702,7 @@
 .activityRow small {
   flex: none;
   max-width: 110px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .activity > .link {
@@ -718,7 +727,7 @@
 /* 「记忆与技能」 shows skills first, then this heading above memory. */
 .panelHeading {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
   color: var(--text);
 }
@@ -737,7 +746,7 @@
   height: 28px;
   padding: 0 10px 0 12px;
   gap: 4px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .menu {
   position: fixed;
@@ -758,7 +767,7 @@
   padding: 6px 10px;
   border-radius: 8px;
   justify-content: flex-start;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 400;
   text-align: left;
   white-space: normal;
@@ -803,7 +812,7 @@
   min-height: 48px;
   box-sizing: border-box;
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .cardRow + .cardRow {
   border-top: 1px solid var(--b1);
@@ -815,7 +824,7 @@
 .cardEmpty {
   justify-content: center;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .rowText {
   flex: 1;
@@ -832,7 +841,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   color: var(--text2);
 }
@@ -844,7 +853,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: start;
   cursor: pointer;
 }
@@ -860,7 +869,7 @@
   border-radius: var(--radius-pill);
   background: var(--accentBg);
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 .segSmall {
@@ -869,7 +878,7 @@
 }
 .segSmall label span {
   padding: 3px 9px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .collapseButton {
   display: flex;
@@ -883,7 +892,7 @@
   border-radius: 8px;
   background: transparent;
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text);
   cursor: pointer;
@@ -903,12 +912,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 /* A small label above a group of rows inside one card (e.g. remembered grants by kind). */
 .cardGroupTitle {
   padding: 10px 12px 2px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--text2);
 }
@@ -923,8 +932,8 @@ div + div > .cardGroupTitle {
   border-radius: 0;
 }
 
-/* Lively panel: the Bot's colour washes the top; tabs are one equal-width segmented control
-   whose selection block slides by index (--tab-count / --tab-index set by the frame). */
+/* Lively panel: the Bot's colour washes the top; tabs are one segmented control whose selection
+   block follows the selected tab. Columns are equal unless a label needs more. */
 .panel {
   background:
     linear-gradient(
@@ -934,7 +943,7 @@ div + div > .cardGroupTitle {
     )
     no-repeat local,
     var(--card);
-  animation: panelIn 320ms var(--ease-out);
+  animation: panelIn var(--dur-move) var(--ease-out);
 }
 @keyframes panelIn {
   from {
@@ -945,8 +954,9 @@ div + div > .cardGroupTitle {
 .tabs {
   position: relative;
   isolation: isolate;
+  anchor-scope: --panel-tab;
   display: grid;
-  grid-template-columns: repeat(var(--tab-count, 4), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--tab-count, 4), minmax(max-content, 1fr));
   gap: 0;
   margin: 0 16px 12px;
   padding: 3px;
@@ -960,20 +970,22 @@ div + div > .cardGroupTitle {
   z-index: -1;
   top: 3px;
   bottom: 3px;
-  left: 3px;
-  width: calc((100% - 6px) / var(--tab-count, 4));
+  position-anchor: --panel-tab;
+  left: anchor(left);
+  right: anchor(right);
   border-radius: var(--radius-pill);
   background: var(--card);
   box-shadow: var(--shadow);
-  transform: translateX(calc(var(--tab-index, 0) * 100%));
-  transition: transform 280ms var(--ease-out);
+  transition:
+    left var(--dur-base) var(--ease-out),
+    right var(--dur-base) var(--ease-out);
 }
 .tabs .tab {
   /* Equal columns are ~80px in the default panel: the label gets the width, not the padding
      ("Permissions" was cut to "Permis…"). */
   padding: 0 2px;
   border-radius: var(--radius-pill);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   text-align: center;
 }
@@ -982,6 +994,7 @@ div + div > .cardGroupTitle {
   color: var(--text);
 }
 .tabs .tab[aria-selected="true"] {
+  anchor-name: --panel-tab;
   background: transparent;
   color: color-mix(in srgb, var(--panel-c, var(--text)) 55%, var(--text));
 }
@@ -1004,7 +1017,7 @@ div + div > .cardGroupTitle {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   letter-spacing: 0.03em;
 }
@@ -1024,7 +1037,7 @@ div + div > .cardGroupTitle {
 }
 .card > .cardRow {
   min-height: 52px;
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .cardRow.rowButton:hover {
   background: var(--hover);
@@ -1040,7 +1053,7 @@ div + div > .cardGroupTitle {
   flex: 1;
   min-width: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .persona {
@@ -1094,7 +1107,7 @@ div + div > .cardGroupTitle {
     0 0 0 5px color-mix(in srgb, var(--panel-c, var(--text2)) 70%, var(--text));
 }
 .avatarHint {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .avatarCard {
@@ -1109,10 +1122,10 @@ div + div > .cardGroupTitle {
   background: var(--card);
   box-shadow: var(--shadow-soft);
   text-align: left;
-  animation: avatarCardIn 260ms var(--ease-out);
+  animation: avatarCardIn var(--dur-base) var(--ease-out);
 }
 .avatarCard > strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .avatarGroup {
   display: flex;
@@ -1120,7 +1133,7 @@ div + div > .cardGroupTitle {
   gap: 6px;
 }
 .avatarGroupTitle {
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   color: var(--text2);
 }
@@ -1142,7 +1155,7 @@ div + div > .cardGroupTitle {
   background: transparent;
   line-height: 0;
   cursor: pointer;
-  transition: transform 160ms var(--ease-spring);
+  transition: transform var(--dur-quick) var(--ease-spring);
 }
 .avatarChoice:enabled:hover {
   transform: scale(1.08);
@@ -1217,7 +1230,7 @@ div + div > .cardGroupTitle {
   border: 0;
   background: transparent;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--accent);
   cursor: pointer;
@@ -1293,7 +1306,7 @@ div + div > .cardGroupTitle {
   background: color-mix(in srgb, var(--panel-c, var(--text2)) 10%, var(--tert));
   font-variant-numeric: tabular-nums;
   text-align: right;
-  transition: box-shadow 150ms ease;
+  transition: box-shadow var(--dur-quick) ease;
 }
 .inlineInput.numberField:hover:enabled {
   text-decoration: none;
@@ -1304,7 +1317,7 @@ div + div > .cardGroupTitle {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--panel-c, var(--accent)) 60%, transparent);
 }
 .numberCell > .error {
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   text-align: right;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1350,10 +1363,10 @@ div + div > .cardGroupTitle {
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: start;
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .foldHead:hover {
   background: var(--hover);
@@ -1365,7 +1378,7 @@ div + div > .cardGroupTitle {
 .foldChevron {
   flex: none;
   color: var(--text2);
-  transition: transform 200ms var(--ease-out);
+  transition: transform var(--dur-small) var(--ease-out);
 }
 .foldCard[data-open] .foldChevron {
   transform: rotate(90deg);
@@ -1375,7 +1388,7 @@ div + div > .cardGroupTitle {
   flex-direction: column;
   gap: 8px;
   padding: 2px 12px 12px;
-  animation: foldIn 220ms var(--ease-out);
+  animation: foldIn var(--dur-small) var(--ease-out);
 }
 .foldBody > .persona {
   box-shadow: none;
@@ -1409,4 +1422,221 @@ div + div > .cardGroupTitle {
 }
 .row:has(> .segSmall) > .segSmall {
   margin-left: auto;
+}
+
+.profileIdentity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  text-align: start;
+  gap: 6px 10px;
+  width: 100%;
+}
+
+.profileIdentity > .avatar {
+  position: relative;
+  align-self: start;
+}
+
+.profileIdentity .inlineInput {
+  text-align: start;
+}
+
+.identityText {
+  min-width: 0;
+}
+
+.identityText > .job {
+  min-height: 0;
+  max-width: none;
+  text-overflow: ellipsis;
+}
+
+.editAvatar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--b1);
+  background: var(--card);
+  color: var(--text);
+  opacity: 0;
+}
+
+.avatar:is(:hover, :focus-visible) .editAvatar {
+  opacity: 1;
+}
+
+.identityChips {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 6px;
+}
+
+.identityChips,
+.profileIdentity > .avatarCard,
+.profileIdentity > .avatarHint {
+  grid-column: 1 / -1;
+}
+
+.identityChips > button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.stickyTabs {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.stickyTabs[data-compact] {
+  padding-block: 6px 2px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+
+.compactIdentity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 6px;
+  font-weight: 650;
+}
+
+.profileFold,
+.permissionOverview {
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+
+.profileFold summary {
+  padding: 5px 0;
+  cursor: pointer;
+}
+
+.profileFold summary > small {
+  display: block;
+  color: var(--text2);
+}
+
+.profileSectionTitle {
+  font-size: var(--font-size-card-title);
+  margin: 0 0 8px;
+}
+
+.profileStack {
+  display: grid;
+  gap: 8px;
+}
+
+.personaPreview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.permissionOverview {
+  display: grid;
+  gap: 6px;
+}
+
+.permissionOverview p {
+  margin: 0;
+  color: var(--text2);
+}
+
+.permissionCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 0;
+  margin: 4px 0;
+  list-style: none;
+}
+
+.permissionLevel {
+  color: var(--text2);
+}
+
+.permissionLevel[data-level="ask"] > strong {
+  color: var(--warn);
+}
+
+.permissionLevel[data-level="always"] > strong {
+  color: var(--ok);
+}
+
+.permissionCount {
+  padding: 3px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--hover);
+  color: var(--text);
+}
+
+.permissionFilter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--text2);
+}
+
+.permissionCategory {
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+}
+
+.permissionCategory > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+
+.permissionCategory[open] > summary > .foldChevron {
+  transform: rotate(90deg);
+}
+
+.permissionChanged {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-start: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.profileNameField {
+  position: relative;
+}
+
+.profileNameField > .name {
+  padding-inline-end: 25px;
+  text-overflow: ellipsis;
+}
+
+.profileNameField > :is(svg) {
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 8px;
+  pointer-events: none;
+  opacity: 0;
+  color: var(--text2);
+}
+
+.profileNameField:is(:hover, :focus-within) > :is(svg) {
+  opacity: 1;
 }

@@ -77,14 +77,19 @@ export const AppUpdateResultSchema = z.discriminatedUnion("status", [
  * items skipped). Bump this only for a change lenient reading cannot absorb: a removed or renamed
  * field, a field whose meaning changed, a new required phone request field, or a new value in a
  * single (non-list) enum field the phone reads. Adding optional fields needs no bump.
+ * 2: cards for commands outside the sandbox may be ordinary, not dangerous, and remember a kind of
+ * command; level-1 phones leave those cards out of their list.
  */
-export const PHONE_COMPAT_LEVEL = 1;
+export const PHONE_COMPAT_LEVEL = 2;
 /** The official site, where both the desktop installers and the phone app are offered. */
 export const PIBOT_WEBSITE_URL = "https://pibot.space";
 export const AppAboutSchema = z.strictObject({
   version: z.string().min(1).max(60),
   phoneCompat: z.number().int().min(0).max(1_000_000),
+  phonePreflightSelection: z.literal(true).optional(),
   platform: z.enum(["darwin", "win32", "linux"]).optional(),
+  /** The computer's "Show work details" choice; sent only when it is off. */
+  showRunReceipts: z.literal(false).optional(),
 });
 export const AppProfileMethods = {
   /** Version handshake and desktop OS for the phone's permission explanations. */

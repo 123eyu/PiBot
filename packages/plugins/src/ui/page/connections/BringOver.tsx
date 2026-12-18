@@ -21,6 +21,7 @@ import { type OperationRow, operationPending } from "../../shell/operations.ts";
 import { BatchPreview } from "./BringOverPreview.tsx";
 import { BroughtSkills } from "./BroughtSkills.tsx";
 import styles from "./connections.module.css";
+import { DeepSeekAgentTip } from "./DeepSeekAgentTip.tsx";
 import { FacePicker } from "./Faces.tsx";
 import {
   type ImportedRuntimeSkill,
@@ -203,7 +204,16 @@ export function EmptyState({
       <div className={styles.empty}>
         <span>{t("connections.empty.nothing")}</span>
         <div className={styles.actions}>
-          <Button variant="secondary" onClick={addYourself}>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              open();
+              void discovery.load(true);
+            }}
+          >
+            {t("connections.dialog.rescan")}
+          </Button>
+          <Button variant="ghost" onClick={addYourself}>
             {yourself}
           </Button>
         </div>
@@ -218,15 +228,17 @@ export function EmptyState({
         <Button
           loading={discovery.busy || discovery.loading}
           onClick={() => {
-            if (consent) open();
+            if (consent) {
+              open();
+              void discovery.load(true);
+            }
             // Second-Mac test: agreeing only scanned and the card stayed; open what was found.
             else
               void discovery.consent(true).then((found) => {
                 if (
                   found?.sources.some((source) =>
                     source.items.some(
-                      (item) =>
-                        item.conflict === "none" && !item.unavailable && offeredIn(item, tab),
+                      (item) => item.conflict !== "imported" && offeredIn(item, tab),
                     ),
                   )
                 )
@@ -256,6 +268,7 @@ export function BringOverDialog({
   close,
   done,
   openTokens,
+  openDeepSeekAgent,
 }: {
   /** The tab it was opened from; without one (添加 menu) everything found is listed. */
   tab?: "mcp" | "skills";
@@ -275,6 +288,7 @@ export function BringOverDialog({
     skills?: ImportedRuntimeSkill[],
   ): void;
   openTokens(): void;
+  openDeepSeekAgent?(): void;
 }) {
   const { t } = useSettings();
   const { peer } = useRpc();
@@ -700,21 +714,23 @@ export function BringOverDialog({
       // The preview's buttons stay in view while a long list scrolls.
       footer={
         previews ? (
-          <>
+          <div className={styles.previewFoot}>
             <span className={styles.previewFootNote}>{t("connections.preview.note")}</span>
-            <Button variant="secondary" onClick={requestClose}>
-              {t(note || !importCount ? "skills.preview.close" : "common.cancel")}
-            </Button>
-            {!note && (
-              <Button
-                loading={stage === "import"}
-                disabled={stage !== undefined || !importCount || stoppingState || stopUnconfirmed}
-                onClick={() => void importAll()}
-              >
-                {t("connections.dialog.submit", { count: importCount })}
+            <div className={styles.dialogFootActions}>
+              <Button variant="secondary" onClick={requestClose}>
+                {t(note || !importCount ? "skills.preview.close" : "common.cancel")}
               </Button>
-            )}
-          </>
+              {!note && (
+                <Button
+                  loading={stage === "import"}
+                  disabled={stage !== undefined || !importCount || stoppingState || stopUnconfirmed}
+                  onClick={() => void importAll()}
+                >
+                  {t("connections.dialog.submit", { count: importCount })}
+                </Button>
+              )}
+            </div>
+          </div>
         ) : undefined
       }
     >
@@ -800,6 +816,12 @@ export function BringOverDialog({
               )}
               {sources.map((source) => {
                 const items = rows.filter((row) => row.sourceId === source.id);
+                const lastSkippedPlugin =
+                  source.id === "dsh"
+                    ? items.findLast(
+                        (row) => row.kind === "plugin" && row.unavailable === "executable",
+                      )
+                    : undefined;
                 return (
                   <Fragment key={source.id}>
                     <div className={styles.group}>
@@ -820,14 +842,14 @@ export function BringOverDialog({
                       )}
                     </div>
                     <div>
-                      {items.map((row) => {
+                      {items.flatMap((row) => {
                         const checked = offerable(row) && selected.has(row.key);
                         const bucketFull =
                           !checked &&
                           (row.kind === "skill"
                             ? selectedSkillCount >= MAX_BATCH_PER_KIND
                             : selectedOtherCount >= MAX_BATCH_PER_KIND);
-                        return (
+                        const option = (
                           <label
                             key={row.key}
                             className={styles.check}
@@ -880,21 +902,29 @@ export function BringOverDialog({
                             )}
                             <span className={styles.tag}>
                               {t(
-                                row.kind === "skill"
-                                  ? "connections.tab.skills"
-                                  : row.kind === "mcp"
-                                    ? "connections.tab.mcp"
-                                    : row.contains?.mcp && row.contains.skills
-                                      ? "connections.kind.pluginBoth"
-                                      : row.contains?.mcp
-                                        ? "connections.kind.pluginMcp"
-                                        : row.contains?.skills
-                                          ? "connections.kind.pluginSkills"
-                                          : "connections.tab.plugins",
+                                row.promptTemplate
+                                  ? "connections.kind.prompt"
+                                  : row.kind === "skill"
+                                    ? "connections.tab.skills"
+                                    : row.kind === "mcp"
+                                      ? "connections.tab.mcp"
+                                      : row.contains?.mcp && row.contains.skills
+                                        ? "connections.kind.pluginBoth"
+                                        : row.contains?.mcp
+                                          ? "connections.kind.pluginMcp"
+                                          : row.contains?.skills
+                                            ? "connections.kind.pluginSkills"
+                                            : "connections.tab.plugins",
                               )}
                             </span>
                           </label>
                         );
+                        return openDeepSeekAgent && row === lastSkippedPlugin
+                          ? [
+                              option,
+                              <DeepSeekAgentTip key="dsh-agent-tip" add={openDeepSeekAgent} />,
+                            ]
+                          : [option];
                       })}
                     </div>
                   </Fragment>
@@ -912,7 +942,7 @@ export function BringOverDialog({
               <KeychainErrorCard
                 onRetry={() => {
                   clearSetupError?.();
-                  void discovery.load();
+                  void discovery.load(true);
                 }}
                 busy={discovery.busy || discovery.loading}
               />
@@ -924,7 +954,7 @@ export function BringOverDialog({
                   disabled={discovery.busy || discovery.loading}
                   onClick={() => {
                     clearSetupError?.();
-                    void discovery.load();
+                    void discovery.load(true);
                   }}
                 >
                   {t("connections.dialog.rescan")}
@@ -939,7 +969,7 @@ export function BringOverDialog({
           {discovery.error &&
             (isKeychainErrorKey(discovery.error) ? (
               <KeychainErrorCard
-                onRetry={() => void discovery.load()}
+                onRetry={() => void discovery.load(true)}
                 busy={discovery.busy || discovery.loading}
               />
             ) : (
@@ -949,44 +979,46 @@ export function BringOverDialog({
             ))}
           <div className={styles.dialogFoot}>
             <span>{t("connections.dialog.footer")}</span>
-            {consent && (
-              <>
-                <Button
-                  variant="ghost"
-                  disabled={discovery.busy}
-                  onClick={() => void discovery.consent(false).then(() => requestClose())}
-                >
-                  {t("connections.dialog.stop")}
-                </Button>
-                <Button
-                  variant="ghost"
-                  disabled={discovery.busy || discovery.loading}
-                  onClick={() => {
-                    clearSetupError?.();
-                    void discovery.load();
-                  }}
-                >
-                  {t("connections.dialog.rescan")}
-                </Button>
-              </>
-            )}
-            <Button variant="secondary" disabled={discovery.busy} onClick={requestClose}>
-              {t("common.cancel")}
-            </Button>
-            <Button
-              loading={stage !== undefined}
-              disabled={
-                !consent ||
-                !count ||
-                overBatchLimit ||
-                stage !== undefined ||
-                stoppingState ||
-                stopUnconfirmed
-              }
-              onClick={() => void submit()}
-            >
-              {t("connections.dialog.submit", { count })}
-            </Button>
+            <div className={styles.dialogFootActions}>
+              {consent && (
+                <>
+                  <Button
+                    variant="ghost"
+                    disabled={discovery.busy}
+                    onClick={() => void discovery.consent(false).then(() => requestClose())}
+                  >
+                    {t("connections.dialog.stop")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={discovery.busy || discovery.loading}
+                    onClick={() => {
+                      clearSetupError?.();
+                      void discovery.load(true);
+                    }}
+                  >
+                    {t("connections.dialog.rescan")}
+                  </Button>
+                </>
+              )}
+              <Button variant="secondary" disabled={discovery.busy} onClick={requestClose}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                loading={stage !== undefined}
+                disabled={
+                  !consent ||
+                  !count ||
+                  overBatchLimit ||
+                  stage !== undefined ||
+                  stoppingState ||
+                  stopUnconfirmed
+                }
+                onClick={() => void submit()}
+              >
+                {t("connections.dialog.submit", { count })}
+              </Button>
+            </div>
           </div>
         </>
       )}

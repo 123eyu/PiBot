@@ -8,6 +8,7 @@ import {
   CheckTriggerMessageSchema,
   ConnectionTriggerMessageSchema,
   GithubTriggerMessageSchema,
+  WebhookTriggerMessageSchema,
 } from "../core/routine-triggers.ts";
 import { ToolCallRecordSchema } from "../execution/tool-calls.ts";
 import { ModelOverrideSchema } from "../providers/providers.ts";
@@ -51,6 +52,7 @@ export const MessageSchema = z.strictObject({
         "github",
         "connection",
         "calendar",
+        "webhook",
         "manual",
         "trial",
         "catchup",
@@ -59,6 +61,7 @@ export const MessageSchema = z.strictObject({
       connection: ConnectionTriggerMessageSchema.optional(),
       calendar: CalendarTriggerMessageSchema.optional(),
       check: CheckTriggerMessageSchema.optional(),
+      webhook: WebhookTriggerMessageSchema.optional(),
       scheduledFor: CanonicalTimeSchema,
       paths: z.array(AbsolutePathSchema).max(50),
       extraCount: z.number().int().nonnegative().safe(),

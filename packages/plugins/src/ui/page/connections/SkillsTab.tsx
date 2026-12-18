@@ -1,13 +1,15 @@
 import type { Bot, Group } from "@pibot/plugins-contract/full";
 import { type Peer, useRpcEvent, useSettings, useWorkspace } from "@pibot/renderer-kit";
 import { type SkillCatalogItem, skillLabels } from "@pibot/skills-contract/full";
-import { Button, Icon } from "@pibot/ui";
+import { Button, Chip, Icon, OneLineText } from "@pibot/ui";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useConnectorsPorts } from "../../shell/ports.tsx";
 import { useConnectorAction, useConnectorPage } from "../../shell/remote.ts";
 import { ConnectorFeedback, ConnectorPagination } from "../ConnectorFeedback.tsx";
-import { ConnectorPanel } from "../ConnectorPanel.tsx";
+import { ConnectorPanel, type PanelConfirmSheetProps } from "../ConnectorPanel.tsx";
 import styles from "./connections.module.css";
+import { ConnectionTile, NowCard, PushStage } from "./DrawerParts.tsx";
+import drawerStyles from "./drawer.module.css";
 import { Faces, GroupFace, letterTone, monogram } from "./Faces.tsx";
 import { PackagedSkillPanel } from "./PackagedSkillPanel.tsx";
 import {
@@ -27,6 +29,7 @@ const toolNames: Record<string, string> = {
   cursor: "Cursor",
   pi: "pi",
   opencode: "OpenCode",
+  dsh: "DeepSeek Harness",
 };
 
 function useOrigin() {
@@ -308,158 +311,188 @@ function SkillPanel({
       return { ok: true as const };
     });
   };
-  if (editing)
-    return (
-      <ConnectorPanel
-        title={t("connections.skill.editTitle", { name: label.name })}
-        close={() => setEditing(false)}
-        busy={saving}
-      >
-        {item.copies > 1 && (
-          <p className={styles.note}>
-            {t("connections.skill.editOne", {
-              owner: copyOwner(t, item, bots, groups),
-              count: item.copies - 1,
-            })}
-          </p>
-        )}
-        {editor({
-          skillId: item.skillId,
-          ...(item.groupId ? { groupId: item.groupId } : {}),
-          botId: item.botId,
-          busy: setSaving,
-          close: () => setEditing(false),
-          saved: () => {
-            setEditing(false);
-            changed();
+  const usedBotNames = bots.filter((bot) => item.bots.includes(bot.id)).map((bot) => bot.name);
+  const sep = language === "zh" ? "、" : ", ";
+  const skillSubtitle = [
+    origin,
+    usedBotNames.length > 0
+      ? t("connections.drawer.usedByNames", {
+          names: usedBotNames.slice(0, 3).join(sep) + (usedBotNames.length > 3 ? "…" : ""),
+        })
+      : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const confirmSheet: PanelConfirmSheetProps | undefined = confirming
+    ? {
+        title: t("connections.drawer.deleteTitle", { name: label.name }),
+        items: [
+          {
+            icon: "trash",
+            title: t("connections.skill.deleteConfirm", { name: label.name }),
           },
-        })}
-      </ConnectorPanel>
-    );
-  return (
-    <ConnectorPanel title={label.name} close={close} busy={action.busy}>
-      <div className={styles.panelHead}>
-        <span className={styles.icon} data-tone={letterTone(label.name)} aria-hidden="true">
-          {monogram(label.name)}
-        </span>
-        <div>
-          <small>
-            {t("connections.tab.skills")} · {origin}
-          </small>
-        </div>
-      </div>
-      <p className={styles.note}>{label.description}</p>
-      {editable && (
-        <div className={styles.actions}>
-          <Button variant="secondary" onClick={() => setEditing(true)}>
-            {t("connections.skill.edit")}
-          </Button>
-        </div>
-      )}
-      {/* Source/version, runtime and update blocks; the detail page owns the actions. */}
-      {extras({
-        skillId: item.skillId,
-        ...(item.groupId ? { groupId: item.groupId } : {}),
-        botId: item.botId,
-        name: label.name,
-      })}
-      {item.origin === "imported" && packageOf(item.skillId)}
-      <WhoCanUse
-        bots={bots}
-        groups={[]}
-        all={{
-          on: allBotsOn,
-          disabled: action.disabled || bots.length === 0,
-          toggle: toggleAllBots,
-          note: t("connections.skill.allBotsNote"),
-        }}
-        isOn={(_kind, id) => item.bots.includes(id)}
-        toggle={(_kind, botId) => {
-          setAlsoOn([]);
+        ],
+        confirmLabel: t("connections.skill.delete"),
+        danger: true,
+        busy: action.busy,
+        disabled: action.disabled,
+        onCancel: () => setConfirming(false),
+        onConfirm: () =>
           void action
             .run((peer, signal) =>
               peer.call(
-                "skills.catalogAssign",
+                "skills.catalogDelete",
                 {
                   skillId: item.skillId,
                   ...(item.groupId ? { groupId: item.groupId } : {}),
-                  botId,
-                  enabled: !item.bots.includes(botId),
+                  confirmed: true,
                 },
-                // Assigning a large skill copies thousands of files (minutes);
-                // the default 30 s aborted it and left the toggle half-applied.
-                { signal, timeoutMs: 30 * 60_000 },
+                { signal },
               ),
             )
-            .then((result) => setAlsoOn(result?.alsoEnabled ?? []));
-        }}
-        disabled={action.disabled}
-      >
-        <ConnectorFeedback loading={false} error={action.error} retry={changed} />
-        {alsoOn.length > 0 && (
-          <p role="status" className={styles.note}>
-            {t("skills.alsoEnabled", { names: alsoOn.join(", ") })}
-          </p>
-        )}
-      </WhoCanUse>
-      <p className={styles.note}>{t("connections.skill.note")}</p>
-      {usedBy.length > 0 && (
-        <section className={styles.section}>
-          <p className={styles.note}>{t("connections.skill.groups")}</p>
-          <div className={styles.faces}>
-            {usedBy.map((group) => (
-              <span key={group.id} className={styles.faces} title={group.name}>
-                <GroupFace group={group} bots={bots} size={22} />
-                <small>{group.name}</small>
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
-      {/* Built-in methods are only viewed and assigned. */}
-      {item.origin !== "builtin" &&
-        (confirming ? (
-          <section className={styles.section}>
-            <p>{t("connections.skill.deleteConfirm", { name: label.name })}</p>
-            <div className={styles.actions}>
+            .then((result) => {
+              if (result) close();
+            }),
+      }
+    : undefined;
+
+  return (
+    <ConnectorPanel
+      title={label.name}
+      leading={<ConnectionTile name={label.name} size="sm" />}
+      status={<Chip tone="neutral">{t("connections.drawer.skillBadge")}</Chip>}
+      subtitle={skillSubtitle}
+      breadcrumb={
+        editing
+          ? {
+              parent: label.name,
+              current: t("connections.skill.edit"),
+              onBack: () => setEditing(false),
+            }
+          : undefined
+      }
+      close={close}
+      busy={editing ? saving : action.busy}
+      confirmSheet={confirmSheet}
+    >
+      {editing ? (
+        <PushStage stageKey="edit">
+          {item.copies > 1 && (
+            <p className={styles.note}>
+              {t("connections.skill.editOne", {
+                owner: copyOwner(t, item, bots, groups),
+                count: item.copies - 1,
+              })}
+            </p>
+          )}
+          {editor({
+            skillId: item.skillId,
+            ...(item.groupId ? { groupId: item.groupId } : {}),
+            botId: item.botId,
+            busy: setSaving,
+            close: () => setEditing(false),
+            saved: () => {
+              setEditing(false);
+              changed();
+            },
+          })}
+        </PushStage>
+      ) : (
+        <div className={drawerStyles.drawer}>
+          <NowCard
+            tone="info"
+            icon="info"
+            title={t("connections.drawer.skillWhatItDoes")}
+            note={label.description}
+            actions={
+              editable ? (
+                <Button variant="secondary" onClick={() => setEditing(true)}>
+                  <OneLineText>{t("connections.skill.edit")}</OneLineText>
+                </Button>
+              ) : undefined
+            }
+          />
+          <WhoCanUse
+            title={t("connections.panel.who")}
+            bots={bots}
+            groups={[]}
+            all={{
+              on: allBotsOn,
+              disabled: action.disabled || bots.length === 0,
+              toggle: toggleAllBots,
+              note: t("connections.skill.allBotsNote"),
+            }}
+            isOn={(_kind, id) => item.bots.includes(id)}
+            toggle={(_kind, botId) => {
+              setAlsoOn([]);
+              void action
+                .run((peer, signal) =>
+                  peer.call(
+                    "skills.catalogAssign",
+                    {
+                      skillId: item.skillId,
+                      ...(item.groupId ? { groupId: item.groupId } : {}),
+                      botId,
+                      enabled: !item.bots.includes(botId),
+                    },
+                    // Assigning a large skill copies thousands of files (minutes);
+                    // the default 30 s aborted it and left the toggle half-applied.
+                    { signal, timeoutMs: 30 * 60_000 },
+                  ),
+                )
+                .then((result) => setAlsoOn(result?.alsoEnabled ?? []));
+            }}
+            disabled={action.disabled}
+          >
+            <ConnectorFeedback loading={false} error={action.error} retry={changed} />
+            {alsoOn.length > 0 && (
+              <p role="status" className={styles.note}>
+                {t("skills.alsoEnabled", { names: alsoOn.join(", ") })}
+              </p>
+            )}
+          </WhoCanUse>
+          <p className={styles.note}>{t("connections.skill.note")}</p>
+          {usedBy.length > 0 && (
+            <section className={styles.section}>
+              <p className={styles.note}>{t("connections.skill.groups")}</p>
+              <div className={styles.faces}>
+                {usedBy.map((group) => (
+                  <span key={group.id} className={styles.faces} title={group.name}>
+                    <GroupFace group={group} bots={bots} size={22} />
+                    <small>{group.name}</small>
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+          {/* Source/version, runtime and update blocks; the detail page owns the actions. */}
+          {extras({
+            skillId: item.skillId,
+            ...(item.groupId ? { groupId: item.groupId } : {}),
+            botId: item.botId,
+            name: label.name,
+          })}
+          {item.origin === "imported" && packageOf(item.skillId)}
+          {/* Built-in methods are only viewed and assigned. */}
+          {item.origin !== "builtin" && (
+            <div className={drawerStyles.dangerCard}>
+              <div className={drawerStyles.dangerCardText}>
+                <strong>{t("connections.drawer.skillDeleteTitle")}</strong>
+                <small>{t("connections.drawer.skillDeleteNote")}</small>
+              </div>
               <Button
                 variant="secondary"
-                disabled={action.busy}
-                onClick={() => setConfirming(false)}
-              >
-                {t("common.cancel")}
-              </Button>
-              <Button
-                className={styles.dangerButton}
-                loading={action.busy}
+                className={drawerStyles.danger}
                 disabled={action.disabled}
-                onClick={() =>
-                  void action
-                    .run((peer, signal) =>
-                      peer.call(
-                        "skills.catalogDelete",
-                        {
-                          skillId: item.skillId,
-                          ...(item.groupId ? { groupId: item.groupId } : {}),
-                          confirmed: true,
-                        },
-                        { signal },
-                      ),
-                    )
-                    .then((result) => {
-                      if (result) close();
-                    })
-                }
+                onClick={() => setConfirming(true)}
               >
-                {t("connections.skill.delete")}
+                <OneLineText>{t("connections.drawer.deleteEllipsis")}</OneLineText>
               </Button>
             </div>
-          </section>
-        ) : (
-          <button type="button" className={styles.danger} onClick={() => setConfirming(true)}>
-            {t("connections.skill.deleteMenu")}
-          </button>
-        ))}
+          )}
+        </div>
+      )}
     </ConnectorPanel>
   );
 }

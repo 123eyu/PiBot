@@ -1,5 +1,5 @@
 import type { ComputerRunContext } from "@pibot/brain/kit";
-import { auditText } from "@pibot/brain/kit";
+import { auditText, resolvePersonaLanguage } from "@pibot/brain/kit";
 import type {
   ComputerApp,
   ComputerFailure,
@@ -8,7 +8,14 @@ import type {
   ComputerHandoffNotice,
 } from "@pibot/computer-use-contract/full";
 import { RpcError } from "@pibot/computer-use-contract/full";
-import { ChatNoticesRepo, ConversationsRepo, SidebarRepo } from "@pibot/storage";
+import { computerHandoffEn, computerHandoffZh } from "@pibot/computer-use-contract/i18n";
+import {
+  BotsRepo,
+  ChatNoticesRepo,
+  ConversationsRepo,
+  SettingsRepo,
+  SidebarRepo,
+} from "@pibot/storage";
 
 import type { ComputerContext } from "../../context.ts";
 import { COMPUTER_RETRY_LIMIT } from "./computer-retry-guard.ts";
@@ -177,6 +184,7 @@ export class ComputerHandoffService {
     context.executionClock?.pause("computer_handoff");
     try {
       this.announce(notice, conversation.groupId ? `group:${conversation.groupId}` : undefined);
+      this.notify(notice, context, signal);
       const answer = await new Promise<HandoffAnswer>((resolve) => {
         let unsubscribe = () => {};
         const settle = (value: HandoffAnswer) => {
@@ -253,6 +261,44 @@ export class ComputerHandoffService {
       // The card is already in the chat and the inbox; the sidebar mark is a convenience.
       deps.logger.warn(`Computer handoff sidebar mark failed bot=${notice.botId}`);
     }
+  }
+
+  private notify(notice: ComputerHandoffNotice, _context: ComputerRunContext, signal: AbortSignal) {
+    const { deps } = this.local;
+    if (!deps.host.notify) return;
+    const language = resolvePersonaLanguage(
+      new SettingsRepo(deps.db).get().language,
+      Intl.DateTimeFormat().resolvedOptions().locale,
+    );
+    const strings = language === "zh" ? computerHandoffZh : computerHandoffEn;
+    const botName = auditText(
+      new BotsRepo(deps.db).get(notice.botId)?.name ?? "Bot",
+      deps.redactor,
+    );
+    const appName = auditText(notice.app.name, deps.redactor);
+    const title = strings["computerHandoff.notifyTitle"].replace("{name}", botName);
+    const bodyKey =
+      notice.message === "accessibility" ||
+      notice.message === "screen_recording" ||
+      notice.message === "screen_recording_not_effective"
+        ? (`computerHandoff.subtitle.${notice.message}.${notice.platform}` as keyof typeof computerHandoffZh)
+        : (`computerHandoff.islandTitle.${notice.message}` as keyof typeof computerHandoffZh);
+    const template = strings[bodyKey] ?? strings["computerHandoff.title"];
+    const body = template.replaceAll("{app}", appName).replaceAll("{name}", botName);
+    void deps.host
+      .notify(
+        {
+          title,
+          body,
+          botId: notice.botId,
+          tab: "topics",
+          conversationId: notice.conversationId,
+        },
+        AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+      )
+      .catch(() =>
+        deps.logger.warn(`Computer handoff notification unavailable bot=${notice.botId}`),
+      );
   }
 
   private close(notice: ComputerHandoffNotice, answer: HandoffAnswer, durationMs: number) {

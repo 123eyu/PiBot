@@ -31,6 +31,7 @@ export const toolbarEvents = {
   "credentials.changed": Events["credentials.changed"],
   "bots.changed": Events["bots.changed"],
   "inbox.changed": Events["inbox.changed"],
+  "approval.resolved": Events["approval.resolved"],
   "runtime.activeRuns": Events["runtime.activeRuns"],
   "runtime.liveActivity": Events["runtime.liveActivity"],
 };

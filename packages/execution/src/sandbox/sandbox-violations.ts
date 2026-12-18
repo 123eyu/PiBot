@@ -6,6 +6,7 @@ import { isIP } from "node:net";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { within } from "../core/paths.ts";
 import type { SandboxBlockItem } from "../core/types.ts";
+import { personalRootOf } from "./personal-paths.ts";
 import { tempReadItem } from "./sandbox-temp-items.ts";
 import { CREDENTIAL_STORES } from "./sensitive-paths.ts";
 
@@ -26,6 +27,9 @@ const NOISE =
   /mDNSResponder|com\.apple\.(?:diagnosticd|analyticsd|CoreServices\.coreservicesd|containermanagerd)\b|sysctl-read kern\.iossupportversion/;
 // Security.framework talks to these for the login keychain (gh, git-credential-osxkeychain, aws
 // SSO caches); a refusal there reads to the tool like "no saved login".
+export const PERSONAL_READ_RULE = "personal_read";
+/** A host refused because this one command was run without a network on purpose. */
+export const OFFLINE_READ_RULE = "offline_read";
 const KEYCHAIN = /^com\.apple\.(?:SecurityServer|securityd(?:\..+)?|security\..+|secd)$/;
 /**
  * lsof and fuser stat every open file of every process they list, so each run is refused metadata
@@ -88,6 +92,11 @@ function other(rule: string, target = "sandbox rule") {
   return { item: { kind: "other" as const, rule: safeRule(rule), target }, strong: false };
 }
 
+/** The folder's name only: which file was wanted is not needed to say how to read it. */
+function personalReadItem(root: string, homes: readonly string[]): SandboxBlockItem {
+  return { kind: "other", rule: PERSONAL_READ_RULE, target: display(root, homes).slice(0, 256) };
+}
+
 function readItem(path: string, context: ViolationContext): SandboxBlockItem {
   const stores = CREDENTIAL_STORES[context.platform] ?? [];
   for (const home of context.homes)
@@ -128,6 +137,9 @@ function seatbelt(detail: string, context: ViolationContext): ViolationItem | un
       return undefined;
     const temp = tempReadItem(target, context);
     if (temp) return temp;
+    // Hidden personal folders have a way on (name the path), unlike protected locations.
+    const personal = personalRootOf(target, context.homes, context.platform);
+    if (personal) return { item: personalReadItem(personal, context.homes), strong: true };
     return { item: readItem(target, context), strong: true };
   }
   if (operation.startsWith("file-write")) {

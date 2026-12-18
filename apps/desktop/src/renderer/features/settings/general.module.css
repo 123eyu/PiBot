@@ -1,0 +1,53 @@
+.relocation.relocation {
+  animation: relocation var(--dur-upgrade) var(--ease-out);
+}
+.preview {
+  margin: 0;
+  display: grid;
+  min-height: 86px;
+  place-items: center;
+  padding: 10px;
+  background: linear-gradient(var(--accentBg), var(--card));
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--agent-fill-solid);
+  color: var(--agent-ink);
+  box-shadow: var(--agent-shadow);
+  max-width: min(320px, 100%);
+  box-sizing: border-box;
+  transition: opacity var(--dur-quick) var(--ease-out);
+}
+.pill > span:last-child:not(:first-child) {
+  min-width: 0;
+  padding-inline-end: 12px;
+}
+.previewHelp {
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes relocation {
+  from {
+    transform: translateY(calc(-1 * var(--move-card)));
+  }
+  45% {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .relocation.relocation {
+    animation: fade-in var(--dur-reduced-motion) ease;
+  }
+}

@@ -70,9 +70,12 @@ export function sessionOptions(state: unknown): AgentSessionOptions {
           configId: option.id,
           name: typeof option.name === "string" ? option.name.slice(0, 200) : option.id,
           kind:
-            category === "thought_level"
+            category === "thought_level" ||
+            /(^|[-_])(thought[-_]?level|reasoning[-_]?effort|effort|thinking)($|[-_])/i.test(
+              option.id,
+            )
               ? ("effort" as const)
-              : /(^|[-_])fast($|[-_])/.test(option.id)
+              : /(^|[-_])fast($|[-_])/i.test(option.id)
                 ? ("speed" as const)
                 : ("other" as const),
           current: option.currentValue as string,

@@ -19,6 +19,29 @@ export function GroupPlanSave({
   message: Message;
   group: NonNullable<GroupSnapshot["group"]>;
 }) {
+  const usage = message.usage;
+  const done = GroupPlanDoneSchema.safeParse(
+    usage && typeof usage === "object" && !Array.isArray(usage) ? usage.groupPlanDone : undefined,
+  );
+  const workflowRunId = done.success ? done.data.workflowRunId : undefined;
+  return workflowRunId ? (
+    <GroupPlanSaveAction
+      groupId={group.id}
+      botId={group.coordinatorBotId}
+      workflowRunId={workflowRunId}
+    />
+  ) : null;
+}
+
+export function GroupPlanSaveAction({
+  groupId,
+  botId,
+  workflowRunId,
+}: {
+  groupId: string;
+  botId: string;
+  workflowRunId: string;
+}) {
   const t = useT();
   const { peer } = useRpc();
   const request = useRef<AbortController | undefined>(undefined);
@@ -27,11 +50,6 @@ export function GroupPlanSave({
   const [saved, setSaved] = useState(false);
   const [statusRevision, retryStatus] = useState(0);
   const [document, setDocument] = useState<WorkflowDocument>();
-  const usage = message.usage;
-  const done = GroupPlanDoneSchema.safeParse(
-    usage && typeof usage === "object" && !Array.isArray(usage) ? usage.groupPlanDone : undefined,
-  );
-  const workflowRunId = done.success ? done.data.workflowRunId : undefined;
   const [saveState, setSaveState] = useState<"available" | "saved" | "rerun" | "unavailable">();
   // biome-ignore lint/correctness/useExhaustiveDependencies: statusRevision explicitly retries a failed status read.
   useEffect(() => {
@@ -44,7 +62,7 @@ export function GroupPlanSave({
       void peer
         .call(
           "skills.planSaveState",
-          { groupId: group.id, workflowRunId },
+          { groupId: groupId, workflowRunId },
           { signal: abort.signal, timeoutMs: 10_000 },
         )
         .then((result) => {
@@ -58,14 +76,14 @@ export function GroupPlanSave({
         });
     };
     const off = peer.on("skills.changed", (event) => {
-      if (event.groupId === group.id) read();
+      if (event.groupId === groupId) read();
     });
     read();
     return () => {
       abort.abort();
       off();
     };
-  }, [peer, group.id, workflowRunId, statusRevision]);
+  }, [peer, groupId, workflowRunId, statusRevision]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: A different message owns its own draft request.
   useEffect(() => {
     setBusy(false);
@@ -76,14 +94,8 @@ export function GroupPlanSave({
       request.current?.abort();
       request.current = undefined;
     };
-  }, [peer, group.id, message.id]);
-  if (
-    !done.success ||
-    saveState === "rerun" ||
-    saveState === "unavailable" ||
-    (!saveState && !failed)
-  )
-    return null;
+  }, [peer, groupId, workflowRunId]);
+  if (saveState === "rerun" || saveState === "unavailable" || (!saveState && !failed)) return null;
   const draft = async () => {
     // The ref is set synchronously, so a second click before React commits `busy` is ignored.
     if (!peer || request.current) return;
@@ -94,7 +106,7 @@ export function GroupPlanSave({
     try {
       const result = await peer.call(
         "groups.plan.template",
-        { groupId: group.id, workflowRunId: done.data.workflowRunId },
+        { groupId: groupId, workflowRunId },
         { signal: abort.signal, timeoutMs: 30_000 },
       );
       if (!abort.signal.aborted) setDocument(result.document);
@@ -135,10 +147,10 @@ export function GroupPlanSave({
       )}
       {document && (
         <WorkflowEditorDialog
-          botId={group.coordinatorBotId}
-          groupId={group.id}
+          botId={botId}
+          groupId={groupId}
           initial={document}
-          fromPlan={done.data}
+          fromPlan={{ workflowRunId }}
           close={() => setDocument(undefined)}
           saved={() => {
             setDocument(undefined);

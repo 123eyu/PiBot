@@ -45,10 +45,11 @@ function parseApproval(row: Record<string, unknown>): Approval {
 export class ApprovalsRepo {
   constructor(private readonly db: DatabaseSync) {}
 
-  create(input: CreateApproval): Approval {
+  /** `waitMs`: the wait the caller chose for a chat card, when it is not the usual ten minutes. */
+  create(input: CreateApproval, waitMs = 600000): Approval {
     const now = new Date().toISOString();
     const source = input.source ?? (input.routineRunId ? "routine" : "chat");
-    const maxWait = source === "chat" ? 600000 : 86400000;
+    const maxWait = source === "chat" ? Math.min(waitMs, 86400000) : 86400000;
     const value = ApprovalSchema.parse({
       ...input,
       source,
@@ -165,10 +166,13 @@ export class ApprovalsRepo {
       .run(JSON.stringify({ title, facts, localized, videoModel, domain: domain ?? null }), id);
   }
 
-  blocksTaskCompletion(runId: string): boolean {
+  /** `pendingOnly`: for a run that nothing continues once a card has gone unanswered. */
+  blocksTaskCompletion(runId: string, pendingOnly = false): boolean {
     return !!this.db
       .prepare(
-        "SELECT 1 FROM approvals WHERE run_id=? AND status IN ('pending','auto_denied','expired','cancelled') LIMIT 1",
+        pendingOnly
+          ? "SELECT 1 FROM approvals WHERE run_id=? AND status='pending' LIMIT 1"
+          : "SELECT 1 FROM approvals WHERE run_id=? AND status IN ('pending','auto_denied','expired','cancelled') LIMIT 1",
       )
       .get(runId);
   }
@@ -186,7 +190,7 @@ export class ApprovalsRepo {
       .prepare(
         `SELECT id,category,EXISTS(SELECT 1 FROM json_each(request,'$.facts') f
           WHERE json_extract(f.value,'$.kind')='warning'
-            AND json_extract(f.value,'$.value') IN ('outside_sandbox','outside_sandbox_login')
+            AND json_extract(f.value,'$.value') IN ('outside_sandbox','outside_sandbox_login','outside_sandbox_tls')
         ) AS sandbox
         FROM approvals WHERE run_id=? AND status='pending' ORDER BY created_at,id LIMIT 10`,
       )

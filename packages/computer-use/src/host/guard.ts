@@ -41,10 +41,10 @@ const ESCAPE_SHORTCUT = "Escape";
 const AUTOMATION_SCRIPT =
   "function run(argv){var app=Application(argv[0]);if(!app.running())return 'not_running';app.name();return 'ok';}";
 
-function shortcutFor(platform: NodeJS.Platform) {
+function shortcutFor(platform: NodeJS.Platform, key = ".") {
   return platform === "darwin"
-    ? { accelerator: "Control+Alt+Command+.", label: "⌃⌥⌘." }
-    : { accelerator: "Control+Alt+Shift+.", label: "Ctrl+Alt+Shift+." };
+    ? { accelerator: `Control+Alt+Command+${key}`, label: `⌃⌥⌘${key}` }
+    : { accelerator: `Control+Alt+Shift+${key}`, label: `Ctrl+Alt+Shift+${key}` };
 }
 
 /**
@@ -76,7 +76,8 @@ export function createComputerGuard(options: {
   visibilityChanged?(visible: boolean): void;
 }) {
   const platform = options.platform ?? process.platform;
-  const shortcut = shortcutFor(platform);
+  let shortcut = shortcutFor(platform);
+  let stopKey: string | undefined;
   let entries: ComputerGuardEntry[] = [];
   let language: Language = "zh";
   let shortcutRegistered = false;
@@ -143,24 +144,49 @@ export function createComputerGuard(options: {
       escapeRegistered = false;
     }
   };
+  const registerStop = (accelerator: string, callback: () => void) => {
+    try {
+      return options.globalShortcut.register(accelerator, callback);
+    } catch {
+      return false;
+    }
+  };
+  const releaseStop = (accelerator: string) => {
+    try {
+      options.globalShortcut.unregister(accelerator);
+    } catch {
+      // The OS can release the accelerator while its session is shutting down.
+    }
+  };
+  const testStopKey = (key: string) => {
+    const { accelerator } = shortcutFor(platform, key);
+    if (shortcutRegistered && shortcut.accelerator === accelerator) return true;
+    if (!registerStop(accelerator, () => {})) return false;
+    releaseStop(accelerator);
+    return true;
+  };
+  const stopAll = () => push({ kind: "stopAll" });
   const registerShortcut = (hasEntries: boolean, hasRunning: boolean) => {
-    if (hasEntries !== shortcutRegistered) {
-      if (hasEntries) {
-        try {
-          shortcutRegistered = options.globalShortcut.register(shortcut.accelerator, () =>
-            push({ kind: "stopAll" }),
-          );
-        } catch {
-          shortcutRegistered = false;
-        }
-        if (!shortcutRegistered) options.logger.warn("computer stop shortcut unavailable");
+    if (!hasEntries && shortcutRegistered) {
+      releaseStop(shortcut.accelerator);
+      shortcutRegistered = false;
+    }
+    const wanted = shortcutFor(platform, stopKey);
+    if (hasEntries && (!shortcutRegistered || shortcut.accelerator !== wanted.accelerator)) {
+      const fallback = shortcutFor(platform);
+      const next = registerStop(wanted.accelerator, stopAll)
+        ? wanted
+        : !shortcutRegistered &&
+            wanted.accelerator !== fallback.accelerator &&
+            registerStop(fallback.accelerator, stopAll)
+          ? fallback
+          : undefined;
+      if (next) {
+        if (shortcutRegistered) releaseStop(shortcut.accelerator);
+        shortcut = next;
+        shortcutRegistered = true;
       } else {
-        try {
-          options.globalShortcut.unregister(shortcut.accelerator);
-        } catch {
-          // Best-effort cleanup during teardown or when the OS already released the accelerator.
-        }
-        shortcutRegistered = false;
+        options.logger.warn("computer stop shortcut unavailable");
       }
     }
     escapeWanted = hasRunning;
@@ -177,35 +203,47 @@ export function createComputerGuard(options: {
         allow: t("computerGuard.allow"),
         skip: t("computerGuard.skip"),
         escHint: t("computerGuard.escHint"),
+        backgroundHint: t("computerGuard.backgroundHint"),
         hint: t("computerGuard.stopHint", { key: shortcut.label }),
+        pausedFor: t("computerGuard.pausedFor"),
+        viewLog: t("liveIsland.viewLog"),
+        openChat: t("liveIsland.openChat"),
+        stopShortcut: shortcut.label,
       },
       rows: entries.map((entry) => {
         const app = entry.apps[0]?.trim() ?? "";
         const step = entry.step?.trim() ?? "";
-        const vars = { bot: entry.botName, app, step };
+        const vars = { bot: entry.botName, app, step, count: entry.stepCount ?? 0 };
         const text =
-          entry.mode === "paused"
-            ? t(
-                entry.pausedBy === "activity"
-                  ? "computerGuard.pausedActivity"
-                  : entry.pausedBy === "locked"
-                    ? "computerGuard.pausedLocked"
-                    : "computerGuard.pausedUser",
-                vars,
-              )
-            : entry.mode === "waiting"
-              ? step
-                ? t("computerGuard.waiting", vars)
-                : app
-                  ? t("computerGuard.waitingNoStep", vars)
-                  : t("computerGuard.operatingGeneric", vars)
-              : app && step
-                ? t("computerGuard.operatingStep", vars)
-                : app
-                  ? t("computerGuard.operating", vars)
-                  : step
-                    ? t("computerGuard.operatingGenericStep", vars)
-                    : t("computerGuard.operatingGeneric", vars);
+          entry.mode === "done"
+            ? app
+              ? t(vars.count === 1 ? "computerGuard.done.one" : "computerGuard.done", vars)
+              : t(
+                  vars.count === 1 ? "computerGuard.doneGeneric.one" : "computerGuard.doneGeneric",
+                  vars,
+                )
+            : entry.mode === "paused"
+              ? t(
+                  entry.pausedBy === "activity"
+                    ? "computerGuard.pausedActivity"
+                    : entry.pausedBy === "locked"
+                      ? "computerGuard.pausedLocked"
+                      : "computerGuard.pausedUser",
+                  vars,
+                )
+              : entry.mode === "waiting"
+                ? step
+                  ? t("computerGuard.waiting", vars)
+                  : app
+                    ? t("computerGuard.waitingNoStep", vars)
+                    : t("computerGuard.operatingGeneric", vars)
+                : app && step
+                  ? t("computerGuard.operatingStep", vars)
+                  : app
+                    ? t("computerGuard.operating", vars)
+                    : step
+                      ? t("computerGuard.operatingGenericStep", vars)
+                      : t("computerGuard.operatingGeneric", vars);
         const color =
           entry.botColor && AVATAR_COLORS.has(entry.botColor) ? entry.botColor : undefined;
         const avatar = entry.avatar ?? {
@@ -214,18 +252,25 @@ export function createComputerGuard(options: {
           eyes: "marks",
           image: null,
         };
+        const confirmApp = entry.confirm?.windowApp ?? entry.confirm?.appName ?? app;
         return {
           botId: entry.botId,
+          botName: entry.botName,
           avatar,
           ...(color ? { color } : {}),
           mode: entry.mode,
           text,
-          canPause: entry.mode !== "paused",
+          resumeLabel: t("computerGuard.resume", { bot: entry.botName }),
+          ...(entry.pausedAt ? { pausedAt: entry.pausedAt } : {}),
+          ...(entry.target ? { target: entry.target } : {}),
+          canPause: entry.mode !== "paused" && entry.mode !== "done",
           canResume: entry.pausedBy === "user",
           showEscHint: entry.mode === "foreground" && escapeWanted && escapeAvailable,
+          showBackgroundHint: entry.mode === "background",
           confirm: entry.confirm
             ? {
                 requestId: entry.confirm.requestId,
+                ...(entry.confirm.expiresAt ? { expiresAt: entry.confirm.expiresAt } : {}),
                 ...(entry.confirm.visibilityReason && entry.confirm.windowApp
                   ? {
                       text: t(bringAskKey(entry.confirm.visibilityReason, platform), {
@@ -234,10 +279,18 @@ export function createComputerGuard(options: {
                       allowLabel: t("computerUse.foreground.bringAllow"),
                     }
                   : {
-                      text: t("computerGuard.confirm", {
-                        bot: entry.botName,
-                        action: entry.confirm.action,
-                      }),
+                      text: t("computerGuard.confirm", { bot: entry.botName }),
+                      detail: confirmApp
+                        ? t("computerGuard.confirmDetail", {
+                            app: confirmApp,
+                            action: entry.confirm.action,
+                          })
+                        : t("computerGuard.confirmDetailGeneric", {
+                            action: entry.confirm.action,
+                          }),
+                      ...(entry.confirm.canSkipFutureAsk && confirmApp
+                        ? { skipAppLabel: t("computerGuard.confirmSkipApp", { app: confirmApp }) }
+                        : {}),
                     }),
               }
             : null,
@@ -248,16 +301,21 @@ export function createComputerGuard(options: {
 
   function update(params: HostComputerGuardParams["host.computerGuard.update"]) {
     language = params.language;
+    stopKey = params.stopKey;
     entries = params.entries;
+    const activeEntries = entries.filter((entry) => entry.mode !== "done");
     registerShortcut(
-      entries.length > 0,
-      entries.some((entry) => entry.mode === "foreground"),
+      activeEntries.length > 0,
+      activeEntries.some((entry) => entry.mode === "foreground"),
     );
     paint();
     return null;
   }
 
-  /** Rows whose window is on screen go onto that window; the island keeps the rest. */
+  /**
+   * Live Island is the single control center for all active computer-use rows; the operated
+   * window receives only the glow, cursor and compact stop button (never expands).
+   */
   function paint() {
     if (!entries.length) {
       overlays.present([], [], overlayLabels(), undefined);
@@ -266,20 +324,14 @@ export function createComputerGuard(options: {
       return;
     }
     const state = render();
-    const onWindow = overlays.present(entries, state.rows, overlayLabels(), undefined);
-    const rows = state.rows.filter((row) => !onWindow.has(row.botId));
-    if (!rows.length) {
-      window?.hide();
-      setVisible(false);
-      return;
-    }
+    overlays.present(entries, state.rows, overlayLabels(), undefined);
     window ??= options.createWindow({
       outputDir: options.outputDir,
       title: createTranslator(language)("computerGuard.title"),
       onAction: accept,
     });
-    window.show({ ...state, rows });
-    setVisible(true);
+    window.show(state);
+    setVisible(entries.some((entry) => entry.mode !== "done"));
   }
 
   function overlayLabels() {
@@ -351,6 +403,8 @@ export function createComputerGuard(options: {
     const p = params as never;
     const table: { [M in Method]: () => Promise<HostComputerGuardResults[M]> } = {
       "host.computerGuard.update": async () => update(p),
+      "host.computerGuard.testStopKey": async () =>
+        testStopKey((params as HostComputerGuardParams["host.computerGuard.testStopKey"]).key),
       "host.computerGuard.actions": () =>
         nextActions((params as HostComputerGuardParams["host.computerGuard.actions"]).waitMs),
       "host.computerGuard.prepareAutomation": async () => prepareAutomation(p),
@@ -385,7 +439,15 @@ export function createComputerGuard(options: {
     /** A run is about to act in this window at this point: move its overlay there. */
     acted(runId: string, target: OverlayTarget) {
       overlays.acted(runId, target);
-      if (entries.some((entry) => entry.runId === runId && entry.mode !== "background")) paint();
+      if (entries.some((entry) => entry.runId === runId && entry.mode !== "done")) paint();
+    },
+    /** Stops every active computer-use run (e.g. from the tray menu emergency stop). */
+    stopAll() {
+      if (entries.some((entry) => entry.mode !== "done")) push({ kind: "stopAll" });
+    },
+    /** Whether at least one Bot is currently operating the computer. */
+    isActive() {
+      return entries.some((entry) => entry.mode !== "done");
     },
     /** Screenshots never contain the on-window overlay. */
     withOverlayHidden<T>(fn: () => Promise<T>): Promise<T> {

@@ -3,11 +3,13 @@ import {
   hostPlatform,
   SettingsRow,
   SettingsSection,
+  useComboboxText,
   useNavigation,
   useRpc,
+  useRpcEvent,
   useT,
 } from "@pibot/renderer-kit";
-import { Button, Icon } from "@pibot/ui";
+import { Button, Combobox, Icon } from "@pibot/ui";
 import { useCallback, useEffect, useState } from "react";
 import styles from "../agents/agents.module.css";
 import { ConfirmUnisolatedDialog } from "../agents/ConfirmUnisolatedDialog.tsx";
@@ -15,6 +17,7 @@ import { errorKey, megabytes } from "../agents/shared.tsx";
 import { AGENTS_REVISION } from "../agents/use-agents.ts";
 import { AgentIsolation } from "./AgentIsolation.tsx";
 import { AgentCommands, AgentSettingsForm, differsFromDefaults } from "./AgentSettings.tsx";
+import { useStrictSandbox } from "./agent-isolation-state.tsx";
 import { useAgentOptions } from "./use-agent-options.ts";
 
 type Info = ExternalAgentMethodResults["externalAgents.bot"];
@@ -28,6 +31,7 @@ type Info = ExternalAgentMethodResults["externalAgents.bot"];
  */
 export function AgentPanel({ botId, conversationId }: { botId: string; conversationId?: string }) {
   const t = useT();
+  const combobox = useComboboxText();
   const { peer } = useRpc();
   const { revisions, bumpRevision } = useNavigation();
   const revision = revisions[AGENTS_REVISION] ?? 0;
@@ -36,14 +40,20 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
   const [busy, setBusy] = useState<string>();
   const [failure, setFailure] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  const [modeChanged, setModeChanged] = useState(false);
+  const [restarted, setRestarted] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const strict = useStrictSandbox();
+  useRpcEvent("bots.changed", (event) => {
+    if (event.botId === botId) setAttempt((value) => value + 1);
+  });
   const windows = (hostPlatform() ?? "darwin") === "win32";
   const defaults = useAgentOptions(botId);
   const topic = useAgentOptions(botId, conversationId, !!conversationId);
   // Maintainers 2026-11-14: the tab edits the Bot's defaults; a topic shows up only while it runs with
   // its own choices (it kept them, or the agent's live session differs).
   const ownChoices = !!conversationId && differsFromDefaults(topic.options, defaults.options);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: revision and attempt are refetch triggers.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision, attempt and strict are refetch triggers.
   useEffect(() => {
     if (!peer) return;
     const controller = new AbortController();
@@ -55,7 +65,7 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
         if (!controller.signal.aborted) setFailed(true);
       });
     return () => controller.abort();
-  }, [peer, botId, revision, attempt]);
+  }, [peer, botId, revision, attempt, strict]);
   const act = useCallback(
     async (key: string, action: () => Promise<unknown>) => {
       setBusy(key);
@@ -84,18 +94,23 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
       </p>
     );
   const { bot, detected } = info;
+  const wslDistro = bot.wslDistro ?? undefined;
   const descriptor = bot.agentId === "custom" ? undefined : agentDescriptor(bot.agentId);
   const name = descriptor?.name ?? bot.name;
   const adapter = descriptor?.launch.kind === "adapter" ? descriptor.launch.adapter : undefined;
-  const subject = bot.agentId === "custom" ? { botId: bot.botId } : {};
+  const subject = { agentId: bot.agentId, botId: bot.botId };
   const call = (method: "externalAgents.installAdapter" | "externalAgents.removeAdapter") =>
     peer ? peer.call(method, { agentId: bot.agentId }, { timeoutMs: 600_000 }) : Promise.resolve();
+  const formatLogin = (command: string) =>
+    wslDistro ? t("externalAgents.wsl.loginCommand", { distro: wslDistro, command }) : command;
   return (
     <div className={styles.stack}>
-      {windows && (
+      {windows && info.isolation !== "sandbox" && (
         <p className={styles.band} data-tone="warn">
           <Icon name="warning" size={16} />
-          {t("externalAgents.windows.band")}
+          {wslDistro
+            ? t("externalAgents.wsl.unisolatedHint", { distro: wslDistro })
+            : t("externalAgents.windows.band")}
         </p>
       )}
       {defaults.notices.includes("codex_command_approvals") && (
@@ -145,8 +160,16 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
         <SettingsRow
           icon="terminal"
           tone="blue"
-          label={detected?.version ?? bot.custom?.command ?? name}
-          note={detected?.program ?? (descriptor ? t("externalAgents.profile.programMissing") : "")}
+          label={
+            wslDistro
+              ? `${detected?.version ?? bot.custom?.command ?? name} · ${t("externalAgents.wsl.badge", { distro: wslDistro })}`
+              : (detected?.version ?? bot.custom?.command ?? name)
+          }
+          note={
+            detected?.program ??
+            info.chosenProgram ??
+            (descriptor ? t("externalAgents.profile.programMissing") : "")
+          }
         >
           {descriptor && (
             <Button
@@ -168,6 +191,41 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
             </Button>
           )}
         </SettingsRow>
+        {descriptor && ((info.installations?.length ?? 0) > 1 || info.chosenProgram) && (
+          <div className={styles.inlineSettings}>
+            <Combobox
+              {...combobox}
+              label={t("externalAgents.profile.chooseProgram")}
+              placeholder={t("externalAgents.profile.newestProgram")}
+              value={info.chosenProgram ?? ""}
+              disabled={!!busy || !peer}
+              options={[
+                { value: "", label: t("externalAgents.profile.newestProgram") },
+                ...(info.chosenProgram && !detected?.installed
+                  ? [
+                      {
+                        value: info.chosenProgram,
+                        label: t("externalAgents.profile.programMissing"),
+                      },
+                    ]
+                  : []),
+                ...(info.installations ?? []).map(({ program, version }) => ({
+                  value: program,
+                  label: version ? `${version} · ${program}` : program,
+                })),
+              ]}
+              onValueChange={(value) => {
+                if (peer && value !== (info.chosenProgram ?? ""))
+                  void act("program", () =>
+                    peer.call("externalAgents.chooseProgram", {
+                      botId,
+                      program: value || null,
+                    }),
+                  );
+              }}
+            />
+          </div>
+        )}
         {descriptor && !detected?.installed && (
           <SettingsRow icon="info" tone="amber" label={t("externalAgents.notFound")}>
             <a
@@ -187,16 +245,38 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
             label={t("externalAgents.profile.accountValue", { name })}
             note={`${t("externalAgents.profile.accountNote", { vendor: descriptor.vendor })} · ${t(
               "externalAgents.panel.signIn",
-              { command: descriptor.loginCommand },
+              { command: formatLogin(descriptor.loginCommand) },
             )}`}
           />
         )}
+        {descriptor?.id === "qwen" && (
+          <SettingsRow icon="info" tone="blue" label={t("externalAgents.status.qwenAuth")} />
+        )}
+        {descriptor?.deviceLoginCommand &&
+          descriptor.deviceLoginCommand !== descriptor.loginCommand && (
+            <SettingsRow
+              icon="terminal"
+              tone="blue"
+              label={t("externalAgents.status.remoteLogin")}
+              note={formatLogin(descriptor.deviceLoginCommand)}
+            >
+              <Button
+                variant="pill"
+                onClick={() =>
+                  void navigator.clipboard.writeText(
+                    formatLogin(descriptor.deviceLoginCommand ?? ""),
+                  )
+                }
+              >
+                {t("externalAgents.status.copy")}
+              </Button>
+            </SettingsRow>
+          )}
         {defaults.accountStatus.kind === "login_required" &&
           (() => {
             const loginCommand = (
               defaults.accountStatus.command ??
-              descriptor?.loginCommand ??
-              ""
+              (descriptor ? formatLogin(descriptor.loginCommand) : "")
             ).trim();
             return (
               <SettingsRow
@@ -205,7 +285,12 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
                 label={t("externalAgents.status.loginBadge")}
                 note={
                   loginCommand
-                    ? t("externalAgents.status.login", { name, command: loginCommand })
+                    ? t(
+                        descriptor?.id === "qwen"
+                          ? "externalAgents.status.loginQwen"
+                          : "externalAgents.status.login",
+                        { name, command: loginCommand },
+                      )
                     : t("externalAgents.status.loginManual", { name })
                 }
               >
@@ -243,7 +328,11 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
             icon="warning"
             tone="amber"
             label={t("externalAgents.status.versionBadge")}
-            note={t("externalAgents.status.version", { name })}
+            note={
+              descriptor.minimumVersion
+                ? t("externalAgents.status.minimum", { version: descriptor.minimumVersion })
+                : t("externalAgents.status.version", { name })
+            }
           >
             <a
               className={styles.link}
@@ -293,8 +382,19 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
         )}
       </SettingsSection>
       <AgentIsolation
-        info={info}
+        info={{ ...info, strictSandbox: strict }}
         busy={busy}
+        changed={modeChanged}
+        restart={() =>
+          void act("restart", async () => {
+            if (!peer) return;
+            await peer.call("externalAgents.restart", { botId });
+            setModeChanged(false);
+            setRestarted(true);
+            if (conversationId)
+              await peer.call("externalAgents.prewarm", { botId, conversationId });
+          })
+        }
         shareMemory={(enabled, scope) =>
           void act("memory", async () => {
             const result = await peer?.call("externalAgents.setMemorySharing", {
@@ -318,11 +418,13 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
           })
         }
         revoke={() =>
-          void act("revoke", () =>
-            peer
-              ? peer.call("externalAgents.revokeUnisolated", { agentId: bot.agentId, ...subject })
-              : Promise.resolve(),
-          )
+          void act("revoke", async () => {
+            const result = await peer?.call("externalAgents.revokeUnisolated", subject);
+            if (result?.revoked) {
+              setModeChanged(true);
+              setRestarted(false);
+            }
+          })
         }
         confirm={() => setConfirming(true)}
       />
@@ -331,13 +433,25 @@ export function AgentPanel({ botId, conversationId }: { botId: string; conversat
           {failure}
         </p>
       )}
+      {restarted && (
+        <p role="status" className={styles.note}>
+          {t("externalAgents.unisolated.restartDone")}
+        </p>
+      )}
       {confirming && (
         <ConfirmUnisolatedDialog
-          agentId={bot.agentId}
-          {...subject}
           name={bot.name}
+          needsDanger={info.unisolatedNeedsDangerConfirmation}
           onClose={() => setConfirming(false)}
-          onConfirmed={() => {
+          onConfirm={async (dangerConfirmed) => {
+            if (!peer) return;
+            await peer.call("externalAgents.confirmUnisolated", {
+              ...subject,
+              confirmed: true,
+              ...(dangerConfirmed ? { dangerConfirmed } : {}),
+            });
+            setModeChanged(true);
+            setRestarted(false);
             setConfirming(false);
             bumpRevision(AGENTS_REVISION);
           }}

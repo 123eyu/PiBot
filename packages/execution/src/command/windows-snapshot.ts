@@ -179,6 +179,10 @@ class WindowsSnapshotHelper {
     return child;
   }
 
+  get running() {
+    return this.child !== undefined;
+  }
+
   read(env: NodeJS.ProcessEnv, timeoutMs: number): Promise<ProcessRow[]> {
     clearTimeout(this.idle);
     this.idle = undefined;
@@ -318,4 +322,19 @@ export function windowsSnapshot(
       return start();
     });
   return queued;
+}
+
+/**
+ * Starts the helper while a command is still being prepared and waits for its first answer. Right
+ * after the app started, a cold PowerShell outlasted short commands: their cleanup could not be
+ * confirmed, the person was warned for nothing and the next command waited for the recovery.
+ */
+export async function warmWindowsSnapshot(
+  env: NodeJS.ProcessEnv,
+  timeoutMs: number,
+  report?: SnapshotReporter,
+): Promise<void> {
+  if (helper.running && !active) return;
+  // The monitor makes its own attempts and reports; a failed warm-up only means it starts cold.
+  await windowsSnapshot(env, timeoutMs, false, report).catch(() => undefined);
 }

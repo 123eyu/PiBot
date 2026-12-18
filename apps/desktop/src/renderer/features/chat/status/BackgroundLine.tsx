@@ -1,11 +1,12 @@
 import type { TranslationKey } from "@pibot/i18n";
 import { type BackgroundCommand, RpcError, RpcErrorCodes } from "@pibot/protocol";
 import { approvalStyles as styles, useRpc, useT } from "@pibot/renderer-kit";
-import { Button } from "@pibot/ui";
+import { Button, Switch } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { BackgroundCommandCompact } from "../../execution/BackgroundCommandCompact.tsx";
 import { BackgroundPortButtons } from "../../execution/BackgroundPortButtons.tsx";
 import { stoppedReasonKey } from "../../execution/background-reason.ts";
+import { ConfirmExecutionStop } from "../../execution/ConfirmExecutionStop.tsx";
 import { requestBrowserPane } from "../../side-pane/browser-requests.ts";
 import { ToolOutput } from "../tools/ToolOutput.tsx";
 import { acceptBackgroundCommand, useBackgroundCommand } from "./background-commands.ts";
@@ -44,8 +45,11 @@ export function BackgroundCommandLine({
   const t = useT();
   const { peer } = useRpc();
   const botId = row.botId;
-  const [busy, setBusy] = useState<"stop" | "continue" | "output" | number | undefined>();
-  const [output, setOutput] = useState<string>();
+  const [busy, setBusy] = useState<"stop" | "continue" | number | undefined>();
+  const [expanded, setExpanded] = useState(false);
+  const [output, setOutput] = useState<{ text: string | null; errors?: string }>();
+  const [outputError, setOutputError] = useState(false);
+  const [onlyErrors, setOnlyErrors] = useState(false);
   const [error, setError] = useState<TranslationKey>();
   const [now, setNow] = useState(Date.now());
   const running = row?.status === "running";
@@ -62,13 +66,46 @@ export function BackgroundCommandLine({
     mounted.current = true;
     setBusy(undefined);
     setOutput(undefined);
+    setExpanded(false);
+    setOnlyErrors(false);
     setError(undefined);
     return () => {
       mounted.current = false;
       actionRead.current?.abort();
     };
   }, [peer, row.id]);
-  const act = async (action: "stop" | "continue" | "output" | number) => {
+  useEffect(() => {
+    if (!peer || !expanded) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const read = async () => {
+      try {
+        const result = await peer.call(
+          "backgroundCommands.output",
+          { botId, id: row.id },
+          {
+            signal: controller.signal,
+            timeoutMs: 5_000,
+          },
+        );
+        if (!controller.signal.aborted) {
+          setOutput(result);
+          setOutputError(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setOutputError(true);
+      } finally {
+        if (running && !controller.signal.aborted) timer = setTimeout(read, 1250);
+      }
+    };
+    setOutputError(false);
+    void read();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [peer, expanded, botId, row.id, running]);
+  const act = async (action: "stop" | "continue" | number) => {
     if (!peer || busy !== undefined || actionRead.current) return;
     const controller = new AbortController();
     actionRead.current = controller;
@@ -83,10 +120,6 @@ export function BackgroundCommandLine({
           options,
         );
         if (mounted.current && !controller.signal.aborted) acceptBackgroundCommand(peer, current);
-      } else if (action === "output") {
-        const result = await peer.call("backgroundCommands.output", { botId, id: row.id }, options);
-        if (mounted.current && !controller.signal.aborted)
-          setOutput(result.text ?? t("tool.noOutput"));
       } else {
         // A new tab in this Bot's own browser; the side pane switches to it.
         await peer.call("backgroundCommands.open", { botId, id: row.id, port: action }, options);
@@ -109,12 +142,47 @@ export function BackgroundCommandLine({
       if (actionRead.current === controller) actionRead.current = undefined;
     }
   };
+  const toggleOutput = () => {
+    setExpanded(!expanded);
+    if (expanded) {
+      setOutput(undefined);
+      setOnlyErrors(false);
+    }
+  };
+  const outputBody = expanded && (
+    <section
+      data-background-output
+      data-command-running={running || undefined}
+      aria-label={t("background.viewOutput")}
+    >
+      {outputError && <p role="alert">{t("background.outputUnavailable")}</p>}
+      {!output && !outputError && <p role="status">{t("common.loading")}</p>}
+      {output && (
+        <>
+          {!running && output.errors !== undefined && (
+            <Switch
+              label={t("background.errorsOnly")}
+              checked={onlyErrors}
+              onCheckedChange={setOnlyErrors}
+            />
+          )}
+          <ToolOutput
+            output={(onlyErrors ? output.errors : output.text) ?? ""}
+            expanded
+            followControl
+          />
+        </>
+      )}
+    </section>
+  );
   const stoppedReason = stoppedReasonKey(row);
   const label =
     row.status === "running"
       ? t(row.promoted ? "background.promoted" : "background.running")
       : row.status === "exited"
-        ? t("background.exited", { code: row.exitCode ?? "?" })
+        ? row.exitCode == null
+          ? t("background.ended")
+          : t(row.exitCode ? "activity.exitFailed" : "activity.exitDone", { code: row.exitCode })
         : row.status === "failed"
           ? t("background.commandFailed")
           : // Say why it stopped (e.g. listened beyond 127.0.0.1) instead of only "stopped".
@@ -131,14 +199,15 @@ export function BackgroundCommandLine({
           busy={!peer || busy !== undefined}
           stopping={busy === "stop"}
           act={(action) => void act(action)}
-          toggleOutput={() => (output === undefined ? void act("output") : setOutput(undefined))}
+          toggleOutput={toggleOutput}
+          expanded={expanded}
         />
         {error && (
           <span role="alert" className={styles.risk}>
             {t(error)}
           </span>
         )}
-        {output !== undefined && <ToolOutput output={output} expanded={true} />}
+        {outputBody}
       </>
     );
   return (
@@ -160,19 +229,19 @@ export function BackgroundCommandLine({
         <code className={styles.backgroundCommand} title={row.command}>
           {row.command}
         </code>
-        <span className={styles.backgroundMuted}>
-          {t(
-            row.continuation === "waiting"
-              ? "background.botWaiting"
-              : row.continuation === "automatic"
-                ? "background.autoContinue"
-                : row.continuation === "resumed"
-                  ? "background.continued"
-                  : row.status === "running"
-                    ? "background.manualContinue"
-                    : "background.ended",
-          )}
-        </span>
+        {row.continuation && (
+          <span className={styles.backgroundMuted}>
+            {t(
+              row.continuation === "waiting"
+                ? "background.botWaiting"
+                : row.continuation === "automatic"
+                  ? "background.autoContinue"
+                  : row.continuation === "resumed"
+                    ? "background.continued"
+                    : "background.manualContinue",
+            )}
+          </span>
+        )}
         {running &&
           !row.promoted &&
           (row.ports.length ? (
@@ -202,19 +271,25 @@ export function BackgroundCommandLine({
         <Button
           variant="ghost"
           disabled={busy !== undefined || !peer}
-          onClick={() => (output === undefined ? void act("output") : setOutput(undefined))}
+          aria-expanded={expanded}
+          onClick={toggleOutput}
         >
-          {t("background.viewOutput")}
+          {t(expanded ? "background.hideOutput" : "background.viewOutput")}
         </Button>
         {running && (
-          <Button
-            variant="secondary"
-            className={styles.backgroundButton}
-            disabled={!peer || busy !== undefined}
-            onClick={() => void act("stop")}
-          >
-            {busy === "stop" ? t("background.stopping") : t("background.stop")}
-          </Button>
+          <ConfirmExecutionStop
+            onStop={() => void act("stop")}
+            trigger={(confirm) => (
+              <Button
+                variant="secondary"
+                className={styles.backgroundButton}
+                disabled={!peer || busy !== undefined}
+                onClick={confirm}
+              >
+                {busy === "stop" ? t("background.stopping") : t("background.stop")}
+              </Button>
+            )}
+          />
         )}
         {error && (
           <span role="alert" className={styles.risk}>
@@ -222,7 +297,7 @@ export function BackgroundCommandLine({
           </span>
         )}
       </div>
-      {output !== undefined && <ToolOutput output={output} expanded={true} />}
+      {outputBody}
     </>
   );
 }

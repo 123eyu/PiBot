@@ -1,15 +1,80 @@
 import { systemServiceLabel } from "@pibot/client-core";
-import { SettingsLinkRow, SettingsRow, SettingsSection, useSettings } from "@pibot/renderer-kit";
+import {
+  SettingsLinkRow,
+  SettingsRow,
+  SettingsSection,
+  useNavigation,
+  useSettings,
+} from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
+import { useBotGrantCounts } from "./use-bot-grant-counts.ts";
+
+/** The global page: what every Bot shares, and where each Bot's own remembered answers are. */
+export function RememberedPermissions({
+  disabled,
+  sandbox,
+  open,
+}: {
+  disabled: boolean;
+  /** False where commands have no sandbox, so there is nothing of its own to remember. */
+  sandbox: boolean;
+  open?: () => void;
+}) {
+  const { t } = useSettings();
+  const { openBotPermissions } = useNavigation();
+  const grants = useBotGrantCounts();
+  const total = grants?.bots.reduce((sum, bot) => sum + bot.count, 0) ?? 0;
+  const where = !grants?.bots.length
+    ? undefined
+    : grants.bots.length === 1
+      ? t("permissions.rememberedInBot", { count: total, name: grants.bots[0]?.name ?? "" })
+      : t("permissions.rememberedInBots", { count: total, bots: grants.bots.length });
+  if (open)
+    return sandbox ? (
+      <SandboxRemembered disabled={disabled} open={open} alsoInBots={where} />
+    ) : where ? (
+      <SettingsLinkRow
+        icon="shield"
+        tone="orange"
+        label={t("settings.permissions.sandboxRemembered")}
+        note={where}
+        onClick={open}
+      />
+    ) : null;
+  return (
+    <>
+      {sandbox && <SandboxRemembered disabled={disabled} hideEmpty={!!where} />}
+      {!!grants?.bots.length && (
+        <SettingsSection title={t("permissions.rememberedByBot")}>
+          {grants.bots.map((bot) => (
+            <SettingsLinkRow
+              key={bot.botId}
+              icon="bot"
+              tone="blue"
+              label={bot.name}
+              note={t("permissions.rememberedCount", { count: bot.count })}
+              onClick={() => openBotPermissions(bot.botId)}
+            />
+          ))}
+        </SettingsSection>
+      )}
+    </>
+  );
+}
 
 export function SandboxRemembered({
   disabled,
   folders,
   open,
+  alsoInBots,
+  hideEmpty = false,
 }: {
   disabled: boolean;
   folders?: string[];
   open?: () => void;
+  /** Where Bots keep their own remembered answers; said beside (or instead of) the shared count. */
+  alsoInBots?: string;
+  hideEmpty?: boolean;
 }) {
   const { t, language, settings, update } = useSettings();
   if (!settings) return null;
@@ -59,8 +124,8 @@ export function SandboxRemembered({
       <SettingsLinkRow
         icon="shield"
         tone="orange"
-        label={t("permissions.sandboxRemembered")}
-        note={note}
+        label={t("settings.permissions.sandboxRemembered")}
+        note={alsoInBots ? (count ? `${note} · ${alsoInBots}` : alsoInBots) : note}
         onClick={open}
       />
     );
@@ -69,7 +134,7 @@ export function SandboxRemembered({
   const locale = language === "zh" ? "zh-CN" : "en";
   return (
     <>
-      {!count && <p>{note}</p>}
+      {!count && !hideEmpty && <p>{note}</p>}
       {groups
         .filter((g) => g.entries.length)
         .map((g) => (

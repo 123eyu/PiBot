@@ -41,8 +41,10 @@ export const TaskCenterSchema = z.object({
   syncedAt: z.iso.datetime().optional(),
   checkSummaries: z.record(z.string(), RoutineCheckSummarySchema).optional(),
   checkRoutines: z.array(RoutineCheckEntrySchema).max(50).optional(),
+  routineList: Methods["routines.list"].result.optional(),
 });
 export type TaskCenter = z.infer<typeof TaskCenterSchema>;
+export type ListedRoutine = MethodResults["routines.list"][number];
 
 async function optional<T>(read: Promise<T>, signal: AbortSignal): Promise<T | undefined> {
   try {
@@ -56,10 +58,11 @@ async function optional<T>(read: Promise<T>, signal: AbortSignal): Promise<T | u
 
 async function readCheckSummaries(runtime: MobileRuntime, signal: AbortSignal) {
   const listed = await optional(runtime.call("routines.list", { limit: 50 }, signal), signal);
-  const withCheck = (listed ?? [])
-    .filter((routine) => routine.check != null && !routine.deletedAt)
+  const routineList = listed?.filter((routine) => !routine.deletedAt);
+  const withCheck = (routineList ?? [])
+    .filter((routine) => routine.check != null)
     .slice(0, CHECK_SOURCES);
-  if (!withCheck.length) return undefined;
+  if (!withCheck.length) return routineList ? { routineList } : undefined;
   const checkSummaries: Record<string, z.infer<typeof RoutineCheckSummarySchema>> = {};
   const checkRoutines: RoutineCheckEntry[] = [];
   let cursor = 0;
@@ -98,7 +101,10 @@ async function readCheckSummaries(runtime: MobileRuntime, signal: AbortSignal) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(PARALLEL, withCheck.length) }, worker));
-  return checkRoutines.length ? { checkSummaries, checkRoutines } : undefined;
+  return {
+    ...(routineList ? { routineList } : {}),
+    ...(checkRoutines.length ? { checkSummaries, checkRoutines } : {}),
+  };
 }
 
 /**

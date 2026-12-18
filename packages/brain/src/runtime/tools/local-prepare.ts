@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { basename, join, resolve } from "node:path";
+import { realpath } from "node:fs/promises";
+import { basename, join, resolve, win32 } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
 import {
   boundFileDiff,
@@ -8,25 +9,37 @@ import {
   commandHomePath,
   dockerArguments,
   ExecError,
+  readUserGlobalRegistries,
   resolveDockerConnection,
+  samePathSpelling,
   sensitiveReadBoundary,
 } from "@pibot/execution";
 import {
   applyYolo,
   automaticOutsidePatterns,
   browserSecretPolicy,
+  CONVERSATION_COMMAND_REASON,
+  type CommandIsolationKind,
   containsPath,
+  DOCKER_PROJECT_SAFE_REASON,
+  type EvaluationInput,
   expandHome,
   explainPolicyResult,
   fixedOutsideCommand,
+  isProjectScopedDocker,
+  matchesGrant,
   mustAskNow,
+  OUTSIDE_SANDBOX_REASON,
   type PolicyRequest,
   type PolicyResult,
+  PROJECT_TRUST_REASON,
   REVEAL_CONFIRMATION_REASON,
   recordPolicyStep,
   secretWriteOutDenied,
   skillInterpreterRuntime,
   skillTokenScript,
+  TASK_PREFLIGHT_REASON,
+  WORKPLACE_ARTIFACT_OPEN_REASON,
   windowsSkillScript,
 } from "@pibot/policy";
 import {
@@ -64,6 +77,11 @@ import {
   routineSelection,
   topicWorkplaceSnapshot,
 } from "../../resources/workplaces/run-workplace.ts";
+import {
+  delegatedDataProtected,
+  refuseDelegated,
+  requiresOutsideExecution,
+} from "../external-agents/delegated-boundary.ts";
 import { projectNotesEdit, projectNotesPath } from "../notes/project-notes-edit.ts";
 import { workflowOutputRoots } from "../workflows/workflow-folder.ts";
 import { loginNeedsChoice } from "./browser/browser-login.ts";
@@ -102,6 +120,7 @@ import { gitHookFingerprint, prepareRunGitHook } from "./git-hook-prepare.ts";
 import { gitKnownFileAdapter, prepareWriteGitConfiguration } from "./git-known-file-prepare.ts";
 import { hostSshFingerprint, prepareRunHostSsh } from "./host-ssh-prepare.ts";
 import { memoryApprovalFacts, memorySafetySnapshot, memoryWriteFacts } from "./memory-safety.ts";
+import { outsideReadInput } from "./outside-access.ts";
 import { outsideSandboxFacts } from "./outside-sandbox.ts";
 import { protectedWriteRoots } from "./outside-write-protection.ts";
 import { preparePatch } from "./patch-prepare.ts";
@@ -116,6 +135,7 @@ import {
   policyRequest,
   type ToolInput,
 } from "./tools.ts";
+import { backupUserReferencedFile, extractUserReferencedPaths } from "./user-referenced-paths.ts";
 
 /**
  * Maintainers 2026-11-14: a Bot-browser request and a sandboxed local command carry this run's allowed
@@ -153,6 +173,7 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
   const { result, roots, cwd } = prepared;
   return JSON.stringify([
     authorization,
+    prepared.wslBinding,
     prepared.searchRecipient,
     prepared.docker,
     prepared.messageScope,
@@ -171,6 +192,7 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
     prepared.browserSecretUses,
     prepared.memorySafety,
     prepared.projectNotesWrite,
+    prepared.delegatedCreateOnly,
     gitConfigurationFingerprint(prepared.gitConfiguration),
     gitHookFingerprint(prepared.gitHook),
     gitEntriesFingerprint(prepared.gitEntries),
@@ -193,6 +215,7 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
     // What a person opens for this one call must be exactly what they saw.
     result.outsideWrites,
     result.outsideWriteRoots,
+    result.outsideReads,
     roots,
     cwd,
     prepared.home,
@@ -455,7 +478,8 @@ async function prepareToolCurrent(
   const settings = local.tasks.settings(context, runPermissions(local, context));
   const guest = externalRequest(local, context);
   // Read per decision, so switching YOLO off asks again from the next one.
-  const yolo = runYolo(local, context);
+  const agentRecovery = context.delegatedRecoveryCalls?.has(call.id) === true;
+  const yolo = !agentRecovery && runYolo(local, context);
   const browserCall =
     (isBrowserTool(input.tool) && !capabilityTarget) || input.tool === "browser_login";
   if (
@@ -588,6 +612,10 @@ async function prepareToolCurrent(
   const fixedOutside =
     input.tool === "run_command" &&
     fixedOutsideCommand(policy.analyzeCommand(input.args.command), local.deps.platform);
+  const winTlsBlocked =
+    input.tool === "run_command" &&
+    local.deps.platform === "win32" &&
+    (context.sandboxBlocks?.windowsTlsBlock(input.args) ?? false);
   const outsideSandbox =
     input.tool === "run_command" &&
     (input.args.outsideSandbox ||
@@ -595,7 +623,8 @@ async function prepareToolCurrent(
       automatic.length ||
       blockedService ||
       context.sandboxBlocks?.systemService(input.args) ||
-      fixedOutside)
+      fixedOutside ||
+      winTlsBlocked)
       ? outsideSandboxFacts({
           platform: local.deps.platform,
           local: (workplace.boundary.location?.target ?? "local") === "local",
@@ -610,6 +639,13 @@ async function prepareToolCurrent(
           registry: context.sandboxBlocks,
           localService: blockedService,
           systemService: context.sandboxBlocks?.systemService(input.args),
+          winNativeActive:
+            local.deps.platform === "win32" &&
+            (await local
+              .targetFor(workplace.boundary.location)
+              .isolationStatus(signal)
+              .then((status) => status.available && status.reason === "srt_win")
+              .catch(() => false)),
         })
       : undefined;
   // A group run produces its files in the group's own output folder, so that folder stops
@@ -623,6 +659,7 @@ async function prepareToolCurrent(
   const botData = remote
     ? undefined
     : {
+        dataDir: local.deps.dataDir,
         roots: [
           join(local.deps.dataDir, "bots"),
           join(local.deps.dataDir, "groups"),
@@ -702,7 +739,157 @@ async function prepareToolCurrent(
         }
       }
     : undefined;
+  const routePlatform = workplace.boundary.location?.platform ?? local.deps.platform;
+  if (input.tool === "run_command" && !remote && !context.routineSource)
+    await local.wslIsolation?.offerForCommand(context.runId, signal);
+
+  let wslBinding =
+    input.tool === "run_command" &&
+    routePlatform === "win32" &&
+    primary &&
+    !context.delegatedHome &&
+    !input.args.docker &&
+    !input.args.outsideSandbox &&
+    !input.args.env &&
+    !gitConfiguration &&
+    !gitHook &&
+    !hostSsh &&
+    !commandSkill
+      ? await local.targetFor(workplace.boundary.location).wslCommandBinding?.(
+          {
+            command: input.args.command,
+            workspace: primary.canonicalPath,
+            ownedHome: workplace.home,
+            cwd: win32.resolve(workplace.cwd, expandHome(input.args.cwd ?? ".", workplace.home)),
+            roots: [
+              ...workplace.boundary.roots.map((root) => root.canonicalPath),
+              ...(input.args.writePaths ?? []).map((path: string) =>
+                /^[a-z]:[^\\/]/i.test(path) ? path : win32.resolve(workplace.cwd, path),
+              ),
+            ],
+          },
+          signal,
+        )
+      : undefined;
+  let wslFallback: "wsl_native_background" | "wsl_native_network" | undefined;
+  if (wslBinding && input.tool === "run_command" && input.args.background) {
+    wslFallback = "wsl_native_background";
+    wslBinding = undefined;
+  }
+  const evaluateTool = async (evaluation: EvaluationInput) => {
+    const result = await policy.evaluate(evaluation);
+    if (
+      !wslBinding ||
+      result.decision === "deny" ||
+      !result.analysis?.network ||
+      !(
+        settings.network.allowAll ||
+        settings.network.domains.length ||
+        result.commandNetwork?.domains.length
+      )
+    )
+      return result;
+
+    // Route network-enabled WSL2 commands through Pi Bot's host per-domain proxy when the
+    // selected distro has socat and a working proxy bridge; otherwise fall back to native
+    // Windows approval with a plain-language explanation.
+    const proxyAvailable =
+      (await local
+        .targetFor(workplace.boundary.location)
+        .wslProxyAvailable?.(signal, context.runId)
+        .catch(() => {
+          signal.throwIfAborted();
+          return false;
+        })) ?? false;
+    if (proxyAvailable) return result;
+
+    // Shell and approvable scopes differ on Windows. Rejudge before any card or grant is used.
+    wslBinding = undefined;
+    wslFallback = "wsl_native_network";
+    return policy.evaluate({ ...evaluation, wslCommand: undefined, isolation: "none" });
+  };
+  let commandIsolationKind: CommandIsolationKind | undefined;
+  if (input.tool === "run_command" && !input.args.docker) {
+    if (wslBinding) {
+      commandIsolationKind = "wsl2";
+    } else {
+      try {
+        const status = await local.targetFor(workplace.boundary.location).isolationStatus(signal);
+        commandIsolationKind = status.available
+          ? routePlatform === "win32" && status.reason === "srt_win"
+            ? "srt_win"
+            : routePlatform !== "win32"
+              ? "srt"
+              : "none"
+          : "none";
+      } catch {
+        signal.throwIfAborted();
+        commandIsolationKind = "none";
+      }
+    }
+  }
+  const sensitiveFolder =
+    workplace.sensitiveFolder ||
+    workplace.value.folders.some((folder) => folder.sensitive === true);
+  if (!remote && input.tool === "run_command" && context.userGlobalRegistries === undefined) {
+    context.userGlobalRegistries = await readUserGlobalRegistries(
+      local.deps.userHome,
+      local.deps.env,
+      AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+    );
+  }
+  const userGlobalRegistries = !remote ? context.userGlobalRegistries : undefined;
+  const userReferencedPaths =
+    !remote &&
+    ["read_file", "list_dir", "find_files", "search_text", "write_file", "edit_file"].includes(
+      input.tool,
+    )
+      ? await extractUserReferencedPaths(local, context, signal)
+      : undefined;
+  let userReferencedBackedUp = false;
+  if (
+    !remote &&
+    userReferencedPaths?.length &&
+    (input.tool === "write_file" || input.tool === "edit_file")
+  ) {
+    const candidate = resolve(workplace.cwd, expandHome(input.args.path, workplace.home));
+    const targetReal = await abortable(
+      realpath(candidate).catch(() => candidate),
+      AbortSignal.any([signal, AbortSignal.timeout(3_000)]),
+    );
+    if (userReferencedPaths.some((ref) => containsPath(ref, targetReal, routePlatform))) {
+      userReferencedBackedUp = await backupUserReferencedFile(local, context, targetReal);
+    }
+  }
+  const outsideAccess = local.outsideAccess.for(context);
+  const afterUntrustedContent = context.untrustedContent?.seen
+    ? {
+        source: context.untrustedContent.source,
+        ...(outsideAccess.external || context.untrustedContent.external
+          ? { external: true as const }
+          : {}),
+        ...(outsideAccess.projectChanged ? { projectChanged: true as const } : {}),
+      }
+    : undefined;
+  const outsideReads = await outsideReadInput(local, context, call.id, {
+    tool: input.tool,
+    remote,
+    guest,
+    commandMode: settings.sandboxCommandMode,
+  });
+  signal.throwIfAborted();
   const policyInput = {
+    ...(outsideReads ? { outsideReads } : {}),
+    ...(wslBinding ? { wslCommand: true as const } : {}),
+    ...(commandIsolationKind ? { isolation: commandIsolationKind } : {}),
+    ...(sensitiveFolder ? { sensitiveFolder: true } : {}),
+    ...(userGlobalRegistries?.length ? { userGlobalRegistries } : {}),
+    ...(userReferencedPaths?.length ? { userReferencedPaths } : {}),
+    ...(userReferencedBackedUp ? { userReferencedBackedUp: true } : {}),
+    ...(afterUntrustedContent ? { afterUntrustedContent } : {}),
+    ...(context.taskPreflightGrants?.length
+      ? { taskPreflightGrants: context.taskPreflightGrants }
+      : {}),
     ...(resolveHostForBrowser ? { resolveHost: resolveHostForBrowser } : {}),
     ...(pibotServiceEndpoints.length ? { pibotServiceEndpoints } : {}),
     ...(skillBinding && skillRuntimeApplies
@@ -721,6 +908,7 @@ async function prepareToolCurrent(
       ? {
           commandIsolation: async (current: AbortSignal) => {
             try {
+              if (wslBinding) return true;
               return (await local.targetFor(workplace.boundary.location).isolationStatus(current))
                 .available;
             } catch {
@@ -795,6 +983,7 @@ async function prepareToolCurrent(
         }
       : {}),
     conversationWebDomains: local.approvals.webDomains(context),
+    conversationCommands: local.approvals.commands.keys(context),
     taskWebReadAllowed: local.approvals.taskWebAllowed(context),
     workplace: policyWorkplace,
     ...(windowsCommandHome ? { commandHome: windowsCommandHome } : {}),
@@ -870,7 +1059,7 @@ async function prepareToolCurrent(
             ? refused("browser_no_page")
             : input.tool === "browser_login" && !login
               ? refused("browser_login_no_account")
-              : await policy.evaluate({
+              : await evaluateTool({
                   ...policyInput,
                   request: withPrivateNetwork(
                     local,
@@ -1031,8 +1220,9 @@ async function prepareToolCurrent(
       )
         reason = "docker_unsupported";
       else if (result.decision !== "deny") {
+        let dockerArgs: readonly string[] | undefined;
         try {
-          dockerArguments(input.args.command, local.deps.platform);
+          dockerArgs = dockerArguments(input.args.command, local.deps.platform);
         } catch {
           reason = "docker_command_invalid";
         }
@@ -1050,26 +1240,104 @@ async function prepareToolCurrent(
                 : "docker_endpoint_unavailable";
           }
         }
+        if (!reason && docker && dockerArgs) {
+          const dockerCwd = result.cwd ?? workplace.cwd;
+          const dockerTarget = workplace.boundary.location?.target ?? "local";
+          const projectScoped = isProjectScopedDocker(
+            dockerArgs,
+            dockerCwd,
+            workplace.boundary.writeRoots,
+            local.deps.platform,
+          );
+          if (projectScoped) {
+            const dockerScope = {
+              kind: "docker_project" as const,
+              root: dockerCwd,
+              target: dockerTarget,
+            };
+            const heldGrants = local.grants(context.botId, context);
+            const matchedDockerGrant = heldGrants.some((grant) =>
+              matchesGrant(
+                grant,
+                { botId: context.botId, category: "run_command", scope: dockerScope },
+                local.deps.platform,
+              ),
+            );
+            const matchedProjectTrust =
+              !matchedDockerGrant &&
+              !context.untrustedContent?.seen &&
+              heldGrants.some((grant) =>
+                matchesGrant(
+                  grant,
+                  {
+                    botId: context.botId,
+                    category: "run_command",
+                    scope: { kind: "project_trust", root: dockerCwd, target: dockerTarget },
+                  },
+                  local.deps.platform,
+                ),
+              );
+            const matchedPreflight =
+              !matchedDockerGrant &&
+              !matchedProjectTrust &&
+              !context.untrustedContent?.seen &&
+              !!context.taskPreflightGrants?.some(
+                (entry) => entry.kind === "outside_program" && entry.target === "docker",
+              );
+            if (matchedDockerGrant || matchedProjectTrust || matchedPreflight) {
+              result.decision = "allow";
+              result.reason = matchedProjectTrust
+                ? PROJECT_TRUST_REASON
+                : matchedPreflight
+                  ? TASK_PREFLIGHT_REASON
+                  : DOCKER_PROJECT_SAFE_REASON;
+              result.risk = "normal";
+              result.canRemember = false;
+              delete result.grantScope;
+              recordPolicyStep(result, "grant", result.reason);
+            } else {
+              result.decision = "ask";
+              result.reason = DOCKER_PROJECT_SAFE_REASON;
+              result.risk = "normal";
+              result.canRemember = true;
+              result.grantScope = dockerScope;
+              recordPolicyStep(result, "boundary", DOCKER_PROJECT_SAFE_REASON);
+              result.facts.push(
+                { kind: "warning", value: DOCKER_PROJECT_SAFE_REASON },
+                { kind: "network", value: `${docker.runtime}: ${docker.endpoint}` },
+              );
+            }
+          } else {
+            // Unsafe Docker invocations (host mounts, privileged mode, docker.sock) stay danger cards.
+            result.decision = "ask";
+            result.reason = "docker_access";
+            recordPolicyStep(result, "boundary", "docker_access");
+            result.canRemember = false;
+            delete result.grantScope;
+            result.risk = "danger";
+            result.facts.push(
+              { kind: "warning", value: "docker_access", risk: "danger" },
+              { kind: "network", value: `${docker.runtime}: ${docker.endpoint}` },
+              ...(local.deps.platform !== "darwin"
+                ? [
+                    {
+                      kind: "warning" as const,
+                      value: "docker_unisolated",
+                      risk: "danger" as const,
+                    },
+                  ]
+                : []),
+            );
+          }
+        }
       }
       // Never weaken an existing hard deny (e.g. a never-level or invalid workspace).
-      if (result.decision !== "deny") {
-        // Explicit Docker selection does not make an opaque native Windows command safe
-        // for automatic release. Keep the Docker consent and its dedicated dispatch checks.
-        result.decision = reason ? "deny" : "ask";
-        result.reason = reason ?? "docker_access";
-        recordPolicyStep(result, "boundary", reason ?? "docker_access");
+      if (result.decision !== "deny" && reason) {
+        result.decision = "deny";
+        result.reason = reason;
+        recordPolicyStep(result, "boundary", reason);
         result.canRemember = false;
         delete result.grantScope;
-        if (docker) {
-          result.risk = "danger";
-          result.facts.push(
-            { kind: "warning", value: "docker_access", risk: "danger" },
-            { kind: "network", value: `${docker.runtime}: ${docker.endpoint}` },
-            ...(local.deps.platform !== "darwin"
-              ? [{ kind: "warning" as const, value: "docker_unisolated", risk: "danger" as const }]
-              : []),
-          );
-        }
       }
     }
   }
@@ -1184,7 +1452,33 @@ async function prepareToolCurrent(
         : !result.path?.root || !result.path.exists
           ? "outside_workplace_reveal_denied"
           : undefined) ?? revealIntentReason(local, context);
-    if (reason) {
+    if (reason === REVEAL_CONFIRMATION_REASON && !remote && result.path?.path) {
+      const targetPath = result.path.path;
+      const insideWritable = workplace.boundary.writeRoots.some((root) =>
+        containsPath(root, targetPath, routePlatform),
+      );
+      const generatedInRun =
+        insideWritable &&
+        ((await local.changes.turn.touched(context.runId)).some((touchedPath) =>
+          samePathSpelling(touchedPath, targetPath),
+        ) ||
+          !!groupOutputRoots?.some((root) => containsPath(root, targetPath, routePlatform)));
+      if (generatedInRun) {
+        result.decision = "allow";
+        result.risk = "normal";
+        result.reason = WORKPLACE_ARTIFACT_OPEN_REASON;
+        recordPolicyStep(result, "boundary", WORKPLACE_ARTIFACT_OPEN_REASON);
+        result.canRemember = false;
+        delete result.grantScope;
+      } else {
+        result.decision = "ask";
+        result.risk = "normal";
+        result.reason = reason;
+        recordPolicyStep(result, "boundary", reason);
+        result.canRemember = false;
+        delete result.grantScope;
+      }
+    } else if (reason) {
       result.decision = reason === REVEAL_CONFIRMATION_REASON ? "ask" : "deny";
       if (reason === REVEAL_CONFIRMATION_REASON) result.risk = "normal";
       result.reason = reason;
@@ -1300,7 +1594,9 @@ async function prepareToolCurrent(
       result.facts.some(
         (fact) =>
           fact.kind === "warning" &&
-          ["sandbox_outside_auto", "outside_sandbox_login"].includes(fact.value),
+          ["sandbox_outside_auto", "outside_sandbox_login", "outside_sandbox_tls"].includes(
+            fact.value,
+          ),
       ) ||
       context.routineSource ||
       gitConfiguration ||
@@ -1323,7 +1619,7 @@ async function prepareToolCurrent(
       }
     }
   }
-  const finalResult = browserSecretPolicy(
+  let finalResult = browserSecretPolicy(
     writeOut
       ? explainPolicyResult(
           { ...writeOut, explanation: [...result.explanation, ...writeOut.explanation] },
@@ -1345,13 +1641,52 @@ async function prepareToolCurrent(
       ...memoryApprovalFacts(local, context.botId, memoryFacts),
       ...finalResult.facts.filter((fact) => fact.value !== "memory_scope_user"),
     ];
-  // A command Pi Bot runs for an external agent because of websites the agent's sandbox blocks
-  // reaches exactly the websites its card names, whatever the Bot's network setting allows.
-  if (input.tool === "run_command" && context.delegatedNetworkCalls?.has(call.id))
-    finalResult.commandNetwork = {
-      allowAll: false,
-      domains: [...new Set(finalResult.analysis?.domains ?? [])],
-    };
+  if (wslFallback) {
+    finalResult.facts.push({ kind: "warning", value: wslFallback });
+    recordPolicyStep(finalResult, "boundary", wslFallback, "info");
+  }
+  if ((agentRecovery || context.delegatedHumanApproval) && finalResult.decision !== "deny") {
+    if (
+      await delegatedDataProtected(
+        local,
+        context,
+        finalResult,
+        signal,
+        input.tool === "run_command" ? workplace.cwd : undefined,
+      )
+    )
+      finalResult = refuseDelegated(finalResult, "agent_protected_data");
+  }
+  if (agentRecovery && finalResult.decision !== "deny") {
+    const network = context.delegatedNetworkCalls?.has(call.id) === true;
+    if (appSettings?.strictSandbox)
+      finalResult = refuseDelegated(finalResult, "outside_sandbox_strict");
+    else if (
+      remote ||
+      (local.deps.platform !== "darwin" && local.deps.platform !== "linux") ||
+      requiresOutsideExecution(finalResult) ||
+      (input.tool === "run_command" &&
+        (input.args.outsideSandbox ||
+          input.args.docker ||
+          !!finalResult.privateTargets?.length ||
+          (network && (!finalResult.analysis?.domains.length || finalResult.analysis.incomplete))))
+    )
+      finalResult = refuseDelegated(finalResult, "agent_isolation_required");
+    else {
+      if (input.tool === "run_command")
+        finalResult.commandNetwork = {
+          allowAll: false,
+          domains: network ? [...new Set(finalResult.analysis?.domains ?? [])] : [],
+        };
+      // Broad permission levels cannot release an action retried beyond the agent's own sandbox.
+      finalResult = explainPolicyResult(
+        { ...finalResult, decision: "ask", reason: "agent_isolated_retry", canRemember: false },
+        "boundary",
+        "agent_isolated_retry",
+      );
+      delete finalResult.grantScope;
+    }
+  }
   const capabilityBinding = inspected?.binding ?? capability.binding;
   const browserTabMissingText =
     browserTabMissing === "closed_by_user"
@@ -1365,6 +1700,9 @@ async function prepareToolCurrent(
   return {
     ...(commandSkill && skillRuntimeApplies ? { commandSkill } : {}),
     ...(skillSecretUses ? { skillSecretUses } : {}),
+    ...(context.delegatedRecoveryCalls?.get(call.id) === "create"
+      ? { delegatedCreateOnly: true as const }
+      : {}),
     ...(projectChange ? { projectNotesWrite: { expectedHash: projectChange.expectedHash } } : {}),
     ...(browserSecretUses.length ? { browserSecretUses } : {}),
     ...(browserPublish && finalResult.decision !== "deny" ? { browserPublish } : {}),
@@ -1380,6 +1718,7 @@ async function prepareToolCurrent(
     ...(capabilityBinding === undefined ? {} : { capabilityPolicyBinding: capabilityBinding }),
     ...(capability.modelOptions ? { capabilityModelOptions: capability.modelOptions } : {}),
     ...(memoryFacts ? { memorySafety: memorySafetySnapshot(memoryFacts) } : {}),
+    ...(wslBinding ? { wslBinding } : {}),
     ...(secretUses.length ? { secretUses } : {}),
     ...(connector?.prepared ? { connector: connector.prepared, connectorPolicy: result } : {}),
     ...(capabilityConnector
@@ -1502,8 +1841,84 @@ const GRANTS_AT = 6;
  */
 export function approvedUnchanged(current: PreparedTool, original: PreparedTool, approved: string) {
   if (toolFingerprint(current) === approved) return true;
-  if (toolFingerprint(current, original.authorization) !== approved) return false;
+  const asApproved =
+    siteRemembered(current, original) ?? outsideRemembered(current, original) ?? current;
+  if (toolFingerprint(asApproved, original.authorization) !== approved) return false;
   return authorizationUnchanged(original.authorization, current.authorization);
+}
+
+/**
+ * Allowed by an answer the person gave earlier on a card that says the command runs directly on
+ * Windows: "always" for this kind, trust in this folder, or "in this conversation".
+ */
+export const REMEMBERED_DIRECT_RUN = new Set<string>([
+  "grant_matched",
+  PROJECT_TRUST_REASON,
+  CONVERSATION_COMMAND_REASON,
+]);
+
+/**
+ * "Always allow", "allow in this conversation" or trusting the folder on a card for a command
+ * outside the sandbox, or directly on Windows: judged again, the call is simply allowed, without
+ * the card's own note and offer. The call as approved is returned when nothing else differs.
+ */
+function outsideRemembered(
+  current: PreparedTool,
+  original: PreparedTool,
+): PreparedTool | undefined {
+  const { result } = original;
+  const next = current.result;
+  const remembered =
+    result.reason === OUTSIDE_SANDBOX_REASON
+      ? next.outsideAllowed
+      : result.reason === "windows_unisolated" && REMEMBERED_DIRECT_RUN.has(next.reason);
+  if (result.risk !== "normal" || next.decision !== "allow" || !remembered) return undefined;
+  const facts = (value: PolicyResult) =>
+    JSON.stringify(
+      value.facts.filter((fact) => fact.kind !== "warning" || fact.value !== "outside_sandbox"),
+    );
+  return facts(next) === facts(result)
+    ? { ...current, result: { ...next, facts: result.facts, grantScope: result.grantScope } }
+    : undefined;
+}
+
+/** Notes the policy adds or drops on its own once the site of a command card is allowed. */
+const SITE_NOTES = new Set(["command_network_confirmation", "incomplete_analysis"]);
+
+/**
+ * "Don't ask again" on a command card stores its one site. Judged again, the call no longer needs
+ * that question: its note and the offered grant are gone, which used to read as a changed
+ * permission, so the command just allowed was refused. The call as approved is returned when
+ * nothing else differs and the command still reaches exactly the sites the card covered.
+ */
+function siteRemembered(current: PreparedTool, original: PreparedTool): PreparedTool | undefined {
+  const { result } = original;
+  const next = current.result;
+  if (
+    result.reason !== "command_network_confirmation" ||
+    result.grantScope?.kind !== "domain" ||
+    next.reason === result.reason
+  )
+    return undefined;
+  const facts = (value: PolicyResult) =>
+    JSON.stringify(
+      value.facts.filter((fact) => fact.kind !== "warning" || !SITE_NOTES.has(fact.value)),
+    );
+  const network = (value: PolicyResult) =>
+    value.commandNetwork?.allowAll === false
+      ? JSON.stringify([...value.commandNetwork.domains].sort())
+      : undefined;
+  if (facts(next) !== facts(result) || !network(next) || network(next) !== network(result))
+    return undefined;
+  return {
+    ...current,
+    result: {
+      ...next,
+      facts: result.facts,
+      grantScope: result.grantScope,
+      commandNetwork: result.commandNetwork,
+    },
+  };
 }
 
 /**

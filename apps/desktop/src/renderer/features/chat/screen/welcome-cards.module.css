@@ -2,6 +2,14 @@
  * The empty chat's four cards reuse the starter cards' look (starter-cards.module.css); these
  * rules add the second line and the plain-words step that opens under the grid.
  */
+.card.card {
+  /* Pin the icon to the first title line so cards whose title wraps to two lines stay aligned. */
+  align-items: flex-start;
+}
+.tile.tile {
+  flex: none;
+  margin-top: 2px;
+}
 .text {
   display: flex;
   min-width: 0;
@@ -10,10 +18,12 @@
 }
 .title {
   font-weight: 600;
+  line-height: 1.35;
 }
 .detail {
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
+  line-height: 1.4;
 }
 .wrap {
   display: flex;
@@ -33,7 +43,7 @@
   box-shadow: var(--shadow-soft);
   color: var(--text);
   text-align: left;
-  animation: rise 300ms var(--ease-out) both;
+  animation: rise var(--dur-move) var(--ease-out) both;
 }
 .step header {
   display: flex;
@@ -43,13 +53,13 @@
 .step .body {
   margin: 0;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
 }
 .step .failure {
   margin: 0;
   color: var(--danger);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .actions {
   display: flex;
@@ -76,7 +86,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: left;
 }
 button.row,
@@ -107,7 +117,7 @@ button.row:focus-visible {
 }
 .rowText small {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .chip {
   margin-left: auto;

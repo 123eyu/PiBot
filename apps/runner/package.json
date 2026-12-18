@@ -1,6 +1,6 @@
 {
   "name": "@pibot/runner-app",
-  "version": "0.2.2",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "pibot": {
@@ -27,10 +27,11 @@
     "@pibot/secrets": "workspace:*",
     "multicast-dns": "7.2.5",
     "node-datachannel": "0.33.6",
-    "ws": "8.22.0",
+    "ws": "8.23.0",
     "@napi-rs/image": "1.16.0",
     "@pibot/computer": "workspace:*",
     "quickjs-wasi": "3.6.2",
-    "@pibot/link-node": "workspace:*"
+    "@pibot/link-node": "workspace:*",
+    "@pibot/judgment-contract": "workspace:0.0.0"
   }
 }

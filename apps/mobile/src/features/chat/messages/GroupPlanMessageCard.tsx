@@ -8,15 +8,19 @@ import { useColors } from "../../../theme/use-theme.ts";
 import { Button, ListCard } from "../../../ui/controls.tsx";
 import { Sheet, SheetLabel, SheetText, SheetTitle } from "../../../ui/sheet.tsx";
 import { plainText } from "../../conversations/model.ts";
+import { GroupWorkflowDecisionCard } from "./GroupWorkflowDecisionCard.tsx";
 
-export function GroupPlanMessageCard({ message }: { message: Message }) {
+export function GroupPlanMessageCard({ message, groupId }: { message: Message; groupId: string }) {
   const t = useText(),
     shared = useSharedText(),
     language = useLanguage(),
     colors = useColors();
   const [open, setOpen] = useState(false);
   const usage = message.usage;
-  if (!usage || typeof usage !== "object" || Array.isArray(usage) || !usage.groupPlan) return null;
+  if (!usage || typeof usage !== "object" || Array.isArray(usage)) return null;
+  if (message.role === "assistant" && usage.groupWorkflowDecision) {
+    return <GroupWorkflowDecisionCard message={message} groupId={groupId} flush />;
+  }
   const parsed = GroupPlanCardSchema.safeParse(usage.groupPlan);
   if (!parsed.success) return null;
   const { plan, status } = parsed.data;

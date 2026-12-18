@@ -18,11 +18,10 @@ import { useColors } from "../theme/use-theme.ts";
 import { Banner } from "./controls.tsx";
 import { Icon, type IconName } from "./icons.tsx";
 import { useShowLink } from "./link-sheet.tsx";
-import { useTimeText } from "./time.ts";
 
 /**
- * The connection line under the chat tab's title (the desktop sidebar's backend status): a dot,
- * the computer and how it is linked; amber when offline. Tapping it opens the Devices tab.
+ * The connection line under the chat tab's title: a calm dot and computer name; direct vs relay
+ * path details stay on the Devices tab. Tapping it opens the Devices tab.
  */
 export function ComputerStatus() {
   const colors = useColors(),
@@ -30,24 +29,22 @@ export function ComputerStatus() {
       status: s.status,
       devices: s.devices,
       selectedId: s.selectedId,
-      path: s.path,
       reconnecting: s.reconnecting,
-      lastSeen: s.lastSeen,
     })),
     router = useRouter(),
     t = useText();
   const online = mobile.status === "online";
   const connecting = mobile.status === "connecting";
-  const time = useTimeText();
-  const name = mobile.devices.find((d) => d.id === mobile.selectedId)?.name;
-  const text =
-    online && name
-      ? `${name} · ${t(mobile.path === "lan" ? "pathLan" : mobile.path === "direct" ? "pathDirect" : "pathRelay")}`
-      : connecting
-        ? t(mobile.reconnecting ? "reconnecting" : "connecting")
-        : mobile.lastSeen
-          ? t("offlineLastSeen", { time: time.ago(new Date(mobile.lastSeen).toISOString()) })
-          : t("offline");
+  const name = mobile.devices.find((d) => d.id === mobile.selectedId)?.name?.trim();
+  const text = online
+    ? name
+      ? t("computerOnlineLine", { name })
+      : t("computerOnlinePlain")
+    : connecting
+      ? t(mobile.reconnecting ? "reconnecting" : "connecting")
+      : name
+        ? t("computerOfflineLine", { name })
+        : t("computerOfflinePlain");
   return (
     <Pressable
       accessibilityRole="button"
@@ -61,17 +58,14 @@ export function ComputerStatus() {
       ) : (
         <View
           style={{
-            width: 7,
-            height: 7,
+            width: 8,
+            height: 8,
             borderRadius: 4,
-            backgroundColor: online ? colors.ok : colors.warn,
+            backgroundColor: online ? colors.ok : colors.b3,
           }}
         />
       )}
-      <Text
-        numberOfLines={1}
-        style={[type.caption, { color: online || connecting ? colors.text2 : colors.warn }]}
-      >
+      <Text numberOfLines={1} style={[type.caption, { color: colors.text2 }]}>
         {text}
       </Text>
     </Pressable>
@@ -130,7 +124,7 @@ export function TabHeader({
       </View>
       {children}
       <View style={{ height: 10 }} />
-      <OfflineHelpBar />
+      {tab !== "chat" && <OfflineHelpBar />}
       <CompatBanner />
     </View>
   );
@@ -392,7 +386,7 @@ export function NavBar({
   tint,
 }: {
   title: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   onBack: () => void;
   onTitlePress?: () => void;
   titleHint?: string;
@@ -457,11 +451,13 @@ export function NavBar({
               </Text>
               {!!onTitlePress && <Icon name="chevron" color={colors.text2} size={14} />}
             </View>
-            {!!subtitle && (
-              <Text numberOfLines={1} style={[type.headSub, { color: colors.text2 }]}>
-                {subtitle}
-              </Text>
-            )}
+            {typeof subtitle === "string"
+              ? !!subtitle && (
+                  <Text numberOfLines={1} style={[type.headSub, { color: colors.text2 }]}>
+                    {subtitle}
+                  </Text>
+                )
+              : subtitle}
           </View>
         </Pressable>
         {right}

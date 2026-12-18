@@ -1,11 +1,28 @@
 import { posix, win32 } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
 import {
+  ACCOUNT_CLI_READ_REASON,
+  ACCOUNT_CLI_WRITE_REASON,
+  DOCKER_PROJECT_SAFE_REASON,
+  describeProgram,
+  describeWebsite,
+  type PolicyResult,
+  PUBLISH_COMMAND_REASON,
+  USER_GLOBAL_REGISTRY_REASON,
+  WINDOWS_ORDINARY_COMMAND,
+  WINDOWS_REQUIRES_APPROVAL,
+  windowsLiteralAnalysis,
+} from "@pibot/policy";
+import {
+  type Approval,
   type ApprovalFact,
+  type ApprovalPlainSummary,
   browserPrivateNetworkHost,
   ImageUnitPriceSchema,
 } from "@pibot/protocol-base";
 import { z } from "zod";
+import { describeFileSummary, describePublishTarget } from "./approval-summary-target.ts";
+import { auditLeaf } from "./audit-fields.ts";
 
 const imageEstimate = ImageUnitPriceSchema.extend({ references: z.number().int().nonnegative() });
 
@@ -21,6 +38,30 @@ const warnings: Record<string, [string, string]> = {
   docker_access: [
     "Docker 可挂载宿主目录、访问工作文件夹之外的文件和网络；撤销不停止已有容器或删除数据卷",
     "Docker can mount host folders and access files and networks outside the workspace; revocation does not stop containers or remove volumes",
+  ],
+  docker_project_confirmation: [
+    "只在当前项目文件夹内运行容器，不挂载宿主系统目录，可按此项目记住",
+    "Runs containers scoped to this project folder without host mounts or privileged mode; rememberable per project",
+  ],
+  publish_command_confirmation: [
+    "这是一条对外发布、推送或上传命令，无法撤回，每次都需要你确认",
+    "This command publishes, pushes, or uploads outward and cannot be undone; it asks every time",
+  ],
+  account_cli_read_confirmation: [
+    "用你本机登录的命令行账号只读查看信息，可按此文件夹记住",
+    "Uses your signed-in CLI account for read-only inspection; rememberable for this folder",
+  ],
+  account_cli_write_confirmation: [
+    "用你本机登录的命令行账号执行修改或对外操作，每次都需要你确认",
+    "Uses your signed-in CLI account to make changes or act outward; it asks every time",
+  ],
+  user_global_registry_confirmation: [
+    "检测到你的全局配置使用了私有软件源，首次使用需要你确认",
+    "Detected a private registry from your global package config; asks once before first use",
+  ],
+  after_untrusted_content: [
+    "本次运行刚读取了外部网页或邮件内容，已暂停批量自动放行",
+    "External web or email content was just read in this run; batch auto-allow is paused",
   ],
   docker_unisolated: [
     "本次 Docker 客户端未隔离（仅直接执行 Docker，不执行宿主 Shell）",
@@ -80,12 +121,147 @@ const warnings: Record<string, [string, string]> = {
     "The delete target path could not be resolved; approve this call individually",
   ],
   windows_unisolated: [
-    "Windows 没有命令沙箱。此命令将以你的账户运行，可以读写你有权访问的文件，也可以使用你的网络。",
-    "Windows has no command sandbox. This command runs under your account. It can read and write files you can access and use your network.",
+    "这条命令将在 Windows 中以你的账户直接运行，可以读写你有权访问的文件，也可以使用你的网络。",
+    "This command runs directly in Windows under your account, outside isolation. It can use the files and network your account can access.",
   ],
+  wsl_isolated: ["这条命令将在 WSL 安全隔离中运行。", "This command runs inside WSL isolation."],
+  wsl_native_network: [
+    "WSL 隔离里的网络代理暂时无法连通（可能是发行版缺少 socat 或连接被拦）。这条命令将改在 Windows 中直接运行，没有命令沙箱。",
+    "The WSL sandbox network proxy could not be reached (the distribution may lack socat or the bridge was blocked). This command will run directly in Windows without a sandbox.",
+  ],
+  wsl_native_background: [
+    "WSL 隔离暂不支持后台命令。这条命令将改在 Windows 中直接运行，没有命令沙箱。",
+    "WSL isolation does not support background commands yet. This command will run directly in Windows without a sandbox.",
+  ],
+  command_network_confirmation: [
+    "命令将访问常用软件源以外的网络或未知目标，需要本次确认",
+    "This command accesses the network outside standard package registries or to an unknown host; approve this call",
+  ],
+  command_install_confirmation: [
+    "命令将安装或更新软件依赖，需要本次确认",
+    "This command installs or updates software dependencies; approve this call",
+  ],
+  command_background_confirmation: [
+    "命令将在后台持续运行，需要本次确认",
+    "This command runs continuously in the background; approve this call",
+  ],
+  background_command: [
+    "将在后台持续运行，直到被手动停止或任务结束",
+    "Runs in the background until stopped or the task finishes",
+  ],
+  outside_delete: [
+    "将删除当前工作文件夹之外的文件，需要本次确认",
+    "Deletes files outside the current working folder; approve this call",
+  ],
+  protected_command_path: [
+    "涉及受保护的系统或应用目录，需要本次确认",
+    "Touches a protected system or application folder; approve this call",
+  ],
+  outside_workplace_write: [
+    "将写入当前工作文件夹之外的位置，需要本次确认",
+    "Writes outside the current working folder; approve this call",
+  ],
+  outside_permissions: [
+    "超出了当前已允许的权限范围，需要本次确认",
+    "Exceeds currently allowed permissions; approve this call",
+  ],
+  topic_writable_scope: [
+    "写入范围限定在当前话题的工作文件夹内",
+    "Writes are limited to this topic’s working folder",
+  ],
+  host_ssh_static_identity: [
+    "使用你本机配置好的 SSH 密钥连接这台主机",
+    "Connects to this host using your configured SSH identity",
+  ],
+  git_configuration_project_setter: [
+    "仅修改当前项目仓库的 Git 配置",
+    "Changes Git configuration only for this project repository",
+  ],
+  git_configuration_global_setter: [
+    "将修改全局 Git 配置，可能影响这台电脑上的其他仓库",
+    "Changes global Git configuration and may affect other repositories on this computer",
+  ],
+  git_configuration_sensitive_project_setter: [
+    "将修改敏感的 Git 配置项（如钩子、代理或凭据助手），需要本次确认",
+    "Changes sensitive Git settings (such as hooks, proxies, or credential helpers); approve this call",
+  ],
+  git_entry_once: [
+    "本次将执行项目仓库中配置的 Git 钩子或脚本，仅允许这一次",
+    "Runs a Git hook or script configured in this repository for this call only",
+  ],
+  sandbox_outside_auto: [
+    "此前已允许这条命令在沙箱外运行",
+    "Previously allowed to run outside the sandbox",
+  ],
+  sandbox_contained: [
+    "命令在安全隔离沙箱内运行，改动可撤回",
+    "Runs inside the safety sandbox with reversible changes",
+  ],
+  outside_read_offline: [
+    "只读查看了命令里写明的工作文件夹外的文件，这条命令不能联网",
+    "Reads a file outside the working folders that the command names; this command has no network",
+  ],
+  outside_file_read: [
+    "只读查看了工作文件夹外的文件，没有改动",
+    "Reads a file outside the working folders without changing it",
+  ],
+  outside_read_network_confirmation: [
+    "这条命令既要看你的个人文件夹，又要联网，可能把里面的内容发出去",
+    "This command reads a personal folder and also uses the network, so its contents could be sent out",
+  ],
+  outside_share_confirmation: [
+    "这段对话看过工作文件夹外的文件，也看过网页或别人写的内容。这一步要联网，可能把这些文件的内容带出去；同意后，这段对话里这几个文件夹不再问",
+    "This conversation has read files outside the working folders and also content written by others. This step uses the network and could carry those files out; once allowed, it won't ask again for these folders in this conversation",
+  ],
+  use_private_temp: [
+    "沙箱里不能写公用的临时文件夹，Bot 会改用自己的临时文件夹",
+    "The shared temp folder is closed in the sandbox; the Bot will use its own temp folder",
+  ],
+  user_referenced: [
+    "你点名的文件或文件夹，仅本次任务有效",
+    "File or folder you named, for this task only",
+  ],
+  task_preflight_granted: [
+    "已由本次任务开始前的一次确认覆盖",
+    "Covered by the upfront confirmation for this task",
+  ],
+  conversation_command_allowed: [
+    "你已允许这个对话里在沙箱外运行这类命令",
+    "You allowed commands like this outside the sandbox in this conversation",
+  ],
+  outside_look_only: [
+    "只查看，没有改动，在沙箱外运行",
+    "Only looked, changed nothing; ran outside the sandbox",
+  ],
+  project_folder_trusted: ["已信任此项目文件夹的常规操作", "Covered by project folder trust"],
+  workplace_artifact_open: [
+    "打开当前工作文件夹内的产物文件",
+    "Opens an output file in the current working folder",
+  ],
+  jev_review_recommended: ["辅助判断建议你先看一眼再决定", "Review is recommended before allowing"],
+  jev_auto_allowed: ["辅助判断确认风险较低，已自动放行", "Allowed automatically as low risk"],
+  jev_risk_review: ["辅助判断提示这项操作需要你确认", "Needs your review before running"],
+  jev_risk_refuse: [
+    "辅助判断提示这项操作风险较高，建议谨慎",
+    "High risk — review carefully before allowing",
+  ],
+  jev_risk_delete: ["可能删除文件或数据", "May delete files or data"],
+  jev_risk_overwrite: ["可能覆盖已有内容", "May overwrite existing content"],
+  jev_risk_send: ["可能对外发送信息或内容", "May send information outward"],
+  jev_risk_credentials: [
+    "可能涉及账号、密码或访问密钥",
+    "May involve accounts, passwords, or keys",
+  ],
+  jev_risk_money: ["可能产生费用或涉及交易", "May incur cost or affect billing"],
+  jev_risk_system: ["可能修改系统设置或安装软件", "May change system settings or install software"],
+  jev_risk_install: ["可能安装软件或依赖包", "May install software or packages"],
   outside_sandbox_login: [
     "这个程序需要读取你本机的登录凭据或配置（如 aws、gh、kubectl、ssh），在安全隔离里无法运行，因此请你批准直接运行（不受安全隔离限制）",
     "This program needs your own login or configuration (aws, gh, kubectl, ssh credentials and the like) and cannot work inside safety isolation, so it asks to run directly outside isolation",
+  ],
+  outside_sandbox_tls: [
+    "这个工具在沙箱里联不上网（Windows 的限制），要在沙箱外运行这一条吗？",
+    "This tool can’t connect to the internet inside the sandbox (a Windows limit). Run this one outside the sandbox?",
   ],
   system_service: ["只放行这一项系统服务。", "Only this system service is allowed."],
   local_service: [
@@ -299,6 +475,10 @@ export function approvalDisplay(
       `${bot} 想在浏览器里一次做完下面几步`,
       `${bot} wants to do these browser steps in one go`,
     ],
+    declare_needs: [
+      `${bot} 做这件事之前，想先向你确认几项准备`,
+      `${bot} wants to confirm a few needs before starting`,
+    ],
   };
   if (call.tool === "image_result") {
     const actions: Record<string, [string, string]> = {
@@ -394,19 +574,22 @@ export function approvalDisplay(
           return {
             ...fact,
             value: warning[index] ?? fact.value,
-            ...(fact.value === "windows_unisolated"
+            ...(fact.value === "windows_unisolated" || fact.value === "wsl_isolated"
               ? { label: language === "zh" ? "运行方式" : "How it runs" }
               : {}),
           };
+        // Never leak raw internal snake_case warning codes into approval cards.
+        if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(fact.value))
+          return {
+            ...fact,
+            value:
+              language === "zh"
+                ? "这项操作有额外风险提醒，请确认后再允许"
+                : "This action carries an additional safety note; review before allowing",
+          };
         // The Windows command scan lists the risky pieces of the command text itself; every row
         // was labelled "Note", so a delete verb and the path it deletes read the same.
-        if (
-          call.tool === "run_command" &&
-          fact.risk === "danger" &&
-          windowsScan &&
-          // Policy reason codes (protected_command_path, …) are not pieces of the command text.
-          !/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(fact.value)
-        )
+        if (call.tool === "run_command" && fact.risk === "danger" && windowsScan)
           return {
             ...fact,
             label: windowsRiskyAction.test(fact.value.trim())
@@ -430,4 +613,311 @@ function privateNetworkUrl(url: unknown) {
     // A malformed address is refused before it opens anywhere; the title is only wording.
     return false;
   }
+}
+
+type Concern = ApprovalPlainSummary["concerns"][number];
+
+const DIRECTORY_BUILTINS = new Set([
+  "cd",
+  "chdir",
+  "sl",
+  "set-location",
+  "pushd",
+  "push-location",
+  "popd",
+  "pop-location",
+]);
+const AUXILIARY_COMMANDS = new Set(["echo", "printf", "pwd", "ls", "dir", "get-childitem", "true"]);
+
+function commandLeaf(program: string) {
+  return (program.replaceAll("\\", "/").split("/").at(-1) ?? program)
+    .replace(/\.(?:exe|cmd|bat)$/i, "")
+    .toLowerCase();
+}
+
+/**
+ * Picks the most meaningful program label(s) from a compound command:
+ * - Never hides an unrecognized program behind a leading `cd` or `mkdir`.
+ * - Skips leading directory changes (`cd ... && mv ...`) and trailing display helpers (`echo`, `ls`)
+ *   when substantive commands are present.
+ */
+function describeCommandSequence(
+  commands: readonly { program: string; args?: readonly string[] }[],
+): ApprovalPlainSummary["targetLabel"] {
+  const nonEmpty = commands.filter((entry) => entry.program.trim().length > 0);
+  if (!nonEmpty.length) return undefined;
+  const nonDir = nonEmpty.filter((entry) => !DIRECTORY_BUILTINS.has(commandLeaf(entry.program)));
+  const pool = nonDir.length ? nonDir : nonEmpty;
+  const described = pool.map((entry) => ({
+    leaf: commandLeaf(entry.program),
+    label: describeProgram(entry.program, entry.args),
+  }));
+  const unknown = described.find((entry) => !entry.label.known);
+  if (unknown) {
+    return {
+      zh: unknown.label.zh.slice(0, 300),
+      en: unknown.label.en.slice(0, 300),
+    };
+  }
+  const substantive = described.filter((entry) => !AUXILIARY_COMMANDS.has(entry.leaf));
+  const chosen = substantive.length ? substantive : described;
+  const uniqueZh: string[] = [];
+  const uniqueEn: string[] = [];
+  for (const entry of chosen) {
+    if (!uniqueZh.includes(entry.label.zh)) {
+      uniqueZh.push(entry.label.zh);
+      uniqueEn.push(entry.label.en);
+    }
+    if (uniqueZh.length >= 2) break;
+  }
+  return {
+    zh: uniqueZh.join(" · ").slice(0, 300),
+    en: uniqueEn.join(" · ").slice(0, 300),
+  };
+}
+
+/** Runs on Windows itself, without a sandbox; the analysis then carries no program list. */
+function windowsDirect(result: PolicyResult) {
+  return (
+    result.reason === "windows_unisolated" ||
+    result.reason === WINDOWS_ORDINARY_COMMAND ||
+    result.reason === WINDOWS_REQUIRES_APPROVAL
+  );
+}
+
+/** Names what a direct Windows command does, or shows its own words where no name is known. */
+function describeWindowsCommand(
+  command: unknown,
+  redactor: { redact(text: string): string },
+): ApprovalPlainSummary["targetLabel"] {
+  if (typeof command !== "string") return undefined;
+  const commands = windowsLiteralAnalysis(command)?.commands;
+  if (
+    commands?.length &&
+    commands.every((entry) => describeProgram(entry.program, entry.args).known)
+  )
+    return describeCommandSequence(commands);
+  const line = redactor.redact(command).replace(/\s+/g, " ").trim();
+  if (!line) return undefined;
+  const shown = line.length > 160 ? `${line.slice(0, 160)}…` : line;
+  return { zh: shown, en: shown };
+}
+
+/** Builds a plain-language 4-concern summary shown above collapsible technical details. */
+export function buildApprovalPlainSummary(
+  call: LocalToolCall,
+  result: PolicyResult,
+  category: Approval["category"],
+  redactor: { redact(text: string): string },
+  options: {
+    preflightItems?: Approval["preflightItems"];
+    hasLogin?: boolean;
+    hasComputer?: boolean;
+    /** A capability card's own words for this step, and why the Bot wants it. */
+    step?: { zh: string; en: string };
+    why?: { zh: string; en: string };
+  } = {},
+): ApprovalPlainSummary {
+  // A task's upfront card lists its own items; it is not about the files of one call.
+  const files = options.preflightItems?.length
+    ? undefined
+    : describeFileSummary(result, category, redactor);
+  const concerns = new Set<Concern>(files?.concerns);
+  const add = (concern: Concern) => {
+    if (concerns.size < 4) concerns.add(concern);
+  };
+  if (
+    category === "read_file" ||
+    category === "list_dir" ||
+    category === "write_file" ||
+    result.outsideWrites?.length ||
+    result.analysis?.writes.length ||
+    options.preflightItems?.some((item) => item.kind === "folder")
+  )
+    add("files");
+  if (
+    category === "send_out" ||
+    category === "connector" ||
+    options.hasLogin ||
+    result.secretUses?.length ||
+    result.videoModel ||
+    call.tool === "image_generation" ||
+    // Uploading a named file is about that file; a push or a package release uses an account.
+    (result.reason === PUBLISH_COMMAND_REASON && !files) ||
+    result.reason === ACCOUNT_CLI_READ_REASON ||
+    result.reason === ACCOUNT_CLI_WRITE_REASON ||
+    result.reason === "browser_publish_confirmation" ||
+    result.reason === "paid_generation_confirmation" ||
+    result.reason === "video_generation_confirmation"
+  )
+    add("account_money");
+  if (
+    category === "computer" ||
+    category === "settings_change" ||
+    options.hasComputer ||
+    options.preflightItems?.some((item) => item.kind === "outside_program") ||
+    (category === "run_command" &&
+      (result.reason === "outside_sandbox_once" ||
+        result.reason === "outside_sandbox_tls" ||
+        result.reason === "sandbox_outside_command" ||
+        result.reason === "docker_access" ||
+        result.reason === DOCKER_PROJECT_SAFE_REASON ||
+        result.reason === "windows_unisolated" ||
+        result.reason === "local_service_once" ||
+        result.reason === "system_service_once"))
+  )
+    add("computer");
+  if (
+    category === "web" ||
+    category === "read_messages" ||
+    category === "read_ai_config" ||
+    category === "memory" ||
+    category === "bot_contact" ||
+    result.afterUntrustedSource ||
+    result.analysis?.network ||
+    result.domain ||
+    options.preflightItems?.some((item) => item.kind === "domain")
+  )
+    add("privacy");
+  // A phone step is not about this computer or its files; the card's title names the phone.
+  if (!concerns.size && category !== "phone_control") {
+    if (category === "run_command") add("computer");
+    else add("files");
+  }
+
+  const undoable =
+    files?.undoable !== false &&
+    result.risk !== "danger" &&
+    category !== "send_out" &&
+    category !== "computer" &&
+    category !== "phone_control" &&
+    result.reason !== PUBLISH_COMMAND_REASON &&
+    result.reason !== ACCOUNT_CLI_WRITE_REASON &&
+    result.reason !== "browser_publish_confirmation" &&
+    result.reason !== "paid_generation_confirmation" &&
+    result.reason !== "video_generation_confirmation" &&
+    result.reason !== "outside_sandbox_once" &&
+    result.reason !== "outside_sandbox_tls" &&
+    result.reason !== "sandbox_outside_command" &&
+    result.reason !== "docker_access" &&
+    // No snapshot covers what a program does elsewhere on this computer.
+    !(category === "run_command" && windowsDirect(result));
+
+  const recommended: ApprovalPlainSummary["recommended"] =
+    result.afterUntrustedSource && result.risk === "danger"
+      ? "deny"
+      : result.risk === "danger" ||
+          result.afterUntrustedSource ||
+          !result.canRemember ||
+          result.reason === PUBLISH_COMMAND_REASON ||
+          result.reason === ACCOUNT_CLI_WRITE_REASON
+        ? "allow_once"
+        : "allow";
+
+  let targetLabel = files?.target ?? options.step ?? describePublishTarget(result, redactor);
+  if (targetLabel) {
+    // The headline already says what happens.
+  } else if (result.domain) {
+    const site = describeWebsite(result.domain);
+    const domain = redactor.redact(result.domain);
+    targetLabel = {
+      zh: `${domain} — ${site.zh}`.slice(0, 300),
+      en: `${domain} — ${site.en}`.slice(0, 300),
+    };
+  } else if (result.analysis?.commands.length) {
+    targetLabel = describeCommandSequence(result.analysis.commands);
+  } else if (category === "run_command" && windowsDirect(result)) {
+    targetLabel = describeWindowsCommand(call.input.command, redactor);
+  } else if (result.path?.path) {
+    const leaf = auditLeaf(result.path.path, redactor).slice(0, 300);
+    if (leaf) targetLabel = { zh: leaf, en: leaf };
+  }
+
+  let dataExposure: ApprovalPlainSummary["dataExposure"];
+  if (result.afterUntrustedSource) {
+    const source = redactor.redact(result.afterUntrustedSource).slice(0, 120);
+    dataExposure = {
+      zh: `此请求紧接在读取外部内容（${source}）之后，请确认它确实来自你的意图。`,
+      en: `Requested right after reading external content (${source}); verify this matches what you asked for.`,
+    };
+  } else if (result.reason === USER_GLOBAL_REGISTRY_REASON && result.userGlobalRegistry) {
+    const host = redactor.redact(result.userGlobalRegistry.host).slice(0, 120);
+    dataExposure = {
+      zh: `将连接你本机全局配置中的私有软件源 ${host} 下载依赖。`,
+      en: `Connects to your globally configured private registry ${host} to download packages.`,
+    };
+  } else if (
+    result.facts.some((fact) => fact.kind === "warning" && fact.value === "wsl_native_network")
+  ) {
+    dataExposure = {
+      zh: "WSL 隔离里的网络代理暂时无法连通，这条命令将改在 Windows 中直接运行，没有命令沙箱。",
+      en: "The WSL sandbox network proxy could not be reached, so this command will run directly in Windows without a sandbox.",
+    };
+  } else if (
+    result.facts.some((fact) => fact.kind === "warning" && fact.value === "wsl_native_background")
+  ) {
+    dataExposure = {
+      zh: "WSL 隔离暂不支持后台命令，这条命令将改在 Windows 中直接运行，没有命令沙箱。",
+      en: "WSL isolation does not support background commands yet, so this command will run directly in Windows without a sandbox.",
+    };
+  } else if (files?.exposure) {
+    dataExposure = files.exposure;
+  } else if (result.reason === "outside_sandbox_tls") {
+    dataExposure = {
+      zh: "这个工具在沙箱里联不上网（Windows 的限制），要在沙箱外运行这一条吗？",
+      en: "This tool can’t connect to the internet inside the sandbox (a Windows limit). Run this one outside the sandbox?",
+    };
+  } else if (result.reason === PUBLISH_COMMAND_REASON) {
+    dataExposure = {
+      zh: "会将本地改动推送、发布或上传到外部服务，操作不可撤回。",
+      en: "Pushes, publishes, or uploads local changes to an external service; this cannot be undone.",
+    };
+  } else if (result.reason === ACCOUNT_CLI_READ_REASON) {
+    dataExposure = {
+      zh: "使用你本机已登录的命令行账号只读查看信息，不会修改远端数据。",
+      en: "Uses your signed-in CLI account for read-only inspection without modifying remote data.",
+    };
+  } else if (result.reason === ACCOUNT_CLI_WRITE_REASON) {
+    dataExposure = {
+      zh: "使用你本机已登录的命令行账号执行修改或对外操作。",
+      en: "Uses your signed-in CLI account to make changes or perform outward actions.",
+    };
+  } else if (result.reason === DOCKER_PROJECT_SAFE_REASON) {
+    dataExposure = {
+      zh: "容器仅访问当前项目文件夹，不挂载宿主系统目录或特权设备。",
+      en: "Container access is confined to this project folder without host mounts or privileged mode.",
+    };
+  } else if (category === "send_out") {
+    dataExposure = {
+      zh: "会将内容发送到外部对象，发出后无法撤回。",
+      en: "Sends content to an external recipient and cannot be undone once sent.",
+    };
+  } else if (result.domain) {
+    const host = redactor.redact(result.domain).slice(0, 120);
+    dataExposure = {
+      zh: `将向网站 ${host} 发起网络请求。`,
+      en: `Makes a network request to ${host}.`,
+    };
+  } else if (options.why) dataExposure = options.why;
+
+  // An ordinary phone step's card is about what each answer covers; "denied means not done" is noise.
+  const ordinaryPhone = category === "phone_control" && result.risk !== "danger";
+  const denyImpact: ApprovalPlainSummary["denyImpact"] = options.preflightItems?.length
+    ? {
+        zh: "拒绝后不会提前开放这些权限；需要时每一步仍会单独向你确认。",
+        en: "Denying skips upfront approval; each step will still ask individually when needed.",
+      }
+    : {
+        zh: "拒绝后不会执行这一步，Bot 会停下来或尝试其他办法。",
+        en: "Denying skips this step; the Bot will pause or try another approach.",
+      };
+
+  return {
+    concerns: [...concerns],
+    undoable,
+    recommended,
+    ...(targetLabel ? { targetLabel } : {}),
+    ...(dataExposure ? { dataExposure } : {}),
+    ...(ordinaryPhone ? {} : { denyImpact }),
+  };
 }

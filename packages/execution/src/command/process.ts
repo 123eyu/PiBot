@@ -308,7 +308,8 @@ export async function executeProcess(options: {
       }
       terminate();
     };
-    startupTimer = setTimeout(failHost, 20_000);
+    // Windows sandbox hosts run a behavioral WFP verify inside initialize() before ready.
+    startupTimer = setTimeout(failHost, options.platform === "win32" ? 30_000 : 20_000);
     status.on("data", (chunk: Buffer) => {
       buffer += chunk.toString("utf8");
       // Limits apply per line and per protocol phase: one chunk may carry `ready` and the long
@@ -320,7 +321,7 @@ export async function executeProcess(options: {
         const line = buffer.slice(0, end);
         buffer = buffer.slice(end + 1);
         if (line.length > limit()) return failHost();
-        if (/^exited (?:null|[0-9]{1,3})$/.test(line) && hostReady && !commandExited) {
+        if (/^exited (?:null|-?[0-9]{1,10})$/.test(line) && hostReady && !commandExited) {
           recordExit(line === "exited null" ? null : Number(line.slice(7)));
         } else if (line.startsWith("violations ") && hostReady && !hostViolations) {
           hostViolations = parseHostViolations(line.slice(11));

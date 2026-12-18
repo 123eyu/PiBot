@@ -1,114 +1,354 @@
 .dialog {
-  width: min(960px, calc(100vw - 48px), calc((100dvh - 48px) * 24 / 17));
-  height: min(680px, calc(100dvh - 48px), calc((100vw - 48px) * 17 / 24));
+  position: fixed;
+  /* Account for the Windows/Linux title strip so height: 100% never pushes the bottom footer off screen. */
+  inset: var(--titlebar-height, 0px) 0 0 0;
+  width: 100%;
+  height: calc(100% - var(--titlebar-height, 0px));
   max-width: none;
   max-height: none;
+  margin: 0;
+  border: 0;
   padding: 0;
-  border: 1px solid var(--b2);
-  border-radius: 18px;
-  box-sizing: border-box;
   background: var(--bg);
   color: var(--text);
-  box-shadow: var(--shadow);
   overflow: hidden;
-  animation: enter 150ms ease-out;
+  --settings-origin-x: 24px;
+  --settings-origin-y: calc(100% - 24px);
+  animation: enter var(--dur-scene) var(--ease-out);
   -webkit-app-region: no-drag;
 }
 .dialog::backdrop {
   background: var(--overlay);
-  animation: fade-in 150ms ease-out;
+  backdrop-filter: blur(3px);
+  animation: fade-in var(--dur-scene) var(--ease-out);
 }
 .dialog[data-closing] {
-  animation: leave 150ms ease-in forwards;
+  animation: leave var(--dur-scene-out) var(--ease-in) forwards;
 }
 .dialog[data-closing]::backdrop {
-  animation: fade-out 150ms ease-in forwards;
+  animation: fade-out var(--dur-scene-out) var(--ease-in) forwards;
 }
-.navTitle {
-  padding: 0 12px 18px;
-  font-size: 14px;
+.root {
+  height: 100%;
+  display: grid;
+  grid-template-columns: clamp(224px, 23vw, 260px) minmax(0, 1fr);
+  font-size: var(--font-size-body);
+  line-height: 1.5;
 }
-/* The title receives initial focus for context; interactive controls retain their focus rings. */
-.heading:focus {
+.sidebar {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--title-strip, 32px) 12px 14px;
+  background: var(--side);
+  border-inline-end: 1px solid var(--b1);
+}
+/* On Windows/Linux the dialog already starts below the title strip, so avoid double top inset. */
+:global(:root[data-title-strip]) .sidebar {
+  padding-top: 14px;
+}
+.return.return {
+  justify-content: flex-start;
+  color: var(--text2);
+  min-height: 34px;
+  padding-inline: 8px;
+  border-radius: var(--radius-row);
+}
+.sidebar kbd {
+  padding: 0 4px;
+  border: 1px solid var(--b2);
+  border-radius: 5px;
+  color: var(--text2);
+  font: var(--font-size-small) var(--font-mono);
+  flex: none;
+}
+.nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.groups,
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.groups {
+  margin: 0;
+  min-inline-size: 0;
+  border: 0;
+  padding: 2px;
+  gap: 12px;
+}
+.group > p {
+  margin: 1px 8px 4px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.navItem.navItem {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 10px;
+  min-height: 36px;
+  padding: 5px 8px;
+  border-radius: var(--radius-row);
+  text-align: left;
+  animation: nav-in var(--dur-base) var(--ease-out) backwards;
+}
+.navItem:nth-of-type(2) {
+  animation-delay: var(--dur-stagger-min);
+}
+.navItem:nth-of-type(n + 3) {
+  animation-delay: var(--dur-stagger-max);
+}
+.navItem.navItem[aria-current] {
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow-soft);
+  font-weight: 700;
+}
+.navItem.navItem:focus-visible {
+  outline-offset: -2px;
+}
+/* A long name takes a second line in a narrow window instead of losing its end. */
+.navItem > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.3;
+}
+.sidebarFooter {
+  flex: none;
+  padding: 8px;
+  margin-block-start: auto;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  overflow-wrap: anywhere;
+}
+.main {
+  position: relative;
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+}
+.savedToast {
+  position: fixed;
+  top: calc(var(--titlebar-height, 0px) + 16px);
+  right: 22px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--ok);
+  box-shadow: var(--shadow-soft);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  pointer-events: none;
+  animation: page-in var(--dur-quick) var(--ease-out);
+}
+.content {
+  max-width: 720px;
+  margin-inline: auto;
+  padding: calc(var(--title-strip, 32px) + 12px) 22px 32px;
+}
+.header {
+  margin-block-end: 14px;
+}
+.header h1 {
+  font-size: var(--font-size-page-title);
+  margin: 0;
+}
+.header p {
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+  margin: 4px 0 0;
+}
+.content:has(.page:not([hidden]) [data-settings-subpage]:not([hidden])) .header {
+  display: none;
+}
+.page:not([hidden]) {
+  animation: page-in var(--dur-base) var(--ease-out) backwards;
+}
+.dialog:not([data-closing]) .content {
+  animation: fade-in var(--dur-base) var(--ease-out) var(--dur-small) backwards;
+}
+.page [data-settings-subpage] {
+  animation: push-in var(--dur-move) var(--ease-out);
+}
+.page [data-settings-subpage]:focus {
   outline: none;
+}
+.search {
+  position: relative;
+}
+.searchInput {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+  padding: 6px 8px;
+  background: var(--card);
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-row);
+  color: var(--text2);
+}
+.searchInput:focus-within {
+  outline: 2px solid var(--accent);
+}
+.searchInput input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  outline: none;
+  font: inherit;
+}
+.searchInput svg {
+  flex: none;
+}
+.results {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: calc(100% + 4px);
+  z-index: 2;
+  width: max(100%, 240px);
+  max-height: min(55dvh, 360px);
+  overflow: auto;
+  padding: 4px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-row);
+}
+.results [role="option"],
+.results p {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  text-align: start;
+  padding: 6px 8px;
+  font: inherit;
+  border-radius: var(--radius-row);
+}
+.results [role="option"] {
+  cursor: pointer;
+}
+.results [role="option"]:hover,
+.results [aria-selected="true"] {
+  background: var(--hover);
+}
+.results [role="option"] span + span {
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.dialog [data-settings-highlight] {
+  animation: highlight var(--dur-upgrade) var(--ease-out) 2;
+}
+.dialog .unsaved {
+  position: absolute;
+  z-index: 3;
+  inset-inline: max(16px, 25%);
+  inset-block-end: 16px;
+  box-shadow: var(--shadow);
 }
 @keyframes enter {
   from {
-    opacity: 0;
-    transform: scale(0.98);
+    clip-path: circle(0 at var(--settings-origin-x) var(--settings-origin-y));
   }
   to {
-    opacity: 1;
-    transform: none;
+    clip-path: circle(150vmax at var(--settings-origin-x) var(--settings-origin-y));
   }
 }
 @keyframes leave {
   from {
-    opacity: 1;
-    transform: none;
+    clip-path: circle(150vmax at var(--settings-origin-x) var(--settings-origin-y));
   }
   to {
-    opacity: 0;
-    transform: scale(0.98);
+    clip-path: circle(0 at var(--settings-origin-x) var(--settings-origin-y));
   }
 }
 @keyframes fade-in {
   from {
     opacity: 0;
   }
-  to {
-    opacity: 1;
-  }
 }
 @keyframes fade-out {
-  from {
-    opacity: 1;
-  }
   to {
     opacity: 0;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .dialog,
-  .dialog::backdrop,
-  .dialog[data-closing],
-  .dialog[data-closing]::backdrop {
-    animation: none;
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--move-menu));
+  }
+}
+@keyframes push-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--move-page));
+  }
+}
+@keyframes nav-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--move-menu));
+  }
+}
+@keyframes highlight {
+  25% {
+    box-shadow: 0 0 0 2px var(--accent);
   }
 }
 @media (max-width: 640px) {
-  .navTitle {
-    padding-bottom: 0;
+  .root {
+    grid-template-columns: minmax(120px, 29vw) minmax(0, 1fr);
+  }
+  .sidebar {
+    padding-inline: 6px;
+  }
+  .content {
+    padding-inline: 12px;
+  }
+  .searchInput kbd {
+    display: none;
+  }
+  .dialog .unsaved {
+    inset-inline: 16px;
   }
 }
-
-/* Lively settings dialog: coloured marks in the nav, the page colour washes the header. */
-.dialog {
-  box-shadow: 0 30px 80px -20px var(--overlay);
-}
-.navItem.navItem {
-  gap: 10px;
-  min-height: 38px;
-  border-radius: 11px;
-}
-.navItem.navItem[aria-current] {
-  background: color-mix(in srgb, var(--page-c) 14%, transparent);
-  color: var(--accent-ink);
-}
-.lively {
-  background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--page-c) 12%, transparent),
-      transparent 200px
-    )
-    no-repeat;
-}
-.lively > header {
-  border-bottom: 0;
-}
-/* Page lead: one quiet line under the page title. */
-.lead {
-  margin: -6px 0 18px;
-  color: var(--text2);
-  font-size: 13px;
+@media (prefers-reduced-motion: reduce) {
+  .savedToast {
+    animation: none;
+  }
+  .dialog,
+  .dialog::backdrop,
+  .navItem.navItem,
+  .dialog:not([data-closing]) .content,
+  .page:not([hidden]),
+  .page [data-settings-subpage] {
+    animation: fade-in var(--dur-reduced-motion) ease;
+  }
+  .dialog[data-closing],
+  .dialog[data-closing]::backdrop {
+    animation: fade-out var(--dur-reduced-motion) ease forwards;
+  }
+  .dialog [data-settings-highlight] {
+    animation: none;
+    outline: 2px solid var(--accent);
+  }
 }

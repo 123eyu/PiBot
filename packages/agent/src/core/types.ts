@@ -466,6 +466,7 @@ export interface LocalToolResult {
     stopped?: boolean;
     durationMs?: number;
     logPath?: string;
+    isolated?: boolean;
     backgroundWaiting?: boolean;
     backgroundJobId?: string;
     backgroundStatus?: "running" | "exited" | "stopped" | "failed";
@@ -593,6 +594,8 @@ export interface BotSession {
   ): Promise<boolean>;
   /** Moves a still-queued addition between steer and follow-up; false when it is too late. */
   switchAddition?(id: string, mode: "steer" | "followUp"): Promise<boolean>;
+  /** Removes a still-queued addition before the run takes it; false when it is too late. */
+  cancelAddition?(id: string): Promise<boolean>;
   abort(): Promise<void>;
   /** Idle certification without aborting: a rejected abort does not mean the SDK still runs. */
   waitForIdle?(): Promise<void>;

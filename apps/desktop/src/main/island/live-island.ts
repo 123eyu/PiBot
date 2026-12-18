@@ -11,11 +11,23 @@ import {
   type Settings,
   type UiNavigation,
 } from "@pibot/protocol";
-import { type IslandPresentation, liveIslandSupport } from "../../shared/live-island.ts";
-import { writeIslandPosition } from "./island-state.ts";
+import { formatShortcut } from "@pibot/ui";
+import {
+  type IslandAction,
+  type IslandPresentation,
+  liveIslandSupport,
+} from "../../shared/live-island.ts";
+import { islandState, writeIslandPosition } from "./island-state.ts";
 import { createIslandWindow } from "./island-window.ts";
 
 type Translate = ReturnType<typeof createTranslator>;
+const FEEDBACK_MS = 1_800;
+const HANDOFF_PERMISSION_PANES: Partial<Record<string, "accessibility" | "screen">> = {
+  accessibility: "accessibility",
+  screen_recording: "screen",
+  screen_recording_not_effective: "screen",
+};
+const WINDOW_BRING_MESSAGES = new Set(["window_minimized", "window_other_space", "window_covered"]);
 
 function compactApprovalTitle(title: string, botName: string) {
   // The card can prefix the request with a routine name. The island already labels its Bot.
@@ -29,11 +41,14 @@ function compactApprovalTitle(title: string, botName: string) {
 }
 
 function statusText(item: LiveActivityItem, language: Language, t: Translate) {
+  if (item.islandHandoff) return t("liveIsland.status.handoff");
   const title = item.localizedTitle ? pickLocalized(item.localizedTitle, language) : item.title;
   if (item.kind === "waiting")
-    return title
-      ? t("liveIsland.status.waitingNamed", { title: compactApprovalTitle(title, item.botName) })
-      : t("liveIsland.status.waiting");
+    return item.islandApproval
+      ? t("liveIsland.status.waiting")
+      : title
+        ? t("liveIsland.status.waitingNamed", { title: compactApprovalTitle(title, item.botName) })
+        : t("liveIsland.status.waiting");
   if (item.step) {
     const [tool = "unknown_tool"] = item.step.split(": ", 1);
     return activeToolLabel(tool, toolTarget(tool, item.step), t);
@@ -44,13 +59,85 @@ function statusText(item: LiveActivityItem, language: Language, t: Translate) {
   return title ?? t(item.kind === "group" ? "liveIsland.status.group" : "liveIsland.status.chat");
 }
 
+function cardForItem(
+  item: LiveActivityItem,
+  language: Language,
+  t: Translate,
+): IslandPresentation["view"]["items"][number]["card"] {
+  if (item.islandApproval) {
+    const info = item.islandApproval;
+    const rawTitle = item.localizedTitle
+      ? pickLocalized(item.localizedTitle, language)
+      : (item.title ?? t("liveIsland.status.waiting"));
+    const title = compactApprovalTitle(rawTitle, item.botName);
+    const summary = info.localizedSummary
+      ? pickLocalized(info.localizedSummary, language)
+      : info.summary;
+    const startedAt = Math.max(0, Date.parse(item.startedAt) || Date.now());
+    const expiresAt = Math.max(Date.now(), Date.parse(info.expiresAt) || Date.now() + 600_000);
+    const reviewOnly = info.kind === "review";
+    return {
+      cardType: "approval",
+      approvalId: info.approvalId,
+      kind: info.kind,
+      ...(info.highRisk ? { highRisk: true } : {}),
+      title,
+      ...(summary ? { summary } : {}),
+      ...(reviewOnly
+        ? {
+            reviewNote: t(
+              info.highRisk ? "liveIsland.reviewHighRiskNote" : "liveIsland.reviewNote",
+            ),
+            reviewLabel: t("liveIsland.reviewInWindow"),
+          }
+        : {
+            allowLabel: t("liveIsland.allow"),
+          }),
+      ...(info.reviewedDigest ? { reviewedDigest: info.reviewedDigest } : {}),
+      expiresAt,
+      durationMs: Math.max(1_000, expiresAt - startedAt),
+      openLabel: t("liveIsland.viewInChat"),
+      denyLabel: t("liveIsland.deny"),
+    };
+  }
+  if (item.islandHandoff) {
+    const handoff = item.islandHandoff;
+    const pane = HANDOFF_PERMISSION_PANES[handoff.message];
+    const startedAt = Math.max(0, Date.parse(item.startedAt) || Date.now());
+    const expiresAt = Math.max(Date.now(), Date.parse(handoff.expiresAt) || Date.now() + 600_000);
+    const vars = { app: handoff.appName, name: item.botName };
+    const title = pane
+      ? t("computerHandoff.titleBot", vars)
+      : t(`computerHandoff.islandTitle.${handoff.message}` as Parameters<Translate>[0], vars);
+    const body = pane
+      ? t(
+          `computerHandoff.subtitle.${handoff.message}.${handoff.platform}` as Parameters<Translate>[0],
+          vars,
+        )
+      : t(`computerHandoff.islandBody.${handoff.message}` as Parameters<Translate>[0], vars);
+    const canBring = WINDOW_BRING_MESSAGES.has(handoff.message) && handoff.platform !== "linux";
+    return {
+      cardType: "handoff",
+      id: handoff.id,
+      title,
+      body,
+      expiresAt,
+      durationMs: Math.max(1_000, expiresAt - startedAt),
+      openLabel: t("liveIsland.openChat"),
+      declineLabel: t("liveIsland.decline"),
+      primaryLabel: t(canBring ? "liveIsland.bringContinue" : "liveIsland.continue"),
+      ...(pane ? { settingsPane: pane, settingsLabel: t("liveIsland.openSettings") } : {}),
+    };
+  }
+  return undefined;
+}
+
 /**
  * Decides when the live island shows and what it says. Inputs arrive from the brain (busy Bots,
  * settings), the GUI (whether the Pi Bot window is in front) and the computer-use guard (which
  * takes top priority in the island with a 60% opacity floor and remains visible even if the user
- * turned the live island off). The brain owner can keep a window of its own while the GUI is
- * closed. Wayland cannot pin windows at the top, so normal live-island activity stays off there
- * while active computer-use still degrades to an unpinned safety control bar.
+ * turned the live island off). Simple confirmations and handoffs answer directly through the
+ * brain's audited RPCs.
  */
 export function createLiveIsland(options: {
   dataDir?: string;
@@ -60,10 +147,23 @@ export function createLiveIsland(options: {
   env: Readonly<Record<string, string | undefined>>;
   /** Bring the main window forward and open this place. */
   open(target: UiNavigation): void | Promise<void>;
+  /** Audited one-time simple approval answer (`approvals.resolve`, remember: false). */
+  resolveApproval?(approvalId: string, decision: "allow" | "deny"): Promise<void>;
+  /** Audited simple send/calendar draft answer (`drafts.resolve`). */
+  resolveDraft?(
+    approvalId: string,
+    action: "send" | "discard",
+    reviewedDigest?: string,
+  ): Promise<void>;
+  /** Audited computer handoff answer (`computer.handoff.resolve`). */
+  resolveHandoff?(id: string, action: "continue" | "decline"): Promise<void>;
+  /** Opens the system settings pane for a permission handoff (`computer.openSystemSettings`). */
+  openComputerSettings?(pane: "accessibility" | "screen"): Promise<void>;
 }) {
   const support = liveIslandSupport(options.platform, options.env);
   if (support !== "supported")
     options.logger.info(JSON.stringify({ module: "live-island", event: "unsupported", support }));
+  const persisted = options.dataDir ? islandState(options.dataDir, options.logger) : undefined;
   let window: ReturnType<typeof createIslandWindow> | undefined;
   let items: LiveActivityItem[] = [];
   let settings: Settings | undefined;
@@ -76,7 +176,98 @@ export function createLiveIsland(options: {
   let disposed = false;
   let shown: LiveActivityItem[] = [];
   let reported: string | undefined;
+  let computerTipDismissed = persisted?.computerTipShown === true;
+  let feedback: { text: string; tone: "ok" | "neutral" | "error" } | undefined;
+  let feedbackTimer: ReturnType<typeof setTimeout> | undefined;
   const target = (key: string) => shown.find((entry) => entry.key === key)?.target;
+
+  const showFeedback = (text: string, tone: "ok" | "neutral" | "error") => {
+    if (disposed) return;
+    if (feedbackTimer) clearTimeout(feedbackTimer);
+    feedback = { text, tone };
+    render();
+    feedbackTimer = setTimeout(() => {
+      feedback = undefined;
+      feedbackTimer = undefined;
+      render();
+    }, FEEDBACK_MS);
+  };
+
+  const handleIslandAction = (
+    action: Exclude<IslandAction, { kind: "size" | "drag" | "guard" | "open" | "focus" }>,
+  ) => {
+    const t = createTranslator(language);
+    if (action.kind === "dismissTip") {
+      computerTipDismissed = true;
+      persisted?.markComputerTipShown();
+      render();
+      return;
+    }
+    if (action.kind === "guardOpen") {
+      if (action.destination === "log") {
+        void Promise.resolve(options.open({ view: "audit", botId: action.botId })).catch(() => {});
+        return;
+      }
+      const row = guardState?.rows.find((entry) => entry.botId === action.botId);
+      const nav: UiNavigation = row?.target ?? { view: "new-chat", botId: action.botId };
+      void Promise.resolve(options.open(nav)).catch(() => {});
+      return;
+    }
+    if (action.kind === "approval") {
+      const work =
+        action.approvalKind === "calendar" || action.approvalKind === "draft"
+          ? options.resolveDraft?.(
+              action.approvalId,
+              action.decision === "allow" ? "send" : "discard",
+              action.reviewedDigest,
+            )
+          : options.resolveApproval?.(action.approvalId, action.decision);
+      if (!work) {
+        const nav = shown.find(
+          (entry) => entry.islandApproval?.approvalId === action.approvalId,
+        )?.target;
+        if (nav) void Promise.resolve(options.open(nav)).catch(() => {});
+        return;
+      }
+      void work.then(
+        () =>
+          showFeedback(
+            t(
+              action.decision === "allow"
+                ? "liveIsland.allowedFeedback"
+                : "liveIsland.deniedFeedback",
+            ),
+            action.decision === "allow" ? "ok" : "neutral",
+          ),
+        () => showFeedback(t("liveIsland.actionFailed"), "error"),
+      );
+      return;
+    }
+    if (action.kind === "handoff") {
+      if (action.action === "settings" && action.pane) {
+        void options.openComputerSettings?.(action.pane).catch(() => {
+          showFeedback(t("liveIsland.actionFailed"), "error");
+        });
+        return;
+      }
+      if (action.action === "continue" || action.action === "decline") {
+        const work = options.resolveHandoff?.(action.id, action.action);
+        if (!work) return;
+        void work.then(
+          () =>
+            showFeedback(
+              t(
+                action.action === "continue"
+                  ? "liveIsland.continuedFeedback"
+                  : "liveIsland.declinedFeedback",
+              ),
+              action.action === "continue" ? "ok" : "neutral",
+            ),
+          () => showFeedback(t("liveIsland.actionFailed"), "error"),
+        );
+      }
+    }
+  };
 
   const ensureWindow = () => {
     window ??= createIslandWindow({
@@ -88,21 +279,26 @@ export function createLiveIsland(options: {
         if (navigation) return options.open(navigation);
       },
       onGuardAction: (action) => guardAction?.(action),
+      onIslandAction: handleIslandAction,
     });
     return window;
   };
 
   const toIslandItems = (list: LiveActivityItem[], t: Translate) =>
-    list.map((item) => ({
-      key: item.key,
-      name: item.botName,
-      text: statusText(item, language, t),
-      ...(item.runnerName ? { runner: t("liveIsland.onRunner", { name: item.runnerName }) } : {}),
-      open: t("liveIsland.open", { bot: item.botName }),
-      avatar: item.avatar,
-      startedAt: Math.max(0, Date.parse(item.startedAt) || 0),
-      ...(item.kind === "waiting" ? { waiting: true } : {}),
-    }));
+    list.map((item) => {
+      const card = cardForItem(item, language, t);
+      return {
+        key: item.key,
+        name: item.botName,
+        text: statusText(item, language, t),
+        ...(item.runnerName ? { runner: t("liveIsland.onRunner", { name: item.runnerName }) } : {}),
+        open: t("liveIsland.open", { bot: item.botName }),
+        avatar: item.avatar,
+        startedAt: Math.max(0, Date.parse(item.startedAt) || 0),
+        ...(item.kind === "waiting" ? { waiting: true } : {}),
+        ...(card ? { card } : {}),
+      };
+    });
 
   const labels = (t: Translate): IslandPresentation["view"]["labels"] => ({
     previous: t("liveIsland.previous"),
@@ -110,10 +306,67 @@ export function createLiveIsland(options: {
     // Templates: the window fills in the count, summary and running time itself.
     working: t("liveIsland.working"),
     othersWorking: t("liveIsland.othersWorking"),
+    expand: t("liveIsland.expand"),
     cycle: t("liveIsland.cycle"),
     seconds: t("liveIsland.seconds"),
     minutes: t("liveIsland.minutes"),
     hours: t("liveIsland.hours"),
+  });
+
+  const computerTip = (t: Translate): IslandPresentation["view"]["computerTip"] => {
+    if (computerTipDismissed) return undefined;
+    const shortcut = formatShortcut(
+      {
+        key: ".",
+        control: true,
+        alt: true,
+        mod: options.platform === "darwin",
+        shift: options.platform !== "darwin",
+      },
+      options.platform,
+    );
+    const full = t("liveIsland.computerTip", { key: "{key}" });
+    const [before = "", after = ""] = full.split("{key}");
+    return {
+      before: before.trim(),
+      shortcut,
+      after: after.trim(),
+      gotIt: t("liveIsland.gotIt"),
+    };
+  };
+
+  const toIslandGuard = (guard: GuardRenderState): IslandPresentation["view"]["guard"] => ({
+    labels: guard.labels,
+    rows: guard.rows.map((row) => ({
+      botId: row.botId,
+      botName: row.botName,
+      avatar: row.avatar,
+      ...(row.color ? { color: row.color } : {}),
+      mode: row.mode,
+      text: row.text,
+      ...(row.resumeLabel ? { resumeLabel: row.resumeLabel } : {}),
+      ...(row.pausedAt ? { pausedAt: row.pausedAt } : {}),
+      hasTarget: !!row.target,
+      canPause: row.canPause,
+      canResume: row.canResume,
+      showEscHint: row.showEscHint,
+      ...(row.showBackgroundHint ? { showBackgroundHint: true } : {}),
+      confirm: row.confirm
+        ? {
+            requestId: row.confirm.requestId,
+            text: row.confirm.text,
+            ...(row.confirm.detail ? { detail: row.confirm.detail } : {}),
+            ...(row.confirm.allowLabel ? { allowLabel: row.confirm.allowLabel } : {}),
+            ...(row.confirm.expiresAt
+              ? {
+                  expiresAt: Math.max(Date.now(), Date.parse(row.confirm.expiresAt) || Date.now()),
+                  durationMs: 600_000,
+                }
+              : {}),
+            ...(row.confirm.skipAppLabel ? { skipAppLabel: row.confirm.skipAppLabel } : {}),
+          }
+        : null,
+    })),
   });
 
   const render = () => {
@@ -140,6 +393,9 @@ export function createLiveIsland(options: {
       const opacity = islandEnabled
         ? Math.max(MIN_COMPUTER_USE_ISLAND_OPACITY, configuredOpacity)
         : DEFAULT_LIVE_ISLAND_OPACITY;
+      const hasConfirm = activeGuard.rows.some((row) => !!row.confirm);
+      const isDoneOnly = activeGuard.rows.every((row) => row.mode === "done");
+      const tip = !hasConfirm && !isDoneOnly ? computerTip(t) : undefined;
       const presentation: IslandPresentation = {
         title: guardTitle ?? t("liveIsland.windowTitle"),
         view: {
@@ -147,7 +403,8 @@ export function createLiveIsland(options: {
           opacity,
           labels: labels(t),
           items: toIslandItems(otherItems, t),
-          guard: activeGuard,
+          guard: toIslandGuard(activeGuard),
+          ...(tip ? { computerTip: tip } : {}),
         },
       };
       if (reported !== "computer_guard" && options.platform === "win32")
@@ -172,7 +429,7 @@ export function createLiveIsland(options: {
       ? "settings_pending"
       : settings.liveIsland === false
         ? "disabled"
-        : !shown.length
+        : !shown.length && !feedback
           ? "activity_filtered"
           : foreground
             ? "gui_focused"
@@ -200,6 +457,7 @@ export function createLiveIsland(options: {
         opacity: settings?.liveIslandOpacity ?? DEFAULT_LIVE_ISLAND_OPACITY,
         labels: labels(t),
         items: toIslandItems(shown, t),
+        ...(feedback ? { feedback } : {}),
       },
     };
     ensureWindow().show(presentation, "normal");
@@ -255,6 +513,9 @@ export function createLiveIsland(options: {
     },
     dispose() {
       disposed = true;
+      if (feedbackTimer) clearTimeout(feedbackTimer);
+      feedbackTimer = undefined;
+      feedback = undefined;
       guardState = undefined;
       guardAction = undefined;
       window?.destroy();

@@ -32,12 +32,13 @@ export function ToolCallRow({
   messageId,
   runId,
   botId,
-  step,
   target,
   computerReason,
   paths = {},
   current = false,
   forceOpen = false,
+  interceptApproval = false,
+  waitingMs = 0,
   focusOpen = false,
   expanded,
   onExpandedChange,
@@ -49,12 +50,13 @@ export function ToolCallRow({
   messageId: string;
   runId: string;
   botId: string;
-  step: number;
   target?: string;
   computerReason?: string;
   paths?: ToolPaths;
   current?: boolean;
   forceOpen?: boolean;
+  interceptApproval?: boolean;
+  waitingMs?: number;
   focusOpen?: boolean;
   expanded: boolean;
   onExpandedChange(value: boolean): void;
@@ -70,6 +72,16 @@ export function ToolCallRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const contentId = useId();
+  const running = current && tool.status === "running";
+  const [clock, setClock] = useState(Date.now);
+  const liveStartedAt = useRef(clock);
+  useEffect(() => {
+    if (!running) return;
+    liveStartedAt.current = Date.now();
+    setClock(liveStartedAt.current);
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
   const openDetails = forceOpen || expanded || focusOpen;
   useEffect(() => {
     if (focusOpen && !expanded) onExpandedChange(true);
@@ -136,19 +148,12 @@ export function ToolCallRow({
   const denial = planBlocked ? undefined : toolDenialReason(tool, t);
   const stepTarget = target && !skillUse ? displayToolTarget(tool.tool, target, paths) : undefined;
   const action = skillUse ?? t(toolNameKey(tool.tool));
-  const label = t("tool.step", {
-    action: !current
-      ? action
-      : skillUse
-        ? // A running step's live summary is already a whole phrase ("Translating 2 / 59");
-          // wrapping it in "Running …" doubled the verb.
-          tool.status === "running"
-          ? skillUse
-          : t("tool.executing", { action, target: "" })
-        : activeToolLabel(tool.tool, stepTarget, t),
-    target: !current && stepTarget ? ` ${stepTarget}` : "",
-    step,
-  });
+  const label = current
+    ? (skillUse ?? activeToolLabel(tool.tool, stepTarget, t))
+    : [action, stepTarget].filter(Boolean).join(" ");
+  const started =
+    "createdAt" in tool ? Date.parse(tool.createdAt) + waitingMs : liveStartedAt.current;
+  const elapsed = Math.max(0, Math.floor((clock - started) / 1000));
   const statusLabel = planBlocked
     ? t("agentWork.planBlocked")
     : waitingFor === undefined
@@ -167,12 +172,23 @@ export function ToolCallRow({
           );
   const heading = (
     <>
-      <Icon name={planBlocked ? "audit" : toolIcon(tool.tool)} />
+      <Icon
+        name={
+          planBlocked
+            ? "audit"
+            : tool.status === "done"
+              ? "check"
+              : tool.status === "error"
+                ? "close"
+                : toolIcon(tool.tool)
+        }
+      />
       <span className={styles.stepLabel} title={label}>
         {label}
       </span>
       <small className={styles.stepStatus}>
-        {statusLabel}
+        {tool.status !== "done" && statusLabel}
+        {running && Number.isFinite(elapsed) && ` · ${t("receipt.seconds", { count: elapsed })}`}
         {tool.outsideSandbox && (
           <>
             {" "}
@@ -212,11 +228,19 @@ export function ToolCallRow({
       if (version === generation.current) setBusy(false);
     }
   };
+  if (interceptApproval)
+    return (
+      <div data-tool-call-id={tool.toolCallId}>
+        {children}
+        {notice}
+      </div>
+    );
   return (
     <div
       className={`${styles.tool} ${lively.step} ${current ? styles.currentTool : ""}`}
       data-tool-call-id={tool.toolCallId}
       aria-current={current ? "step" : undefined}
+      data-step-status={tool.status}
     >
       {forceOpen ? (
         <div className={styles.stepHeading}>{heading}</div>
@@ -336,8 +360,11 @@ export function ToolCallRow({
         {tool.tool === "read_messages" && output && openDetails && (
           <ReadMessagesSearchStep output={output} />
         )}
-        {command && shownTarget && <pre className={styles.output}>{shownTarget}</pre>}
+        {command && shownTarget && shownTarget !== stepTarget && (
+          <pre className={styles.output}>{shownTarget}</pre>
+        )}
         {command &&
+          (hasLog || !!output) &&
           (preview.loading ? (
             <p role="status">{t("common.loading")}</p>
           ) : preview.error ? (
@@ -348,17 +375,35 @@ export function ToolCallRow({
               </Button>
             </p>
           ) : (
-            <ToolOutput
-              output={output}
-              expanded={openDetails}
-              history={!agent && (!("output" in tool) || !tool.output)}
-              {...(agent ? { note: t("externalAgents.receipt.outputNote", { name: agent }) } : {})}
-            />
+            output && (
+              <ToolOutput
+                output={output}
+                compact
+                expanded={openDetails}
+                history={!agent && (!("output" in tool) || !tool.output)}
+                {...(agent
+                  ? { note: t("externalAgents.receipt.outputNote", { name: agent }) }
+                  : {})}
+              />
+            )
           ))}
         <div className={styles.actions}>
-          {tool.exitCode !== null && <span>{t("tool.exit", { code: tool.exitCode })}</span>}
+          {tool.exitCode !== null && (
+            <span>{t(tool.exitCode === 0 ? "tool.exitSuccess" : "tool.exitFailed")}</span>
+          )}
           {tool.durationMs !== null && (
-            <span>{t("tool.duration", { seconds: (tool.durationMs / 1000).toFixed(1) })}</span>
+            <span>
+              {t("tool.duration", {
+                seconds: (Math.max(0, tool.durationMs - waitingMs) / 1000).toFixed(1),
+              })}
+            </span>
+          )}
+          {waitingMs > 0 && (
+            <span>
+              {t("receipt.waitingTime", {
+                duration: t("receipt.seconds", { count: Math.round(waitingMs / 1000) }),
+              })}
+            </span>
           )}
           {hasLog && (
             <RunLogButton

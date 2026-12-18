@@ -10,7 +10,7 @@ import {
   type LoginApprovalRequest,
 } from "@pibot/credentials-contract/full";
 import { ApprovalExplanation, useRpc, useSettings } from "@pibot/renderer-kit";
-import { Button, IconTile } from "@pibot/ui";
+import { ActionCard, IconTile } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import approvalStyles from "./approval.module.css";
 import styles from "./credentials.module.css";
@@ -36,7 +36,7 @@ function KeyIcon() {
 
 /**
  * First automatic login on a site: "<Bot> wants to log in to <site> as <account>".
- * Buttons: deny / allow once / always allow; "always" remembers this Bot + site (or,
+ * The remember option applies to this Bot and site (or,
  * on a routine card, preauthorizes this routine). Several accounts → the user picks one and
  * nothing can be remembered. Resolves through `credentials.login.resolve` so the pick reaches
  * brain with the answer; the backend's event/read is the only proof of the outcome.
@@ -58,6 +58,7 @@ export function LoginApprovalCard({
     request.accounts.length === 1 ? request.accounts[0]?.id : undefined,
   );
   const [busy, setBusy] = useState<"deny" | "once" | "always">();
+  const [retain, setRetain] = useState(false);
   const [error, setError] = useState(false);
   const [now, setNow] = useState(Date.now);
   const active = useRef(true);
@@ -81,7 +82,6 @@ export function LoginApprovalCard({
   }, [remaining, approval.status, refresh]);
   const isRoutineCard = approval.source === "routine" || approval.source === "trial";
   const routine = approval.source === "routine" && !!approval.canPreauthorize;
-  const preauthorizePrimary = routine && approval.preauthorizeDefault === true;
   const canAlways = !paused && (approval.canRemember || routine) && approval.risk !== "danger";
   const site = credentialSiteLabel(request.site);
   const resolve = async (kind: "deny" | "once" | "always") => {
@@ -110,118 +110,108 @@ export function LoginApprovalCard({
     }
   };
   const disabled = !peer || !!busy || expired;
+  const countdown =
+    remaining > 0 ? (
+      <small role="timer">
+        {t(pauses ? "approval.chatCountdown" : "approval.countdown", {
+          time: approvalCountdown(remaining),
+        })}
+      </small>
+    ) : (
+      <small role="status">{t(paused ? "approval.paused" : "approval.awaitingExpiry")}</small>
+    );
   return (
     <section
       tabIndex={-1}
       id={`approval-${approval.id}`}
-      className={`${approvalStyles.approval} ${inbox ? approvalStyles.inbox : approvalStyles.lively}`}
-      data-tone="violet"
+      data-chat-awaiting="true"
       aria-label={t("credentials.card.label")}
     >
-      <header>
-        <span aria-hidden="true">
-          <KeyIcon />
-        </span>
-        <strong>{approvalText(approval, language).title}</strong>
-      </header>
-      <ApprovalExplanation {...approvalExplanation(approval, t)} />
-      <dl className={approvalStyles.facts}>
-        <div>
-          <dt>{t("credentials.card.site")}</dt>
-          <dd>{site}</dd>
-        </div>
-        {request.accounts.length === 1 && (
-          <div>
-            <dt>{t("credentials.card.account")}</dt>
-            <dd>{request.accounts[0]?.label}</dd>
-          </div>
-        )}
-      </dl>
-      {request.accounts.length > 1 && (
-        <fieldset className={styles.choices}>
-          <legend>{t("credentials.card.choose")}</legend>
-          {request.accounts.map((account) => (
-            <label key={account.id} className={styles.choice}>
+      <ActionCard
+        variant={inbox ? "compact" : "chat"}
+        tone="confirmation"
+        title={approvalText(approval, language).title}
+        icon={<KeyIcon />}
+        headerEnd={countdown}
+        supplementary={
+          canAlways ? (
+            <label className={approvalStyles.check}>
               <input
-                type="radio"
-                name={`login-${approval.id}`}
-                checked={chosen === account.id}
+                type="checkbox"
+                checked={retain}
                 disabled={disabled}
-                onChange={() => setChosen(account.id)}
+                onChange={(event) => setRetain(event.currentTarget.checked)}
               />
-              <IconTile icon="user" tone="blue" size="sm" className={styles.chatTile} />
-              <span>{account.label}</span>
+              {t(routine ? "approval.scope.routine" : "approval.loginRemember")}
             </label>
-          ))}
-          <small className={approvalStyles.note}>{t("credentials.card.multiNote")}</small>
-        </fieldset>
-      )}
-      <p className={styles.cardNote}>
-        <IconTile icon="key" tone="neutral" size="sm" />
-        {t("credentials.card.secretNote")}{" "}
-        {canAlways &&
-          (routine
-            ? t("credentials.card.routineAlwaysHint", { site })
-            : t("credentials.card.alwaysHint", { site }))}
-      </p>
-      <footer>
-        {remaining > 0 && (
-          <small role="timer">
-            {t(pauses ? "approval.chatCountdown" : "approval.countdown", {
-              time: approvalCountdown(remaining),
-            })}
-          </small>
+          ) : undefined
+        }
+        dismiss={{
+          label: t("approval.deny"),
+          loading: busy === "deny",
+          disabled,
+          title: t("credentials.card.deniedHint"),
+          onClick: () => void resolve("deny"),
+        }}
+        alternate={
+          error || expired ? { label: t("common.retry"), onClick: () => void refresh() } : undefined
+        }
+        primary={{
+          label: t("approval.loginAction"),
+          loading: busy === "once" || busy === "always",
+          disabled: disabled || !chosen,
+          onClick: () => void resolve(retain && canAlways ? "always" : "once"),
+        }}
+      >
+        <ApprovalExplanation {...approvalExplanation(approval, t)} />
+        <dl className={approvalStyles.facts}>
+          <div>
+            <dt>{t("credentials.card.site")}</dt>
+            <dd>{site}</dd>
+          </div>
+          {request.accounts.length === 1 && (
+            <div>
+              <dt>{t("credentials.card.account")}</dt>
+              <dd>{request.accounts[0]?.label}</dd>
+            </div>
+          )}
+        </dl>
+        {request.accounts.length > 1 && (
+          <fieldset className={styles.choices}>
+            <legend>{t("credentials.card.choose")}</legend>
+            {request.accounts.map((account) => (
+              <label key={account.id} className={styles.choice}>
+                <input
+                  type="radio"
+                  name={`login-${approval.id}`}
+                  checked={chosen === account.id}
+                  disabled={disabled}
+                  onChange={() => setChosen(account.id)}
+                />
+                <IconTile icon="user" tone="blue" size="sm" className={styles.chatTile} />
+                <span>{account.label}</span>
+              </label>
+            ))}
+            <small className={approvalStyles.note}>{t("credentials.card.multiNote")}</small>
+          </fieldset>
         )}
-        {remaining === 0 && (
-          <p role="status">{t(paused ? "approval.paused" : "approval.awaitingExpiry")}</p>
+        <p className={styles.cardNote}>
+          <IconTile icon="key" tone="neutral" size="sm" />
+          {t("credentials.card.secretNote")}{" "}
+          {canAlways &&
+            (routine
+              ? t("credentials.card.routineAlwaysHint", { site })
+              : t("credentials.card.alwaysHint", { site }))}
+        </p>
+        {isRoutineCard && !routine && approval.nonPreauthorizableReason && (
+          <small>{t(`routines.nonRememberable.${approval.nonPreauthorizableReason}`)}</small>
         )}
         {error && (
           <p role="alert" className={approvalStyles.risk}>
             {t("approval.error")}
           </p>
         )}
-        {isRoutineCard && !routine && approval.nonPreauthorizableReason && (
-          <small>{t(`routines.nonRememberable.${approval.nonPreauthorizableReason}`)}</small>
-        )}
-        <div className={approvalStyles.actions}>
-          <Button
-            variant="secondary"
-            loading={busy === "deny"}
-            disabled={disabled}
-            title={t("credentials.card.deniedHint")}
-            onClick={() => void resolve("deny")}
-          >
-            {t("approval.deny")}
-          </Button>
-          <Button
-            variant={canAlways && (!routine || preauthorizePrimary) ? "secondary" : "primary"}
-            className={
-              canAlways && (!routine || preauthorizePrimary) ? undefined : approvalStyles.allow
-            }
-            loading={busy === "once"}
-            disabled={disabled || !chosen}
-            onClick={() => void resolve("once")}
-          >
-            {t(isRoutineCard ? "routines.allowOnce" : "approval.allowOnce")}
-          </Button>
-          {canAlways && (
-            <Button
-              variant={routine && !preauthorizePrimary ? "secondary" : "primary"}
-              className={routine && !preauthorizePrimary ? undefined : approvalStyles.allow}
-              loading={busy === "always"}
-              disabled={disabled || !chosen}
-              onClick={() => void resolve("always")}
-            >
-              {t(routine ? "routines.allowFuture" : "approval.allowAlways")}
-            </Button>
-          )}
-          {(error || expired) && (
-            <Button variant="ghost" onClick={() => void refresh()}>
-              {t("common.retry")}
-            </Button>
-          )}
-        </div>
-      </footer>
+      </ActionCard>
     </section>
   );
 }

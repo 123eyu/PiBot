@@ -12,16 +12,16 @@ import {
   NavigationContext,
   SettingsBack,
   SettingsEmpty,
-  SettingsFold,
   SettingsHero,
   SettingsLine,
+  SettingsLinkRow,
   SettingsPage,
   SettingsRow,
   SettingsSection,
   useSettings,
 } from "@pibot/renderer-kit";
 import { Button, Chip, IconTile, SegmentedControl, Switch, TextField } from "@pibot/ui";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useId, useState } from "react";
 import { DeviceRow } from "../devices/DeviceRow.tsx";
 import { EndpointCapabilities } from "../devices/EndpointCapabilities.tsx";
 import { OfflineModels } from "../devices/OfflineModels.tsx";
@@ -29,21 +29,25 @@ import { RunnerControl } from "../devices/RunnerControl.tsx";
 import { CopyPairCode } from "../pairing/CopyPairCode.tsx";
 import { Pairing } from "../pairing/Pairing.tsx";
 import { DirectSettings } from "./DirectSettings.tsx";
+import { PhoneControlSettings } from "./PhoneControl.tsx";
 import styles from "./remote.module.css";
 import { StunPrivacy } from "./StunPrivacy.tsx";
 import { useRemoteSettings } from "./use-remote.ts";
+import { ManagedWorkLocation, WorkLocationDialog } from "./WorkLocations.tsx";
 
 const RUNNER_DOWNLOAD = {
   zh: "https://pibot.space/cn/download/",
   en: "https://pibot.space/en/download/",
 } as const;
 
-export function RemoteSettingsPage() {
+export function RemoteSettingsPage({ initialPage }: { initialPage?: "privacy" | "advanced" } = {}) {
   const { t, language } = useSettings();
   const navigation = useContext(NavigationContext);
   const remote = useRemoteSettings();
+  const pairingAnchor = useId();
   const [draft, setDraft] = useState<RemoteSettings>();
   const [selectedId, setSelectedId] = useState<string>();
+  const [page, setPage] = useState(initialPage);
   const [addMenu, setAddMenu] = useState(false);
   const [runnerInput, setRunnerInput] = useState(false);
   const runnerPair = remote.pair?.kind === "runner" ? remote.pair : undefined;
@@ -68,6 +72,7 @@ export function RemoteSettingsPage() {
             : undefined;
   const [runnerCode, setRunnerCode] = useState("");
   const [runnerDialog, setRunnerDialog] = useState(false);
+  const [locationDialog, setLocationDialog] = useState(false);
   const [relayEdited, setRelayEdited] = useState(false);
   useEffect(() => {
     if (!runnerDialog || remote.pair?.status !== "paired") return;
@@ -170,6 +175,7 @@ export function RemoteSettingsPage() {
     return t(isDirect ? "remote.latency.direct" : "remote.latency.relay", { ms });
   };
   const deviceRow = (device: Device) => {
+    if (device.workLocation) return <ManagedWorkLocation key={device.id} device={device} />;
     const latencyText = latencyLabel(device);
     return (
       <button
@@ -191,6 +197,8 @@ export function RemoteSettingsPage() {
           <span className={styles.deviceSummaryMeta}>
             <span>
               <i className={device.online ? styles.onlineDot : styles.offlineDot} />
+              {t(device.kind === "phone" ? "remote.phone.kind" : "remote.runner.kind")}
+              {" · "}
               {device.online
                 ? [
                     t("remote.online"),
@@ -257,434 +265,527 @@ export function RemoteSettingsPage() {
     const current = (tabs as readonly string[]).includes(tab) ? tab : "capabilities";
     return (
       <SettingsPage>
-        {errorLine(() => void remote.reload())}
-        <SettingsBack label={t("remote.devices")} onClick={() => setSelectedId(undefined)} />
-        <div className={layoutStyles.card}>
-          <DeviceRow
-            device={selected}
-            busy={remote.busy}
-            rename={(id, name) => void remote.rename(id, name)}
-            revoke={remote.revoke}
-            onAllowHolePunching={
-              draft.direct.mode !== "stun"
-                ? () =>
-                    commit({
-                      direct: {
-                        ...draft.direct,
-                        mode: "stun",
-                        stunUrl: StunUrlSchema.safeParse(draft.direct.stunUrl).success
-                          ? draft.direct.stunUrl
-                          : DEFAULT_STUN_URL,
-                      },
-                    })
-                : undefined
-            }
-            onOpenProxySettings={
-              navigation ? () => navigation.openSettings("general", "network-proxy") : undefined
-            }
+        <div data-settings-subpage tabIndex={-1} className={layoutStyles.page}>
+          {errorLine(() => void remote.reload())}
+          <SettingsBack label={t("remote.devices")} onClick={() => setSelectedId(undefined)} />
+          <div className={layoutStyles.card}>
+            <DeviceRow
+              device={selected}
+              busy={remote.busy}
+              rename={(id, name) => void remote.rename(id, name)}
+              revoke={remote.revoke}
+              onAllowHolePunching={
+                draft.direct.mode !== "stun"
+                  ? () =>
+                      commit({
+                        direct: {
+                          ...draft.direct,
+                          mode: "stun",
+                          stunUrl: StunUrlSchema.safeParse(draft.direct.stunUrl).success
+                            ? draft.direct.stunUrl
+                            : DEFAULT_STUN_URL,
+                        },
+                      })
+                  : undefined
+              }
+              onOpenProxySettings={
+                navigation ? () => navigation.openSettings("general", "network-proxy") : undefined
+              }
+            />
+          </div>
+          <SegmentedControl
+            label={selected.name}
+            value={current}
+            options={tabs.map((value) => ({
+              value,
+              label: t(
+                value === "capabilities"
+                  ? "remote.tab.capabilities"
+                  : value === "offline"
+                    ? "remote.tab.offline"
+                    : selected.kind === "phone"
+                      ? "remote.tab.runners"
+                      : "remote.tab.phones",
+              ),
+            }))}
+            onValueChange={setTab}
           />
+          {current === "capabilities" && (
+            <EndpointCapabilities paired={remote.devices} endpointId={selected.id} />
+          )}
+          {current === "offline" && selected.kind === "phone" && (
+            <OfflineModels deviceId={selected.id} disabled={remote.busy} />
+          )}
+          {current === "control" &&
+            (selected.kind === "phone" ? (
+              <RunnerControl phoneId={selected.id} disabled={remote.busy} />
+            ) : (
+              <RunnerControl runnerDeviceId={selected.id} disabled={remote.busy} />
+            ))}
         </div>
-        <SegmentedControl
-          label={selected.name}
-          value={current}
-          options={tabs.map((value) => ({
-            value,
-            label: t(
-              value === "capabilities"
-                ? "remote.tab.capabilities"
-                : value === "offline"
-                  ? "remote.tab.offline"
-                  : selected.kind === "phone"
-                    ? "remote.tab.runners"
-                    : "remote.tab.phones",
-            ),
-          }))}
-          onValueChange={setTab}
-        />
-        {current === "capabilities" && (
-          <EndpointCapabilities paired={remote.devices} endpointId={selected.id} />
-        )}
-        {current === "offline" && selected.kind === "phone" && (
-          <OfflineModels deviceId={selected.id} disabled={remote.busy} />
-        )}
-        {current === "control" &&
-          (selected.kind === "phone" ? (
-            <RunnerControl phoneId={selected.id} disabled={remote.busy} />
-          ) : (
-            <RunnerControl runnerDeviceId={selected.id} disabled={remote.busy} />
-          ))}
       </SettingsPage>
+    );
+  }
+  if (page === "privacy") {
+    return (
+      <div data-settings-subpage tabIndex={-1}>
+        <SettingsPage>
+          <SettingsBack label={t("settings.remote")} onClick={() => setPage(undefined)} />
+          <h2 className={layoutStyles.subTitle}>{t("settings.remotePrivacy")}</h2>
+          <SettingsLine>{t("remote.disclosureDetails")}</SettingsLine>
+          {remote.settings && (
+            <StunPrivacy settings={remote.settings} compare={remote.status?.stunAuto === true} />
+          )}
+        </SettingsPage>
+      </div>
     );
   }
   return (
     <SettingsPage>
-      <div className={styles.leadRow}>
-        <p className={layoutStyles.lead}>{t("remote.lead")}</p>
-        <div className={styles.addDeviceWrap}>
-          <Button
-            disabled={remote.busy || !pairingAvailable}
-            aria-expanded={addMenu}
-            onClick={() => setAddMenu((value) => !value)}
-          >
-            {t("remote.addDevice")}
-          </Button>
-          {addMenu && pairingAvailable && !remote.busy && (
-            <div className={styles.addDeviceMenu}>
-              <button
-                type="button"
-                className={styles.menuItem}
-                onClick={() => {
-                  setAddMenu(false);
-                  void remote.add();
-                }}
-              >
-                <IconTile icon="phone" tone="teal" size="sm" />
-                {t("remote.addPhone")}
-              </button>
-              <button
-                type="button"
-                className={styles.menuItem}
-                onClick={() => {
-                  setAddMenu(false);
-                  setRunnerDialog(true);
-                  setRunnerInput(false);
-                  setRunnerCode("");
-                  void remote.add("runner");
-                }}
-              >
-                <IconTile icon="laptop" tone="violet" size="sm" />
-                {t("remote.addRunner")}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-      {(!runnerDialog || remote.errorScope !== "runner") &&
-        errorLine(
-          () => (remote.errorScope === "phone" ? void remote.add() : void remote.reload()),
-          remote.errorScope === "phone" ? t("remote.tryAgain") : undefined,
-        )}
-      {remote.status?.reason === "secrets_unavailable" && remote.error !== "secretsUnavailable" && (
-        <KeychainErrorCard onRetry={() => commit({ enabled: true })} busy={remote.busy} />
-      )}
-      <SettingsHero
-        icon="laptop"
-        title={draft.desktopName}
-        note={
-          draft.enabled && remote.busy && remote.status?.reason === "off" ? (
-            <span role="status">{t("remote.waitingForConnection")}</span>
-          ) : (
-            remote.status && (
-              <span role="status">
-                <i className={draft.enabled ? styles.onlineDot : styles.offlineDot} />
-                {t(
-                  draft.enabled && remote.status.reason === "connecting"
-                    ? "remote.waitingForConnection"
-                    : `remote.status.${remote.status.reason}`,
-                )}
-              </span>
-            )
-          )
-        }
+      <div
+        hidden={page === "advanced"}
+        className={page === "advanced" ? undefined : layoutStyles.page}
       >
-        <Switch
-          label={t("remote.enabled")}
-          checked={draft.enabled}
-          disabled={remote.busy}
-          onCheckedChange={(enabled) => commit({ enabled })}
-        />
-      </SettingsHero>
-      <p className={layoutStyles.note}>{t("remote.disclosure")}</p>
-      <SettingsFold title={t("remote.privacyDetails")}>
-        <SettingsLine>{t("remote.disclosureDetails")}</SettingsLine>
-      </SettingsFold>
-      {!draft.enabled && <SettingsLine>{t("remote.enableBeforePair")}</SettingsLine>}
-      {draft.enabled && !remote.status && (
-        <SettingsLine role="status">{t("remote.waitingForConnection")}</SettingsLine>
-      )}
-      {runnerDialog && (
-        <div className={layoutStyles.card}>
-          <SettingsRow
-            icon="laptop"
-            tone="violet"
-            label={t(runnerInput ? "remote.runner.code" : "remote.runner.addTitle")}
-            stacked
-          >
-            {runnerInput ? (
-              <div className={styles.actions}>
-                <TextField
-                  label={t("remote.runner.code")}
-                  value={runnerCode}
-                  maxLength={1152}
-                  autoComplete="off"
-                  spellCheck={false}
-                  onChange={(event) => setRunnerCode(event.target.value)}
-                />
-                <Button
-                  disabled={remote.busy || runnerCode.trim().length < 25}
-                  onClick={submitRunner}
+        <div className={styles.leadRow}>
+          <p className={layoutStyles.lead}>{t("remote.lead")}</p>
+          <div className={styles.addDeviceWrap}>
+            <Button
+              disabled={remote.busy}
+              id={pairingAnchor}
+              aria-expanded={addMenu}
+              onClick={() => setAddMenu((value) => !value)}
+            >
+              {t("remote.addDevice")}
+            </Button>
+            {addMenu && !remote.busy && (
+              <div className={styles.addDeviceMenu}>
+                <button
+                  type="button"
+                  className={styles.menuItem}
+                  disabled={!pairingAvailable}
+                  onClick={() => {
+                    setAddMenu(false);
+                    void remote.add();
+                  }}
                 >
-                  {t("remote.runner.add")}
+                  <IconTile icon="phone" tone="teal" size="sm" />
+                  <span className={styles.menuItemText}>
+                    <span>{t("remote.addPhone")}</span>
+                    {!pairingAvailable && (
+                      <small className={styles.menuItemHint}>
+                        {t("remote.addPhoneDisabledHint")}
+                      </small>
+                    )}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.menuItem}
+                  onClick={() => {
+                    setAddMenu(false);
+                    setLocationDialog(true);
+                  }}
+                >
+                  <IconTile icon="laptop" tone="violet" size="sm" />
+                  {t("remote.locations.title")}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+        {(!runnerDialog || remote.errorScope !== "runner") &&
+          errorLine(
+            () => (remote.errorScope === "phone" ? void remote.add() : void remote.reload()),
+            remote.errorScope === "phone" ? t("remote.tryAgain") : undefined,
+          )}
+        {remote.status?.reason === "secrets_unavailable" &&
+          remote.error !== "secretsUnavailable" && (
+            <KeychainErrorCard onRetry={() => commit({ enabled: true })} busy={remote.busy} />
+          )}
+        <SettingsHero
+          icon="laptop"
+          title={draft.desktopName}
+          note={
+            draft.enabled && remote.busy && remote.status?.reason === "off" ? (
+              <span role="status">{t("remote.waitingForConnection")}</span>
+            ) : (
+              remote.status && (
+                <span role="status">
+                  <i className={draft.enabled ? styles.onlineDot : styles.offlineDot} />
+                  {t(
+                    draft.enabled && remote.status.reason === "connecting"
+                      ? "remote.waitingForConnection"
+                      : `remote.status.${remote.status.reason}`,
+                  )}
+                </span>
+              )
+            )
+          }
+        >
+          <Switch
+            label={t("remote.enabled")}
+            checked={draft.enabled}
+            disabled={remote.busy}
+            onCheckedChange={(enabled) => commit({ enabled })}
+          />
+        </SettingsHero>
+        <SettingsSection>
+          <SettingsRow
+            icon="moon"
+            tone="violet"
+            label={t("remote.keepAwake")}
+            note={
+              draft.keepAwake
+                ? `${t("remote.keepAwakeNote")} · ${t(
+                    remote.status?.keepAwake === "unsupported"
+                      ? "remote.keepAwakeUnsupported"
+                      : remote.status?.keepAwake === "requested"
+                        ? "remote.keepAwakeRequested"
+                        : "remote.keepAwakeWhenPaired",
+                  )}`
+                : t("remote.keepAwakeNote")
+            }
+          >
+            <Switch
+              label={t("remote.keepAwake")}
+              checked={draft.keepAwake}
+              disabled={remote.busy}
+              onCheckedChange={(keepAwake) =>
+                commit({
+                  keepAwake,
+                  ...(phones.length ? { keepAwakePromptAnswered: true } : {}),
+                })
+              }
+            />
+          </SettingsRow>
+          {!draft.keepAwake &&
+            remote.settings?.keepAwakePromptAnswered !== true &&
+            (phones.length > 0 ||
+              (remote.pair?.status === "paired" && remote.pair.kind !== "runner")) && (
+              <SettingsRow label={t("remote.keepAwakeAsk")} stacked>
+                <div className={layoutStyles.labelled}>
+                  <Button
+                    disabled={remote.busy}
+                    onClick={() =>
+                      commit({
+                        keepAwake: true,
+                        keepAwakePromptAnswered: true,
+                      })
+                    }
+                  >
+                    {t("remote.keepAwakeEnable")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={remote.busy}
+                    onClick={() => commit({ keepAwakePromptAnswered: true })}
+                  >
+                    {t("remote.keepAwakeLater")}
+                  </Button>
+                </div>
+              </SettingsRow>
+            )}
+        </SettingsSection>
+
+        <p className={layoutStyles.note}>{t("remote.disclosure")}</p>
+        {!draft.enabled && <SettingsLine>{t("remote.enableBeforePair")}</SettingsLine>}
+        {draft.enabled && !remote.status && (
+          <SettingsLine role="status">{t("remote.waitingForConnection")}</SettingsLine>
+        )}
+        {locationDialog && (
+          <WorkLocationDialog
+            close={() => setLocationDialog(false)}
+            pair={() => {
+              setLocationDialog(false);
+              setRunnerDialog(true);
+              setRunnerInput(false);
+              setRunnerCode("");
+              if (pairingAvailable) void remote.add("runner");
+            }}
+          />
+        )}
+        {runnerDialog && (
+          <div className={layoutStyles.card}>
+            <SettingsRow
+              icon="laptop"
+              tone="violet"
+              label={t(runnerInput ? "remote.runner.code" : "remote.runner.addTitle")}
+              stacked
+            >
+              {runnerInput ? (
+                <div className={styles.actions}>
+                  <TextField
+                    label={t("remote.runner.code")}
+                    value={runnerCode}
+                    maxLength={1152}
+                    autoComplete="off"
+                    spellCheck={false}
+                    onChange={(event) => setRunnerCode(event.target.value)}
+                  />
+                  <Button
+                    disabled={remote.busy || runnerCode.trim().length < 25}
+                    onClick={submitRunner}
+                  >
+                    {t("remote.runner.add")}
+                  </Button>
+                </div>
+              ) : (
+                <div className={styles.runnerCode}>
+                  <p className={styles.runnerNote}>{t("remote.runner.role")}</p>
+                  {!pairingAvailable && <SettingsLine>{t("remote.enableBeforePair")}</SettingsLine>}
+                  <ol className={styles.runnerNote}>
+                    <li>
+                      <a
+                        href={pickLocalized(RUNNER_DOWNLOAD, language)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t("remote.runner.download")}
+                      </a>
+                    </li>
+                    <li>{t("remote.runner.openTray")}</li>
+                    <li>{t("remote.runner.pasteCode")}</li>
+                  </ol>
+                  {runnerPair?.payload && (
+                    <>
+                      <TextField
+                        label={t("remote.runner.code")}
+                        value={runnerPair.payload}
+                        readOnly
+                      />
+                      <p className={styles.runnerNote}>{t("remote.shareCodeWarning")}</p>
+                    </>
+                  )}
+                  <div className={styles.actions}>
+                    {runnerPair?.payload && (
+                      <CopyPairCode
+                        key={runnerPair.id}
+                        code={runnerPair.payload}
+                        disabled={remote.busy}
+                      />
+                    )}
+                    {(runnerPair || remote.errorScope !== "runner") &&
+                      runnerPair?.status !== "paired" && (
+                        <Button
+                          variant="secondary"
+                          disabled={remote.busy}
+                          onClick={() => void remote.add("runner")}
+                        >
+                          {t("remote.newPairCode")}
+                        </Button>
+                      )}
+                  </div>
+                  {runnerStatus ? (
+                    <p className={styles.runnerNote} role="status">
+                      {runnerStatus}
+                    </p>
+                  ) : remote.busy && !remote.error ? (
+                    <p className={styles.runnerNote} role="status">
+                      {t("remote.runner.creating")}
+                    </p>
+                  ) : null}
+                </div>
+              )}
+              {remote.errorScope === "runner" &&
+                errorLine(
+                  () => (runnerInput ? submitRunner() : void remote.add("runner")),
+                  t("remote.tryAgain"),
+                )}
+              <div className={styles.actions}>
+                <Button
+                  variant="secondary"
+                  disabled={remote.busy}
+                  onClick={() => {
+                    if (!runnerInput) void remote.cancel();
+                    else void remote.add("runner");
+                    remote.clearActionError();
+                    setRunnerInput(!runnerInput);
+                  }}
+                >
+                  {t(runnerInput ? "remote.runner.useGenerated" : "remote.runner.useLegacy")}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={remote.busy}
+                  onClick={() => {
+                    remote.clearActionError();
+                    void remote.cancel();
+                    setRunnerCode("");
+                    setRunnerDialog(false);
+                  }}
+                >
+                  {t("remote.runner.closeCode")}
                 </Button>
               </div>
-            ) : (
-              <div className={styles.runnerCode}>
-                <p className={styles.runnerNote}>{t("remote.runner.role")}</p>
-                <ol className={styles.runnerNote}>
-                  <li>
-                    <a
-                      href={pickLocalized(RUNNER_DOWNLOAD, language)}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      {t("remote.runner.download")}
-                    </a>
-                  </li>
-                  <li>{t("remote.runner.openTray")}</li>
-                  <li>{t("remote.runner.pasteCode")}</li>
-                </ol>
-                {runnerPair?.payload && (
-                  <>
-                    <TextField
-                      label={t("remote.runner.code")}
-                      value={runnerPair.payload}
-                      readOnly
-                    />
-                    <p className={styles.runnerNote}>{t("remote.shareCodeWarning")}</p>
-                  </>
-                )}
-                <div className={styles.actions}>
-                  {runnerPair?.payload && (
-                    <CopyPairCode
-                      key={runnerPair.id}
-                      code={runnerPair.payload}
-                      disabled={remote.busy}
-                    />
-                  )}
-                  {(runnerPair || remote.errorScope !== "runner") &&
-                    runnerPair?.status !== "paired" && (
+            </SettingsRow>
+          </div>
+        )}
+        {!runnerDialog && remote.pair && remote.pair.kind !== "runner" && (
+          <div className={layoutStyles.card}>
+            <Pairing
+              pair={remote.pair}
+              busy={remote.busy}
+              cancel={() => void remote.cancel()}
+              retry={() => void remote.add()}
+            />
+          </div>
+        )}
+        <SettingsSection
+          title={t("settings.remoteDevicesCount", { count: phones.length + runners.length })}
+        >
+          {phones.map(deviceRow)}
+          {runners.map(deviceRow)}
+          {!phones.length && !runners.length && (
+            <SettingsEmpty icon="phone" title={t("remote.empty")} />
+          )}
+        </SettingsSection>
+        <PhoneControlSettings
+          onPairPhone={() => {
+            const button = document.getElementById(pairingAnchor);
+            button?.scrollIntoView({ behavior: "smooth", block: "center" });
+            button?.focus({ preventScroll: true });
+            setAddMenu(true);
+          }}
+        />
+        {remote.hasMore && (
+          <Button variant="secondary" disabled={remote.busy} onClick={() => void remote.more()}>
+            {t("remote.more")}
+          </Button>
+        )}
+        <SettingsSection>
+          <SettingsLinkRow
+            icon="shield"
+            tone="violet"
+            label={t("settings.remotePrivacy")}
+            onClick={() => setPage("privacy")}
+          />
+          <SettingsLinkRow
+            icon="network"
+            tone="teal"
+            label={t("settings.remoteAdvanced")}
+            note={t("remote.advancedSummary")}
+            onClick={() => setPage("advanced")}
+          />
+        </SettingsSection>
+      </div>
+      {page === "advanced" && (
+        <div data-settings-subpage tabIndex={-1} className={layoutStyles.page}>
+          <SettingsBack label={t("settings.remote")} onClick={() => setPage(undefined)} />
+          <h2 className={layoutStyles.subTitle}>{t("settings.remoteAdvanced")}</h2>
+          {errorLine(() => void remote.reload())}
+          <SettingsSection title={t("settings.remote.connection")}>
+            <SettingsRow
+              icon="server"
+              tone="teal"
+              label={t("remote.relay")}
+              note={
+                // Maintainers 2026-11-12: name the official relay so users see where data goes.
+                draft.relay === "official"
+                  ? t("remote.officialAddress", { url: OFFICIAL_RELAY_URL })
+                  : undefined
+              }
+            >
+              <SegmentedControl
+                label={t("remote.relay")}
+                value={draft.relay}
+                disabled={remote.busy}
+                options={[
+                  { value: "official", label: t("remote.official") },
+                  { value: "custom", label: t("remote.custom") },
+                ]}
+                onValueChange={(relay) => {
+                  setRelayEdited(false);
+                  if (relay === "custom" && !validRelay) edit({ relay });
+                  else commit({ relay });
+                }}
+              />
+            </SettingsRow>
+            {draft.relay === "custom" && (
+              <SettingsRow icon="server" tone="teal" label={t("remote.address")} stacked>
+                <TextField
+                  label={t("remote.address")}
+                  hideLabel
+                  value={draft.relayUrl ?? ""}
+                  maxLength={2048}
+                  disabled={remote.busy}
+                  aria-invalid={relayError}
+                  onChange={(e) => {
+                    setRelayEdited(true);
+                    edit({ relayUrl: e.target.value || null });
+                  }}
+                  onBlur={() => {
+                    setRelayEdited(true);
+                    if (
+                      validRelay &&
+                      (remote.settings?.relay !== "custom" ||
+                        draft.relayUrl !== remote.settings.relayUrl)
+                    )
+                      commit({ relay: "custom", relayUrl: draft.relayUrl });
+                  }}
+                />
+                {relayError && (
+                  <SettingsLine
+                    role="alert"
+                    tone="danger"
+                    action={
                       <Button
                         variant="secondary"
                         disabled={remote.busy}
-                        onClick={() => void remote.add("runner")}
+                        onClick={() => commit({ relay: "official" })}
                       >
-                        {t("remote.newPairCode")}
+                        {t("remote.official")}
                       </Button>
-                    )}
-                </div>
-                {runnerStatus ? (
-                  <p className={styles.runnerNote} role="status">
-                    {runnerStatus}
-                  </p>
-                ) : remote.busy && !remote.error ? (
-                  <p className={styles.runnerNote} role="status">
-                    {t("remote.runner.creating")}
-                  </p>
-                ) : null}
-                <details className={styles.runnerNote}>
-                  <summary>{t("remote.advanced")}</summary>
-                  <p>{t("remote.runner.commandLine")}</p>
-                  <code>pibot runner pair &quot;{t("remote.runner.code")}&quot;</code>
-                </details>
-              </div>
-            )}
-            {remote.errorScope === "runner" &&
-              errorLine(
-                () => (runnerInput ? submitRunner() : void remote.add("runner")),
-                t("remote.tryAgain"),
-              )}
-            <div className={styles.actions}>
-              <Button
-                variant="secondary"
-                disabled={remote.busy}
-                onClick={() => {
-                  if (!runnerInput) void remote.cancel();
-                  else void remote.add("runner");
-                  remote.clearActionError();
-                  setRunnerInput(!runnerInput);
-                }}
-              >
-                {t(runnerInput ? "remote.runner.useGenerated" : "remote.runner.useLegacy")}
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={remote.busy}
-                onClick={() => {
-                  remote.clearActionError();
-                  void remote.cancel();
-                  setRunnerCode("");
-                  setRunnerDialog(false);
-                }}
-              >
-                {t("remote.runner.closeCode")}
-              </Button>
-            </div>
-          </SettingsRow>
-        </div>
-      )}
-      {!runnerDialog && remote.pair && remote.pair.kind !== "runner" && (
-        <div className={layoutStyles.card}>
-          <Pairing
-            pair={remote.pair}
-            busy={remote.busy}
-            cancel={() => void remote.cancel()}
-            retry={() => void remote.add()}
-          />
-        </div>
-      )}
-      <SettingsSection title={`${t("remote.phones")} · ${phones.length}`}>
-        {phones.map(deviceRow)}
-        {!phones.length && <SettingsEmpty icon="phone" title={t("remote.empty")} />}
-      </SettingsSection>
-      <SettingsSection title={`${t("remote.runners")} · ${runners.length}`}>
-        {runners.map(deviceRow)}
-        {!runners.length && <SettingsEmpty icon="laptop" title={t("remote.empty")} />}
-      </SettingsSection>
-      {remote.hasMore && (
-        <Button variant="secondary" disabled={remote.busy} onClick={() => void remote.more()}>
-          {t("remote.more")}
-        </Button>
-      )}
-      <SettingsFold
-        icon="network"
-        tone="teal"
-        title={t("remote.advanced")}
-        summary={t("remote.advancedSummary")}
-      >
-        <SettingsRow
-          icon="server"
-          tone="teal"
-          label={t("remote.relay")}
-          note={
-            // Maintainers 2026-11-12: name the official relay so users see where data goes.
-            draft.relay === "official"
-              ? t("remote.officialAddress", { url: OFFICIAL_RELAY_URL })
-              : undefined
-          }
-        >
-          <SegmentedControl
-            label={t("remote.relay")}
-            value={draft.relay}
-            disabled={remote.busy}
-            options={[
-              { value: "official", label: t("remote.official") },
-              { value: "custom", label: t("remote.custom") },
-            ]}
-            onValueChange={(relay) => {
-              setRelayEdited(false);
-              if (relay === "custom" && !validRelay) edit({ relay });
-              else commit({ relay });
-            }}
-          />
-        </SettingsRow>
-        {draft.relay === "custom" && (
-          <SettingsRow icon="server" tone="teal" label={t("remote.address")} stacked>
-            <TextField
-              label={t("remote.address")}
-              hideLabel
-              value={draft.relayUrl ?? ""}
-              maxLength={2048}
-              disabled={remote.busy}
-              aria-invalid={relayError}
-              onChange={(e) => {
-                setRelayEdited(true);
-                edit({ relayUrl: e.target.value || null });
-              }}
-              onBlur={() => {
-                setRelayEdited(true);
-                if (
-                  validRelay &&
-                  (remote.settings?.relay !== "custom" ||
-                    draft.relayUrl !== remote.settings.relayUrl)
-                )
-                  commit({ relay: "custom", relayUrl: draft.relayUrl });
-              }}
-            />
-            {relayError && (
-              <SettingsLine
-                role="alert"
-                tone="danger"
-                action={
-                  <Button
-                    variant="secondary"
-                    disabled={remote.busy}
-                    onClick={() => commit({ relay: "official" })}
+                    }
                   >
-                    {t("remote.official")}
-                  </Button>
-                }
-              >
-                {t("remote.error.relayInvalid")}
-              </SettingsLine>
+                    {t("remote.error.relayInvalid")}
+                  </SettingsLine>
+                )}
+              </SettingsRow>
             )}
-          </SettingsRow>
-        )}
-        <SettingsRow icon="edit" tone="blue" label={t("remote.desktopName")} stacked>
-          <TextField
-            label={t("remote.desktopName")}
-            hideLabel
-            value={draft.desktopName}
-            maxLength={80}
-            disabled={remote.busy}
-            onChange={(e) => edit({ desktopName: e.target.value })}
-            onBlur={() => {
-              const name = draft.desktopName.trim();
-              if (name && name !== remote.settings?.desktopName) commit({ desktopName: name });
-            }}
-          />
-        </SettingsRow>
-        <DirectSettings
-          value={draft.direct}
-          auto={remote.status?.stunAuto === true}
-          busy={remote.busy}
-          commit={(direct) => commit({ direct })}
-          choose={(auto, direct) => {
-            edit({ direct });
-            void remote.chooseStun(auto, direct);
-          }}
-          measure={remote.measureStun}
-          unanswered={remote.status?.stunNoAnswer}
-        />
-        <SettingsRow
-          icon="moon"
-          tone="violet"
-          label={t("remote.keepAwake")}
-          note={
-            remote.status
-              ? `${t("remote.keepAwakeNote")} · ${t(
-                  remote.status.keepAwake === "requested"
-                    ? "remote.keepAwakeRequested"
-                    : remote.status.keepAwake === "unsupported"
-                      ? "remote.keepAwakeUnsupported"
-                      : "remote.keepAwakeOff",
-                )}`
-              : t("remote.keepAwakeNote")
-          }
-        >
-          <Switch
-            label={t("remote.keepAwake")}
-            checked={draft.keepAwake}
-            disabled={remote.busy}
-            onCheckedChange={(keepAwake) => commit({ keepAwake })}
-          />
-        </SettingsRow>
-        <SettingsRow
-          icon="globe"
-          tone="blue"
-          label={t("remote.lanDiscovery")}
-          note={t("remote.lanDiscoveryNote")}
-        >
-          <Switch
-            label={t("remote.lanDiscovery")}
-            checked={draft.lanDiscovery}
-            disabled={remote.busy}
-            onCheckedChange={(lanDiscovery) => commit({ lanDiscovery })}
-          />
-        </SettingsRow>
-        {remote.settings && (
-          <StunPrivacy settings={remote.settings} compare={remote.status?.stunAuto === true} />
-        )}
-      </SettingsFold>
+            <DirectSettings
+              value={draft.direct}
+              auto={remote.status?.stunAuto === true}
+              busy={remote.busy}
+              commit={(direct) => commit({ direct })}
+              choose={(auto, direct) => {
+                edit({ direct });
+                void remote.chooseStun(auto, direct);
+              }}
+              measure={remote.measureStun}
+              unanswered={remote.status?.stunNoAnswer}
+            />
+          </SettingsSection>
+          <SettingsSection title={t("settings.remote.thisComputer")}>
+            <SettingsRow icon="edit" tone="blue" label={t("remote.desktopName")} stacked>
+              <TextField
+                label={t("remote.desktopName")}
+                hideLabel
+                value={draft.desktopName}
+                maxLength={80}
+                disabled={remote.busy}
+                onChange={(e) => edit({ desktopName: e.target.value })}
+                onBlur={() => {
+                  const name = draft.desktopName.trim();
+                  if (name && name !== remote.settings?.desktopName) commit({ desktopName: name });
+                }}
+              />
+            </SettingsRow>
+            <SettingsRow
+              icon="globe"
+              tone="blue"
+              label={t("remote.lanDiscovery")}
+              note={t("remote.lanDiscoveryNote")}
+            >
+              <Switch
+                label={t("remote.lanDiscovery")}
+                checked={draft.lanDiscovery}
+                disabled={remote.busy}
+                onCheckedChange={(lanDiscovery) => commit({ lanDiscovery })}
+              />
+            </SettingsRow>
+          </SettingsSection>
+        </div>
+      )}
     </SettingsPage>
   );
 }

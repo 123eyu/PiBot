@@ -113,10 +113,16 @@ import { registerCapabilities } from "./runtime/startup/register-capabilities.ts
 import { registerChatRpc } from "./runtime/startup/register-chat-rpc.ts";
 import { registerHealthRpc } from "./runtime/startup/register-health-rpc.ts";
 import { sdkIdlePreload } from "./runtime/startup/sdk-idle-preload.ts";
+import {
+  createStallWatchdog,
+  type StallWatchHandle,
+  type StallWatchOptions,
+} from "./runtime/startup/stall-watchdog.ts";
 import { createStartupProgress } from "./runtime/startup/startup-progress.ts";
 import { createStartupTiming } from "./runtime/startup/startup-timing.ts";
 import { registerCapabilityRpc } from "./runtime/tools/capabilities/capability-rpc.ts";
 import { registerLocalRpc } from "./runtime/tools/local-rpc.ts";
+import { registerWslIsolationRpc } from "./runtime/tools/wsl-isolation.ts";
 import { workspaceResources } from "./runtime/workspaces/gateway.ts";
 import type { ManagedResourcesPort } from "./runtime/workspaces/port.ts";
 
@@ -270,6 +276,8 @@ export async function startBrain(opts: {
   /** Optional content-free model receipts for the headless evaluation host. */
   modelRequest?: LocalDependencies["modelRequest"];
   dev?: boolean;
+  /** Dev/test stall detection for stuck runs and workflow steps; off in packaged production builds. */
+  stallDetect?: boolean | StallWatchOptions;
   resident?: boolean;
   interactiveAttached?: boolean;
   backgroundControlIdle?: () => boolean;
@@ -377,6 +385,7 @@ export async function startBrain(opts: {
   let runRetention: RunRetention | undefined;
   let startupDiagnostics: ReturnType<typeof firstRpcDiagnostics> | undefined;
   let loopWatch: ReturnType<typeof watchBrainLoop> | undefined;
+  let stallWatch: StallWatchHandle | undefined;
   let sdkPreload: ReturnType<typeof sdkIdlePreload> | undefined;
   let lastUserActivity = 0;
   let maintenance: ReturnType<typeof deferredMaintenance> | undefined;
@@ -452,6 +461,9 @@ export async function startBrain(opts: {
       stopSessionRecovery,
       get loopWatch() {
         return loopWatch;
+      },
+      get stallWatch() {
+        return stallWatch;
       },
       noteUserActivity: () => {
         lastUserActivity = performance.now();
@@ -847,6 +859,7 @@ export async function startBrain(opts: {
         rpcPeer.emit(event, payload);
         activeRuns.changed(event);
         liveActivity.changed(event, payload);
+        stallWatch?.noteEvent(event, payload);
         if (event === "groups.changed") {
           const { groupId } = payload as { groupId: string };
           for (const capability of capabilityHandles) capability.onGroupChanged?.(groupId);
@@ -867,12 +880,16 @@ export async function startBrain(opts: {
       executionTarget: opts.executionTarget,
       executionLocation: opts.executionLocation,
       liveActivityChanged: liveActivity.schedule,
-      liveActivityReplying: liveActivity.replying,
+      liveActivityReplying: (runId, replying) => {
+        liveActivity.replying(runId, replying);
+        if (replying) stallWatch?.noteActivity(runId);
+      },
       markPhase: (phase) => loopWatch?.mark(phase),
       capabilityTools: composition.tools,
       orchestration: opts.orchestration,
       db,
       dataDir,
+      appVersion: opts.version,
       resourcesDir: opts.resourcesDir,
       platform: opts.platform as "darwin" | "linux" | "win32",
       hiddenTools: opts.hiddenTools,
@@ -1005,6 +1022,8 @@ export async function startBrain(opts: {
       settingsRpc.register(method, registerBusinessRpc(startup, method, action));
     }
     registerLocalRpc(handle, capabilities);
+    registerWslIsolationRpc(handle, capabilities);
+    capabilities.wslIsolation?.start();
     registerDiagnosticsRpc(handle, capabilities, () => startup.ports);
     registerCapabilityRpc(handle, capabilities);
     registerBotHooksRpc(handle, capabilities);
@@ -1211,12 +1230,23 @@ export async function startBrain(opts: {
       mark: (phase) => loopWatch?.mark(phase),
     });
     sdkPreload.start();
+    const stallEnabled =
+      opts.stallDetect !== undefined ? opts.stallDetect !== false : opts.dev === true;
+    if (stallEnabled) {
+      stallWatch = createStallWatchdog({
+        db,
+        logger,
+        hasActiveForeground: (runId) => capabilities.background.foreground.hasActive(runId),
+        options: typeof opts.stallDetect === "object" ? opts.stallDetect : undefined,
+      });
+    }
     progress?.stop();
     return createBrainController(startup);
   } catch (error) {
     progress?.stop();
     startupDiagnostics?.stop();
     loopWatch?.stop();
+    stallWatch?.stop();
     sdkPreload?.stop();
     await maintenance?.stop();
     await stopSessionRecovery();

@@ -1,6 +1,6 @@
 services:
   brain:
-    image: ghcr.io/pibotspace/pibot:latest
+    image: ${PIBOT_IMAGE:-ghcr.io/pibotspace/pibot:latest}
     restart: unless-stopped
     init: true
     stop_grace_period: 2m
@@ -11,11 +11,13 @@ services:
       # Add only a specific work folder that Bots need, owned by UID/GID 10001 if writable.
       # - ./work:/work
     # Bubblewrap creates nested user, mount and network namespaces. Docker's default seccomp
-    # filters namespace syscalls and the default AppArmor profile can deny namespace mounts.
+    # filters namespace syscalls, AppArmor can deny namespace mounts, and the default system
+    # path masks prevent mounting a new /proc in the sandbox.
     # No host capabilities, privileged mode, Docker socket or host filesystem mount is needed.
     security_opt:
       - seccomp=unconfined
       - apparmor=unconfined
+      - systempaths=unconfined
       - no-new-privileges=true
     cap_drop:
       - ALL

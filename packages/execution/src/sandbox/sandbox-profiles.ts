@@ -40,10 +40,19 @@ export function createSandboxProfiles(
   const leftovers = ledger ? cleanupSandboxPlaceholders(ledger).catch(() => 0) : Promise.resolve(0);
   const recorded = new Set<string>();
   async function probe(): Promise<IsolationStatus> {
-    if (options.platform === "win32") return { available: false, reason: "windows_unisolated" };
-    if (options.platform !== "darwin" && options.platform !== "linux")
+    const isWin32 = options.platform === "win32";
+    if (isWin32) {
+      const enabled = options.winNative
+        ? await options.winNative.isEnabledForProbe(lifetime.signal).catch(() => false)
+        : false;
+      if (!enabled) return { available: false, reason: "windows_unisolated" };
+    } else if (options.platform !== "darwin" && options.platform !== "linux") {
       return { available: false, reason: "platform_unsupported" };
-    const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(20_000)]);
+    }
+    const signal = AbortSignal.any([
+      lifetime.signal,
+      AbortSignal.timeout(isWin32 ? 45_000 : 20_000),
+    ]);
     let dir: string | undefined;
     let hostCleanup: (() => Promise<void>) | undefined;
     let drained = true;
@@ -74,7 +83,7 @@ export function createSandboxProfiles(
           options,
           config,
           allowAll: false,
-          command: "true",
+          command: isWin32 ? "Write-Output OK" : "true",
           commandId: probeId,
           onStderr: (text) => {
             output = (output + text).slice(-8192);
@@ -89,14 +98,14 @@ export function createSandboxProfiles(
           env: {
             ...commandEnvironment(options.platform, options.env, options.systemHome, dir),
             // Fixed probe diagnostics must not depend on the user's locale.
-            LC_ALL: "C",
+            ...(isWin32 ? {} : { LC_ALL: "C" }),
           },
           signal,
           log,
           prepared: async () => signal.throwIfAborted(),
         });
         if (result.exitCode !== 0) throw new ExecError("isolation_unavailable");
-        return { available: true };
+        return isWin32 ? { available: true, reason: "srt_win" } : { available: true };
       } finally {
         log.destroy();
       }
@@ -126,7 +135,9 @@ export function createSandboxProfiles(
       const reason =
         options.platform === "linux"
           ? await linuxIsolationFailure(probe)
-          : "sandbox_dependencies_or_runtime_unavailable";
+          : isWin32
+            ? "windows_unisolated"
+            : "sandbox_dependencies_or_runtime_unavailable";
       if (lifetime.signal.aborted) return { available: false, reason: "exec_closed" };
       options.onDiagnostic?.({
         runId: probeId,
@@ -176,11 +187,21 @@ export function createSandboxProfiles(
         });
     }
     return signal
-      ? withDeadline(pending, 25_000, new ExecError("isolation_unavailable"), signal)
+      ? withDeadline(
+          pending,
+          options.platform === "win32" ? 45_000 : 25_000,
+          new ExecError("isolation_unavailable"),
+          signal,
+        )
       : pending;
   };
   return {
     isolationStatus,
+    /** Forces the next isolationStatus() call to run a fresh probe (e.g. after Windows sandbox install/uninstall). */
+    invalidateIsolationStatus() {
+      pending = undefined;
+      retryAt = undefined;
+    },
     confirmProbeCleanup() {
       if (!failedProbe) return;
       const { runId, cleanup } = failedProbe;
@@ -215,6 +236,8 @@ export function createSandboxProfiles(
         denyWriteRoots?: string[];
         readonlyReferences?: boolean;
         readRoots?: string[];
+        /** Present for agent commands: hide personal folders except what this call was given. */
+        personal?: { grants?: readonly string[]; pathEntries?: readonly string[] };
         hookSnapshot?: GitHookSnapshot;
       },
     ) {
@@ -229,7 +252,10 @@ export function createSandboxProfiles(
       if (
         settings.denyWriteRoots?.length &&
         options.platform !== "darwin" &&
-        !(options.platform === "linux" && settings.readonlyReferences)
+        !(
+          (options.platform === "linux" || options.platform === "win32") &&
+          settings.readonlyReferences
+        )
       )
         throw new ExecError("isolation_unavailable");
       let snapshot: string | undefined;
@@ -257,6 +283,7 @@ export function createSandboxProfiles(
         settings.tempDir,
         settings.readonlyReferences === true,
         settings.readRoots,
+        settings.personal,
       );
       if (settings.dockerSocket) {
         if (

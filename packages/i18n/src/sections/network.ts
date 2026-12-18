@@ -27,7 +27,7 @@ export const networkZh = {
   "errors.proxy_auth_failed_no_address": "代理拒绝了账号或密码，请在网络代理设置中更新账号。",
   // Reachable only for Bedrock / Vertex when the route through the proxy cannot be guaranteed.
   "errors.proxy_unsupported":
-    "这次连接无法保证经过你设置的代理，为免绕过代理已停止发送（只会出现在 Amazon Bedrock 或 Google Vertex AI）。请为这个 Bot 换用其他厂商的模型，或在「设置 → 通用 → 网络代理」中关闭代理。",
+    "这次连接无法保证经过你设置的代理，为免绕过代理已停止发送（只会出现在 Amazon Bedrock 或 Google Vertex AI）。请为这个 Bot 换用其他厂商的模型，或在「设置 → 数据与网络 → 网络代理」中关闭代理。",
   "audit.describe.proxy": "网络代理设置已更改",
   "audit.proxy.enabled": "已开启网络代理",
   "audit.proxy.disabled": "已关闭网络代理",
@@ -72,7 +72,7 @@ export const networkEn = {
   "errors.proxy_auth_failed_no_address":
     "The proxy rejected your account or password. Update the account in Network proxy settings.",
   "errors.proxy_unsupported":
-    "This connection could not be guaranteed to use your proxy, so nothing was sent (only Amazon Bedrock or Google Vertex AI can hit this). Switch this Bot to another provider's model, or turn the proxy off in Settings → General → Network proxy.",
+    "This connection could not be guaranteed to use your proxy, so nothing was sent (only Amazon Bedrock or Google Vertex AI can hit this). Switch this Bot to another provider's model, or turn the proxy off in Settings → Data & network → Network proxy.",
   "audit.describe.proxy": "Network proxy settings changed",
   "audit.proxy.enabled": "Network proxy enabled",
   "audit.proxy.disabled": "Network proxy disabled",

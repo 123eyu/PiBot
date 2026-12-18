@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { requireContainerVolume } from "@pibot/execution/container-volume";
 import { createNativeRunnerRtcFactory } from "@pibot/link-node";
 import { DeviceNameSchema, RemoteMethods } from "@pibot/remote-contract";
 import QRCode from "qrcode";
@@ -55,10 +56,16 @@ function systemLanguages() {
   return [...new Set([...tags, locale, "en-US"])].slice(0, 5);
 }
 const output = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
-async function showPair(value: unknown, language?: string) {
+async function showPair(value: unknown, language?: string, kind?: "runner") {
   const pair = PairSchema.parse(value);
   // The deliberately displayed one-time pairing code is not a persisted diagnostic record.
   const t = setupText(language);
+  if (kind === "runner") {
+    process.stdout.write(
+      `${t["remote.resident.pairRunner"].replace("{expires}", pair.expiresAt)}\n${pair.payload}\n${t["remote.resident.pairRunnerHint"]}\n${t["remote.resident.pairPrivate"]}\n`,
+    );
+    return;
+  }
   process.stdout.write(
     `${t["remote.resident.pair"].replace("{expires}", pair.expiresAt)}\n${pair.payload}\n${t["remote.resident.pairPrivate"]}\n`,
   );
@@ -90,8 +97,9 @@ async function updateRemote(brain: Headless, name?: string) {
 async function serve(dataDir: string, name?: string, container = false) {
   const started = performance.now();
   delete process.env.PIBOT_API_KEY;
-  let passphrase = await takeBrainPassphrase();
+  if (container) await requireContainerVolume(dataDir);
   if (await dataDirRefusal(dataDir)) throw new Error("resident_data_dir_unavailable");
+  let passphrase = await takeBrainPassphrase();
   const rtc = createNativeRunnerRtcFactory();
   let cipher: Awaited<ReturnType<typeof openResidentCipher>> | undefined;
   let root = "";
@@ -103,6 +111,7 @@ async function serve(dataDir: string, name?: string, container = false) {
   const stopping = new AbortController();
   let browser: Awaited<ReturnType<typeof createResidentBrowser>> | undefined;
   const brain = createHeadless(dataDir, {
+    container,
     prepare: async (claimed) => {
       root = claimed;
       await privateDirectory(root);
@@ -158,7 +167,10 @@ async function serve(dataDir: string, name?: string, container = false) {
       if (request.operation === "devices") return devices(brain);
       if (request.operation === "pair") {
         if (request.name) await updateRemote(brain, request.name);
-        return brain.client.call("devices.pairStart", undefined);
+        return brain.client.call(
+          "devices.pairStart",
+          request.kind ? { kind: request.kind } : undefined,
+        );
       }
       if (request.operation === "revoke") {
         const matches = (await devices(brain)).filter(
@@ -233,7 +245,7 @@ export async function residentMain(argv: string[]) {
   const [operation, ...args] = argv;
   if (operation === "--help" || operation === "help" || !operation) {
     process.stdout.write(
-      "pibot brain serve|setup|pair|status|devices|revoke <device> [--data <dir>] [--name <host>] [--json] [--lang zh|en]\n",
+      "pibot brain serve|setup|pair [--runner]|status [--live]|devices|revoke <device> [--data <dir>] [--name <host>] [--json] [--lang zh|en]\n",
     );
     return 0;
   }
@@ -248,6 +260,8 @@ export async function residentMain(argv: string[]) {
         json: { type: "boolean" },
         lang: { type: "string" },
         container: { type: "boolean" },
+        runner: { type: "boolean" },
+        live: { type: "boolean" },
       },
       allowPositionals: true,
       strict: true,
@@ -257,8 +271,12 @@ export async function residentMain(argv: string[]) {
     const dataDir = resolve(
       parsed.values.data ?? process.env.PIBOT_BRAIN_DATA_DIR ?? "./pibot-brain-data",
     );
+    if (parsed.values.container && dataDir !== "/data")
+      throw new Error("container_data_dir_invalid");
     if (parsed.values.lang && !["zh", "en"].includes(parsed.values.lang))
       throw new Error("invalid_brain_language");
+    if (parsed.values.runner && operation !== "pair") throw new Error("invalid_brain_arguments");
+    if (parsed.values.live && operation !== "status") throw new Error("invalid_brain_arguments");
     const name = parsed.values.name ? DeviceNameSchema.parse(parsed.values.name) : undefined;
     if (operation === "serve" && !parsed.positionals.length && !json)
       return await serve(dataDir, name, parsed.values.container);
@@ -269,7 +287,12 @@ export async function residentMain(argv: string[]) {
       );
     }
     if (operation === "pair" && !parsed.positionals.length && !json) {
-      await showPair(await residentRequest(dataDir, { operation, name }), parsed.values.lang);
+      const kind = parsed.values.runner ? "runner" : undefined;
+      await showPair(
+        await residentRequest(dataDir, { operation, name, ...(kind ? { kind } : {}) }),
+        parsed.values.lang,
+        kind,
+      );
       return 0;
     }
     if (operation === "status" && !parsed.positionals.length && !name) {
@@ -286,7 +309,9 @@ export async function residentMain(argv: string[]) {
             `${setupText(parsed.values.lang)["remote.resident.agentDetectionUnavailable"]}\n`,
           );
       }
-      return status.ready ? 0 : 1;
+      // --live reports control-socket liveness (used by Docker HEALTHCHECK so an unconfigured
+      // container is healthy while waiting for model setup); default reports readiness.
+      return parsed.values.live || status.ready ? 0 : 1;
     }
     if (operation === "devices" && !parsed.positionals.length && !name) {
       const rows = DevicesSchema.parse(await residentRequest(dataDir, { operation }));

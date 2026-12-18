@@ -250,6 +250,7 @@ const workplace: MethodResults["workplaces.list"] = {
 const permissions: MethodResults["permissions.get"] = {
   levels: {
     connector: "ask",
+    phone_control: "ask",
     agent_delegation: "ask",
     bot_contact: "ask",
     bot_management: "ask",
@@ -469,7 +470,51 @@ const importStatus = {
   reason: null,
 } as const;
 
+const judgmentSettings = {
+  enabled: false,
+  autoAllow: false,
+  screenshots: false,
+  scenarios: {},
+  thresholds: {},
+};
+const judgmentView = { settings: judgmentSettings, hasKey: false, usage: [] };
 const methodCases = {
+  "judgment.get": {
+    params: undefined,
+    result: judgmentView,
+    badParams: { unrelated: true },
+    badResult: {},
+  },
+  "judgment.set": {
+    params: { settings: judgmentSettings },
+    result: judgmentView,
+    badParams: { settings: { ...judgmentSettings, enabled: "yes" } },
+    badResult: {},
+  },
+  "judgment.setKey": {
+    params: { apiKey: "" },
+    result: judgmentView,
+    badParams: { apiKey: 42 },
+    badResult: { ...judgmentView, apiKey: "" },
+  },
+  "judgment.test": {
+    params: undefined,
+    result: { outcome: "disabled" },
+    badParams: { unexpected: true },
+    badResult: { outcome: "unexpected" },
+  },
+  "judgment.muteAutoAllow": {
+    params: { category: "read_file" },
+    result: judgmentView,
+    badParams: { category: "" },
+    badResult: {},
+  },
+  "judgment.warm": {
+    params: undefined,
+    result: { ok: true },
+    badParams: { unexpected: true },
+    badResult: { ok: false },
+  },
   "videos.models": {
     params: { offset: 0, limit: 200 },
     result: [{ provider: id, providerName: "Test", id: "video" }],
@@ -850,6 +895,38 @@ const methodCases = {
     badParams: { scan: true },
     badResult: { isolation: "maybe", agents: [] },
   },
+  "externalAgents.setWslScan": {
+    params: { enabled: true },
+    result: {
+      isolation: "unisolated",
+      agents: [],
+      wslScan: {
+        available: true,
+        consented: true,
+        distros: ["pibot-sandbox"],
+        sandboxDistro: "pibot-sandbox",
+      },
+      wslAgents: [
+        {
+          agentId: "opencode",
+          distro: "pibot-sandbox",
+          program: "/usr/local/bin/opencode",
+          version: "1.0.0",
+          adapter: null,
+          sandboxed: true,
+          confirmedUnisolated: false,
+        },
+      ],
+    },
+    badParams: { enabled: "yes" },
+    badResult: { isolation: "maybe", agents: [] },
+  },
+  "externalAgents.detectPreset": {
+    params: { presetId: "goose" },
+    result: { installed: false },
+    badParams: { presetId: "arbitrary-program" },
+    badResult: { installed: "yes" },
+  },
   "externalAgents.prewarm": {
     params: { botId: id, conversationId: id },
     result: { started: true },
@@ -909,6 +986,12 @@ const methodCases = {
     badParams: { agentId: "custom", botId: "bad" },
     badResult: {},
   },
+  "externalAgents.restart": {
+    params: { botId: id },
+    result: { stopped: true },
+    badParams: { botId: "bad" },
+    badResult: {},
+  },
   "externalAgents.createBot": {
     params: { agentId: "opencode" },
     result: { botId: id },
@@ -923,6 +1006,12 @@ const methodCases = {
     result: { enabled: true },
     badParams: { botId: id, enabled: "yes" },
     badResult: { enabled: "yes" },
+  },
+  "externalAgents.chooseProgram": {
+    params: { botId: id, program: null },
+    result: { saved: true },
+    badParams: { botId: id, program: false },
+    badResult: { saved: "yes" },
   },
   "externalAgents.bot": {
     params: { botId: id },
@@ -1076,6 +1165,27 @@ const methodCases = {
     badParams: {},
     badResult: {},
   },
+  "routines.webhook.info": {
+    params: {},
+    result: { listening: true, port: 17890, baseUrl: "http://127.0.0.1:17890" },
+    badParams: { extra: true },
+    badResult: { listening: "yes" },
+  },
+  "routines.webhookDelivery.test": {
+    params: {
+      delivery: {
+        url: "https://example.com/hook",
+        format: "generic",
+        on: "always",
+        allowLocal: false,
+      },
+      routineName: "日报",
+      botId: routine.botId,
+    },
+    result: { ok: true, httpStatus: 200, errorCode: null, durationMs: 42 },
+    badParams: { delivery: { url: "ftp://example.com" } },
+    badResult: { ok: "yes" },
+  },
   "routines.list": {
     params: {},
     result: [{ ...routine, triggers: [...routine.triggers], preauth: [] }],
@@ -1174,6 +1284,18 @@ const methodCases = {
     params: { id },
     result: { ok: true },
     badParams: {},
+    badResult: { ok: false },
+  },
+  "routines.checkNoise.resolve": {
+    params: { id, action: "ignore" },
+    result: { ok: true },
+    badParams: { id, action: "delete" },
+    badResult: { ok: false },
+  },
+  "routines.checkNoise.restore": {
+    params: { id, ruleId: "a1b2c3d4e5f60708" },
+    result: { ok: true },
+    badParams: { id, ruleId: "" },
     badResult: { ok: false },
   },
   "routines.trialRun": {
@@ -1724,6 +1846,12 @@ const methodCases = {
     badParams: { groupId: "bad" },
     badResult: { unexpected: true },
   },
+  "groups.runs.stop": {
+    params: { groupId: id, conversationId: id },
+    result: { ok: true },
+    badParams: { groupId: id },
+    badResult: { ok: false },
+  },
   "groups.rounds.continue": {
     params: { groupId: id, roundLimitId: id, expectedLimit: 29, autoRoundLimit: 30 },
     result: { ok: true },
@@ -1854,6 +1982,12 @@ const methodCases = {
     result: { runId: id },
     badParams: { botId: id, conversationId: id },
     badResult: { runId: "" },
+  },
+  "runs.topicReceipts": {
+    params: { conversationId: id },
+    result: { entries: [], nextBefore: id },
+    badParams: { conversationId: "" },
+    badResult: { entries: [], nextBefore: "" },
   },
   "runs.receipt": {
     params: { runId: id },
@@ -2670,6 +2804,12 @@ const methodCases = {
     badParams: { botId: id, folderId: "bad" },
     badResult: { ...workplace, currentId: 1 },
   },
+  "workplaces.setSensitive": {
+    params: { botId: id, folderId: id, sensitive: true },
+    result: workplace,
+    badParams: { botId: id, folderId: "home", sensitive: "yes" },
+    badResult: { ...workplace, currentId: 1 },
+  },
   "workplaces.pick": {
     params: { botId: id, create: true },
     result: { folder: { id, path: "/work/site", name: "site", lastUsedAt: date } },
@@ -2813,6 +2953,22 @@ const methodCases = {
     badParams: { secret: true },
     badResult: { ...permissions, levels: {} },
   },
+  "permissions.wslIsolation": {
+    params: { action: "status" },
+    result: {
+      active: false,
+      offer: false,
+      dismissed: false,
+      busy: false,
+      reboot: false,
+      available: false,
+      reason: "wsl_feature_disabled",
+      failedChecks: [],
+      distributions: [],
+    },
+    badParams: { action: "enable" },
+    badResult: { active: false },
+  },
   "permissions.commandProtection": {
     params: { action: "install", dependency: "bubblewrap" },
     badParams: { action: "install", dependency: "another-package" },
@@ -2835,6 +2991,12 @@ const methodCases = {
     result: permissions,
     badParams: { isolation: { available: true } },
     badResult: { ...permissions, network: { allowAll: "yes", domains: [] } },
+  },
+  "permissions.stats": {
+    params: { days: 7 },
+    result: { days: 7, totalAsked: 3, topCategory: "run_command", byCategory: { run_command: 3 } },
+    badParams: { days: 0 },
+    badResult: { days: "7", totalAsked: -1, byCategory: [] },
   },
   "permissions.allowBlockedWebsite": {
     params: { noticeId: id, scope: "bot" },
@@ -3033,6 +3195,12 @@ const methodCases = {
     result: null,
     badParams: { path: "/tmp" },
     badResult: { ok: true },
+  },
+  "app.secretStorageStatus": {
+    params: undefined,
+    result: { available: true },
+    badParams: { path: "/tmp" },
+    badResult: { available: "yes" },
   },
   "app.retryKeychain": {
     params: undefined,
@@ -3469,6 +3637,12 @@ const methodCases = {
     },
     badResult: { ok: false },
   },
+  "changes.undoDiscard": {
+    params: { conversationKey: `dm:${id}`, id },
+    result: { ok: true },
+    badParams: { conversationKey: `dm:${id}`, id: "wrong" },
+    badResult: { ok: false },
+  },
   "changes.commit": {
     params: { conversationKey: `dm:${id}`, paths: ["a.ts"], message: "Fix" },
     result: { commit: "0".repeat(40) },
@@ -3630,6 +3804,26 @@ const methodCases = {
     badParams: { groupId: id, conversationId: id, botId: id, requestId: id, mode: "steer" },
     badResult: { ...message, id: "bad" },
   },
+  "chat.appendCancel": {
+    params: { botId: id, topicId: id, requestId: id },
+    result: {
+      ...message,
+      role: "user",
+      usage: { chatAddition: { requestId: id, mode: "followUp", state: "cancelled" } },
+    },
+    badParams: { botId: id, topicId: id, requestId: "bad" },
+    badResult: { ...message, id: "bad" },
+  },
+  "groups.appendCancel": {
+    params: { groupId: id, conversationId: id, requestId: id },
+    result: {
+      ...message,
+      role: "user",
+      usage: { chatAddition: { requestId: id, mode: "steer", state: "cancelled" } },
+    },
+    badParams: { groupId: id, conversationId: id, requestId: "bad" },
+    badResult: { ...message, id: "bad" },
+  },
   "chat.appendStatus": {
     params: { botId: id, topicId: id, requestId: id },
     result: { state: "absent", message: null },
@@ -3659,6 +3853,30 @@ const methodCases = {
     result: { running: true, baseUrl: custom.baseUrl, models: [{ id: "model" }] },
     badParams: { timeout: 100 },
     badResult: { running: "yes", baseUrl: custom.baseUrl, models: [] },
+  },
+  "conversations.commands.get": {
+    params: { conversationId: id },
+    result: { conversationId: id, commands: [{ botId: id, programs: ["python"] }] },
+    badParams: { botId: id },
+    badResult: { conversationId: id, commands: [{ botId: id, programs: [] }] },
+  },
+  "conversations.commands.revoke": {
+    params: { conversationId: id },
+    result: { conversationId: id, commands: [] },
+    badParams: { botId: id },
+    badResult: { conversationId: id, commands: [{ botId: id, programs: [] }] },
+  },
+  "conversations.phones.get": {
+    params: { conversationId: id },
+    result: { conversationId: id, phones: [{ botId: id, phoneId: "phone", phoneName: "Phone" }] },
+    badParams: { botId: id },
+    badResult: { conversationId: id, phones: [{ botId: id, phoneId: "" }] },
+  },
+  "conversations.phones.revoke": {
+    params: { conversationId: id },
+    result: { conversationId: id, phones: [] },
+    badParams: { botId: id },
+    badResult: { conversationId: id, phones: [{ botId: id, phoneId: "" }] },
   },
   "conversations.yolo.get": {
     params: { conversationId: id },
@@ -4060,6 +4278,18 @@ const methodCases = {
     result: { paused: "stuck" },
     badParams: { unexpected: true },
     badResult: {},
+  },
+  "remote.phoneControl.get": {
+    params: {},
+    result: { phones: [], pinky: { status: "not_installed", allowed: false } },
+    badParams: { unexpected: true },
+    badResult: { phones: [] },
+  },
+  "remote.phoneControl.set": {
+    params: { pinky: true, allowed: true },
+    result: { phones: [], pinky: { status: "installed", allowed: true } },
+    badParams: { pinky: false, allowed: true },
+    badResult: { phones: [], pinky: { status: "unknown", allowed: true } },
   },
 } satisfies Cases<MethodParams, MethodResults>;
 const hostCases = {
@@ -4888,6 +5118,7 @@ const eventCases = {
       summary: "ls",
     },
   },
+  "permissions.wslIsolation.changed": { payload: {}, bad: { path: "" } },
   "permissions.changed": {
     payload: permissions,
     bad: { ...permissions, isolation: { available: "yes" } },
@@ -4950,6 +5181,14 @@ const eventCases = {
   "providers.changed": { payload: {}, bad: { apiKey: "secret" } },
   "ui.navigate": { payload: { botId: id, tab: "permissions" }, bad: { botId: id, tab: "shell" } },
   "brain.status": { payload: { state: "ready" }, bad: { state: "running" } },
+  "conversations.commands.changed": {
+    payload: { conversationId: id, commands: [{ botId: id, programs: ["python"] }] },
+    bad: { conversationId: id, commands: [{ botId: id, programs: [] }] },
+  },
+  "conversations.phones.changed": {
+    payload: { conversationId: id, phones: [{ botId: id, phoneId: "phone", phoneName: "Phone" }] },
+    bad: { conversationId: id, phones: [{ botId: id, phoneId: "" }] },
+  },
   "conversations.yolo.changed": {
     payload: { conversationId: id, enabled: true, enabledAt: date },
     bad: { conversationId: id, enabled: true },

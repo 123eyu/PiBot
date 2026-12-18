@@ -69,9 +69,11 @@ import {
 import { ConnectorInputTranslations } from "./runtime/tools/connectors/input-translation.ts";
 import { ToolJournal } from "./runtime/tools/journal/journal.ts";
 import { LocalRun } from "./runtime/tools/local-run.ts";
+import { OutsideAccessRegistry } from "./runtime/tools/outside-access.ts";
 import type { SkillsPort } from "./runtime/tools/skills/port.ts";
 import { createToolDefinitions } from "./runtime/tools/tools.ts";
 import { WebsiteRetries } from "./runtime/tools/website-retry.ts";
+import { WslIsolation } from "./runtime/tools/wsl-isolation.ts";
 import { UnattendedAuthorizationPort } from "./runtime/unattended/authorization-port.ts";
 import type { WorkspaceServices } from "./runtime/workspaces/port.ts";
 
@@ -104,11 +106,22 @@ type CapabilityPolicyProvider = (
 ) => CapabilityToolPolicy | Promise<CapabilityToolPolicy>;
 
 export class LocalService {
+  readonly wslIsolation?: WslIsolation;
   endpoints?: import("@pibot/protocol-base").EndpointCapabilityPort;
   private definitions?: ReturnType<typeof createToolDefinitions>;
+  private objectiveDefinitions?: ReturnType<typeof createToolDefinitions>;
   get toolDefinitions() {
+    // The optional search objective is only part of the schema while Keenable is the service.
+    if (this.deps.search?.get()?.provider === "keenable") {
+      this.objectiveDefinitions ??= this.buildDefinitions(true);
+      return this.objectiveDefinitions;
+    }
+    this.definitions ??= this.buildDefinitions(false);
+    return this.definitions;
+  }
+  private buildDefinitions(searchObjective: boolean) {
     // JSON schema conversion is only needed when a run actually exposes tools to the model.
-    this.definitions ??= createToolDefinitions(this.deps.capabilityTools).filter(
+    return createToolDefinitions(this.deps.capabilityTools, searchObjective).filter(
       // Compares one commit with and without the code-navigation tools. Permission levels
       // are per category (code_navigate and code_map share read_file with search_text), so these
       // two names can only be removed where the tool list is built. A name here can only take a
@@ -122,7 +135,6 @@ export class LocalService {
             tool.name.startsWith("browser_"))
         ),
     );
-    return this.definitions;
   }
   /** Persisted selection plus the default resolver; each model run freezes one resolved map. */
   readonly capabilities: StoredCapabilityResolver;
@@ -223,6 +235,8 @@ export class LocalService {
   connectors?: import("./runtime/tools/connectors/port.ts").ConnectorsPort;
   readonly runCleanup: ExecutionCleanupPort;
   private readonly runContexts = new Map<string, ToolRunContext>();
+  /** Outside files each conversation has read; memory only. */
+  readonly outsideAccess = new OutsideAccessRegistry();
   private readonly managedConfigurationSignals = new WeakMap<ToolRunContext, AbortSignal>();
   readonly execution: ExecutionPort;
   readonly budgets: BudgetService;
@@ -240,6 +254,8 @@ export class LocalService {
   readonly codeMapTools: CodeMapTools;
   readonly reviews: ReviewExecutionService;
   readonly evidence: DeliveryEvidenceService;
+  /** Conversations started with 0 tools by Jev preflight; cleared once tools are attached so tool headers only grow monotonically. */
+  readonly preflightNoTools = new Set<string>();
   /**
    * Tool executors contributed by capabilities, by tool name. The tool's
    * schema, policy request and catalog entry are still kernel tables.
@@ -309,7 +325,7 @@ export class LocalService {
    * show a pause that already cleared. Reporting must not affect the pause itself.
    */
   private reportCommandPause(
-    event: { phase: "paused" | "stuck" | "recovered"; runId?: string },
+    event: { phase: "paused" | "retrying" | "stuck" | "recovered"; runId?: string },
     botId: string | undefined,
     jobRunId: string | null | undefined,
   ) {
@@ -317,10 +333,12 @@ export class LocalService {
       const windows = this.deps.platform === "win32";
       this.deps.peer.emit("runtime.commands", {
         paused: this.target.commandPause?.() ?? null,
-        ...(this.target.windowsCommandCleanupPending?.()
+        ...(this.target.windowsCommandCleanupNotice?.()
           ? { cleanupUnconfirmed: true as const }
           : {}),
       });
+      // Another check without proof changes what the window shows, not what happened.
+      if (event.phase === "retrying") return;
       const owner = botId ?? new BotsRepo(this.deps.db).getMain()?.id;
       // Without any Bot the row has nowhere to be filed; the log line above still has the event.
       if (!owner) return;
@@ -349,6 +367,30 @@ export class LocalService {
     }
   }
 
+  private isolationAnnouncement: Promise<void> | undefined;
+  /** After a page was shown with "check unfinished", sends the real answer once the check ends. */
+  private announceIsolationWhenChecked() {
+    if (this.shutdown.signal.aborted || this.isolationAnnouncement) return;
+    this.isolationAnnouncement = (async () => {
+      try {
+        await abortable(
+          Promise.allSettled([this.target.isolationStatus(), this.wslIsolation?.startupChecked()]),
+          this.shutdown.signal,
+        );
+        const value = await this.permissions.get();
+        // Still unfinished: saying so again would only make open pages ask in a loop.
+        if (
+          value.isolation.reason !== "isolation_check_unfinished" &&
+          !this.shutdown.signal.aborted
+        )
+          this.deps.peer.emit("permissions.changed", value);
+      } catch {
+        // Stopping, or the check itself failed: the next permissions read reports it.
+      } finally {
+        this.isolationAnnouncement = undefined;
+      }
+    })();
+  }
   targetFor(location?: { target: string }): ExecutionTarget {
     return !location ||
       location.target === "local" ||
@@ -428,6 +470,7 @@ export class LocalService {
   }
   /** Automatic check: per-Bot switch, per-folder commands, proposal cards. */
   readonly autoCheck: AutoCheckService;
+  judgment?: import("@pibot/judgment-contract").JudgmentPort;
   private policy?: Promise<Policy>;
   constructor(readonly deps: LocalDependencies) {
     const timing = createStartupTiming();
@@ -476,14 +519,27 @@ export class LocalService {
             };
             if (event.phase === "recovered") deps.logger.info(JSON.stringify(fields));
             else deps.logger.warn(JSON.stringify(fields));
-            if (event.phase !== "retrying")
-              this.reportCommandPause(
-                { phase: event.phase, runId: event.runId },
-                botId,
-                row?.runId,
-              );
+            this.reportCommandPause({ phase: event.phase, runId: event.runId }, botId, row?.runId);
           },
           platform: deps.platform,
+          ...(deps.appVersion
+            ? {
+                wsl: {
+                  dataDir: deps.dataDir,
+                  appVersion: deps.appVersion,
+                  verifyWorkspace: (choice, workspace, signal) =>
+                    this.wslIsolation?.verifyWorkspace(choice, workspace, signal) ??
+                    Promise.resolve(undefined),
+                },
+                winNative: {
+                  isEnabledForProbe: (signal) =>
+                    this.wslIsolation?.isNativeEnabledForProbe(signal) ?? Promise.resolve(false),
+                  onStageEvent: (event) => this.wslIsolation?.recordNativeStageEvent(event),
+                  openFolders: (request, signal) =>
+                    this.wslIsolation?.openNativeFolders(request, signal) ?? Promise.resolve(),
+                },
+              }
+            : {}),
           proxy: deps.proxy,
           env: deps.env,
           systemHome: deps.userHome,
@@ -498,18 +554,35 @@ export class LocalService {
       deps,
       (context) => this.collaboration?.publicWebTaskScope?.(this.tasks.source(context)),
       (providerId) => this.models?.providerName(providerId) ?? null,
+      () => this.wslIsolation?.canOfferNativeSandbox() ?? false,
     );
+    if (deps.platform === "win32" && !deps.executionLocation && deps.appVersion)
+      this.wslIsolation = new WslIsolation(this);
     this.tools = new ToolCallsRepo(deps.db);
     this.logs = new RunLogs(deps, this.tools, this.shutdown.signal);
     this.permissions = new PermissionService(
       deps.db,
-      () =>
-        abortable(
-          this.target.isolationStatus(
-            AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(20_000)]),
-          ),
-          this.shutdown.signal,
-        ).then(isolationView),
+      async () => {
+        // Shorter than the 30 s a window waits for an answer: a slow first check then shows the page
+        // with "check unfinished" instead of failing to load it.
+        const signal = AbortSignal.any([this.shutdown.signal, AbortSignal.timeout(20_000)]);
+        try {
+          const viewed = isolationView(
+            await abortable(this.target.isolationStatus(signal), signal),
+          );
+          if (
+            !viewed.available &&
+            deps.platform === "win32" &&
+            (await this.wslIsolation?.isActiveForIsolation(signal))
+          ) {
+            return { available: true, reason: "wsl_isolated" };
+          }
+          return viewed;
+        } catch (error) {
+          if (signal.aborted) this.announceIsolationWhenChecked();
+          throw error;
+        }
+      },
       (value) => deps.peer.emit("permissions.changed", value),
       (fields, scope) =>
         this.approvals.audit.append({
@@ -654,6 +727,10 @@ export class LocalService {
   getPolicy(parent = this.shutdown.signal): Promise<Policy> {
     this.shutdown.signal.throwIfAborted();
     this.policy ??= createPolicy({
+      judgment: {
+        ask: (...args) => this.judgment?.ask(...args) ?? Promise.resolve({}),
+        autoAllowCategory: (category) => this.judgment?.autoAllowCategory?.(category) ?? false,
+      },
       platform: this.deps.platform,
       userHome: this.deps.userHome,
       ...(this.deps.platform === "win32"

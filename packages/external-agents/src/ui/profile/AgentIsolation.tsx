@@ -1,42 +1,61 @@
 import type { ExternalAgentMethodResults } from "@pibot/external-agents-contract";
 import { hostPlatform, SettingsRow, SettingsSection, useT } from "@pibot/renderer-kit";
-import { Button, Chip, Switch } from "@pibot/ui";
+import { Button, Chip, Icon, Switch } from "@pibot/ui";
 import styles from "../agents/agents.module.css";
 import { readOnlyLabel } from "../agents/shared.tsx";
 
+import { useAgentUnisolated } from "./agent-isolation-state.tsx";
+import { RunModeControl } from "./RunModeControl.tsx";
+
 type Info = ExternalAgentMethodResults["externalAgents.bot"];
 
-/** The marker every unisolated agent carries (Windows): the panel, the profile, the chat header. */
-export function UnisolatedBadge() {
+export function UnisolatedBadge({
+  botId,
+  compact,
+  className,
+}: {
+  botId: string;
+  compact?: boolean;
+  className?: string;
+}) {
   const t = useT();
-  if (hostPlatform() !== "win32") return null;
+  const unisolated = useAgentUnisolated(botId);
+  if (!unisolated) return null;
   return (
     <Chip
       tone="warn"
-      className={styles.unisolatedBadge}
+      className={className ?? styles.unisolatedBadge}
       title={t("externalAgents.unisolated.hint")}
     >
-      {t("externalAgents.unisolated.badge")}
+      {compact ? (
+        <Icon
+          name="warning"
+          size={11}
+          aria-label={t("externalAgents.unisolated.badge")}
+          role="img"
+        />
+      ) : (
+        t("externalAgents.unisolated.badge")
+      )}
     </Chip>
   );
 }
 
-/**
- * How the agent runs. macOS / Linux: Pi Bot's sandbox, what it may write and reach and the paths
- * opened for it. Windows has no command sandbox (W3): none of that holds there, so the section
- * says it runs directly on this computer and carries the confirmation and its revoke instead.
- */
 export function AgentIsolation({
   info,
   busy,
   revoke,
   confirm,
   shareMemory,
+  changed,
+  restart,
 }: {
   info: Info;
   busy?: string;
   revoke(): void;
   confirm(): void;
+  changed: boolean;
+  restart(): void;
   shareMemory(enabled: boolean, scope: "user" | "scoped"): void;
 }) {
   const t = useT();
@@ -71,76 +90,94 @@ export function AgentIsolation({
       </SettingsRow>
     </>
   );
-  if (hostPlatform() === "win32")
-    return (
-      <SettingsSection title={t("externalAgents.create.run")}>
-        {memory}
-        <SettingsRow
-          icon="warning"
-          tone="amber"
-          label={t("externalAgents.unisolated.badge")}
-          note={t("externalAgents.unisolated.note")}
-        >
-          {info.isolation === "unisolated" ? (
-            <>
-              <Chip tone="warn">{t("externalAgents.settings.unisolated")}</Chip>
-              <Button variant="pill" loading={busy === "revoke"} disabled={!!busy} onClick={revoke}>
-                {t("externalAgents.settings.revoke")}
-              </Button>
-            </>
-          ) : (
-            <Button variant="pill" disabled={!!busy} onClick={confirm}>
-              {t("externalAgents.settings.confirm")}
-            </Button>
-          )}
-        </SettingsRow>
-      </SettingsSection>
-    );
-  return (
-    <SettingsSection title={t("externalAgents.profile.sandbox")}>
-      {memory}
-      <SettingsRow
-        icon="folder"
-        tone="amber"
-        label={t("externalAgents.profile.canWrite")}
-        note={t("externalAgents.create.writeValue")}
-      />
-      <SettingsRow
-        icon="globe"
-        tone="blue"
-        label={t("externalAgents.profile.canReach")}
-        note={
-          allowances.network.length
-            ? allowances.network.join(" · ")
-            : t("externalAgents.create.networkNone")
-        }
-      />
-      {!!allowances.modelEndpoints?.length && (
-        <SettingsRow
-          icon="globe"
-          tone="blue"
-          label={t("externalAgents.profile.modelEndpoints")}
-          note={t("externalAgents.profile.modelEndpointsNote", {
-            list: allowances.modelEndpoints.join(" · "),
-          })}
+  const windows = hostPlatform() === "win32";
+  const sandboxAvailable = info.bot.wslDistro ? !!info.bot.wslSandboxed : !windows;
+  const mode = (
+    <SettingsSection title={t("externalAgents.create.run")}>
+      <div className={styles.stack}>
+        <RunModeControl
+          unisolated={info.bot.confirmedUnisolated}
+          strict={info.strictSandbox === true}
+          sandboxAvailable={sandboxAvailable}
+          disabled={!!busy}
+          change={(next) => (next ? confirm() : revoke())}
         />
-      )}
-      <SettingsRow
-        icon="key"
-        tone="violet"
-        label={t("externalAgents.profile.allowed")}
-        note={
-          // The brain already writes these home-relative paths as `~/…`.
-          [
-            ...allowances.readWrite,
-            ...allowances.readOnly.map((path) => readOnlyLabel(path, t)),
-          ].join(" · ") || t("externalAgents.create.allowNone")
-        }
-      >
-        {info.isolation === "sandbox" && (
-          <Chip tone="ok">{t("externalAgents.settings.sandboxed")}</Chip>
+        {info.isolation === "unisolated" && (
+          <p className={styles.note}>{t("externalAgents.unisolated.hint")}</p>
         )}
-      </SettingsRow>
+        {info.bot.wslDistro && info.isolation === "sandbox" && (
+          <p className={styles.note}>
+            {t("externalAgents.wsl.sandboxHint", { distro: info.bot.wslDistro })}
+          </p>
+        )}
+        {!sandboxAvailable && info.bot.confirmedUnisolated && (
+          <Button variant="pill" loading={busy === "revoke"} disabled={!!busy} onClick={revoke}>
+            {t("externalAgents.settings.revoke")}
+          </Button>
+        )}
+        {changed && sandboxAvailable && (
+          <>
+            <p className={styles.note}>{t("externalAgents.unisolated.next")}</p>
+            <Button variant="pill" loading={busy === "restart"} disabled={!!busy} onClick={restart}>
+              {t("externalAgents.unisolated.restart")}
+            </Button>
+          </>
+        )}
+      </div>
     </SettingsSection>
+  );
+  return (
+    <>
+      {mode}
+      <SettingsSection title={t("externalAgents.profile.sandbox")}>
+        {memory}
+        {info.isolation === "sandbox" && (
+          <>
+            <SettingsRow
+              icon="folder"
+              tone="amber"
+              label={t("externalAgents.profile.canWrite")}
+              note={t("externalAgents.create.writeValue")}
+            />
+            <SettingsRow
+              icon="globe"
+              tone="blue"
+              label={t("externalAgents.profile.canReach")}
+              note={
+                allowances.network.length
+                  ? allowances.network.join(" · ")
+                  : t("externalAgents.create.networkNone")
+              }
+            />
+            {!!allowances.modelEndpoints?.length && (
+              <SettingsRow
+                icon="globe"
+                tone="blue"
+                label={t("externalAgents.profile.modelEndpoints")}
+                note={t("externalAgents.profile.modelEndpointsNote", {
+                  list: allowances.modelEndpoints.join(" · "),
+                })}
+              />
+            )}
+            <SettingsRow
+              icon="key"
+              tone="violet"
+              label={t("externalAgents.profile.allowed")}
+              note={
+                // The brain already writes these home-relative paths as `~/…`.
+                [
+                  ...allowances.readWrite,
+                  ...allowances.readOnly.map((path) => readOnlyLabel(path, t)),
+                ].join(" · ") || t("externalAgents.create.allowNone")
+              }
+            >
+              {info.isolation === "sandbox" && (
+                <Chip tone="ok">{t("externalAgents.settings.sandboxed")}</Chip>
+              )}
+            </SettingsRow>
+          </>
+        )}
+      </SettingsSection>
+    </>
   );
 }

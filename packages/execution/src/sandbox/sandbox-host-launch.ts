@@ -18,6 +18,7 @@ export interface SandboxHostPayload {
   config: SandboxRuntimeConfig;
   allowAll: boolean;
   privateNetworkHosts?: string[];
+  silentDenyDomains?: string[];
   command: string;
   commandId: string;
   cwd: string;
@@ -53,38 +54,65 @@ export async function prepareSandboxHost(options: {
   /** Dev-probe seam: run this host script instead of the built-in sandbox host. */
   scriptPath?: string;
   args?: string[];
+  platform?: NodeJS.Platform;
+  hostEnv?: Readonly<NodeJS.ProcessEnv>;
 }) {
+  const platform = options.platform ?? process.platform;
   const temp = await realpath(options.tempDir);
   const parent = join(temp, SANDBOX_HOST_DIR);
+  const isWindows = platform === "win32";
   // sandbox-config.ts created `parent` (0700) and denies writes inside every sandbox.
   // A temp dir too long for socket paths falls back to the POSIX /tmp (sandboxes only write
   // there when a Bot's folder includes it); mkdtemp's random 0700 directory is safe there.
-  const dir =
-    parent.length + 8 + SOCKET_NAME_ROOM <= SOCKET_PATH_LIMIT
+  const dir = isWindows
+    ? await mkdtemp(join(parent, "h"))
+    : parent.length + 8 + SOCKET_NAME_ROOM <= SOCKET_PATH_LIMIT
       ? await mkdtemp(join(parent, "h"))
       : await mkdtemp(join(await realpath("/tmp"), "pibot-srt-"));
-  const env: NodeJS.ProcessEnv = {
-    PATH: sandboxLauncherPath(process.platform),
-    HOME: options.systemHome,
-    LANG: "C",
-    LC_ALL: "C",
-    TMPDIR: dir,
-  };
+  const hostEnv = options.hostEnv ?? process.env;
+  const winEnvValue = (name: string) =>
+    Object.entries(hostEnv).find(([k]) => k.toUpperCase() === name.toUpperCase())?.[1];
+  const env: NodeJS.ProcessEnv = isWindows
+    ? {
+        SystemRoot: winEnvValue("SystemRoot") ?? "",
+        SystemDrive: winEnvValue("SystemDrive") ?? "",
+        ComSpec: winEnvValue("ComSpec") ?? "",
+        PATHEXT: winEnvValue("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD",
+        PATH: winEnvValue("PATH") ?? "",
+        USERPROFILE: options.systemHome,
+        LOCALAPPDATA: winEnvValue("LOCALAPPDATA") ?? "",
+        APPDATA: winEnvValue("APPDATA") ?? "",
+        ProgramData: winEnvValue("ProgramData") ?? "",
+        TEMP: dir,
+        TMP: dir,
+      }
+    : {
+        PATH: sandboxLauncherPath(platform),
+        HOME: options.systemHome,
+        LANG: "C",
+        LC_ALL: "C",
+        TMPDIR: dir,
+      };
   return {
     // The separately signed helper Node, never Pi Bot's own executable.
     executable: childNodeRuntime().executable,
     args: options.args ?? [options.scriptPath ?? hostScript()],
     env,
     payload: (value: SandboxHostPayload) => {
-      // Only this host's SRT sockets may cross the hidden shared temporary namespace.
-      const config = {
-        ...value.config,
-        filesystem: {
-          ...value.config.filesystem,
-          allowRead: [...(value.config.filesystem.allowRead ?? []), { path: dir, literal: true }],
-          denyWrite: [...value.config.filesystem.denyWrite, { path: dir, literal: true }],
-        },
-      };
+      // Only this host's SRT sockets may cross the hidden shared temporary namespace (POSIX).
+      const config = isWindows
+        ? value.config
+        : {
+            ...value.config,
+            filesystem: {
+              ...value.config.filesystem,
+              allowRead: [
+                ...(value.config.filesystem.allowRead ?? []),
+                { path: dir, literal: true },
+              ],
+              denyWrite: [...value.config.filesystem.denyWrite, { path: dir, literal: true }],
+            },
+          };
       const line = `${JSON.stringify({ ...value, config })}\n`;
       if (Buffer.byteLength(line) > SANDBOX_PAYLOAD_BYTES) throw new Error("invalid_payload");
       return line;

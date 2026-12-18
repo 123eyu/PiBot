@@ -20,7 +20,7 @@ const MAX_SESSION_FOLDERS = 200;
 export const WORKPLACE_REGISTRY_LIMIT = MAX_USER_FOLDERS + MAX_SESSION_FOLDERS;
 
 const folderColumns =
-  "id, path, name, location, association, last_used_at AS lastUsedAt, hidden_at AS hiddenAt, display_path AS displayPath";
+  "id, path, name, location, association, last_used_at AS lastUsedAt, hidden_at AS hiddenAt, display_path AS displayPath, sensitive";
 type FolderRow = WorkingFolder & { hiddenAt?: string | null };
 function folder(row: Record<string, unknown>): FolderRow {
   const {
@@ -29,6 +29,7 @@ function folder(row: Record<string, unknown>): FolderRow {
     location,
     association,
     displayPath,
+    sensitive,
     createdAt: _createdAt,
     ...rest
   } = row;
@@ -46,6 +47,7 @@ function folder(row: Record<string, unknown>): FolderRow {
       ...(association === "user" || association === "monitor" ? { association } : {}),
       ...(lastUsedAt ? { lastUsedAt } : {}),
       ...(displayPath ? { displayPath } : {}),
+      ...(sensitive === 1 ? { sensitive: true } : {}),
     }),
     hiddenAt: (hiddenAt as string | null) ?? null,
   };
@@ -403,6 +405,35 @@ export class WorkplacesRepo {
       )
       .run(botId);
   }
+  /** Marks or unmarks a registered working folder as sensitive. */
+  setSensitive(
+    botId: string,
+    folderId: string,
+    sensitive: boolean,
+    audit?: () => void,
+  ): Workplaces {
+    return transaction(this.db, () => {
+      if (
+        !this.db
+          .prepare("SELECT 1 FROM working_folders WHERE bot_id = ? AND id = ?")
+          .get(botId, folderId)
+      )
+        throw new TypeError("Unknown working folder");
+      const flag = sensitive ? 1 : 0;
+      if (
+        this.db
+          .prepare(
+            "UPDATE working_folders SET sensitive = ? WHERE bot_id = ? AND id = ? AND sensitive <> ?",
+          )
+          .run(flag, botId, folderId, flag).changes
+      ) {
+        this.bump(botId);
+        audit?.();
+      }
+      return this.list(botId);
+    });
+  }
+
   /** @deprecated The legacy default for a Bot without topics; no UI sets it any more. */
   setCurrent(botId: string, folderId: string): Workplaces {
     const current = this.list(botId);

@@ -4,13 +4,14 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { useResidentHost, useSharedText, useText } from "../../../runtime/context.tsx";
 import { monoFont, onFill, useColors } from "../../../theme/use-theme.ts";
-import { Button, ErrorLine, ListCard, Separator } from "../../../ui/controls.tsx";
+import { Button, ErrorLine, ListCard, Separator, StateTag } from "../../../ui/controls.tsx";
 import { OfflineBanner } from "../../../ui/headers.tsx";
 import { Icon } from "../../../ui/icons.tsx";
 import { OptionRow, Radio, SheetIcon, SheetText, SheetTitle } from "../../../ui/sheet.tsx";
 import { useToast } from "../../../ui/toast.tsx";
 import { diffHref } from "../../changes/calls.ts";
 import { FileTag, LineCounts } from "../../changes/FileTag.tsx";
+import type { StripSheet } from "../ControlStrip.tsx";
 import { changesTarget } from "../controls/scope.ts";
 import { useYolo } from "../controls/use-yolo.ts";
 import type { ChatPage } from "../use-chat-page.ts";
@@ -23,6 +24,149 @@ export function OfflineNote({ page }: { page: ChatPage }) {
 export function CloseButton({ onClose }: { onClose: () => void }) {
   const t = useText();
   return <Button size="lg" title={t("close")} onPress={onClose} />;
+}
+
+/** Chat task panel sheet: plan, group tasks, live browser, changes, auto-approve and folder. */
+export function TaskPanelSheet({
+  page,
+  open,
+  onBrowser,
+  onClose,
+}: {
+  page: ChatPage;
+  open: (sheet: StripSheet) => void;
+  onBrowser: () => void;
+  onClose: () => void;
+}) {
+  const t = useText(),
+    shared = useSharedText(),
+    colors = useColors();
+  const chevron = <Icon name="chevronRight" color={colors.text2} size={16} />;
+  const folderName =
+    !page.workplace.enabled || page.workplace.isHome === undefined
+      ? t("folderTitle")
+      : page.workplace.isHome
+        ? t("folderHome")
+        : (page.workplace.currentName ?? t("folderOther"));
+  const changesCount = page.changes.files.length;
+  const plan = page.plan.items.length
+    ? { done: page.plan.done, total: page.plan.items.length }
+    : undefined;
+  const groupTasks = page.groupPlan.view
+    ? {
+        done: page.groupPlan.view.done,
+        total: page.groupPlan.view.total,
+        attention: page.groupPlan.view.retryable.size > 0,
+      }
+    : undefined;
+  return (
+    <>
+      <SheetTitle text={t("chatTaskPanel")} />
+      <ListCard flush>
+        {plan && (
+          <>
+            <OptionRow
+              title={t("planChip", plan)}
+              lead={<Icon name="audit" color={colors.text} size={18} />}
+              right={chevron}
+              onPress={() => open("plan")}
+            />
+            <Separator />
+          </>
+        )}
+        {groupTasks && groupTasks.total > 0 && (
+          <>
+            <OptionRow
+              title={t("gpChip", { done: groupTasks.done, total: groupTasks.total })}
+              lead={
+                <Icon
+                  name="menu"
+                  color={groupTasks.attention ? colors.warn : colors.text}
+                  size={18}
+                />
+              }
+              right={
+                groupTasks.attention ? (
+                  <StateTag kind="wait" label={t("gpStepNeedsYou")} />
+                ) : (
+                  chevron
+                )
+              }
+              onPress={() => open("tasks")}
+            />
+            <Separator />
+          </>
+        )}
+        {page.browser.open && (
+          <>
+            <OptionRow
+              title={t("browserChip")}
+              lead={
+                <Icon
+                  name="globe"
+                  color={page.browser.takeover ? colors.warn : colors.accent}
+                  size={18}
+                />
+              }
+              right={chevron}
+              onPress={onBrowser}
+            />
+            <Separator />
+          </>
+        )}
+        <OptionRow
+          title={changesCount ? t("changesChipCount", { count: changesCount }) : t("changesChip")}
+          lead={<Icon name="file" color={colors.text} size={18} />}
+          right={chevron}
+          onPress={() => open("changes")}
+        />
+        <Separator />
+        <OptionRow
+          title={t(page.yolo.enabled ? "yoloOnChip" : "yoloOffChip")}
+          lead={
+            <Icon name="shield" color={page.yolo.enabled ? colors.warn : colors.text} size={18} />
+          }
+          right={page.yolo.enabled ? <StateTag kind="wait" label={t("status")} /> : chevron}
+          onPress={() => open("yolo")}
+        />
+        {page.phones.allowed && !page.yolo.enabled && (
+          <>
+            <Separator />
+            <OptionRow
+              title={shared("approval.phoneConversationBadge")}
+              subtitle={shared("approval.phoneConversationRevoke")}
+              lead={<Icon name="phone" color={colors.warn} size={18} />}
+              onPress={() => void page.phones.takeBack()}
+            />
+          </>
+        )}
+        {page.commands.allowed && (
+          <>
+            <Separator />
+            <OptionRow
+              title={shared("approval.commandConversationBadge")}
+              subtitle={shared("approval.phoneConversationRevoke")}
+              lead={<Icon name="terminal" color={colors.warn} size={18} />}
+              onPress={() => void page.commands.takeBack()}
+            />
+          </>
+        )}
+        {page.workplace.enabled && (
+          <>
+            <Separator />
+            <OptionRow
+              title={t("folderTitle")}
+              subtitle={folderName}
+              lead={<Icon name="folder" color={colors.text} size={18} />}
+              right={chevron}
+              onPress={() => open("folder")}
+            />
+          </>
+        )}
+      </ListCard>
+      <CloseButton onClose={onClose} />
+    </>
+  );
 }
 export function FolderSheet({ page, onClose }: { page: ChatPage; onClose: () => void }) {
   const t = useText(),

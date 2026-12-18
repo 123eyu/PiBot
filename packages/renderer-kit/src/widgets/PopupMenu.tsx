@@ -12,7 +12,7 @@ import { createPortal } from "react-dom";
 import { InPopupMenu } from "./menu-context.ts";
 import styles from "./popup-menu.module.css";
 
-/** A portal avoids clipping by the chat scroller; leaving the route releases all listeners. */
+/** Render above scrolling content while keeping modal popups inside their owning dialog. */
 export function PopupMenu({
   label,
   children,
@@ -21,6 +21,7 @@ export function PopupMenu({
   onOpenChange,
   disabled = false,
   showLabel = false,
+  closeOnAction = false,
 }: {
   label: string;
   children: ReactNode;
@@ -29,6 +30,7 @@ export function PopupMenu({
   onOpenChange?(open: boolean): void;
   disabled?: boolean;
   showLabel?: boolean;
+  closeOnAction?: boolean;
 }) {
   const [open, setOpen] = useState(false),
     [position, setPosition] = useState<CSSProperties>(),
@@ -49,15 +51,19 @@ export function PopupMenu({
       const box = trigger.current?.getBoundingClientRect();
       if (!box) return;
       const width = Math.min(300, window.innerWidth - 24);
-      const above = placement === "above";
-      const room = above ? box.top - 16 : window.innerHeight - box.bottom - 16;
+      const aboveRoom = box.top - 16;
+      const belowRoom = window.innerHeight - box.bottom - 16;
+      const above =
+        placement === "above"
+          ? aboveRoom >= 120 || aboveRoom >= belowRoom
+          : belowRoom < 120 && aboveRoom > belowRoom;
       setPosition({
         position: "fixed",
         width,
         left: Math.max(12, Math.min(box.right - width, window.innerWidth - width - 12)),
         top: above ? undefined : box.bottom + 5,
         bottom: above ? window.innerHeight - box.top + 5 : undefined,
-        maxHeight: Math.max(120, Math.min(window.innerHeight * 0.65, room)),
+        maxHeight: Math.max(0, Math.min(window.innerHeight * 0.65, above ? aboveRoom : belowRoom)),
       });
     };
     place();
@@ -70,10 +76,10 @@ export function PopupMenu({
   }, [open, placement]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only first placement focuses; scrolling must not steal focus.
   useLayoutEffect(() => {
-    if (open && position)
-      panel.current
-        ?.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled)")
-        ?.focus();
+    const element = panel.current;
+    if (!open || !position || !element) return;
+    if (element.hasAttribute("popover")) element.showPopover();
+    element.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled)")?.focus();
   }, [open, !!position]);
   useEffect(() => {
     if (!open) return;
@@ -100,6 +106,7 @@ export function PopupMenu({
       document.removeEventListener("keydown", key, true);
     };
   }, [open]);
+  const owner = open ? trigger.current?.closest("dialog") : undefined;
   return (
     <div className={styles.root}>
       <button
@@ -122,17 +129,28 @@ export function PopupMenu({
       {open &&
         position &&
         createPortal(
+          // biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation of native menu buttons also emits click.
           <div
             id={id}
             ref={panel}
+            popover={owner ? "manual" : undefined}
             className={styles.menu}
             style={position}
             role="dialog"
             aria-label={label}
+            onClick={(event) => {
+              if (
+                closeOnAction &&
+                event.target instanceof Element &&
+                event.target.closest("button, [role=menuitem]")
+              ) {
+                setOpen(false);
+              }
+            }}
           >
             <InPopupMenu.Provider value={true}>{children}</InPopupMenu.Provider>
           </div>,
-          document.body,
+          owner ?? document.body,
         )}
     </div>
   );

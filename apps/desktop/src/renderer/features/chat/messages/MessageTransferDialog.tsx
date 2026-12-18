@@ -125,7 +125,7 @@ export function MessageTransferDialog({
           name.trim() ||
           members
             .map((b) => b.name)
-            .join("、")
+            .join(language === "zh" ? "、" : ", ")
             .slice(0, 200),
         botIds: picked,
         coordinatorBotId: coordinatorId,

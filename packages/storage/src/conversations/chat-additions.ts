@@ -29,7 +29,8 @@ export class ChatAdditionsRepo {
     const message = this.get(requestId);
     if (!message) return;
     const addition = chatAddition(message) as ChatAddition;
-    if (["processed", "interrupted", "unsent"].includes(addition.state)) return message;
+    if (["processed", "interrupted", "unsent", "cancelled"].includes(addition.state))
+      return message;
     const usage =
       message.usage && typeof message.usage === "object" && !Array.isArray(message.usage)
         ? message.usage

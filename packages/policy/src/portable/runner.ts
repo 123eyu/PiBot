@@ -40,7 +40,10 @@ export function decideRunnerPortable(
       matchesGrant: unavailable,
       containsPath: unavailable,
       publicReadDomain: unavailable,
+      // Reading outside the work folders without asking is offered on the computer only.
+      readsQuietly: () => false,
       serviceDecision: () => undefined,
+      isProjectScopedDocker: () => false,
     },
   );
   result.canRemember = false;

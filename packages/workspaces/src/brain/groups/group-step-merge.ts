@@ -142,12 +142,13 @@ export async function mergeStep(
             ? async (inner) => {
                 // The user's own edits since the last step enter Pi Bot's repository first, so a
                 // clash with them is a Git conflict and nothing reaches the folder half applied.
-                await owner.folders.sync({
+                const synced = await owner.folders.sync({
                   folder: primary,
                   repository: member.integrationPath,
                   exclude: [local.deps.dataDir],
                   signal: inner,
                 });
+                owner.recordCopy(context, synced.copy);
               }
             : undefined,
           afterMerge: async ({ targetHead, sourceChanged, signal: inner }) => {
@@ -158,6 +159,7 @@ export async function mergeStep(
                 signal: inner,
                 assertAuthorized: () => owner.current(context, member),
               });
+              owner.recordCopy(context, exported.copy);
               if (exported.conflicts.length) {
                 await owner.folders.rewind({
                   folder: primary,

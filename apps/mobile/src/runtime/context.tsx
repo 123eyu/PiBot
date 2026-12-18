@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { AppState, Button, Platform, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { compileSavedPack, readSavedPack, writeSavedPack } from "../i18n/language-pack.ts";
 import { en, formatText, type MobileKey, type TextVars, zh } from "../i18n/messages.ts";
 import { androidEn, androidZh } from "../i18n/sections/android.ts";
@@ -56,8 +57,17 @@ export function useText() {
   const android = Platform.OS === "android" ? (builtin === "zh" ? androidZh : androidEn) : {};
   const table = builtin === "zh" ? zh : en;
   const pack = packs.active?.locale === language ? packs.active.mobile : undefined;
-  return (key: MobileKey, vars?: TextVars) =>
-    formatText(pack?.[key] ?? android[key] ?? table[key], vars);
+  return (key: MobileKey, vars?: TextVars) => {
+    // Match @pibot/i18n's `.one` singular lookup when count === 1 so mobile English avoids "(s)".
+    const singularKey =
+      typeof vars?.count === "number" && vars.count === 1 ? (`${key}.one` as MobileKey) : undefined;
+    const packText =
+      (singularKey && pack && Object.hasOwn(pack, singularKey) ? pack[singularKey] : undefined) ??
+      pack?.[key];
+    const builtinKey =
+      builtin === "en" && singularKey && Object.hasOwn(table, singularKey) ? singularKey : key;
+    return formatText(packText ?? android[builtinKey] ?? table[builtinKey], vars);
+  };
 }
 export function useStatusText() {
   const t = useText();
@@ -177,6 +187,7 @@ export function MobileProvider({ children }: { children: ReactNode }) {
   const languageRef = useRef(language);
   languageRef.current = language;
   const { styles, colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [retry, setRetry] = useState(0);
   const [runtime, setRuntime] = useState<MobileRuntime>();
   const [error, setError] = useState(false);
@@ -241,20 +252,40 @@ export function MobileProvider({ children }: { children: ReactNode }) {
         // Unknown until the first event; that event then counts as a change.
       });
     /** `resume`: no event behind it, so an unreadable network is not taken for a change. */
+    let checkingNetwork = false;
+    let pendingResume: boolean | undefined;
+    const runNetworkCheck = (resume: boolean) => {
+      if (checkingNetwork) {
+        pendingResume = pendingResume === false ? false : resume;
+        return;
+      }
+      checkingNetwork = true;
+      void networkKey()
+        .catch(() => undefined)
+        .then((key) => {
+          if (disposed || (key === undefined ? resume : key === lastNetwork)) return;
+          lastNetwork = key;
+          return current?.networkChanged();
+        })
+        .catch(() => {
+          if (!disposed) setError(true);
+        })
+        .finally(() => {
+          checkingNetwork = false;
+          const next = pendingResume;
+          pendingResume = undefined;
+          if (next !== undefined && !disposed) runNetworkCheck(next);
+        });
+    };
     const checkNetwork = (resume = false) => {
       clearTimeout(settle);
-      settle = setTimeout(() => {
-        void networkKey()
-          .catch(() => undefined)
-          .then((key) => {
-            if (disposed || (key === undefined ? resume : key === lastNetwork)) return;
-            lastNetwork = key;
-            return current?.networkChanged();
-          })
-          .catch(() => {
-            if (!disposed) setError(true);
-          });
-      }, 800);
+      // React Native suspends JS setTimeout while backgrounded (e.g. while a Bot operates another
+      // app): run the check directly so network recovery wakes the link instead of stalling.
+      if (!resume && AppState.currentState !== "active") {
+        runNetworkCheck(false);
+        return;
+      }
+      settle = setTimeout(() => runNetworkCheck(resume), 800);
     };
     const network = addNetworkStateListener(() => checkNetwork());
     return () => {
@@ -272,7 +303,7 @@ export function MobileProvider({ children }: { children: ReactNode }) {
   }, [runtime, language]);
   if (!runtime)
     return (
-      <View style={[styles.page, styles.content]}>
+      <View style={[styles.page, styles.content, { paddingTop: insets.top + 16 }]}>
         <Text style={styles.text}>{t(error ? "storageError" : "loading")}</Text>
         {error && (
           <Button

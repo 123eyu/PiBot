@@ -1,4 +1,10 @@
-import { type CommandDiagnostic, ExecError, type ExecOptions } from "../core/types.ts";
+import {
+  type CommandDiagnostic,
+  ExecError,
+  type ExecOptions,
+  IsolationStartError,
+} from "../core/types.ts";
+import { WslError } from "../wsl/host.ts";
 
 const filesystemCodes = new Set([
   "ENOENT",
@@ -32,6 +38,9 @@ export function commandFailure(
       ...context,
       code,
       ...(error instanceof ExecError && error.reason ? { reason: error.reason } : {}),
+      ...(error instanceof IsolationStartError ? error.facts : {}),
+      // A fixed reason from Pi Bot's own WSL checks, which otherwise reads as "unclassified".
+      ...(error instanceof WslError ? { hostCode: error.reason } : {}),
       ...(error instanceof ExecError && error.profileWriteRoot
         ? {
             profileWriteRootIndex: error.profileWriteRoot.index,

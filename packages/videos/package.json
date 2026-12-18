@@ -19,6 +19,6 @@
     "@pibot/protocol-base": "workspace:0.0.0",
     "@pibot/storage": "workspace:0.0.0",
     "@pibot/videos-contract": "workspace:0.0.0",
-    "zod": "4.6.5"
+    "zod": "4.6.6"
   }
 }

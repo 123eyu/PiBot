@@ -71,7 +71,8 @@ export const devicesZh = {
   notifyTitle: "通知",
   notifyHint: "审批、回复和任务结束时提醒。只显示 Bot 名字和「需要你审批」这类短句，不含内容",
   pushTitle: "后台推送",
-  pushNotSetUp: "这个版本还没设置远程推送：App 在后台超过 30 秒后收不到提醒，打开 App 时照常提醒",
+  pushNotSetUp:
+    "这个版本还没设置远程推送：App 退到后台后最多 30 秒就收不到提醒，打开 App 时照常提醒",
   pushNoDevice: "模拟器版本只显示 App 内提醒",
   pushOff: "通知已关闭，电脑不会再推送到这台手机",
   pushOn: "已开启。App 不在前台时，电脑通过转发服务推送通用提醒",
@@ -96,6 +97,8 @@ export const devicesZh = {
   scopeHint:
     "可查看聊天、处理任务和审批，以及调整 Bot 和群设置。请在电脑上管理密钥、设置模型服务或导入对话。",
   otherComputers: "其他电脑",
+  pairAnotherComputer: "配对另一台电脑",
+  pairAnotherComputerHint: "保留当前配对，扫码新增一台电脑",
   connect: "连接",
   unpair: "解除配对",
   unpairTitle: "解除和这台电脑的配对？",
@@ -115,7 +118,7 @@ export const devicesZh = {
   updateVerifyFailed: "安装包校验失败",
   updateVerifyFailedHint: "下载的文件和官网记录不一致，已删除，没有安装",
   updateCancel: "取消",
-  updateRetry: "重试",
+  updateRetry: "再试一次",
   updateCheck: "检查更新",
   updateChecking: "正在检查…",
   updateUpToDate: "已是最新版本",
@@ -249,7 +252,7 @@ export const devicesEn: Record<keyof typeof devicesZh, string> = {
     "For approvals, replies and finished tasks. Only the Bot's name and a short phrase like “Needs your approval”, never any content",
   pushTitle: "Background push",
   pushNotSetUp:
-    "Remote push is not set up in this build: no alerts once the app has been in the background for 30 seconds. Alerts still show while the app is open",
+    "Remote push is not set up in this build: alerts stop within 30 seconds of the app going to the background. Alerts still show while the app is open",
   pushNoDevice: "This simulator build shows in-app alerts only",
   pushOff: "Notifications are off; the computer no longer pushes to this phone",
   pushOn:
@@ -276,6 +279,8 @@ export const devicesEn: Record<keyof typeof devicesZh, string> = {
   scopeHint:
     "View chats, handle tasks and approvals, and manage Bot and group settings. Use the computer to manage keys, set up model providers, or import chats.",
   otherComputers: "Other computers",
+  pairAnotherComputer: "Pair another computer",
+  pairAnotherComputerHint: "Keep existing pairings and scan to add a computer",
   connect: "Connect",
   unpair: "Unpair",
   unpairTitle: "Unpair this computer?",
@@ -298,7 +303,7 @@ export const devicesEn: Record<keyof typeof devicesZh, string> = {
   updateVerifyFailedHint:
     "The downloaded file did not match the website record. It was deleted and not installed",
   updateCancel: "Cancel",
-  updateRetry: "Retry",
+  updateRetry: "Try again",
   updateCheck: "Check for updates",
   updateChecking: "Checking…",
   updateUpToDate: "You’re up to date",

@@ -2,18 +2,25 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { Logger } from "@pibot/observability";
 import { SKILL_DROP_CHANNEL, SkillDropPathsSchema } from "@pibot/protocol-base/desktop-bridge";
-import { app, BrowserWindow, ipcMain, nativeTheme, shell } from "electron";
+import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, shell } from "electron";
 import {
   RENDERER_RECOVERY_CHANNEL,
   RendererRecoveryActionSchema,
 } from "../../shared/renderer-recovery.ts";
+import {
+  RendererStallReportSchema,
+  STALL_DETECT_ARG,
+  STALL_DETECT_CHANNEL,
+} from "../../shared/stall-detect.ts";
 import { pickStartupLabels } from "../../shared/startup-labels.ts";
 import { STARTUP_SNAPSHOT_CHANNEL } from "../../shared/startup-snapshot.ts";
 import { parseSystemProxy, SYSTEM_PROXY_CHANNEL } from "../../shared/system-proxy.ts";
+import { SYSTEM_RESUME_CHANNEL } from "../../shared/system-resume.ts";
 import { TITLE_OVERLAY_ARG } from "../../shared/title-overlay.ts";
 import type { Bounds } from "../gui/desktop-state.ts";
 import { createStartupSnapshotStore } from "../gui/startup-snapshot.ts";
 import { openExternalUrl } from "./external-url.ts";
+import { taskbarCount } from "./taskbar-count.ts";
 import { windowColors } from "./theme-tokens.ts";
 
 // Windows/Linux window controls live in the renderer's own 32px title strip
@@ -24,6 +31,7 @@ export function createWindow(options: {
   bounds: Bounds;
   outputDir: string;
   logger: Logger;
+  stallDetect?: boolean;
   systemLocale?: string | Promise<string>;
   /** Settles when the GUI client has registered its handlers; absent means already. */
   adopted?: Promise<void>;
@@ -35,6 +43,8 @@ export function createWindow(options: {
 }) {
   const colors = windowColors(nativeTheme.shouldUseDarkColors);
   const overlay = process.platform !== "darwin";
+  const stallDetect = options.stallDetect === true;
+  const baseArgs = stallDetect ? [STALL_DETECT_ARG] : [];
   const base: Electron.BrowserWindowConstructorOptions = {
     ...options.bounds,
     minWidth: 960,
@@ -48,6 +58,7 @@ export function createWindow(options: {
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
+      ...(baseArgs.length ? { additionalArguments: baseArgs } : {}),
     },
   };
   let window: BrowserWindow;
@@ -60,7 +71,10 @@ export function createWindow(options: {
       ...(overlay
         ? {
             // Only this window carries the flag; the system-title-bar fallback below does not.
-            webPreferences: { ...base.webPreferences, additionalArguments: [TITLE_OVERLAY_ARG] },
+            webPreferences: {
+              ...base.webPreferences,
+              additionalArguments: [...baseArgs, TITLE_OVERLAY_ARG],
+            },
             titleBarOverlay: {
               color: colors.color,
               symbolColor: colors.symbolColor,
@@ -83,6 +97,34 @@ export function createWindow(options: {
     hasOverlay = false;
     window = new BrowserWindow(base);
   }
+  const supportsInboxBadge = process.platform === "darwin" || process.platform === "linux";
+  ipcMain.handle("pibot:inbox-badge", (event, count: unknown, description: unknown) => {
+    if (
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame ||
+      options.isQuitting() ||
+      typeof count !== "number" ||
+      !Number.isSafeInteger(count) ||
+      count < 0
+    )
+      return false;
+    if (process.platform === "win32") {
+      const label =
+        typeof description === "string" && description.length <= 120
+          ? description.replace(/[\p{Cc}\p{Cf}]/gu, "")
+          : "";
+      window.setOverlayIcon(taskbarCount(count), count ? label : "");
+      return true;
+    }
+    return supportsInboxBadge && app.setBadgeCount(Math.min(count, 999));
+  });
+  ipcMain.handle(
+    "pibot:inbox-badge-supported",
+    (event) =>
+      event.sender === window.webContents &&
+      event.senderFrame === window.webContents.mainFrame &&
+      (process.platform !== "linux" || app.setBadgeCount(app.getBadgeCount())),
+  );
   // Keep the native paths in the host. A renderer can redeem only a fresh, one-use drop ID.
   const skillDrops = new Map<string, { paths: string[]; expires: number }>();
   ipcMain.handle(SKILL_DROP_CHANNEL, (event, value: unknown) => {
@@ -292,6 +334,11 @@ export function createWindow(options: {
     }
   };
   nativeTheme.on("updated", updateTheme);
+  const onSystemResume = () => {
+    if (window.isDestroyed() || options.isQuitting()) return;
+    window.webContents.send(SYSTEM_RESUME_CHANNEL, { resumedAt: Date.now() });
+  };
+  if (typeof powerMonitor?.on === "function") powerMonitor.on("resume", onSystemResume);
   // Local UI is the only navigation target. window.open / target=_blank with http(s) goes to the
   // system browser after the same validation as host.openExternal; everything else is dropped.
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -341,6 +388,21 @@ export function createWindow(options: {
     }
   };
   ipcMain.on(RENDERER_RECOVERY_CHANNEL, onRecovery);
+  const onStall = (event: Electron.IpcMainEvent, value: unknown) => {
+    if (
+      window.isDestroyed() ||
+      options.isQuitting() ||
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame
+    )
+      return;
+    const parsed = RendererStallReportSchema.safeParse(value);
+    if (!parsed.success) return;
+    options.logger.warn(
+      JSON.stringify({ module: "renderer-stall", event: "stall_detected", ...parsed.data }),
+    );
+  };
+  if (stallDetect) ipcMain.on(STALL_DETECT_CHANNEL, onStall);
   window.webContents.on("did-navigate", () => {
     faultReported = false;
   });
@@ -372,11 +434,16 @@ export function createWindow(options: {
     ipcMain.removeHandler(STARTUP_SNAPSHOT_CHANNEL);
     ipcMain.removeHandler(SYSTEM_PROXY_CHANNEL);
     ipcMain.removeHandler(SKILL_DROP_CHANNEL);
+    ipcMain.removeHandler("pibot:inbox-badge");
+    ipcMain.removeHandler("pibot:inbox-badge-supported");
+    if (supportsInboxBadge) app.setBadgeCount(0);
     ipcMain.off(RENDERER_RECOVERY_CHANNEL, onRecovery);
+    if (stallDetect) ipcMain.off(STALL_DETECT_CHANNEL, onStall);
     skillDrops.clear();
     ipcMain.off("pibot:startup-timing", requestTiming);
     ipcMain.off("pibot:first-screen-ready", firstScreenReady);
     nativeTheme.off("updated", updateTheme);
+    if (typeof powerMonitor?.off === "function") powerMonitor.off("resume", onSystemResume);
     clearTimeout(timer);
     clearTimeout(reloadTimer);
     clearTimeout(showFallbackTimer);

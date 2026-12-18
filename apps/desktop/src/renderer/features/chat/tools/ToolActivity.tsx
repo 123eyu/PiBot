@@ -16,6 +16,7 @@ import { useEffect, useId, useState } from "react";
 import { BackgroundLine } from "../status/BackgroundLine.tsx";
 import { SandboxBlockLine, useSandboxNotices } from "../status/SandboxNotices.tsx";
 import yoloStyles from "../status/yolo.module.css";
+import { ApprovalBatchCard, isBatchableApproval } from "./ApprovalBatchCard.tsx";
 import { ApprovalCard, type ApprovalDecision, ApprovalResult } from "./ApprovalCard.tsx";
 import lively from "./lively.module.css";
 import type { ActivityTool } from "./local-activity.ts";
@@ -37,6 +38,8 @@ export function ToolActivity({
   focusToolCallId,
   inlineApprovals,
   slim = false,
+  receiptHistory = false,
+  receiptOwnsSteps = false,
 }: {
   messageId: string;
   conversationId?: string;
@@ -54,6 +57,8 @@ export function ToolActivity({
   inlineApprovals?: boolean;
   /** Maintainers 2026-11-13 (layout A): under a direct chat's sentence the finished steps are one quiet line. */
   slim?: boolean;
+  receiptHistory?: boolean;
+  receiptOwnsSteps?: boolean;
 }) {
   const t = useT();
   const sandboxNotices = useSandboxNotices();
@@ -62,7 +67,7 @@ export function ToolActivity({
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
   const contentId = useId();
   const { steps, unmatched: unattached } = toolSteps(messageId, records, live, approvals);
-  const unmatched = inlineApprovals ? [] : unattached;
+  const unmatched = inlineApprovals && !receiptHistory ? [] : unattached;
   const ended = messageStatus !== "streaming";
   // Computer steps are read once per run and only when the reply used computer or browser tools.
   const computer = steps.some((step) => isComputerTool(step.tool.tool));
@@ -111,11 +116,36 @@ export function ToolActivity({
   );
   const visibleUnmatched = unmatched.filter((approval) => approval.status === "pending");
   const settledUnmatched = unmatched.filter((approval) => approval.status !== "pending");
+  // Allowed by YOLO (no card, or a card YOLO let through) reads that way, not "You allowed".
+  const yoloOf = (step: (typeof steps)[number]) =>
+    !step.approval || step.approval.status === "allowed" ? step.tool.yolo : undefined;
+  // Group concurrent normal-risk approvals sharing a batchGroupId into one batch card.
+  // Level-3 (danger) and special cards never batch and always render individually.
+  const batchesByGroup = new Map<string, Approval[]>();
+  if (!inlineApprovals && !receiptHistory) {
+    const candidates: Approval[] = [];
+    for (const step of attention) {
+      if (step.approval && "id" in step.approval && !yoloOf(step)) candidates.push(step.approval);
+    }
+    for (const approval of visibleUnmatched) candidates.push(approval);
+    for (const approval of candidates) {
+      if (!isBatchableApproval(approval) || !approval.batchGroupId) continue;
+      const list = batchesByGroup.get(approval.batchGroupId) ?? [];
+      list.push(approval);
+      batchesByGroup.set(approval.batchGroupId, list);
+    }
+    for (const [groupId, list] of batchesByGroup) {
+      if (list.length < 2) batchesByGroup.delete(groupId);
+    }
+  }
+  const batchedIds = new Set(
+    [...batchesByGroup.values()].flatMap((list) => list.map((item) => item.id)),
+  );
+  const renderedBatches = new Set<string>();
   const focusesStep =
     !!focusToolCallId &&
     (grouped.some((step) => step.tool.toolCallId === focusToolCallId) ||
       settledUnmatched.some((approval) => approval.toolCallId === focusToolCallId));
-  const showGroup = expanded || focusesStep;
   useEffect(() => {
     if (focusesStep) setExpanded(true);
   }, [focusesStep]);
@@ -126,20 +156,20 @@ export function ToolActivity({
       );
   const isPinned = (step: (typeof steps)[number]) =>
     opened.has(step.tool.toolCallId) ||
+    (!ended && (step.tool.status === "error" || step.tool.status === "blocked")) ||
     step.tool.denialReason === "external_agent_explicit_always_required" ||
     !!step.tool.settingsAction ||
     !!sandboxNotices(runId, step.tool.toolCallId)?.length;
   const pinned = grouped.filter(isPinned);
   const folded = grouped.filter((step) => !isPinned(step));
-  // Allowed by YOLO (no card, or a card YOLO let through) reads that way, not "You allowed".
-  const yoloOf = (step: (typeof steps)[number]) =>
-    !step.approval || step.approval.status === "allowed" ? step.tool.yolo : undefined;
+  // While the Bot works every step stays one line in order; they fold only once the reply ends
+  // (into the receipt, or into one 「做了 N 步」 line between split replies).
+  const showGroup = !ended || expanded || focusesStep;
   const renderStep = (step: (typeof steps)[number], forceOpen = false, executing = false) => (
     <ToolCallRow
       key={step.tool.toolCallId}
       tool={step.tool}
       messageId={messageId}
-      step={step.number}
       target={stepTargetFor(step)}
       computerReason={
         [
@@ -152,6 +182,11 @@ export function ToolActivity({
       }
       paths={paths}
       forceOpen={forceOpen}
+      interceptApproval={
+        forceOpen &&
+        step.approval?.status === "pending" &&
+        ("id" in step.approval || inlineApprovals)
+      }
       expanded={opened.has(step.tool.toolCallId)}
       onExpandedChange={(value) =>
         setOpened((previous) => {
@@ -160,6 +195,11 @@ export function ToolActivity({
           else next.delete(step.tool.toolCallId);
           return next;
         })
+      }
+      waitingMs={
+        step.approval && "id" in step.approval && step.approval.resolvedAt
+          ? Math.max(0, Date.parse(step.approval.resolvedAt) - Date.parse(step.approval.createdAt))
+          : undefined
       }
       focusOpen={step.tool.toolCallId === focusToolCallId}
       current={executing}
@@ -180,7 +220,7 @@ export function ToolActivity({
         )
       }
     >
-      {!inlineApprovals &&
+      {(!inlineApprovals || receiptHistory) &&
         step.approval &&
         !yoloOf(step) &&
         ("id" in step.approval ? (
@@ -218,6 +258,14 @@ export function ToolActivity({
     </div>
   );
   if (!steps.length && !unmatched.length) return null;
+  if (receiptHistory)
+    return (
+      <div className={styles.toolGroup} data-receipt-steps>
+        {grouped.map((step) => renderStep(step))}
+        {settledUnmatched.map(renderUnmatched)}
+      </div>
+    );
+  const showHistory = !receiptOwnsSteps || showGroup || pinned.length > 0;
   return (
     <div className={styles.toolGroup}>
       {computer && (
@@ -229,30 +277,36 @@ export function ToolActivity({
         />
       )}
       {/* Steps read in order: finished ones first, then the one waiting for you or running. */}
-      {(grouped.length > 0 || settledUnmatched.length > 0) && (
+      {showHistory && (grouped.length > 0 || settledUnmatched.length > 0) && (
         <>
-          <button
-            type="button"
-            className={`${styles.groupToggle} ${lively.fold} ${slim ? lively.slim : ""}`}
-            aria-expanded={showGroup}
-            aria-controls={contentId}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            <Icon
-              name="chevron"
-              size={slim ? 13 : undefined}
-              style={{ transform: showGroup ? undefined : "rotate(-90deg)" }}
-            />
-            <span>
-              {!ended && !slim && `${t("tool.fold.completed")} · `}
-              {toolGroupSummary(
-                grouped.map((step) => ({ ...step.tool, approval: step.approval })),
-                t,
-                settledUnmatched,
-                slim,
-              )}
-            </span>
-          </button>
+          {ended && (
+            <button
+              type="button"
+              className={`${styles.groupToggle} ${lively.fold} ${slim ? lively.slim : ""}`}
+              aria-expanded={showGroup}
+              aria-controls={contentId}
+              onClick={() => setExpanded((value) => !value)}
+            >
+              <Icon
+                name="chevron"
+                size={slim ? 13 : undefined}
+                style={{ transform: showGroup ? undefined : "rotate(-90deg)" }}
+              />
+              <span>
+                {slim
+                  ? didStepsLine(
+                      grouped.length + settledUnmatched.length,
+                      grouped.filter((step) => step.tool.status === "error").length,
+                      t,
+                    )
+                  : toolGroupSummary(
+                      grouped.map((step) => ({ ...step.tool, approval: step.approval })),
+                      t,
+                      settledUnmatched,
+                    )}
+              </span>
+            </button>
+          )}
           {/* An opened step's detail belongs under the group's title, not above it. */}
           {!showGroup && pinned.map((step) => renderStep(step))}
           <div id={contentId} hidden={!showGroup} className={lively.foldBody}>
@@ -261,8 +315,43 @@ export function ToolActivity({
           </div>
         </>
       )}
-      {attention.map((step) => renderStep(step, true))}
-      {visibleUnmatched.map(renderUnmatched)}
+      {attention.map((step) => {
+        const approval = step.approval && "id" in step.approval ? step.approval : undefined;
+        if (approval?.batchGroupId && batchedIds.has(approval.id)) {
+          if (renderedBatches.has(approval.batchGroupId)) return null;
+          renderedBatches.add(approval.batchGroupId);
+          const batch = batchesByGroup.get(approval.batchGroupId) ?? [];
+          return (
+            <ApprovalBatchCard
+              key={`batch-${approval.batchGroupId}`}
+              approvals={batch}
+              conversationId={conversationId}
+              context={approvalContext}
+              refresh={refresh}
+              decide={decide}
+            />
+          );
+        }
+        return renderStep(step, true);
+      })}
+      {visibleUnmatched.map((approval) => {
+        if (approval.batchGroupId && batchedIds.has(approval.id)) {
+          if (renderedBatches.has(approval.batchGroupId)) return null;
+          renderedBatches.add(approval.batchGroupId);
+          const batch = batchesByGroup.get(approval.batchGroupId) ?? [];
+          return (
+            <ApprovalBatchCard
+              key={`batch-${approval.batchGroupId}`}
+              approvals={batch}
+              conversationId={conversationId}
+              context={approvalContext}
+              refresh={refresh}
+              decide={decide}
+            />
+          );
+        }
+        return renderUnmatched(approval);
+      })}
       {current.map((step) => renderStep(step, false, true))}
       {/* A server still running stays visible (and stoppable) with its step folded away. */}
       {!showGroup &&
@@ -279,4 +368,10 @@ export function ToolActivity({
           ))}
     </div>
   );
+}
+
+/** The quiet line between split replies (and under the last one until its receipt is out). */
+function didStepsLine(count: number, failed: number, t: ReturnType<typeof useT>) {
+  const did = t("tool.fold.did", { count });
+  return failed ? `${did}${t("tool.fold.didFailed", { count: failed })}` : did;
 }

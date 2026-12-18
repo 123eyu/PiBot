@@ -18,7 +18,7 @@ import { RoutineCheckStateRepo } from "./checks.ts";
 import { RoutinePreauthRepo } from "./preauth.ts";
 import { RoutineTriggersRepo } from "./triggers.ts";
 
-const columns = `id,bot_id AS botId,name,instructions,check_json AS checkJson,workplace,notify,max_duration_min AS maxDurationMin,carry_last_result AS carryLastResult,output,workflow,missed_policy AS missedPolicy,im_delivery AS imDelivery,enabled,auto_approve AS autoApprove,auto_approve_at AS autoApproveAt,auto_approve_windows_ack AS autoApproveWindowsAck,trial_completed_at AS trialCompletedAt,paused_reason AS pausedReason,last_scheduled_at AS lastScheduledAt,topic_conversation_id AS topicConversationId,version,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt`;
+const columns = `id,bot_id AS botId,name,instructions,check_json AS checkJson,workplace,notify,max_duration_min AS maxDurationMin,carry_last_result AS carryLastResult,output,workflow,missed_policy AS missedPolicy,im_delivery AS imDelivery,webhook_delivery AS webhookDelivery,enabled,auto_approve AS autoApprove,auto_approve_at AS autoApproveAt,auto_approve_windows_ack AS autoApproveWindowsAck,trial_completed_at AS trialCompletedAt,paused_reason AS pausedReason,last_scheduled_at AS lastScheduledAt,topic_conversation_id AS topicConversationId,version,created_at AS createdAt,updated_at AS updatedAt,deleted_at AS deletedAt`;
 export class RoutinesRepo {
   constructor(private readonly db: DatabaseSync) {}
   /**
@@ -46,6 +46,8 @@ export class RoutinesRepo {
         output: row.output == null ? undefined : JSON.parse(String(row.output)),
         workflow: row.workflow == null ? null : JSON.parse(String(row.workflow)),
         imDelivery: row.imDelivery == null ? undefined : JSON.parse(String(row.imDelivery)),
+        webhookDelivery:
+          row.webhookDelivery == null ? undefined : JSON.parse(String(row.webhookDelivery)),
         triggers: triggers.get(String(row.id)) ?? [],
         // Never expose a partially parsed set as usable consent. The task remains editable.
         preauth: invalid.has(String(row.id)) ? [] : (preauth.get(String(row.id)) ?? []),
@@ -82,17 +84,23 @@ export class RoutinesRepo {
   }
   counts() {
     // Counts are authoritative over the whole DB; next cron time is computed by scheduler, not a page.
+    // Exclude routines belonging to archived Bots so switch and away counts match active Bots.
     const routines = this.db
       .prepare(
-        "SELECT COUNT(CASE WHEN enabled=1 AND paused_reason IS NULL AND b.archived_at IS NULL AND (r.check_json IS NOT NULL OR EXISTS (SELECT 1 FROM routine_triggers t WHERE t.routine_id=r.id AND t.deleted_at IS NULL AND (t.kind<>'once' OR json_extract(t.state,'$.consumedAt') IS NULL))) THEN 1 END) AS enabled,COUNT(CASE WHEN paused_reason='away_7d' THEN 1 END) AS awayPaused FROM routines r JOIN bots b ON b.id=r.bot_id WHERE r.deleted_at IS NULL",
+        "SELECT COUNT(CASE WHEN r.enabled=1 AND r.paused_reason IS NULL AND (r.check_json IS NOT NULL OR EXISTS (SELECT 1 FROM routine_triggers t WHERE t.routine_id=r.id AND t.deleted_at IS NULL AND (t.kind<>'once' OR json_extract(t.state,'$.consumedAt') IS NULL))) THEN 1 END) AS enabled,COUNT(CASE WHEN r.enabled=1 THEN 1 END) AS onCount,COUNT(CASE WHEN r.enabled=0 THEN 1 END) AS offCount,COUNT(CASE WHEN r.paused_reason='away_7d' THEN 1 END) AS awayPaused FROM routines r JOIN bots b ON b.id=r.bot_id WHERE r.deleted_at IS NULL AND b.archived_at IS NULL",
       )
-      .get();
+      .get() as { enabled: number; onCount: number; offCount: number; awayPaused: number };
     const runs = this.db
       .prepare(
         "SELECT COUNT(CASE WHEN status='scheduled' THEN 1 END) AS scheduled,COUNT(CASE WHEN status='running' THEN 1 END) AS running,COUNT(CASE WHEN status='waiting' THEN 1 END) AS waiting FROM routine_runs",
       )
       .get();
-    return RoutineCountsSchema.parse({ ...routines, ...runs });
+    return RoutineCountsSchema.parse({
+      enabled: routines.enabled,
+      switches: { on: routines.onCount, off: routines.offCount },
+      awayPaused: routines.awayPaused,
+      ...runs,
+    });
   }
   private validateOwner(botId: string, workplace: Routine["workplace"]) {
     if (!this.db.prepare("SELECT 1 FROM bots WHERE id=? AND archived_at IS NULL").get(botId))
@@ -138,7 +146,7 @@ export class RoutinesRepo {
           .run(id, draft.name, topic.id);
       this.db
         .prepare(
-          "INSERT INTO routines(id,bot_id,name,instructions,check_json,workplace,notify,max_duration_min,carry_last_result,output,workflow,missed_policy,im_delivery,enabled,topic_conversation_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          "INSERT INTO routines(id,bot_id,name,instructions,check_json,workplace,notify,max_duration_min,carry_last_result,output,workflow,missed_policy,im_delivery,webhook_delivery,enabled,topic_conversation_id,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         )
         .run(
           id,
@@ -154,6 +162,7 @@ export class RoutinesRepo {
           draft.workflow ? JSON.stringify(draft.workflow) : null,
           draft.missedPolicy,
           draft.imDelivery ? JSON.stringify(draft.imDelivery) : null,
+          draft.webhookDelivery ? JSON.stringify(draft.webhookDelivery) : null,
           Number(draft.enabled),
           topic.id,
           now,
@@ -215,7 +224,7 @@ export class RoutinesRepo {
       }
       this.db
         .prepare(
-          "UPDATE routines SET bot_id=?,name=?,instructions=?,check_json=?,workplace=?,notify=?,max_duration_min=?,carry_last_result=?,output=?,workflow=?,missed_policy=?,im_delivery=?,enabled=?,updated_at=?,version=version+1 WHERE id=? AND version=?",
+          "UPDATE routines SET bot_id=?,name=?,instructions=?,check_json=?,workplace=?,notify=?,max_duration_min=?,carry_last_result=?,output=?,workflow=?,missed_policy=?,im_delivery=?,webhook_delivery=?,enabled=?,updated_at=?,version=version+1 WHERE id=? AND version=?",
         )
         .run(
           next.botId,
@@ -230,6 +239,7 @@ export class RoutinesRepo {
           next.workflow ? JSON.stringify(next.workflow) : null,
           next.missedPolicy,
           next.imDelivery ? JSON.stringify(next.imDelivery) : null,
+          next.webhookDelivery ? JSON.stringify(next.webhookDelivery) : null,
           Number(next.enabled),
           new Date().toISOString(),
           id,

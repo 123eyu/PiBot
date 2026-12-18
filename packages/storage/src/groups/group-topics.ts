@@ -19,7 +19,17 @@ export class GroupTopicsRepo {
     const live = new GroupFoldersRepo(this.db);
     return GroupTopicSchema.parse({
       ...topic,
-      folders: saved && !current ? JSON.parse(String(saved.folders)) : live.list(groupId),
+      folders:
+        saved && !current
+          ? (JSON.parse(String(saved.folders)) as NonNullable<Group["folders"]>).map(
+              ({ sensitive: _sensitive, ...folder }) => ({
+                ...folder,
+                ...(live.isSensitive(groupId, folder.path, folder.location)
+                  ? { sensitive: true }
+                  : {}),
+              }),
+            )
+          : live.list(groupId),
       primaryFolderId:
         saved && !current ? saved.primaryFolderId : live.identity(groupId).primaryFolderId,
       workspaceRevision: saved && !current ? saved.revision : live.identity(groupId).revision,
@@ -138,7 +148,7 @@ export class GroupTopicsRepo {
       )
       .run(
         topicId,
-        JSON.stringify(folders.list(groupId)),
+        JSON.stringify(folders.list(groupId).map(({ sensitive: _sensitive, ...folder }) => folder)),
         identity.primaryFolderId,
         identity.revision,
       );

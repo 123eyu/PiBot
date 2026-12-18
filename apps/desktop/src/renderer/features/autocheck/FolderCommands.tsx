@@ -13,10 +13,13 @@ import { parseCommands } from "./commands.ts";
 export function FolderCommands({
   folder,
   botName,
+  group = false,
   save,
 }: {
   folder: AutoCheckFolder | null;
   botName: string;
+  /** In a group the folder without a name is the group's, shared by its members. */
+  group?: boolean;
   save(commands: string[] | null): Promise<void>;
 }) {
   const t = useT();
@@ -28,7 +31,9 @@ export function FolderCommands({
   if (!folder.folder) return <p className={panelStyles.note}>{t("autoCheck.folderUnavailable")}</p>;
   const commands = folder.commands;
   const name = folder.folder.home
-    ? t("autoCheck.folderHome", { name: botName })
+    ? group
+      ? t("folders.groupHome")
+      : t("autoCheck.folderHome", { name: botName })
     : folder.folder.name;
   const apply = (value: string[] | null) =>
     task.run(

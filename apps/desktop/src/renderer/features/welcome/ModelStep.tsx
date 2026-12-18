@@ -1,9 +1,7 @@
 import {
-  ChatGPTSignIn,
   configuredTextModels,
   groupedProviderCatalog,
   ProviderForm,
-  ProviderRegion,
   providerCatalog,
   providerGroups,
 } from "@pibot/models/ui";
@@ -26,7 +24,16 @@ import {
   useT,
   useTask,
 } from "@pibot/renderer-kit";
-import { Button, Chip, Combobox, type IconName, IconTile, type Tone } from "@pibot/ui";
+import {
+  Button,
+  Chip,
+  Combobox,
+  Icon,
+  type IconName,
+  IconTile,
+  OneLineText,
+  type Tone,
+} from "@pibot/ui";
 import {
   type Ref,
   useCallback,
@@ -37,7 +44,6 @@ import {
   useRef,
   useState,
 } from "react";
-import shared from "../../../../../../packages/renderer-kit/src/widgets/setup/setup.module.css";
 import { NetworkProxySettings } from "../settings/network-proxy.tsx";
 import {
   choosePiModel,
@@ -45,26 +51,21 @@ import {
   providerIdentity,
   requirePeer,
   SetupError,
+  writeCredential,
 } from "../settings/operations.ts";
+import { ChatGPTInline } from "./ChatGPTInline.tsx";
+import { looksLikeApiKey } from "./key-detect.ts";
 import { OllamaSetup } from "./OllamaSetup.tsx";
-import {
-  OPENROUTER_START_MODEL,
-  RECOMMENDED_ROUTE,
-  RecommendedSetup,
-} from "./RecommendedSetup.tsx";
+import { OpenRouterInline } from "./OpenRouterInline.tsx";
+import { QuickKeySetup } from "./QuickKeySetup.tsx";
+import { OPENROUTER_START_MODEL, RECOMMENDED_ROUTE } from "./RecommendedSetup.tsx";
 import { useModelDirectory } from "./useModelDirectory.ts";
+import type { StageModelState } from "./WelcomeStage.tsx";
 import styles from "./welcome.module.css";
 
 type Mode = "recommended" | "chatgpt" | "local" | "provider" | "magpie" | "sponsor";
 const OPENROUTER = "openrouter";
-const CHATGPT_PLANS = [
-  "welcome.model.plan.go",
-  "welcome.model.plan.plus",
-  "welcome.model.plan.pro",
-  "welcome.model.plan.business",
-] as const;
-// Four compact pick cards in a 2×2 grid (maintainers 2026-11-14), read row by row: OpenRouter, ChatGPT
-// plan / local, API key. The recommended one carries a 推荐 chip.
+
 const OTHER_ROUTES = [
   {
     id: "chatgpt",
@@ -77,7 +78,7 @@ const OTHER_ROUTES = [
     id: "local",
     label: "welcome.model.local",
     note: "welcome.model.localNote",
-    icon: "laptop",
+    icon: "box",
     tone: "teal",
   },
   {
@@ -102,26 +103,43 @@ export interface ModelStepHandle {
 export interface ModelStepStatus {
   busy: boolean;
   ready: boolean;
+  reasonKey?:
+    | "welcome.model.continueNeedModel"
+    | "welcome.model.continueWaitingBrowser"
+    | "welcome.model.continueWaitingOllama";
 }
 
 export function ModelStep({
   ref,
   onStatus,
+  onStageChange,
   onBack,
   onContinue,
+  hasDetectedExternalAgents,
+  onSkipForExternalAgent,
 }: {
   ref: Ref<ModelStepHandle>;
   onStatus(status: ModelStepStatus): void;
+  onStageChange?(stage: StageModelState): void;
   onBack(): void;
   onContinue(): void;
+  hasDetectedExternalAgents?: boolean;
+  onSkipForExternalAgent?(): void;
 }) {
   const { peer } = useRpc();
+  const { network } = useSettings();
   const t = useT();
   const route = RECOMMENDED_ROUTE;
-  const [mode, setMode] = useState<Mode | undefined>(undefined);
+  // OpenRouter is expanded by default so the user sees one immediate decision on arrival.
+  const [mode, setMode] = useState<Mode>("recommended");
   const [selection, setSelection] = useState<{ epoch: number; identity: string }>();
   const [model, setModel] = useState("");
-  // A failed probe belongs to the selection that produced it.
+  const [waitingBrowser, setWaitingBrowser] = useState(false);
+  const [proxyOpen, setProxyOpen] = useState(false);
+  const [systemProxy, setSystemProxy] = useState<string>();
+  const [incomingKey, setIncomingKey] = useState<{ seq: number; value: string }>();
+  const pasteSeq = useRef(0);
+
   const taskScope = JSON.stringify([route.provider, mode, selection?.identity, model]);
   const task = useTask(taskScope);
   const confirmation = useTask(taskScope);
@@ -138,10 +156,13 @@ export function ModelStep({
     detect,
   } = directory;
   const busy = task.busy || confirmation.busy;
-  const isBusy = () => task.isBusy() || confirmation.isBusy();
+  const isBusy = useCallback(() => task.isBusy() || confirmation.isBusy(), [task, confirmation]);
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<{ action(): void }>();
   const [localModel, setLocalModel] = useState("");
+  // Saving a brand-new custom provider assigns a UUID while the form stays on the "new-custom"
+  // catalog slot so it does not remount and clear its "Connected" status.
+  const [createdCustomId, setCreatedCustomId] = useState<string>();
   const providers = current?.providers ?? [];
   const magpieDetected = magpie?.running === true;
   const allCatalog = providerCatalog(providers, t("setup.customLabel"), t("models.payAsYouGo"), t);
@@ -160,12 +181,23 @@ export function ModelStep({
   const recommended = catalog.find(
     (entry) => entry.id === route.provider && entry.auth === "apiKey" && entry.available,
   );
-  // Settings › 订阅 › ChatGPT is the same provider, so a sign-in on either page is one stored state.
   const plan = catalog.find((entry) => entry.id === CHATGPT_PLAN_PROVIDER && entry.available);
-  // Hidden only once the catalog says the release cannot sign in, so the grid does not jump
-  // from three cards to four while the first read is in flight.
   const chatgptOffered = !current || !!plan?.chatgpt?.available;
   const onPlan = plan?.chatgpt?.state === "connected";
+
+  useEffect(() => {
+    let live = true;
+    void window.pibot
+      ?.systemProxy?.()
+      .then((value) => {
+        if (live && value) setSystemProxy(value);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const routes = [
     ...(magpieDetected && magpieProvider
       ? [
@@ -190,6 +222,7 @@ export function ModelStep({
       mark: { icon: item.icon },
     })),
   ];
+
   const chosen =
     mode === "recommended"
       ? recommended
@@ -200,24 +233,29 @@ export function ModelStep({
               (entry) => providerIdentity(entry) === selection.identity && entry.available,
             )
           : undefined;
-  const models = mode
-    ? configuredTextModels(providers, current?.models ?? []).filter(
-        (entry) =>
-          (entry.provider !== MAGPIE_PROVIDER.id || magpieDetected || magpieSelected) &&
-          (mode === "sponsor"
-            ? entry.provider === chosen?.id
-            : mode === "local"
-              ? entry.provider === "ollama"
-              : mode === "magpie"
-                ? entry.provider === MAGPIE_PROVIDER.id
-                : mode === "recommended"
-                  ? entry.provider === route.provider
-                  : mode === "chatgpt"
-                    ? // Only plan models: an OpenAI API key is the 「API Key」 route, not this one.
-                      onPlan && entry.provider === CHATGPT_PLAN_PROVIDER
+
+  const chosenProviderId = chosen?.id === "new-custom" ? createdCustomId : chosen?.id;
+
+  const models = configuredTextModels(providers, current?.models ?? []).filter(
+    (entry) =>
+      (entry.provider !== MAGPIE_PROVIDER.id || magpieDetected || magpieSelected) &&
+      (mode === "sponsor"
+        ? entry.provider === chosen?.id
+        : mode === "local"
+          ? entry.provider === "ollama"
+          : mode === "magpie"
+            ? entry.provider === MAGPIE_PROVIDER.id
+            : mode === "recommended"
+              ? entry.provider === route.provider
+              : mode === "chatgpt"
+                ? onPlan && entry.provider === CHATGPT_PLAN_PROVIDER
+                : chosenProviderId
+                  ? entry.provider === chosenProviderId
+                  : chosen
+                    ? entry.provider === chosen.id
                     : true),
-      )
-    : [];
+  );
+
   const grouped = groupedProviderCatalog(catalog);
   const chosenTile =
     chosen &&
@@ -227,7 +265,6 @@ export function ModelStep({
         (providerFamily(entry.id) && providerFamily(entry.id) === providerFamily(chosen.id)),
     );
   const providerOptions = providerGroups
-    // The ChatGPT plan has its own route card above; this picker is for keys and endpoints.
     .filter((group) => group !== "all")
     .flatMap((group) => grouped.filter((entry) => entry.group === group && entry.auth !== "oauth"))
     .map((entry) => ({
@@ -237,9 +274,7 @@ export function ModelStep({
       keywords: [entry.id, entry.name, entry.auth, t(`models.auth.${entry.auth}`)],
       disabled: !entry.available,
     }));
-  // The recommended card, OpenRouter and Ark Agent Plan preselect a model as soon as the key
-  // makes it available. Ark's automatic route follows the console selection.
-  // A model the user picked always wins.
+
   const starting =
     mode === "recommended"
       ? recommended
@@ -259,11 +294,21 @@ export function ModelStep({
             ? OPENROUTER_START_MODEL
             : route.model),
     ]);
+  const fallbackFirst =
+    !model &&
+    models.length > 0 &&
+    (mode === "recommended" ||
+      mode === "chatgpt" ||
+      mode === "provider" ||
+      mode === "magpie" ||
+      mode === "sponsor")
+      ? JSON.stringify([models[0]?.provider, models[0]?.id])
+      : "";
   const modelValue =
     model ||
     (startValue && models.some((entry) => JSON.stringify([entry.provider, entry.id]) === startValue)
       ? startValue
-      : "");
+      : fallbackFirst);
   const selected = models.find(
     (entry) => JSON.stringify([entry.provider, entry.id]) === modelValue,
   );
@@ -284,46 +329,133 @@ export function ModelStep({
   const refreshForm = useCallback(async () => {
     await refresh();
   }, [refresh]);
+
   useLayoutEffect(() => {
     if (!directory.current()) return;
     setDirty(false);
     setPending(undefined);
     setSelection(undefined);
-    setMode(undefined);
+    setCreatedCustomId(undefined);
+    setMode("recommended");
     setModel("");
   }, [directory.current]);
+
   useLayoutEffect(() => setLocalModel(ollama?.models[0]?.id ?? ""), [ollama]);
+
+  const configureLocalModel = useCallback(
+    (targetId?: string) => {
+      const pick = targetId ?? localModel;
+      if (!ollama?.running || !pick || isBusy() || pending || !directory.current()) return;
+      void task.run(async () => {
+        const signal = directory.signal();
+        await configureOllama(requirePeer(peer), ollama.baseUrl, pick, signal);
+        const fresh = await refresh();
+        signal.throwIfAborted();
+        if (
+          !configuredTextModels(fresh.providers, fresh.models).some(
+            (entry) => entry.provider === "ollama" && entry.id === pick,
+          )
+        )
+          throw new SetupError("setup.noModels");
+        setModel(JSON.stringify(["ollama", pick]));
+      });
+    },
+    [ollama, localModel, pending, directory, task, peer, refresh, isBusy],
+  );
+
+  // Poll Ollama quietly while the user is waiting on the Local card so newly installed models appear automatically.
+  const waitingForOllama = mode === "local" && (!ollama?.running || !ollama.models.length);
+  useEffect(() => {
+    if (!waitingForOllama || !peer) return;
+    const timer = window.setInterval(() => {
+      void detect();
+    }, 3_000);
+    return () => window.clearInterval(timer);
+  }, [waitingForOllama, peer, detect]);
+
+  // Auto-configure the first detected Ollama model when the user is on the Local card.
+  const autoConfiguredOllama = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (mode !== "local") {
+      autoConfiguredOllama.current = undefined;
+      return;
+    }
+    const first = ollama?.running ? ollama.models[0]?.id : undefined;
+    if (!first || selected?.provider === "ollama" || autoConfiguredOllama.current === first) return;
+    autoConfiguredOllama.current = first;
+    configureLocalModel(first);
+  }, [mode, ollama, selected, configureLocalModel]);
+
+  // Global Step 2 paste shortcut: pasting something that looks like an API key selects "I have an API key".
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      ) {
+        return;
+      }
+      const text = event.clipboardData?.getData("text") ?? "";
+      if (!looksLikeApiKey(text)) return;
+      event.preventDefault();
+      pasteSeq.current += 1;
+      setDirty(false);
+      setPending(undefined);
+      setModel("");
+      setMode("provider");
+      setIncomingKey({ seq: pasteSeq.current, value: text.trim() });
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+
   const onDirtyChange = useCallback(
     (value: boolean) => {
       if (directory.current()) setDirty(value);
     },
     [directory.current],
   );
-  // A discard confirmation owns navigation; form actions cannot race it through a portal.
+
   const formTask = {
     ...task,
     busy: busy || !!pending,
     run: (action: () => Promise<void>) =>
       pending || confirmation.isBusy() ? Promise.resolve() : task.run(action),
   };
+
   const request = (action: () => void) => {
     if (busy || isBusy() || !directory.current()) return;
     if (dirty) setPending({ action });
     else action();
   };
+
   const changeMode = (next: Mode) => {
     if (mode === next) return;
     request(() => {
       setDirty(false);
       setSelection(undefined);
+      setCreatedCustomId(undefined);
       setModel("");
       setMode(next);
     });
   };
+
+  const useSystemProxy = useCallback(async () => {
+    if (!peer || !systemProxy) return;
+    await writeCredential(() =>
+      requirePeer(peer).call(
+        "network.setConfig",
+        { enabled: true, address: systemProxy, clearCredentials: false },
+        { timeoutMs: 30_000 },
+      ),
+    );
+  }, [peer, systemProxy]);
+
   const locked = busy || !!pending;
   const routeName = useId();
   const modelPicker = (
-    <>
+    <div className={styles.inlineStack}>
       <Combobox
         {...comboboxText}
         label={t("models.defaultModel")}
@@ -333,14 +465,10 @@ export function ModelStep({
         disabled={busy || loading || failed || dirty || !!pending || !models.length}
         onValueChange={setModel}
       />
-      {!models.length && <p className={shared.note}>{t("models.noConfigured")}</p>}
-      {freeStart && selected && (
-        <p className={shared.note}>
-          {t("openrouter.freeAccount", { name: modelDisplayName(selected.name) })}
-        </p>
-      )}
-    </>
+      {!models.length && <p className={styles.inlineSubNote}>{t("models.noConfigured")}</p>}
+    </div>
   );
+
   const canConfirm =
     !!peer &&
     !!selected &&
@@ -352,7 +480,38 @@ export function ModelStep({
     !task.error &&
     (mode !== "local" || selected.id === localModel);
   const ready = canConfirm && !confirmation.error;
-  useLayoutEffect(() => onStatus({ busy, ready }), [onStatus, busy, ready]);
+  const reasonKey = ready
+    ? undefined
+    : waitingBrowser
+      ? ("welcome.model.continueWaitingBrowser" as const)
+      : waitingForOllama
+        ? ("welcome.model.continueWaitingOllama" as const)
+        : ("welcome.model.continueNeedModel" as const);
+
+  useLayoutEffect(() => onStatus({ busy, ready, reasonKey }), [onStatus, busy, ready, reasonKey]);
+
+  useEffect(() => {
+    if (!onStageChange) return;
+    if (selected) {
+      const prov = catalog.find((entry) => entry.id === selected.provider);
+      onStageChange({
+        status: "connected",
+        modelName: modelDisplayName(selected.name),
+        providerName: prov?.name ?? selected.provider,
+        via: selected.provider === OPENROUTER,
+      });
+    } else if (waitingBrowser) {
+      onStageChange({
+        status: "waiting-browser",
+        providerName: mode === "chatgpt" ? t("chatgpt.title") : t("welcome.model.openrouter"),
+      });
+    } else if (waitingForOllama) {
+      onStageChange({ status: "waiting-ollama", providerName: "Ollama" });
+    } else {
+      onStageChange({ status: "idle" });
+    }
+  }, [onStageChange, selected, catalog, waitingBrowser, waitingForOllama, mode, t]);
+
   const confirm = () => {
     if (!canConfirm || !selected || isBusy() || !directory.current()) return;
     const signal = AbortSignal.any([directory.signal(), AbortSignal.timeout(30_000)]);
@@ -382,27 +541,43 @@ export function ModelStep({
       if (directory.current()) onContinue();
     });
   };
+
   useImperativeHandle(ref, () => ({
     back: () => request(onBack),
     next: () => {
       if (ready) confirm();
     },
   }));
+
+  const proxyStatusText =
+    network?.enabled && network.address
+      ? t("welcome.model.proxyStatusCustom", { address: network.address })
+      : systemProxy
+        ? t("welcome.model.proxyStatusSystem")
+        : t("welcome.model.proxyStatusDirect");
+
+  const statusRenderedInline =
+    mode === "provider" ||
+    (mode === "magpie" && !!magpieProvider) ||
+    (mode === "sponsor" && !!chosen);
+
   return (
-    <div className={shared.stack}>
-      <TaskStatus task={task} />
+    <div className={styles.modelStep}>
+      {!statusRenderedInline && <TaskStatus task={task} />}
       <TaskStatus task={confirmation} />
       {confirmation.error && (
-        <Button variant="secondary" disabled={!canConfirm} onClick={confirm}>
-          {t("setup.retryModelConfirmation")}
-        </Button>
+        <div className={styles.inlineActions}>
+          <Button variant="secondary" disabled={!canConfirm} onClick={confirm}>
+            <OneLineText>{t("setup.retryModelConfirmation")}</OneLineText>
+          </Button>
+        </div>
       )}
       {pending && (
-        <section role="alert" className={shared.panel}>
+        <section role="alert" className={styles.discardCard}>
           <p>{t("setup.discardProvider")}</p>
-          <div className={shared.wrap}>
+          <div className={styles.inlineActions}>
             <Button variant="secondary" disabled={busy} onClick={() => setPending(undefined)}>
-              {t("common.cancel")}
+              <OneLineText>{t("common.cancel")}</OneLineText>
             </Button>
             <Button
               disabled={busy}
@@ -414,333 +589,270 @@ export function ModelStep({
                 action();
               }}
             >
-              {t("setup.discard")}
+              <OneLineText>{t("setup.discard")}</OneLineText>
             </Button>
           </div>
         </section>
       )}
-      {loading && <p role="status">{t("setup.loading")}</p>}
+      {loading && !current && (
+        <p role="status" className={styles.inlineNote}>
+          {t("setup.loading")}
+        </p>
+      )}
       {failed && (
-        <p role="alert">
-          {t("setup.failed")}{" "}
+        <div role="alert" className={styles.statusBox} data-tone="warn">
+          <Icon name="info" size={15} className={styles.statusIcon} />
+          <div className={styles.statusContent}>
+            <p>{t("setup.failed")}</p>
+          </div>
           <Button
             variant="secondary"
             disabled={busy}
             onClick={() =>
               void refresh().catch(() => {
-                // A catalog retry cannot clear a failed provider test or repeat a write.
+                // Retry failure stays visible via failed state.
               })
             }
           >
-            {t("setup.retry")}
+            <OneLineText>{t("setup.retry")}</OneLineText>
           </Button>
-        </p>
+        </div>
       )}
-      {/* Native radios: arrows move between the cards; a dirty form still asks before switching. */}
-      <fieldset className={styles.routes} aria-label={t("welcome.model.route")}>
-        {routes.map((card) => (
-          <label
-            key={card.id}
-            className={styles.route}
-            data-checked={mode === card.id || undefined}
-            data-disabled={locked || undefined}
-            data-wide={card.id === "magpie" || undefined}
-          >
-            <IconTile {...card.mark} tone={card.tone} size="lg" className={styles.routeTile} />
-            <span className={styles.routeText}>
-              <strong>
-                {t(card.label)}
-                {card.id === "recommended" && (
-                  <Chip tone="violet">{t("welcome.model.recommendedTag")}</Chip>
-                )}
-              </strong>
-              <span>{t(card.note)}</span>
-            </span>
-            <input
-              type="radio"
-              className={styles.radio}
-              name={routeName}
-              value={card.id}
-              checked={mode === card.id}
-              disabled={locked}
-              onChange={() => changeMode(card.id)}
-            />
-          </label>
-        ))}
-      </fieldset>
-      {sponsors.length > 0 && (
-        <fieldset className={styles.routes} data-sponsor-category>
-          <legend className={styles.routeCategory}>{t("models.sponsor.section")}</legend>
-          {sponsors.map((sponsor) => {
-            const checked = mode === "sponsor" && chosen?.id === sponsor.id;
-            return (
-              <label
-                key={sponsor.id}
-                className={styles.route}
-                data-checked={checked || undefined}
-                data-disabled={locked || undefined}
-              >
-                <IconTile icon="network" tone="violet" size="lg" className={styles.routeTile} />
+
+      {/* Stacked single-column radio cards: clicking a card expands its controls inline inside it. */}
+      <fieldset className={styles.routeList} aria-label={t("welcome.model.route")}>
+        {routes.map((card) => {
+          const checked = mode === card.id;
+          return (
+            <div
+              key={card.id}
+              className={styles.routeCard}
+              data-checked={checked || undefined}
+              data-disabled={locked || undefined}
+            >
+              <label className={styles.routeHead}>
+                <IconTile {...card.mark} tone={card.tone} size="md" className={styles.routeTile} />
                 <span className={styles.routeText}>
                   <strong>
-                    {sponsor.name}
-                    <Chip tone="violet">{t("models.sponsor.label")}</Chip>
+                    <OneLineText>{t(card.label)}</OneLineText>
+                    {card.id === "recommended" && (
+                      <Chip tone="violet">{t("welcome.model.recommendedTag")}</Chip>
+                    )}
                   </strong>
-                  <span>{t(`models.auth.${sponsor.auth}`)}</span>
+                  <span>{t(card.note)}</span>
                 </span>
                 <input
                   type="radio"
                   className={styles.radio}
                   name={routeName}
-                  value={sponsor.id}
+                  value={card.id}
                   checked={checked}
                   disabled={locked}
-                  onChange={() =>
+                  onChange={() => changeMode(card.id)}
+                />
+              </label>
+
+              {checked && card.id === "recommended" && (
+                <OpenRouterInline
+                  provider={recommended}
+                  task={formTask}
+                  refresh={refreshForm}
+                  onDirtyChange={onDirtyChange}
+                  selected={selected}
+                  freeStart={freeStart}
+                  value={modelValue}
+                  options={options}
+                  disabled={busy || loading || failed || !!pending}
+                  change={setModel}
+                  systemProxy={systemProxy}
+                  onUseSystemProxy={useSystemProxy}
+                  onOpenManualProxy={() => setProxyOpen(true)}
+                  onSwitchOllama={() => changeMode("local")}
+                  onWaitingChange={setWaitingBrowser}
+                />
+              )}
+
+              {checked && card.id === "chatgpt" && plan && (
+                <ChatGPTInline
+                  provider={plan}
+                  refresh={refreshForm}
+                  selected={selected}
+                  value={modelValue}
+                  options={options}
+                  disabled={busy || loading || failed || !!pending}
+                  change={setModel}
+                  onUseOpenRouter={() => changeMode("recommended")}
+                  onWaitingChange={setWaitingBrowser}
+                />
+              )}
+
+              {checked && card.id === "local" && (
+                <OllamaSetup
+                  result={ollama}
+                  selected={localModel}
+                  configuredModel={selected?.provider === "ollama" ? selected : undefined}
+                  busy={busy || !!pending}
+                  detecting={detecting}
+                  change={(next) => {
+                    setLocalModel(next);
+                    setModel("");
+                  }}
+                  configure={configureLocalModel}
+                />
+              )}
+
+              {checked && card.id === "provider" && (
+                <QuickKeySetup
+                  epoch={epoch}
+                  catalog={catalog}
+                  providerOptions={providerOptions}
+                  chosen={chosen}
+                  chosenTile={chosenTile}
+                  task={formTask}
+                  refresh={refresh}
+                  onDirtyChange={onDirtyChange}
+                  onSelectProvider={(identity) => {
+                    if (
+                      !catalog.some(
+                        (entry) => providerIdentity(entry) === identity && entry.available,
+                      )
+                    )
+                      return;
                     request(() => {
                       setDirty(false);
                       setModel("");
-                      setSelection({ epoch, identity: providerIdentity(sponsor) });
-                      setMode("sponsor");
-                    })
-                  }
+                      setCreatedCustomId(undefined);
+                      setSelection({ epoch, identity });
+                    });
+                  }}
+                  onProviderSaved={(providerId) => {
+                    if (chosen?.id === "new-custom") setCreatedCustomId(providerId);
+                  }}
+                  selected={selected}
+                  modelValue={modelValue}
+                  modelOptions={options}
+                  onModelChange={setModel}
+                  disabled={busy || loading || failed || !!pending}
+                  incomingKey={incomingKey}
                 />
-              </label>
+              )}
+
+              {checked && card.id === "magpie" && magpieProvider && (
+                <div className={styles.inlineBody}>
+                  <ProviderForm
+                    key={`${epoch}:${providerIdentity(magpieProvider)}`}
+                    provider={magpieProvider}
+                    task={formTask}
+                    refresh={refreshForm}
+                    onDirtyChange={onDirtyChange}
+                    compact
+                    hideTechnical
+                  />
+                  <TaskStatus task={task} />
+                  {modelPicker}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </fieldset>
+
+      {sponsors.length > 0 && (
+        <fieldset className={styles.routeList} data-sponsor-category>
+          <legend className={styles.routeCategory}>{t("models.sponsor.section")}</legend>
+          {sponsors.map((sponsor) => {
+            const checked = mode === "sponsor" && chosen?.id === sponsor.id;
+            return (
+              <div
+                key={sponsor.id}
+                className={styles.routeCard}
+                data-checked={checked || undefined}
+                data-disabled={locked || undefined}
+              >
+                <label className={styles.routeHead}>
+                  <IconTile icon="globe" tone="orange" size="md" className={styles.routeTile} />
+                  <span className={styles.routeText}>
+                    <strong>
+                      <OneLineText>{sponsor.name}</OneLineText>
+                      <Chip tone="violet">{t("models.sponsor.label")}</Chip>
+                    </strong>
+                    <span>{t("welcome.model.sponsorSubtitle")}</span>
+                  </span>
+                  <input
+                    type="radio"
+                    className={styles.radio}
+                    name={routeName}
+                    value={sponsor.id}
+                    checked={checked}
+                    disabled={locked}
+                    onChange={() =>
+                      request(() => {
+                        setDirty(false);
+                        setModel("");
+                        setSelection({ epoch, identity: providerIdentity(sponsor) });
+                        setMode("sponsor");
+                      })
+                    }
+                  />
+                </label>
+                {checked && chosen && (
+                  <div className={styles.inlineBody}>
+                    <ProviderForm
+                      key={`${epoch}:${providerIdentity(chosen)}`}
+                      provider={chosen}
+                      task={formTask}
+                      refresh={refreshForm}
+                      onDirtyChange={onDirtyChange}
+                      compact
+                      hideTechnical
+                      saved={modelPicker}
+                    />
+                    <TaskStatus task={task} />
+                  </div>
+                )}
+              </div>
             );
           })}
         </fieldset>
       )}
-      {mode && (
-        <div className={styles.routeBody}>
-          {mode === "sponsor" && chosen && (
-            <ProviderForm
-              key={`${epoch}:${providerIdentity(chosen)}`}
-              provider={chosen}
-              task={formTask}
-              refresh={refreshForm}
-              onDirtyChange={onDirtyChange}
-              compact
-              saved={modelPicker}
-            />
-          )}
-          {mode === "magpie" && magpieProvider && (
-            <>
-              <ProviderForm
-                key={`${epoch}:${providerIdentity(magpieProvider)}`}
-                provider={magpieProvider}
-                task={formTask}
-                refresh={refreshForm}
-                onDirtyChange={onDirtyChange}
-                compact
-              />
-              {modelPicker}
-            </>
-          )}
-          {mode === "recommended" && (
-            <RecommendedSetup
-              route={route}
-              provider={recommended}
-              epoch={epoch}
-              task={formTask}
-              refresh={refreshForm}
-              onDirtyChange={onDirtyChange}
-              selected={selected}
-              freeStart={freeStart}
-              value={modelValue}
-              options={options}
-              disabled={busy || loading || failed || dirty || !!pending}
-              change={setModel}
-            />
-          )}
-          {mode === "chatgpt" && plan && (
-            <>
-              <ChatGPTSignIn
-                provider={plan}
-                refresh={refreshForm}
-                lead={
-                  <>
-                    <p className={shared.note}>{t("welcome.model.chatgptBody")}</p>
-                    <ul className={styles.plans} aria-label={t("welcome.model.chatgptPlans")}>
-                      {CHATGPT_PLANS.map((plan) => (
-                        <li key={plan}>
-                          <Chip tone="violet">{t(plan)}</Chip>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                }
-              />
-              {onPlan ? (
-                modelPicker
-              ) : (
-                <p className={shared.note}>{t("welcome.model.chatgptAfter")}</p>
-              )}
-            </>
-          )}
-          {mode === "local" && (
-            <>
-              <OllamaSetup
-                result={ollama}
-                selected={localModel}
-                busy={busy || !!pending}
-                detecting={detecting}
-                change={(value) => {
-                  setLocalModel(value);
-                  setModel("");
-                }}
-                detect={() => void detect()}
-                configure={() => {
-                  if (
-                    !ollama?.running ||
-                    !localModel ||
-                    isBusy() ||
-                    pending ||
-                    !directory.current()
-                  )
-                    return;
-                  void task.run(async () => {
-                    const signal = directory.signal();
-                    await configureOllama(requirePeer(peer), ollama.baseUrl, localModel, signal);
-                    const fresh = await refresh();
-                    signal.throwIfAborted();
-                    if (
-                      !configuredTextModels(fresh.providers, fresh.models).some(
-                        (entry) => entry.provider === "ollama" && entry.id === localModel,
-                      )
-                    )
-                      throw new SetupError("setup.noModels");
-                    setModel(JSON.stringify(["ollama", localModel]));
-                  });
-                }}
-              />
-              {!!ollama?.models.length && !models.length && (
-                <p className={shared.note}>{t("models.noConfigured")}</p>
-              )}
-            </>
-          )}
-          {mode === "provider" && (
-            <>
-              <Combobox
-                {...comboboxText}
-                label={t("models.provider")}
-                placeholder={t("setup.chooseProvider")}
-                options={providerOptions}
-                value={chosenTile ? providerIdentity(chosenTile) : ""}
-                disabled={busy || loading || failed || !!pending}
-                onValueChange={(identity) => {
-                  if (
-                    !catalog.some(
-                      (entry) => providerIdentity(entry) === identity && entry.available,
-                    )
-                  )
-                    return;
-                  if (
-                    identity === selection?.identity ||
-                    (chosenTile && identity === providerIdentity(chosenTile))
-                  )
-                    return;
-                  request(() => {
-                    setDirty(false);
-                    setModel("");
-                    setSelection({ epoch, identity });
-                  });
-                }}
-              />
-              {chosen && (
-                <ProviderRegion
-                  provider={chosen}
-                  providers={catalog}
-                  disabled={locked || dirty}
-                  change={(region) =>
-                    request(() => {
-                      setDirty(false);
-                      setModel("");
-                      setSelection({ epoch, identity: providerIdentity(region) });
-                    })
-                  }
-                />
-              )}
-              {chosen && (
-                <ProviderForm
-                  key={`${epoch}:${providerIdentity(chosen)}`}
-                  provider={chosen}
-                  task={formTask}
-                  refresh={refreshForm}
-                  onDirtyChange={onDirtyChange}
-                  // The combobox above already names the provider and the step shows the task status.
-                  compact
-                  // A key provider swaps its save row for the picker once stored; the other auth
-                  // forms keep their own actions, so the picker follows them below.
-                  saved={chosen.auth === "apiKey" ? modelPicker : undefined}
-                />
-              )}
-              {chosen?.auth !== "apiKey" && (
-                <>
-                  <p className={shared.note}>{t("setup.onboardingProviderNote")}</p>
-                  {chosen && modelPicker}
-                </>
-              )}
-            </>
+
+      {mode !== "local" && !magpieSelected && (
+        <div className={styles.proxyBar}>
+          <div className={styles.proxyLine}>
+            <Icon name="globe" size={14} className={styles.proxyIcon} />
+            <span>{proxyStatusText}</span>
+            <span>·</span>
+            <button
+              type="button"
+              className={styles.textButton}
+              aria-expanded={proxyOpen}
+              onClick={() => setProxyOpen((open) => !open)}
+            >
+              {t("welcome.model.proxyChange")}
+            </button>
+          </div>
+          {proxyOpen && (
+            <div className={styles.proxyDrawer}>
+              <p className={styles.inlineSubNote}>{t("welcome.model.proxyHint")}</p>
+              <NetworkProxySettings />
+            </div>
           )}
         </div>
       )}
-      {/* Online routes can need this proxy; Magpie owns its upstream connection itself. */}
-      {mode && mode !== "local" && !magpieSelected && (
-        <ProxyEntry
-          failure={
-            [task, confirmation].find(
-              (item) => !!item.errorKey && NETWORK_FAILURES.has(item.errorKey) && !item.busy,
-            )?.error
-          }
-        />
-      )}
-    </div>
-  );
-}
 
-/** A failed model step that a proxy can fix: the model service or the proxy itself unreachable. */
-const NETWORK_FAILURES = new Set<string>([
-  "errors.network",
-  "errors.proxy_unavailable",
-  "errors.proxy_auth_failed",
-]);
-
-/**
- * In some regions a model service is unreachable until a proxy is set; the welcome step reaches
- * the same proxy form as Settings, folded under a link, and offers it directly after a network
- * failure.
- */
-function ProxyEntry({ failure }: { failure?: string }) {
-  const { t } = useSettings();
-  const [open, setOpen] = useState(false);
-  const place = useRef<HTMLDivElement>(null);
-  // Acceptance 2026-11-20: the alert sits at the top of a long step, far above the button just
-  // pressed, so a failure looked like nothing happened. Its text is repeated here, in view.
-  useEffect(() => {
-    if (failure) place.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [failure]);
-  return (
-    <div className={styles.proxy} ref={place}>
-      {failure && !open && (
-        <>
-          <p className={shared.note}>{failure}</p>
-          <Button variant="secondary" onClick={() => setOpen(true)}>
-            {t("welcome.model.proxyFromError")}
-          </Button>
-        </>
-      )}
-      <button
-        type="button"
-        className={styles.proxyToggle}
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <span aria-hidden="true">{open ? "▾" : "▸"}</span> {t("welcome.model.proxyToggle")}
-      </button>
-      {open && (
-        <>
-          <p className={shared.note}>{t("welcome.model.proxyHint")}</p>
-          <NetworkProxySettings />
-        </>
+      {onSkipForExternalAgent && hasDetectedExternalAgents && !ready && (
+        <div className={styles.skipForExternalRow}>
+          <button
+            type="button"
+            className={styles.skipForExternalLink}
+            data-welcome-agents-skip
+            disabled={locked}
+            onClick={() => request(onSkipForExternalAgent)}
+          >
+            <span>{t("welcome.model.skipForExternal")}</span>
+            <Icon name="arrow" size={13} />
+          </button>
+        </div>
       )}
     </div>
   );

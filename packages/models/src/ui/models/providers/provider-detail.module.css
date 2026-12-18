@@ -23,7 +23,7 @@
   min-height: 34px;
   padding: 7px 12px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .providerDetail input[type="password"] {
   min-height: 38px;
@@ -33,10 +33,10 @@
 }
 .providerDetail button {
   min-height: 34px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .providerDetail label {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .providerHeading {
   display: flex;
@@ -47,11 +47,11 @@
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 .providerHeading h2 {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--font-size-card-title);
   font-weight: 650;
 }
 .sponsorBadge {
@@ -65,7 +65,7 @@
 }
 .sponsorLink {
   color: var(--accent);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   text-decoration: none;
 }
@@ -86,7 +86,7 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--avatar-blue) 11%, transparent);
   color: var(--ink-blue);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .envRow p {
   flex: 1;
@@ -95,7 +95,7 @@
 .envRow button {
   min-height: 26px;
   padding: 0 10px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--ink-blue);
 }
 .formPair {
@@ -134,12 +134,6 @@
   }
 }
 
-.providerDetail:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 4px;
-  border-radius: 12px;
-}
-
 .included {
   padding: 14px 16px;
   border: 1px solid var(--b1);
@@ -147,6 +141,19 @@
   background: var(--card);
   box-shadow: var(--shadow-soft);
 }
+.advanced {
+  display: grid;
+  gap: 12px;
+  background: var(--card);
+  border-radius: var(--radius-card);
+  padding: 12px 16px;
+}
+
+.advanced > summary {
+  cursor: pointer;
+  color: var(--text2);
+}
+
 .included details summary {
   display: flex;
   align-items: center;
@@ -162,9 +169,9 @@
   content: "›";
   margin-left: auto;
   color: var(--text2);
-  font-size: 18px;
+  font-size: var(--font-size-page-title);
   line-height: 1;
-  transition: transform 250ms var(--ease-out);
+  transition: transform var(--dur-base) var(--ease-out);
 }
 .included details[open] summary::after {
   transform: rotate(90deg);
@@ -178,7 +185,7 @@
   padding: 7px 0;
   border-top: 1px solid var(--b1);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -223,7 +230,7 @@
   gap: 12px;
   min-height: 40px;
   padding: 8px 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .switchCard > .switchRow + .switchRow {
   border-top: 1px solid var(--b1);
@@ -272,4 +279,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.advanced[open] > summary {
+  margin-block-end: 12px;
 }

@@ -40,6 +40,7 @@ export async function createRemoteExecutionTarget(
     failed(): void;
     signal: AbortSignal;
   },
+  connection?: { signal: AbortSignal; timeoutMs: number },
 ): Promise<RemoteTarget> {
   const peer = createPeer(port, {
     methods: runnerMethods,
@@ -121,7 +122,14 @@ export async function createRemoteExecutionTarget(
   let managedGitAvailable = false;
   let info: Result<RunnerMethods, "runner.info">;
   try {
-    info = await call("runner.info", {}, { signal: capabilities?.signal, timeoutMs: 10_000 });
+    info = await call(
+      "runner.info",
+      {},
+      {
+        signal: connection?.signal ?? capabilities?.signal,
+        timeoutMs: connection?.timeoutMs ?? 10_000,
+      },
+    );
     if (capabilities) {
       let manifest: CapabilityManifest | undefined;
       try {
@@ -330,6 +338,20 @@ export async function createRemoteExecutionTarget(
     // Every other member here is async; a synchronous one made abortable() call .then on a
     // plain object, so the failure surfaced as "isolation_unknown" instead of this device's state.
     isolationStatus: async () => ({ ...info.isolation }),
+    async wslCommandBinding(input, signal) {
+      try {
+        return (
+          (await call("runner.command.wslBinding", input, {
+            signal: callSignal(signal),
+            timeoutMs: 30_000,
+          })) ?? undefined
+        );
+      } catch (error) {
+        if (error instanceof RpcError && error.code === RpcErrorCodes.methodNotFound)
+          return undefined;
+        throw error;
+      }
+    },
     /** Scanned on the runner; the returned handle only names the runner-held plan. */
     async inspectGitEntries(
       input: Parameters<NonNullable<ExecutionTarget["inspectGitEntries"]>>[0],

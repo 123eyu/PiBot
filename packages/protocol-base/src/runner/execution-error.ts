@@ -105,7 +105,12 @@ export const RunnerExecutionErrorSchema = z.strictObject({
       "cleanup_unconfirmed",
       "editor_capability_missing",
       "isolation_start_failed",
+      "wsl_unresponsive",
+      "wsl_network_helper_missing",
+      "workspace_link",
+      "workspace_protected",
       "seccomp_helper_unavailable",
+      "srt_win_unavailable",
       "ripgrep_unavailable",
       "windows_proxy_credentials",
     ])

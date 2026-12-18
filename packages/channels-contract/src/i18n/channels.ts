@@ -60,7 +60,8 @@ export const channelsZh = {
   "channels.wizard.title": "连接 {platform}",
   "channels.wizard.stepOf": "第 {current} 步，共 {total} 步",
   "channels.wizard.credentialsTitle": "粘贴凭据",
-  "channels.wizard.credentialsNote": "凭据只保存在这台电脑的系统钥匙串里，不会写入日志或发给模型。",
+  "channels.wizard.credentialsNote":
+    "凭据只保存在这台电脑的系统凭据存储里，不会写入日志或发给模型。",
   "channels.wizard.telegram.step1Title": "在 Telegram 里建一个机器人",
   "channels.wizard.telegram.step1Body":
     "打开 Telegram，搜索官方账号 @BotFather 并开始对话，发送 /newbot，按提示给机器人起名字（例如 Pi）和用户名（以 bot 结尾）。",
@@ -125,9 +126,9 @@ export const channelsZh = {
   "channels.failure.session_expired": "登录已失效，请重新连接。",
   "channels.failure.platform_unavailable": "{platform}的服务暂时不可用，稍后会自动重试。",
   "channels.failure.unsupported": "当前版本暂未启用 {platform} 连接适配器。",
-  "channels.failure.secrets_unavailable": "读不到系统钥匙串，请解锁后重试。",
+  "channels.failure.secrets_unavailable": "读不到系统凭据存储，请解锁后重试。",
   "channels.failure.internal": "连接出了问题，请重试。",
-  "channels.retry": "重试",
+  "channels.retry": "再试一次",
   "channels.pairing.title": "等你确认",
   "channels.pairing.section": "等你确认 · {count}",
   "channels.pairing.hint": "核对对方在{platform}里收到的配对码，一致再允许。",
@@ -199,19 +200,17 @@ export const channelsZh = {
   "channels.notify.event.background_done": "后台任务结束",
   "channels.privacy.title": "隐私详情",
   "channels.privacy.body":
-    "通讯软件接入默认关闭。开启后，本机直接向对应平台官方服务器建立出站连接，不经过 Pi Bot 的中继或任何第三方服务器。发出的消息、回复和通知会经过该平台的服务器，并受其隐私政策约束。你发给 Bot 的图片和文件会下载到这台电脑的 Pi Bot 数据目录。机器人令牌与密钥只保存在系统钥匙串里，消息正文不写入数据库或审计日志。",
-  "channels.profile.title": "在哪能找到我",
-  "channels.profile.empty":
-    "还没有连接通讯软件。在设置 › 远程访问 › 通讯软件里连接后，就能在那里切换到这个 Bot 或输入它的名字直达。",
-  "channels.profile.connected":
-    "已可在 {platforms} 里发「切换 {name}」，或输入「{name} + 空格 + 内容」找它",
+    "通讯软件接入默认关闭。开启后，本机直接向对应平台官方服务器建立出站连接，不经过 Pi Bot 的中继或任何第三方服务器。发出的消息、回复和通知会经过该平台的服务器，并受其隐私政策约束。你发给 Bot 的图片和文件会下载到这台电脑的 Pi Bot 数据目录。机器人令牌与密钥只保存在系统凭据存储里，消息正文不写入数据库或审计日志。",
+  "channels.profile.title": "在通讯软件里找它",
+  "channels.profile.empty": "还没连接通讯软件",
+  "channels.profile.connected": "{platform}：输入「{name}」直达",
   "channels.profile.alias": "通讯软件别名",
   "channels.profile.aliasHint": "小写字母、数字和下划线（如 xiaoyan），用于 /switch 和快速点名。",
   "channels.profile.aliasPlaceholder": "例如 xiaoyan",
   "channels.profile.aliasInvalid": "请以小写字母开头，2–32 位，只用小写字母、数字和下划线。",
   "channels.profile.aliasTaken": "这个别名已被其他 Bot 或群占用。",
   "channels.profile.aliasClear": "清除",
-  "channels.profile.openSettings": "管理通讯软件",
+  "channels.profile.openSettings": "去连接",
   "channels.source": "来自 {platform}",
   "channels.sourceNamed": "来自 {platform} · {name}",
 
@@ -292,8 +291,9 @@ export const channelsZh = {
   "channels.im.command.unknown": "当前 Bot 没有 /{name} 这个命令。",
   "channels.im.failed": "没能交给{name}，请稍后再试。",
   "channels.im.approval.title": "{bot} 需要你确认",
-  "channels.im.approval.once": "允许这一次",
+  "channels.im.approval.once": "允许",
   "channels.im.approval.round": "这一轮都允许",
+  "channels.im.approval.phoneConversation": "这个对话里都允许",
   "channels.im.approval.deny": "拒绝",
   "channels.im.approval.localOnly": "这一步需要到 Pi Bot 里处理（电脑或手机端）。",
   "channels.im.approval.ownerOnly": "只有主人能审批。",
@@ -409,7 +409,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.wizard.stepOf": "Step {current} of {total}",
   "channels.wizard.credentialsTitle": "Paste credentials",
   "channels.wizard.credentialsNote":
-    "Credentials are stored only in this computer's keychain. They are never logged or sent to any model.",
+    "Credentials are stored only in this computer's credential store. They are never logged or sent to any model.",
   "channels.wizard.telegram.step1Title": "Create a bot in Telegram",
   "channels.wizard.telegram.step1Body":
     "Open Telegram, search for @BotFather, send /newbot, and choose a display name (such as Pi) and a username ending in bot.",
@@ -481,9 +481,9 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "{platform} is temporarily unavailable. Pi Bot retries by itself.",
   "channels.failure.unsupported": "The {platform} adapter is not enabled in this build yet.",
   "channels.failure.secrets_unavailable":
-    "Cannot read the system keychain. Unlock it and try again.",
+    "Cannot read the system credential store. Unlock it and try again.",
   "channels.failure.internal": "Something went wrong with the connection. Try again.",
-  "channels.retry": "Retry",
+  "channels.retry": "Try again",
   "channels.pairing.title": "Waiting for you",
   "channels.pairing.section": "Waiting for you · {count}",
   "channels.pairing.hint":
@@ -560,12 +560,10 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.notify.event.background_done": "Background task finished",
   "channels.privacy.title": "Privacy details",
   "channels.privacy.body":
-    "Messaging app connections are off by default. When enabled, this computer connects directly to each platform's official servers — never through Pi Bot's relay or any third-party service. Messages, replies and notifications pass through that platform's servers under its privacy policy. Images and files you send to a Bot are downloaded to Pi Bot's data folder on this computer. Bot tokens and secrets stay in your system keychain, and message text is never saved to the channel database or audit log.",
-  "channels.profile.title": "Where to find me",
-  "channels.profile.empty":
-    "No messaging apps connected yet. Connect one in Settings › Remote access › Messaging apps to switch to this Bot or reach it by name.",
-  "channels.profile.connected":
-    "Reachable in {platforms}: send /switch {name} or type {name}, a space, and your message",
+    "Messaging app connections are off by default. When enabled, this computer connects directly to each platform's official servers — never through Pi Bot's relay or any third-party service. Messages, replies and notifications pass through that platform's servers under its privacy policy. Images and files you send to a Bot are downloaded to Pi Bot's data folder on this computer. Bot tokens and secrets stay in your system credential store, and message text is never saved to the channel database or audit log.",
+  "channels.profile.title": "Find this Bot in messaging apps",
+  "channels.profile.empty": "No messaging apps connected",
+  "channels.profile.connected": "{platform}: Type “{name}” to reach this Bot",
   "channels.profile.alias": "Messaging app alias",
   "channels.profile.aliasHint":
     "Lowercase letters, digits and underscores (e.g. mia), used by /switch and for one-off messages.",
@@ -574,7 +572,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
     "Start with a lowercase letter, 2–32 characters using only a-z, 0-9 and _.",
   "channels.profile.aliasTaken": "That alias is already used by another Bot or group.",
   "channels.profile.aliasClear": "Clear",
-  "channels.profile.openSettings": "Manage messaging apps",
+  "channels.profile.openSettings": "Connect",
   "channels.source": "From {platform}",
   "channels.sourceNamed": "From {platform} · {name}",
 
@@ -658,8 +656,9 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.im.command.unknown": "The current Bot doesn’t have a /{name} command.",
   "channels.im.failed": "Couldn't pass this to {name}. Try again in a moment.",
   "channels.im.approval.title": "{bot} needs your OK",
-  "channels.im.approval.once": "Allow once",
+  "channels.im.approval.once": "Allow",
   "channels.im.approval.round": "Allow for this round",
+  "channels.im.approval.phoneConversation": "Allow in this conversation",
   "channels.im.approval.deny": "Deny",
   "channels.im.approval.localOnly":
     "Please handle this step in Pi Bot (on your computer or phone).",

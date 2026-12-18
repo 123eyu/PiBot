@@ -2,6 +2,7 @@ import { useT } from "@pibot/renderer-kit";
 import { Button, Icon } from "@pibot/ui";
 import type { SourceState } from "@pibot/workspaces/ui";
 import { formatCount } from "@pibot/workspaces/ui";
+import { useTaskAttention } from "../execution/TaskAttention.tsx";
 import { useExecution } from "../execution/workspace.tsx";
 import styles from "./side-pane.module.css";
 import type { SidePaneControl } from "./use-side-pane.ts";
@@ -14,27 +15,36 @@ export function SidePaneActions({
   pane,
   changes,
   browserActive,
+  browserLive,
+  hasChanges,
   disabled,
   openTasks,
   openChanges,
   taskFailures = 0,
   previewCount = 0,
   hasDirectory,
+  conversationId,
 }: {
   pane: SidePaneControl;
   changes: SourceState;
   browserActive: boolean;
+  browserLive?: boolean;
+  hasChanges?: boolean;
   disabled: boolean;
   openTasks(): void;
   openChanges(): void;
   taskFailures?: number;
   previewCount?: number;
   hasDirectory?: boolean;
+  conversationId?: string;
 }) {
   const t = useT(),
     execution = useExecution();
+  const attention = useTaskAttention(conversationId ?? execution?.conversationId).length;
+  const sameTopic = !conversationId || conversationId === execution?.conversationId;
+  const topics = sameTopic ? execution?.topics : undefined;
   const running =
-    execution?.topics.reduce(
+    topics?.reduce(
       (sum, topic) =>
         sum +
         topic.tasks.filter((task) => ["queued", "running", "stopping"].includes(task.status))
@@ -44,11 +54,18 @@ export function SidePaneActions({
   const status = changes.status;
   const failures =
     taskFailures +
-    (execution?.topics.reduce(
+    (topics?.reduce(
       (sum, topic) =>
         sum + topic.tasks.filter((task) => ["error", "interrupted"].includes(task.status)).length,
       0,
     ) ?? 0);
+  const label = [
+    t("agentWork.tasks"),
+    attention ? t("execution.attentionCount", { count: attention }) : "",
+    failures ? t("group.failedCount", { count: failures }) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const total = status?.root.role === "primary" ? status.total : 0;
   return (
     <nav className={styles.navigation} aria-label={t("agentWork.sidePane")}>
@@ -56,24 +73,24 @@ export function SidePaneActions({
         variant="ghost"
         className={styles.entry}
         data-tone="amber"
-        title={
-          failures
-            ? `${t("agentWork.tasks")} · ${t("group.failedCount", { count: failures })}`
-            : t("agentWork.tasks")
-        }
-        aria-label={
-          failures
-            ? `${t("agentWork.tasks")} · ${t("group.failedCount", { count: failures })}`
-            : t("agentWork.tasks")
-        }
+        title={label}
+        aria-label={label}
         aria-pressed={pane.open && pane.tab === "tasks"}
         disabled={disabled}
         onClick={() => (pane.open && pane.tab === "tasks" ? pane.close() : openTasks())}
       >
-        <Icon name="audit" size={15} />
+        <Icon name="plan" size={15} />
         <span className={styles.entryLabel}>{t("agentWork.tasks")}</span>
-        {running > 0 && <span className={styles.badge}>{formatCount(running)}</span>}
-        {failures > 0 && (
+        {running > 0 && attention === 0 && (
+          <span className={styles.badge}>{formatCount(running)}</span>
+        )}
+        {attention > 0 && !(pane.open && pane.tab === "tasks") && (
+          <span className={styles.attentionBadge} aria-hidden="true">
+            <Icon name="warning" size={12} />
+            {formatCount(attention)}
+          </span>
+        )}
+        {failures > 0 && attention === 0 && (
           <span className={styles.attentionBadge}>
             <Icon name="warning" size={12} />
             {formatCount(failures)}
@@ -81,7 +98,7 @@ export function SidePaneActions({
         )}
       </Button>
       {(hasDirectory ?? !!status) &&
-        ((status?.total ?? 0) > 0 || (pane.open && pane.tab === "changes")) && (
+        (hasChanges || (status?.total ?? 0) > 0 || (pane.open && pane.tab === "changes")) && (
           <Button
             variant="ghost"
             className={styles.entry}
@@ -92,7 +109,7 @@ export function SidePaneActions({
             disabled={disabled}
             onClick={openChanges}
           >
-            <Icon name="chart" size={15} />
+            <Icon name="file" size={15} />
             <span className={styles.entryLabel}>{t("sidePane.changes")}</span>
             {!!total && <span className={styles.badge}>{formatCount(total)}</span>}
           </Button>
@@ -110,7 +127,7 @@ export function SidePaneActions({
         >
           <Icon name="globe" size={15} />
           <span className={styles.entryLabel}>{t("sidePane.browserEntry")}</span>
-          {browserActive && <i className={styles.liveDot} aria-hidden="true" />}
+          {browserLive && <i className={styles.liveDot} aria-hidden="true" />}
         </Button>
       )}
       {previewCount > 0 && (
@@ -123,7 +140,7 @@ export function SidePaneActions({
           aria-pressed={pane.open && pane.tab === "preview"}
           onClick={() => pane.toggle("preview")}
         >
-          <Icon name="file" size={15} />
+          <Icon name="eye" size={15} />
           <span className={styles.entryLabel}>{t("preview.title")}</span>
           <span className={styles.badge}>{previewCount}</span>
         </Button>

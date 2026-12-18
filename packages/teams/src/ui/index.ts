@@ -2,6 +2,7 @@ export { BuiltinNorms } from "./builtin/BuiltinNorms.tsx";
 export { BuiltinUpdate } from "./builtin/BuiltinUpdate.tsx";
 export {
   type FirstBotHandle,
+  type FirstBotHelperSummary,
   type FirstBotStatus,
   FirstBotStep,
 } from "./builtin/FirstBotStep.tsx";
@@ -10,11 +11,13 @@ export { ProfessionOverlay } from "./builtin/ProfessionOverlay.tsx";
 export { RoleCreate } from "./builtin/RoleCreate.tsx";
 export { RoleLine } from "./builtin/RoleLine.tsx";
 export { RolePicker } from "./builtin/RolePicker.tsx";
+export { RolePermissionsSubPage } from "./builtin/RoleSubPages.tsx";
 export {
   type RoleCategoryExtension,
   TeamsUiProvider,
   useRoleCategoryExtensions,
 } from "./builtin/role-extensions.tsx";
+export { matchRolesByDescription } from "./builtin/role-match.ts";
 export {
   builtinError,
   ProfessionIcon,

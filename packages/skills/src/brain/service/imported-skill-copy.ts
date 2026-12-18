@@ -12,6 +12,7 @@ import {
   SKILL_IMPORT_MAX_BYTES,
   SKILL_IMPORT_MAX_FILES,
 } from "@pibot/skills-contract/full";
+import { piPromptArguments } from "./pi-prompt.ts";
 import type { SkillServices } from "./skill-services.ts";
 
 /** Uses the same own-skill validation, queue, rollback and audit as the editor's import. */
@@ -38,7 +39,15 @@ export async function copyImportedSkill(
   )
     throw new RpcError(RpcErrorCodes.invalidParams, "skill_package_too_large");
   // The existing skill importer validates metadata and keeps scripts as inert resources.
-  const document = importedDocument(parseSkillFile(pack.skillText), input.id);
+  const parsed = parseSkillFile(pack.skillText);
+  const argumentHint = parsed.fields["argument-hint"];
+  if (input.piPrompt) {
+    parsed.fields = { description: parsed.fields.description || input.id };
+    parsed.metadata = {};
+    parsed.sourceFields = [];
+  }
+  const document = importedDocument(parsed, input.id);
+  if (input.piPrompt) document.promptArguments = piPromptArguments(document.body, argumentHint);
   await services.skillsFor(options.groupId).create(botId, document, "imported", {
     uniqueName: true,
     ...(input.scannedPackage

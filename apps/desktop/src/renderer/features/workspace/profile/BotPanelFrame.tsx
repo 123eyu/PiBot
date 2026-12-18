@@ -9,13 +9,14 @@ import {
   useState,
 } from "react";
 
-const tabs = ["details", "agent", "topics", "memory", "permissions"] as const;
+const tabs = ["details", "topics", "skills", "memory", "permissions"] as const;
 export function PanelFrame({
   label,
   tab,
   changeTab,
   close,
   header,
+  compactHeader,
   children,
   items,
   menu,
@@ -31,12 +32,15 @@ export function PanelFrame({
   changeTab(tab: string): void;
   close(): void;
   header: ReactNode;
+  compactHeader?: ReactNode;
   children: ReactNode;
   items: readonly { value: string; label: string }[];
   id?: string;
 }) {
   const t = useT();
   const root = useRef<HTMLElement>(null);
+  const identity = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
   const [overlay, setOverlay] = useState(() => window.matchMedia("(max-width: 1100px)").matches);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1100px)");
@@ -79,6 +83,10 @@ export function PanelFrame({
   return (
     <aside
       ref={root}
+      onScroll={(event) => {
+        if (compactHeader)
+          setCompact(event.currentTarget.scrollTop > (identity.current?.offsetHeight ?? 0));
+      }}
       id={id}
       data-panel-focus-boundary="true"
       role={overlay ? "dialog" : "complementary"}
@@ -134,54 +142,57 @@ export function PanelFrame({
         {menu}
         <CloseButton label={t("workspace.close")} onClick={close} />
       </div>
-      <div className={styles.identity}>{header}</div>
-      <div
-        role="tablist"
-        aria-label={label}
-        className={styles.tabs}
-        style={
-          {
-            "--tab-count": items.length,
-            "--tab-index": Math.max(
-              items.findIndex((item) => item.value === tab),
-              0,
-            ),
-          } as CSSProperties
-        }
-      >
-        {items.map(({ value, label }, index) => (
-          <button
-            type="button"
-            key={value}
-            id={`${id}-tab-${value}`}
-            role="tab"
-            aria-selected={value === tab}
-            aria-controls={`${id}-content`}
-            tabIndex={value === tab ? 0 : -1}
-            className={styles.tab}
-            onClick={() => changeTab(value)}
-            onKeyDown={(event) => {
-              const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-              const next =
-                event.key === "Home"
-                  ? 0
-                  : event.key === "End"
-                    ? items.length - 1
-                    : direction
-                      ? (index + direction + items.length) % items.length
-                      : undefined;
-              if (next === undefined) return;
-              event.preventDefault();
-              const value = items[next]?.value;
-              if (value) changeTab(value);
-              event.currentTarget.parentElement
-                ?.querySelectorAll<HTMLButtonElement>("button")
-                [next]?.focus();
-            }}
-          >
-            {label}
-          </button>
-        ))}
+      <div ref={identity} className={styles.identity}>
+        {header}
+      </div>
+      <div className={styles.stickyTabs} data-compact={compact || undefined}>
+        {compact && compactHeader && (
+          <div className={styles.compactIdentity}>
+            {compactHeader}
+            <CloseButton label={t("workspace.close")} onClick={close} />
+          </div>
+        )}
+        <div
+          role="tablist"
+          aria-label={label}
+          className={styles.tabs}
+          style={{ "--tab-count": items.length } as CSSProperties}
+        >
+          {items.map(({ value, label }, index) => (
+            <button
+              type="button"
+              key={value}
+              id={`${id}-tab-${value}`}
+              role="tab"
+              aria-selected={value === tab}
+              aria-controls={`${id}-content`}
+              tabIndex={value === tab ? 0 : -1}
+              className={styles.tab}
+              onClick={() => changeTab(value)}
+              onKeyDown={(event) => {
+                const direction =
+                  event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+                const next =
+                  event.key === "Home"
+                    ? 0
+                    : event.key === "End"
+                      ? items.length - 1
+                      : direction
+                        ? (index + direction + items.length) % items.length
+                        : undefined;
+                if (next === undefined) return;
+                event.preventDefault();
+                const value = items[next]?.value;
+                if (value) changeTab(value);
+                event.currentTarget.parentElement
+                  ?.querySelectorAll<HTMLButtonElement>("button")
+                  [next]?.focus();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
       <div
         role="tabpanel"
@@ -203,20 +214,17 @@ export function BotPanelFrame(props: {
   changeTab(tab: BotPanelTab): void;
   close(): void;
   header: ReactNode;
+  compactHeader?: ReactNode;
   children: ReactNode;
-  /** Only external agent Bots have the agent settings tab. */
-  agent?: boolean;
 }) {
   const t = useT();
   return (
     <PanelFrame
       {...props}
-      items={tabs
-        .filter((value) => props.agent || value !== "agent")
-        .map((value) => ({
-          value,
-          label: t(`workspace.panel.${value}`),
-        }))}
+      items={tabs.map((value) => ({
+        value,
+        label: t(`workspace.panel.${value}`),
+      }))}
       changeTab={(value) => {
         const tab = tabs.find((tab) => tab === value);
         if (tab) props.changeTab(tab);

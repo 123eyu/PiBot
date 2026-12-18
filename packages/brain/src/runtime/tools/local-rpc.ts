@@ -1,8 +1,8 @@
 // Expose local operations through the validated brain RPC dispatcher.
 import { join } from "node:path";
-import { discoverCommandPaths, listHostSshAliases } from "@pibot/execution";
-import { PI_MANAGER_CATEGORIES, RpcError } from "@pibot/protocol-base";
-import { BotsRepo, transaction } from "@pibot/storage";
+import { automaticCommandPaths, discoverCommandPaths, listHostSshAliases } from "@pibot/execution";
+import { isSimpleIslandApproval, PI_MANAGER_CATEGORIES, RpcError } from "@pibot/protocol-base";
+import { BotsRepo, GroupFoldersRepo, GroupsRepo, transaction } from "@pibot/storage";
 import { registerDraftRpc } from "../../conversations/drafts/drafts.ts";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import { draftYoloScope } from "../../core/draft-yolo.ts";
@@ -90,6 +90,42 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
     await dropCodeMap(path);
     return result;
   });
+  handle("workplaces.setSensitive", async (params, { source, phone, desktopMain }) => {
+    if (source === "acp" || phone || desktopMain)
+      throw new RpcError(-32602, "Folder sensitivity is a desktop setting");
+    const { folderId, sensitive } = params;
+    const audit = (botId: string, groupId?: string) =>
+      approvals.audit.append({
+        botId,
+        kind: "permissions.changed",
+        summary: sensitive
+          ? "Working folder marked as sensitive / 工作文件夹已标为敏感"
+          : "Working folder sensitivity cleared / 已取消工作文件夹敏感标记",
+        detail: {
+          actor: "user",
+          reasonCode: sensitive ? "workplace_sensitive_enabled" : "workplace_sensitive_disabled",
+          target: folderId,
+          ...(groupId ? { groupId } : {}),
+        },
+      });
+    if ("groupId" in params) {
+      const { groupId } = params;
+      const groups = new GroupsRepo(local.deps.db);
+      const group = groups.get(groupId);
+      if (!group?.folders?.some((folder) => folder.id === folderId))
+        throw new RpcError(-32602, "Unknown group folder");
+      const updated = transaction(local.deps.db, () => {
+        if (new GroupFoldersRepo(local.deps.db).setSensitive(groupId, folderId, sensitive))
+          audit(group.coordinatorBotId, groupId);
+        return groups.get(groupId) ?? group;
+      });
+      local.deps.peer.emit("groups.changed", { groupId, reason: "updated" });
+      return updated;
+    }
+    const { botId } = params;
+    const result = await workplaces.setSensitive(botId, folderId, sensitive, () => audit(botId));
+    return usedChanged(botId, result);
+  });
   handle("workplaces.setCurrent", async ({ botId, folderId }) =>
     folderChanged(botId, await workplaces.setCurrent(botId, folderId)),
   );
@@ -111,6 +147,20 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
   handle("conversations.yolo.set", ({ conversationId, enabled }) =>
     local.yolo.set(conversationId, enabled),
   );
+  handle("conversations.phones.get", async ({ conversationId }) =>
+    approvals.phones.list(conversationId),
+  );
+  handle("conversations.phones.revoke", async ({ conversationId }) => {
+    approvals.revokePhones((consent) => consent.conversationId === conversationId, "taken_back");
+    return approvals.phones.list(conversationId);
+  });
+  handle("conversations.commands.get", async ({ conversationId }) =>
+    approvals.commands.list(conversationId),
+  );
+  handle("conversations.commands.revoke", async ({ conversationId }) => {
+    approvals.revokeCommands(conversationId);
+    return approvals.commands.list(conversationId);
+  });
   handle("autoCheck.get", async ({ botId }) => local.autoCheck.get(botId));
   handle("autoCheck.set", async ({ botId, enabled, rounds }) =>
     local.autoCheck.set(botId, { enabled, rounds }),
@@ -129,6 +179,11 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
   );
   let discoveringCommandPaths = false;
   handle("permissions.paths.discover", async ({ source }, { signal }) => {
+    if (source === "process") {
+      const { platform, env, userHome, resourcesDir } = local.deps;
+      signal.throwIfAborted();
+      return { source, paths: automaticCommandPaths(platform, env, userHome, resourcesDir) };
+    }
     if (discoveringCommandPaths) throw new RpcError(-32001, "command_path_discovery_in_progress");
     discoveringCommandPaths = true;
     try {
@@ -146,6 +201,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
     }
   });
   handle("permissions.get", (params) => permissions.get(params?.botId, params?.groupId));
+  handle("permissions.stats", async (params) => approvals.audit.approvalStats(params?.days ?? 7));
   handle("permissions.sshHosts.list", async (_params, { signal }) => {
     const { configured, complete, ...result } = await listHostSshAliases(
       {
@@ -231,10 +287,34 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         grantWindowsConsent,
         autoApproveTask,
         conversationId,
+        trustProjectFolder,
+        preflightApproved,
+        surface,
       },
-      { source, phone },
+      { source, phone, desktopMain },
     ) => {
+      if (surface && !desktopMain) throw new RpcError(-32602, "approval_changed");
       const approval = approvals.repo.get(id);
+      const island = desktopMain === true && surface === "island";
+      const notification = desktopMain === true && !island;
+      if (
+        notification &&
+        (remember ||
+          rememberDirectRun ||
+          preauthorize ||
+          rememberSecrets?.length ||
+          connectorConsent ||
+          modelOptionId ||
+          allowConversation ||
+          allowTaskWeb ||
+          allowSession ||
+          allowRun ||
+          grantWindowsConsent ||
+          autoApproveTask ||
+          trustProjectFolder ||
+          preflightApproved !== undefined)
+      )
+        throw new RpcError(-32602, "approval_changed");
       // The device consent rides only on the round answer of the card that offered it, from the
       // person on this computer or the paired phone; an editor (ACP) never gives it.
       if (
@@ -259,6 +339,29 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         throw new RpcError(-32602, "pi_manager_no_acp");
       if (phone && (approval?.computer || approval?.login))
         throw new RpcError(-32602, "approval_changed");
+      // Direct Live Island answers come over the desktop-main port and are strictly limited to
+      // one-time simple confirmations (never persistent, dangerous, outside-sandbox, or complex).
+      if (island) {
+        if (
+          remember ||
+          rememberDirectRun ||
+          preauthorize ||
+          rememberSecrets?.length ||
+          connectorConsent ||
+          modelOptionId ||
+          allowConversation ||
+          allowTaskWeb ||
+          allowSession ||
+          allowRun ||
+          grantWindowsConsent ||
+          autoApproveTask ||
+          trustProjectFolder ||
+          preflightApproved !== undefined
+        )
+          throw new RpcError(-32602, "approval_requires_card");
+        if (decision === "allow" && (!approval || !isSimpleIslandApproval(approval)))
+          throw new RpcError(-32602, "approval_requires_card");
+      }
       if (approval?.draft) throw new RpcError(-32602, "Use drafts.resolve for send drafts");
       const answered = await approvals.resolve(
         id,
@@ -275,6 +378,10 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         rememberDirectRun,
         allowRun === true,
         autoApproveTask === true,
+        notification,
+        trustProjectFolder === true,
+        preflightApproved,
+        island,
       );
       // Recorded only once the round answer was accepted for a live card; a superseded card ran
       // nothing, so the person agreed to nothing that happened.

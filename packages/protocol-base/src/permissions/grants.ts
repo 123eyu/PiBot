@@ -82,6 +82,39 @@ export const GrantScopeSchema = z.discriminatedUnion("kind", [
     provider: z.string().min(1).max(200),
     model: z.string().min(1).max(200),
   }),
+  // Project-folder trust: allows project-scoped work and safe project-only Docker inside this exact folder.
+  z.strictObject({
+    kind: z.literal("project_trust"),
+    root: text,
+    target: ExecutionLocationTargetSchema.optional(),
+  }),
+  // Read-only account CLI access remembered per Bot, program, and working folder.
+  z.strictObject({
+    kind: z.literal("account_cli_read"),
+    program: text.max(64),
+    root: text,
+    target: ExecutionLocationTargetSchema.optional(),
+  }),
+  // Project-only Docker container runs without host mounts, privileged mode, or docker.sock.
+  z.strictObject({
+    kind: z.literal("docker_project"),
+    root: text,
+    target: ExecutionLocationTargetSchema.optional(),
+  }),
+  // One kind of recoverable project work ("pnpm install") that may run without a sandbox.
+  z.strictObject({
+    kind: z.literal("outside_command"),
+    shape: text.max(200),
+    root: text,
+    target: ExecutionLocationTargetSchema.optional(),
+  }),
+  // Windows system-TLS tool allowed to run outside the native Windows sandbox per Bot, program, and folder.
+  z.strictObject({
+    kind: z.literal("outside_tls"),
+    program: text.max(64),
+    root: text,
+    target: ExecutionLocationTargetSchema.optional(),
+  }),
 ]);
 export const GrantSchema = z
   .strictObject({
@@ -99,7 +132,14 @@ export const GrantSchema = z
       (category === "connector" &&
         (scope.kind === "connector" || scope.kind === "connector_tool")) ||
       (category === "send_out" && scope.kind === "send_target") ||
-      (category === "run_command" && (scope.kind === "programs" || scope.kind === "secret")) ||
+      (category === "run_command" &&
+        (scope.kind === "programs" ||
+          scope.kind === "secret" ||
+          scope.kind === "project_trust" ||
+          scope.kind === "account_cli_read" ||
+          scope.kind === "docker_project" ||
+          scope.kind === "outside_command" ||
+          scope.kind === "outside_tls")) ||
       (["read_file", "list_dir"].includes(category) && scope.kind === "folder") ||
       (category === "write_file" && scope.kind === "workplace") ||
       (category === "bot_contact" && scope.kind === "bot_pair") ||

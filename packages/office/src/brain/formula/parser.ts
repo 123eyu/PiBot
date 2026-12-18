@@ -1,9 +1,10 @@
-import { type Cell, parseCell } from "./value.ts";
+import { type Cell, ERROR_CODES, type ErrorCode, parseCell } from "./value.ts";
 
 export type Node =
   | { t: "num"; v: number }
   | { t: "str"; v: string }
   | { t: "bool"; v: boolean }
+  | { t: "err"; v: ErrorCode }
   | { t: "ref"; sheet?: string; from: Cell; to?: Cell }
   | { t: "name"; v: string }
   | { t: "call"; name: string; args: Node[] }
@@ -44,7 +45,7 @@ const OPERATORS = [
 
 /** 解析失败直接抛错；调用方把整条公式当作「无法计算」。 */
 export function parseFormula(source: string): Node {
-  return new Parser(tokenize(source.replace(/^_xlfn\./iu, ""))).expression();
+  return new Parser(tokenize(source)).expression();
 }
 
 function tokenize(source: string): Token[] {
@@ -88,7 +89,7 @@ function tokenize(source: string): Token[] {
       continue;
     }
     if (char === "#") {
-      const match = /^#[A-Z0-9/!?]+/.exec(source.slice(index));
+      const match = /^#[A-Z0-9/!?]+/i.exec(source.slice(index));
       if (!match) throw new Error("formula_invalid");
       tokens.push({ k: "id", v: match[0] });
       index += match[0].length;
@@ -205,14 +206,26 @@ class Parser {
     const token = this.take();
     if (token.k === "num") return { t: "num", v: token.v };
     if (token.k === "str") return { t: "str", v: token.v };
+    if (token.k === "op" && token.v === "(") {
+      const expr = this.compare();
+      this.expectOp(")");
+      return expr;
+    }
     if (token.k === "q") {
       if (!this.isOp("!")) throw new Error("formula_invalid");
       this.take();
       return this.reference(token.v);
     }
     if (token.k !== "id") throw new Error("formula_invalid");
-    if (token.v === "(") throw new Error("formula_invalid");
+    if (token.v.startsWith("#")) {
+      const upper = token.v.toUpperCase();
+      if ((ERROR_CODES as readonly string[]).includes(upper))
+        return { t: "err", v: upper as ErrorCode };
+      return { t: "name", v: token.v };
+    }
     if (this.isOp("(")) {
+      const name = token.v.replace(/^(?:_xlfn\.)+(?:_xlws\.)?/iu, "").toUpperCase();
+      if (!name) throw new Error("formula_invalid");
       this.take();
       const args: Node[] = [];
       if (!this.isOp(")")) {
@@ -223,7 +236,7 @@ class Parser {
         }
       }
       this.expectOp(")");
-      return { t: "call", name: token.v.toUpperCase(), args };
+      return { t: "call", name, args };
     }
     if (this.isOp("!")) {
       this.take();
@@ -233,7 +246,13 @@ class Parser {
     if (token.v.toUpperCase() === "FALSE") return { t: "bool", v: false };
     const cell = parseCell(token.v);
     if (!cell) return { t: "name", v: token.v };
-    return { t: "ref", from: cell };
+    if (!this.isOp(":")) return { t: "ref", from: cell };
+    this.take();
+    const end = this.take();
+    if (end.k !== "id") throw new Error("formula_invalid");
+    const to = parseCell(end.v);
+    if (!to) throw new Error("formula_invalid");
+    return { t: "ref", from: cell, to };
   }
 
   private reference(sheet: string): Node {
@@ -244,15 +263,13 @@ class Parser {
     if (!this.isOp(":")) return { t: "ref", sheet, from };
     this.take();
     const end = this.take();
-    let endSheet: string | undefined;
-    if (end.k === "id" && this.isOp("!")) {
+    if ((end.k === "id" || end.k === "q") && this.isOp("!")) {
       this.take();
-      endSheet = end.v;
       const cellToken = this.take();
       if (cellToken.k !== "id") throw new Error("formula_invalid");
       const to = parseCell(cellToken.v);
       if (!to) throw new Error("formula_invalid");
-      if (endSheet.toLowerCase() !== sheet.toLowerCase()) throw new Error("formula_invalid");
+      if (end.v.toLowerCase() !== sheet.toLowerCase()) throw new Error("formula_invalid");
       return { t: "ref", sheet, from, to };
     }
     if (end.k !== "id") throw new Error("formula_invalid");

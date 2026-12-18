@@ -5,12 +5,22 @@ import { homedir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { SandboxRuntimeConfigSchema } from "@anthropic-ai/sandbox-runtime/dist/sandbox/sandbox-config.js";
 import { commandHomePath } from "../command/command-home.ts";
+import { automaticCommandPaths } from "../command/environment.ts";
 import { skillPythonPaths } from "../command/skill-python.ts";
 import { canonicalPath, within } from "../core/paths.ts";
 import { ExecError, type ExecOptions, type NetworkSettings } from "../core/types.ts";
 import { gitDefaultWriteDenies, gitMetadataWriteDenies } from "../git/git-init-sandbox.ts";
 import { linuxGitWriteDenies } from "../git/git-protected-paths.ts";
 import { bundledNodePath } from "../runtime/child-node.ts";
+import {
+  filterExistingWindowsDenyPaths,
+  filterWindowsNativeDenyReadPaths,
+  resolveBundledSrtWinPath,
+  resolveSrtWinPath,
+  windowsNativeAllowReadPaths,
+} from "../win-native/paths.ts";
+import { SrtWinStageError } from "../win-native/stage.ts";
+import { personalReadBoundary } from "./personal-paths.ts";
 import { profileRoot } from "./profile-paths.ts";
 import {
   type BotReadContext,
@@ -63,7 +73,9 @@ function workspaceSandboxRuntime() {
  * workspace; shared by command hosts and external-agent hosts. A missing helper fails closed.
  */
 export function createSandboxDependencies(
-  options: Pick<ExecOptions, "platform" | "resourcesDir" | "helperArgs">,
+  options: Pick<ExecOptions, "platform" | "resourcesDir" | "helperArgs"> & {
+    env?: NodeJS.ProcessEnv;
+  },
 ) {
   let ripgrep: Promise<string> | undefined;
   const ripgrepPath = () => {
@@ -81,11 +93,12 @@ export function createSandboxDependencies(
     });
     return ripgrep;
   };
-  let pending: Promise<{ rg: string; helper?: string }> | undefined;
+  let pending: Promise<{ rg: string; helper?: string; srtWin?: string }> | undefined;
   const dependencies = () => {
     pending ??= (async () => {
       const rg = await ripgrepPath();
       let helper: string | undefined;
+      let srtWin: string | undefined;
       if (options.platform === "linux") {
         const runtime = join("node_modules", "@anthropic-ai", "sandbox-runtime");
         const executable = join("vendor", "seccomp", process.arch, "apply-seccomp");
@@ -102,7 +115,17 @@ export function createSandboxDependencies(
         }
         if (!helper) throw new ExecError("isolation_unavailable", "seccomp_helper_unavailable");
       }
-      return { rg, ...(helper ? { helper } : {}) };
+      if (options.platform === "win32") {
+        // Verify the bundled original exists here; staging + SHA-256 verification runs before
+        // every command in `config()` so tampering between commands is caught immediately.
+        const bundled = await resolveBundledSrtWinPath({
+          resourcesDir: options.resourcesDir,
+          env: options.env,
+        });
+        if (!bundled) throw new ExecError("isolation_unavailable", "srt_win_unavailable");
+        srtWin = bundled.path;
+      }
+      return { rg, ...(helper ? { helper } : {}), ...(srtWin ? { srtWin } : {}) };
     })().catch((error) => {
       // No host exists yet: a missing dependency may be repaired before the next status probe.
       pending = undefined;
@@ -155,8 +178,25 @@ export function createSandboxConfig(options: ExecOptions) {
     commandTempDir?: string,
     readonlyReferences = false,
     readRoots: readonly string[] = [],
+    personal?: { grants?: readonly string[]; pathEntries?: readonly string[] },
   ) {
     const { rg, helper } = await dependencies();
+    let srtWin: string | undefined;
+    if (options.platform === "win32") {
+      try {
+        srtWin = await resolveSrtWinPath({
+          resourcesDir: options.resourcesDir,
+          env: options.env,
+          onStageEvent: options.winNative?.onStageEvent,
+        });
+      } catch (error) {
+        if (error instanceof SrtWinStageError) {
+          throw new ExecError("isolation_unavailable", "srt_win_unavailable");
+        }
+        throw error;
+      }
+      if (!srtWin) throw new ExecError("isolation_unavailable", "srt_win_unavailable");
+    }
     const temp = await realpath(options.tempDir);
     // Created up front: on Linux a missing deny path would become a mount-point file.
     const hosts = join(temp, SANDBOX_HOST_DIR);
@@ -191,6 +231,24 @@ export function createSandboxConfig(options: ExecOptions) {
       context,
       bot ? options.systemHome : undefined,
     );
+    if (options.protectedRoots?.length) {
+      reads.denyRead.push(...options.protectedRoots);
+    }
+    // The native Windows sandbox runs as another account, which cannot read these folders anyway.
+    const hidden =
+      personal && options.platform !== "win32"
+        ? await personalReadBoundary({
+            platform: options.platform,
+            homes: [options.systemHome, homedir()],
+            env: options.env,
+            roots: [...canonical, ...readRoots],
+            pathEntries: personal.pathEntries,
+            // A protected location named in a command stays closed: a grant never reopens it.
+            grants: personal.grants?.filter(
+              (path) => !reads.denyRead.some((deny) => within(deny, path) || within(path, deny)),
+            ),
+          })
+        : { denyRead: [], allowRead: [] };
     // Selected projects remain readable in OS temp even when a query receives no write roots.
     const temporary = await commandTempBoundary(
       temp,
@@ -261,6 +319,61 @@ export function createSandboxConfig(options: ExecOptions) {
       );
     }
     signal.throwIfAborted();
+    const isWinNative = options.platform === "win32";
+    const winAllowRead = isWinNative
+      ? windowsNativeAllowReadPaths({
+          env: options.env,
+          resourcesDir: options.resourcesDir,
+          readRoots: [
+            ...readRoots,
+            ...reads.allowRead,
+            ...temporary.allowRead.map((entry) => entry.path),
+          ],
+          denyRead: reads.denyRead,
+        })
+      : [];
+    // The self-check has no work folder and a short limit; the first real command opens them.
+    if (isWinNative && roots.length)
+      await options.winNative?.openFolders(
+        {
+          programs: [
+            ...automaticCommandPaths(
+              options.platform,
+              options.env,
+              options.systemHome,
+              options.resourcesDir,
+            ),
+            ...(options.resourcesDir ? [join(options.resourcesDir, "bin")] : []),
+          ],
+          roots: [...effectiveRoots, ...winAllowRead],
+          denyRead: reads.denyRead,
+        },
+        signal,
+      );
+    const rawDenyRead = isWinNative
+      ? filterWindowsNativeDenyReadPaths({
+          paths: [...reads.denyRead, ...temporary.denyRead.map((entry) => entry.path)],
+          env: options.env,
+          grantedRoots: [...effectiveRoots, ...winAllowRead],
+        }).map((path) => ({ path, literal: true as const }))
+      : [
+          ...reads.denyRead.map((path) => ({ path, literal: true })),
+          ...hidden.denyRead.map((path) => ({ path, literal: true })),
+          ...reads.denyReadGlobs,
+          ...temporary.denyRead,
+        ];
+    const rawDenyWrite = isWinNative
+      ? filterExistingWindowsDenyPaths([...new Set(writeDenies)]).map((path) => ({
+          path,
+          literal: true as const,
+        }))
+      : [
+          ...[...new Set(writeDenies)].map((path) => ({ path, literal: true })),
+          // These must remain glob entries: marking them literal would protect a nonexistent name.
+          // Their '/' anchor adds no target/.git ancestor pin before the trusted mkdir phase.
+          ...gitMetadataWriteDenies(options.platform, gitConfig),
+          ...temporary.denyWrite,
+        ];
     const parent = options.proxy?.();
     const value = SandboxRuntimeConfigSchema.parse({
       // The SDK composes these from its own host env, even when spawn uses a clean env.
@@ -278,7 +391,8 @@ export function createSandboxConfig(options: ExecOptions) {
         // bind/inbound on every address plus outbound to any loopback port (Seatbelt cannot tell
         // 127.0.0.1 from 0.0.0.0), so exec's background monitor stops non-loopback listeners.
         // Linux ignores it: bubblewrap's own network namespace already allows a private bind.
-        allowLocalBinding: localBinding,
+        // Windows native sandbox fixes loopback mode at install time (always closed here).
+        allowLocalBinding: isWinNative ? false : localBinding,
         ...(options.platform === "darwin" ? { allowMachLookup: [...SAFE_SYSTEM_SERVICES] } : {}),
         ...(parent ? { parentProxy: { http: parent.url, https: parent.url, noProxy: "" } } : {}),
       },
@@ -293,26 +407,19 @@ export function createSandboxConfig(options: ExecOptions) {
           !gitDirectories
             ? effectiveRoots
             : [],
-        denyRead: [
-          ...reads.denyRead.map((path) => ({ path, literal: true })),
-          ...reads.denyReadGlobs,
-          ...temporary.denyRead,
-        ],
-        allowRead: [
-          ...reads.allowRead.map((path) => ({ path, literal: true })),
-          ...temporary.allowRead,
-        ],
+        denyRead: rawDenyRead,
+        allowRead: isWinNative
+          ? winAllowRead.map((path) => ({ path, literal: true }))
+          : [
+              ...[...reads.allowRead, ...hidden.allowRead].map((path) => ({ path, literal: true })),
+              ...temporary.allowRead,
+            ],
         allowWrite: effectiveRoots.map((path) => ({ path, literal: true })),
-        denyWrite: [
-          ...[...new Set(writeDenies)].map((path) => ({ path, literal: true })),
-          // These must remain glob entries: marking them literal would protect a nonexistent name.
-          // Their '/' anchor adds no target/.git ancestor pin before the trusted mkdir phase.
-          ...gitMetadataWriteDenies(options.platform, gitConfig),
-          ...temporary.denyWrite,
-        ],
+        denyWrite: rawDenyWrite,
       },
       ripgrep: { command: rg },
       ...(helper ? { seccomp: { applyPath: helper } } : {}),
+      ...(srtWin ? { windows: { srtWin: { path: srtWin } } } : {}),
     });
     // SRT 0.0.79 resolves with ??, so empty strings explicitly disable ambient fallback.
     // Its URL schema rejects this trusted sentinel; public initialize/updateConfig accept it.

@@ -14,13 +14,17 @@ import {
   type Run,
   type RunReceipt,
   RunReceiptSchema,
+  TOPIC_RECEIPT_PAGE,
+  type TopicReceiptEntry,
 } from "@pibot/protocol-base";
 import {
+  ConversationsRepo,
   costRaise,
   ExecutionRepo,
   RunReceiptRepo,
   RunRecoveryRepo,
   RunsRepo,
+  SettingsRepo,
 } from "@pibot/storage";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import type { LocalService } from "../../local-service.ts";
@@ -57,6 +61,40 @@ export class RunReceiptService {
     return receipt;
   }
 
+  async topicPage(conversationId: string, before: string | undefined, signal: AbortSignal) {
+    const { db } = this.local.deps;
+    const conversations = new ConversationsRepo(db);
+    const topic = conversations.get(conversationId);
+    if (!topic || conversations.isInternal(conversationId))
+      throw new RpcError(RpcErrorCodes.invalidParams, "conversation_not_found");
+    const runs = new RunsRepo(db);
+    const page = runs.list(
+      {
+        conversationId,
+        ...(topic.groupId ? { groupId: topic.groupId } : { botId: topic.botId ?? undefined }),
+      },
+      { before, limit: TOPIC_RECEIPT_PAGE + 1 },
+    );
+    const entries: TopicReceiptEntry[] = [];
+    for (const run of page.slice(0, TOPIC_RECEIPT_PAGE)) {
+      signal.throwIfAborted();
+      if (run.groupId !== topic.groupId || (!topic.groupId && run.botId !== topic.botId)) continue;
+      const { inputs, outputs, approvals, cost } = await this.get(run.id, signal);
+      entries.push({
+        runId: run.id,
+        budgetRootId: this.local.tasks.budgetRoot(run),
+        inputs,
+        outputs,
+        approvals,
+        cost,
+      });
+    }
+    return {
+      entries,
+      nextBefore: page.length > TOPIC_RECEIPT_PAGE ? page[TOPIC_RECEIPT_PAGE - 1]?.id : undefined,
+    };
+  }
+
   private async build(
     run: Run,
     root: string,
@@ -74,8 +112,23 @@ export class RunReceiptService {
     );
     const codeAnalysis = tools.find((tool) => tool.codeAnalysis)?.codeAnalysis;
     const approvals = repo.approvals(run.id);
+    const jevAutoAllowed = repo.jevAutoAllowedSummary(run.id);
     const approvalCount = (...statuses: string[]) =>
       approvals.filter((row) => statuses.includes(row.status)).reduce((s, r) => s + r.count, 0);
+    const autoApprovalReasons = repo.automaticApprovalReasons(run.id);
+    // Only count sandbox-contained auto-approvals whose command actually started and ran inside
+    // the sandbox; calls that ran outside isolation or failed before start must not appear undoable.
+    const sandboxContained = autoApprovalReasons.sandboxContainedCallIds.filter((callId) =>
+      totals.sandboxedCommandCallIds.has(callId),
+    ).length;
+    let sandboxUpgradeNotice: true | undefined;
+    if (sandboxContained > 0) {
+      const settingsRepo = new SettingsRepo(db);
+      if (settingsRepo.get().sandboxCommandUpgradeNoticed !== true) {
+        settingsRepo.set({ sandboxCommandUpgradeNoticed: true });
+        sandboxUpgradeNotice = true;
+      }
+    }
     const children = repo.childTasks(root, run.id);
     const childCount = (...statuses: string[]) =>
       children.filter((row) => statuses.includes(row.status)).reduce((s, r) => s + r.count, 0);
@@ -162,12 +215,30 @@ export class RunReceiptService {
         denied: approvalCount("denied"),
         unanswered: approvalCount("auto_denied", "cancelled", "expired"),
         automatic: tools.reduce((sum, tool) => sum + tool.yolo, 0),
+        ...(jevAutoAllowed.count > 0 ? { jevAutoAllowed } : {}),
+        ...(sandboxContained ? { sandboxContained } : {}),
+        ...(autoApprovalReasons.outsideReads
+          ? { outsideReads: autoApprovalReasons.outsideReads }
+          : {}),
+        ...(sandboxContained > 0 &&
+        auditRows.some(
+          (row) => row.kind === "exec.finished" && row.detail.isolationBackend === "srt_win",
+        )
+          ? { windowsSandbox: true as const }
+          : {}),
+        ...(sandboxUpgradeNotice ? { sandboxUpgradeNotice } : {}),
+        ...(autoApprovalReasons.userReferenced
+          ? { userReferenced: autoApprovalReasons.userReferenced }
+          : {}),
       },
       actions: {
         commands: totals.commands,
         failedCommands: totals.failedCommands,
         ...(sandboxScanBlocked ? { sandboxScanBlocked } : {}),
         ...(totals.outsideSandbox ? { outsideSandbox: totals.outsideSandbox } : {}),
+        ...(totals.outsideSandboxCommands
+          ? { outsideSandboxCommands: totals.outsideSandboxCommands }
+          : {}),
         sentDrafts: totals.sentDrafts,
         delegated: totals.delegated,
         blocked: totals.blocked,
@@ -391,6 +462,13 @@ function shorten(label: string) {
 
 export function registerReceiptRpc(handle: KernelRegisterRpc, local: LocalService) {
   const receipts = new RunReceiptService(local);
+  handle("runs.topicReceipts", ({ conversationId, before }, { signal }) =>
+    receipts.topicPage(
+      conversationId,
+      before,
+      AbortSignal.any([signal, local.shutdown.signal, AbortSignal.timeout(20_000)]),
+    ),
+  );
   handle("runs.receipt", ({ runId }) =>
     receipts.get(runId, AbortSignal.any([local.shutdown.signal, AbortSignal.timeout(20_000)])),
   );

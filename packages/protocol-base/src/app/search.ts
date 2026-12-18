@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { BotSchema } from "../bots/bot.ts";
 import { ConversationSchema, MessageSchema } from "../chat/entities.ts";
+import { IdSchema } from "../core/ids.ts";
 import { SafeSecretSchema, WebUrlSchema } from "../core/values.ts";
 import { GroupSchema } from "../groups/group.ts";
 import { SearchConfigSchema } from "../providers/auth.ts";
@@ -35,6 +36,17 @@ export const SearchMethods = {
       bots: z.array(BotSchema).max(200),
       groups: z.array(GroupSchema).max(200),
       messages: z.array(SearchMessageSchema).max(200),
+      files: z
+        .array(
+          z.strictObject({
+            id: IdSchema,
+            messageId: IdSchema,
+            conversationId: IdSchema,
+            name: z.string().min(1).max(255),
+          }),
+        )
+        .max(50)
+        .optional(),
       /** More (older) messages may match; older brains omit it. */
       nextCursor: z.string().max(256).nullable().optional(),
     }),

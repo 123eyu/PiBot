@@ -115,3 +115,39 @@ export async function requeue(
   moved.mode = mode;
   return true;
 }
+
+/**
+ * Removes queued input `id` before pi takes it. Uses the same queue drain-and-restore strategy as
+ * `requeue`; returns false when pi already took the input or it is no longer queued.
+ */
+export async function dequeue(
+  additions: SessionAdditions,
+  session: Queue,
+  id: string,
+): Promise<boolean> {
+  const cleared = session.clearQueue();
+  const tracked = new Map<string, { key: string; input: Input }[]>();
+  for (const [key, input] of additions.queued) {
+    const lookup = `${input.mode}:${input.text}`;
+    const matches = tracked.get(lookup);
+    if (matches) matches.push({ key, input });
+    else tracked.set(lookup, [{ key, input }]);
+  }
+  let removed = false;
+  for (const [queue, texts] of [
+    ["steer", cleared.steering],
+    ["followUp", cleared.followUp],
+  ] as const) {
+    for (const text of texts) {
+      const match = tracked.get(`${queue}:${text}`)?.shift();
+      if (match?.key === id) {
+        removed = true;
+        continue;
+      }
+      await session[queue](text, match?.input.images);
+    }
+  }
+  if (!removed) return false;
+  additions.queued.delete(id);
+  return true;
+}

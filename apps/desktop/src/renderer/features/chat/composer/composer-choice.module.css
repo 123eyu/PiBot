@@ -1,0 +1,84 @@
+.trigger.trigger {
+  gap: 4px;
+  max-inline-size: 100%;
+  min-block-size: 32px;
+  min-inline-size: 0;
+  padding: 4px 7px;
+  border-radius: var(--radius-row);
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}
+.trigger svg,
+.menu svg {
+  flex: none;
+}
+.menu {
+  position: fixed;
+  inset: auto;
+  display: none;
+  inline-size: min(300px, calc(100vw - 16px));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  overflow: auto;
+}
+.menu:popover-open {
+  display: grid;
+  gap: 3px;
+  animation: choice-enter var(--dur-small) var(--ease-out);
+}
+.menu button {
+  justify-content: flex-start;
+  min-block-size: 36px;
+  padding: 7px 10px;
+  border-radius: var(--radius-row);
+}
+.menu [aria-checked="true"] {
+  background: var(--hover);
+}
+.optionCopy {
+  flex: 1;
+  min-inline-size: 0;
+  text-align: start;
+}
+.optionCopy small {
+  display: block;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.footer {
+  justify-content: space-between;
+  color: var(--accent);
+}
+@keyframes choice-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--move-menu));
+  }
+}
+@keyframes choice-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu:popover-open {
+    animation: choice-fade var(--dur-reduced-motion) var(--ease-out);
+  }
+}
+
+.compactLabel.compactLabel {
+  display: none;
+}
+@container chat-column (max-width: 620px) {
+  .fullLabel.fullLabel {
+    display: none;
+  }
+  .compactLabel.compactLabel {
+    display: block;
+  }
+}

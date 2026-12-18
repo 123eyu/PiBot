@@ -1,9 +1,12 @@
+import { useRouter } from "expo-router";
 import { Fragment } from "react";
 import { Text, View } from "react-native";
 import type { MobileKey } from "../../i18n/messages.ts";
 import { useText } from "../../runtime/context.tsx";
 import { useColors } from "../../theme/use-theme.ts";
-import { Separator, Switch } from "../../ui/controls.tsx";
+import { Button, Separator, Switch } from "../../ui/controls.tsx";
+import { SettingRow } from "../../ui/rows.tsx";
+import { RestrictedSettingsGuide } from "./RestrictedSettingsGuide.tsx";
 import type { usePhoneData } from "./use-phone-data.ts";
 
 // Each source says what it reads, not one shared sentence for both.
@@ -23,13 +26,12 @@ const READ_ROWS = [
     ios: "phoneDataCallsIos",
   },
 ] as const;
-// No operation contract yet, so these never get a switch.
-const PENDING_ROWS = ["phoneDataAccessibility", "phoneDataShizuku"] as const;
 
 /** Rows; a saved preference or an OS grant alone never enables a capability. */
 export function AndroidCapabilityRows({ data }: { data: ReturnType<typeof usePhoneData> }) {
   const t = useText(),
-    colors = useColors();
+    colors = useColors(),
+    router = useRouter();
   const row = (
     title: MobileKey,
     hint: MobileKey,
@@ -52,6 +54,18 @@ export function AndroidCapabilityRows({ data }: { data: ReturnType<typeof usePho
       </View>
     </Fragment>
   );
+  const pc = data.phoneControl;
+  const pcSupported = data.platform === "android" && pc?.supported === true;
+  const pcHint: MobileKey =
+    data.platform === "ios"
+      ? "phoneControlIosUnsupported"
+      : !pcSupported
+        ? "phoneDataAdapterMissing"
+        : data.prefs.ui && pc?.accessibilityEnabled
+          ? "phoneControlAccessibilityGranted"
+          : data.prefs.ui
+            ? "phoneControlAccessibilityNeeded"
+            : "phoneControlAccessibilityHint";
   return (
     <>
       {READ_ROWS.map(({ kind, title, granted, ask, ios }) => {
@@ -67,9 +81,87 @@ export function AndroidCapabilityRows({ data }: { data: ReturnType<typeof usePho
               (on) => void data.setReadPage(kind, on),
             );
       })}
-      {/* Accessibility actions and Shizuku are Android concepts; iPhone does not list them. */}
-      {data.platform === "android" &&
-        PENDING_ROWS.map((title) => row(title, "phoneDataContractPending", false))}
+      {data.platform === "ios" ? (
+        <>
+          {row(
+            "phoneDataIosShortcuts",
+            "phoneDataIosShortcutsHint",
+            data.prefs.shortcuts,
+            (on) => void data.setIosShortcuts(on),
+          )}
+          <Separator />
+          <SettingRow
+            title={t("phoneDataIosShortcutsManage")}
+            titleTone="accent"
+            onPress={() => router.push("/ios-shortcuts")}
+          />
+        </>
+      ) : (
+        row(
+          "phoneDataAccessibility",
+          pcHint,
+          pcSupported && data.prefs.ui,
+          pcSupported ? (on) => void data.setPhoneControl(on) : undefined,
+        )
+      )}
+      {pcSupported && data.prefs.ui && (
+        <View
+          style={{
+            paddingHorizontal: 14,
+            paddingBottom: 12,
+            gap: 8,
+            alignItems: "flex-start",
+          }}
+        >
+          {/* The expanded guide has its own buttons for both system pages. */}
+          {!pc?.accessibilityEnabled &&
+            (data.restrictedGuide === "hidden" || data.restrictedGuide === "link") && (
+              <Button
+                title={t("phoneControlOpenAccessibility")}
+                disabled={data.busy}
+                onPress={data.openAccessibilitySettings}
+              />
+            )}
+          <RestrictedSettingsGuide
+            step={data.restrictedGuide}
+            disabled={data.busy}
+            onOpen={data.openRestrictedGuide}
+            onAppInfo={data.openAppDetails}
+            onAccessibility={data.openAccessibilitySettings}
+          />
+          {pc?.accessibilityScreenshot ? (
+            <Text style={{ fontSize: 12.5, color: colors.text2 }}>
+              {t(
+                pc.accessibilityEnabled
+                  ? "phoneControlScreenshotAuto"
+                  : "phoneControlScreenshotLater",
+              )}
+            </Text>
+          ) : (
+            <>
+              <Text style={{ fontSize: 12.5, color: colors.text2 }}>
+                {t(
+                  pc?.screenCaptureGranted
+                    ? "phoneControlScreenshotGranted"
+                    : "phoneControlScreenshotHint",
+                )}
+              </Text>
+              <Button
+                title={t(
+                  pc?.screenCaptureGranted
+                    ? "phoneControlScreenshotRevoke"
+                    : "phoneControlScreenshotAllow",
+                )}
+                variant={pc?.screenCaptureGranted ? "danger" : "default"}
+                disabled={data.busy}
+                onPress={() => void data.toggleScreenCapture()}
+              />
+            </>
+          )}
+        </View>
+      )}
+      {/* Shizuku has no operation contract yet; iPhone does not list it. */}
+      {data.platform === "android" && row("phoneDataShizuku", "phoneDataContractPending", false)}
     </>
   );
 }

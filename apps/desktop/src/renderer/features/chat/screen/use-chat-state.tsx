@@ -4,14 +4,24 @@ import type { AgentAccountStatus } from "@pibot/external-agents-contract";
 import type { TranslationKey } from "@pibot/i18n";
 import type { ExecutionMode, FolderSelection } from "@pibot/protocol";
 import { folderLabel, useNavigation, useT } from "@pibot/renderer-kit";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useRuntimeHealth } from "../../../app/runtime-health.ts";
 import { useDisplayConversation } from "../../../app/startup-display.tsx";
 import { useChatFolders } from "../../folders/use-chat-folders.ts";
 import { useCatalog } from "../../workspace/profile/catalog.ts";
 import {
   useComposerDraft,
+  useComposerDraftMove,
   useDraftTopicOptions,
+  useQueuedStartupSend,
   useRetryDraft,
 } from "../composer/composer-drafts.tsx";
 import { useAttachmentDrop } from "../composer/useAttachmentDrop.ts";
@@ -70,6 +80,24 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     failed: state.historyError,
     visible: visible && !disconnected,
   });
+  const resolvedBotId = targetBotId ?? state.bot?.id;
+  const resolvedTopicId = draftId ?? state.conversationId ?? topicId;
+  const draftKey = JSON.stringify(["dm", resolvedBotId, resolvedTopicId]);
+  const moveDraft = useComposerDraftMove();
+  const previousDraftRef = useRef({
+    key: draftKey,
+    botId: resolvedBotId,
+    topicId: resolvedTopicId,
+  });
+  useLayoutEffect(() => {
+    const prev = previousDraftRef.current;
+    previousDraftRef.current = { key: draftKey, botId: resolvedBotId, topicId: resolvedTopicId };
+    if (prev.key === draftKey) return;
+    // Preserve text typed during startup while bot/topic identity finishes resolving.
+    const wasUnresolved = !prev.botId || !prev.topicId;
+    const sameBot = !prev.botId || prev.botId === resolvedBotId;
+    if (wasUnresolved && sameBot) moveDraft(prev.key, draftKey);
+  }, [draftKey, moveDraft, resolvedBotId, resolvedTopicId]);
   useEffect(() => {
     if (
       visible &&
@@ -78,8 +106,11 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
       !target.topicId &&
       !target.draftId &&
       !view.focus
-    )
-      navigate({ name: "chat", botId: state.bot.id, draftId: crypto.randomUUID() });
+    ) {
+      const nextDraftId = crypto.randomUUID();
+      moveDraft(draftKey, JSON.stringify(["dm", state.bot.id, nextDraftId]));
+      navigate({ name: "chat", botId: state.bot.id, draftId: nextDraftId });
+    }
   }, [
     visible,
     state.needsFreshTopic,
@@ -88,13 +119,11 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     target.draftId,
     view.focus,
     navigate,
-  ]);
-  const draftKey = JSON.stringify([
-    "dm",
-    targetBotId ?? state.bot?.id,
-    draftId ?? state.conversationId ?? topicId,
+    moveDraft,
+    draftKey,
   ]);
   const [text, setText] = useComposerDraft(peer, draftKey, controller.pendingAddition()?.text);
+  const startupSend = useQueuedStartupSend(draftKey);
   const [draftOptions, setDraftOptions, clearDraftOptions] = useDraftTopicOptions(
     peer,
     draftId ? JSON.stringify(["dm", targetBotId ?? state.bot?.id, draftId]) : undefined,
@@ -186,6 +215,7 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     peer: disconnected ? null : peer,
     botId: target.botId ?? state.bot?.id,
     topic: actualTopicId && !isDraft ? topicPlace.data : undefined,
+    topicId: isDraft ? undefined : actualTopicId,
     draft: draftFolders,
     registry: workplaces.data,
     running: busy || !!waiting,
@@ -223,6 +253,19 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     state.metadataLoading ||
     state.metadataError ||
     !!state.appendUncertain;
+  const startingUp =
+    !disconnected &&
+    !state.pending &&
+    !state.stopping &&
+    !state.historyError &&
+    !state.metadataError &&
+    !state.appendUncertain &&
+    !retryDraft.failed &&
+    (state.loading ||
+      !state.historyReady ||
+      state.metadataLoading ||
+      topic.locked ||
+      !retryDraft.ready);
   const draftLocked =
     topic.locked ||
     disconnected ||
@@ -334,8 +377,11 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     workplaceName,
     toolPaths,
     sendingBlocked,
+    startingUp,
+    startupSend,
     draftLocked,
     model,
+    activeModelOverride,
     attachments,
     attachmentDrop,
     agentCommands: agentOptions.options?.commands,
@@ -344,6 +390,7 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     modelsSettings,
     credentialsSettings,
     workplaceSettings,
+    openSettings,
     draftLine,
   };
 }

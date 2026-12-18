@@ -13,6 +13,13 @@ export {
   type AgentBridgeEndpoint,
   externalAgentSandboxConfig,
 } from "./agents/external-agent-sandbox.ts";
+export {
+  isWindowsCommandInterpreter,
+  windowsAdapterBinary,
+  windowsQwenStandalone,
+} from "./agents/windows-agent-shim.ts";
+export { windowsAgentFileVersions } from "./agents/windows-agent-versions.ts";
+export { windowsInstalledPath } from "./agents/windows-install-path.ts";
 export type {
   BackgroundDrainEvent,
   BackgroundEndReason,
@@ -23,8 +30,8 @@ export type {
 export { createExec } from "./command/command.ts";
 export { commandHomePath, commandLogRoot } from "./command/command-home.ts";
 export { hasCommandOnPath } from "./command/command-lookup.ts";
-
 export { commandPaths, discoverCommandPaths } from "./command/command-paths.ts";
+export { automaticCommandPaths } from "./command/environment.ts";
 export type { DenialSignal } from "./command/output-notices.ts";
 export {
   issueOutsideSandboxPermit,
@@ -78,6 +85,7 @@ export {
 } from "./core/paths.ts";
 export * from "./core/types.ts";
 export {
+  installedWindowsRoot,
   windowsProgramFiles,
   windowsSystemDrive,
   windowsSystemRoot,
@@ -117,6 +125,7 @@ export { PatchRecoveryError } from "./files/patch-publish.ts";
 export type { TextEdit } from "./files/replace-text.ts";
 export { applyEdits } from "./files/replace-text.ts";
 export { boundDiff as boundFileDiff, textDiff } from "./files/text-diff.ts";
+export { moveToOsTrash } from "./files/trash-move.ts";
 export {
   BULK_TEMP_DIR_NAMES,
   inspectTrashTarget,
@@ -188,6 +197,7 @@ export {
 export * from "./git/git-resources.ts";
 export { type GitWriteOperation, gitWriteCommand, validGitIdentity } from "./git/git-write.ts";
 export { type DirectGitWriteResult, runGitWriteDirect } from "./git/git-write-direct.ts";
+export * from "./managed/cow-copy.ts";
 export * from "./managed/file-checkpoint.ts";
 export * from "./managed/managed-boundary.ts";
 export * from "./managed/managed-errors.ts";
@@ -205,6 +215,7 @@ export type {
   OfficeConvertTarget,
   OfficeLibreOfficeResult,
 } from "./native-apps/office-convert-recipe.ts";
+export { findWindowsStoreCodex } from "./native-apps/windows-codex.ts";
 export { pingLocalHost, readLocalNetworkState } from "./network/local-network.ts";
 export {
   bundledNodePath,
@@ -224,6 +235,7 @@ export {
   connectorNetworkSite,
 } from "./sandbox/connector-network.ts";
 export { type IsolationRemedy, linuxIsolationRemedy } from "./sandbox/isolation-remedy.ts";
+export { personalReadRoots } from "./sandbox/personal-paths.ts";
 export { PROCESS_LIST_RULE } from "./sandbox/process-inspection.ts";
 export {
   readonlyWorkspaceCommands,
@@ -231,8 +243,13 @@ export {
   unisolatedWorktreeCommands,
 } from "./sandbox/readonly-workspace.ts";
 export { isSharedTempItem } from "./sandbox/sandbox-block.ts";
+export { OFFLINE_READ_RULE, PERSONAL_READ_RULE } from "./sandbox/sandbox-violations.ts";
 export { sensitiveReadBoundary } from "./sandbox/sensitive-paths.ts";
 export { rememberableSystemService } from "./sandbox/system-services.ts";
+export {
+  readUserGlobalRegistries,
+  type UserGlobalRegistry,
+} from "./sandbox/user-registries.ts";
 export { directoryIdentity } from "./sandbox/workspace.ts";
 export {
   type HostSshFileCache,
@@ -269,3 +286,26 @@ export {
   type WebCheckFetchResult,
 } from "./web/web-check.ts";
 export { fetchImage } from "./web/web-image.ts";
+export * from "./win-native/index.ts";
+export {
+  listWslAgentDistros,
+  probeWslAgentConfigFiles,
+  probeWslAgentsInDistro,
+  type WslAgentProbeSpec,
+  type WslDetectedProgram,
+  type WslDistroProbeResult,
+  wslSelectedSandboxDistro,
+} from "./wsl/agents-detect.ts";
+export { ALPINE_MIRRORS, type WslDownloadProgress, wslAlpineRelease } from "./wsl/alpine.ts";
+export type { WslAudit, WslAuditEvent } from "./wsl/audit.ts";
+export type { WslDetection, WslDistribution, WslUnavailableReason } from "./wsl/detect.ts";
+export {
+  isManagedWslDistributionName,
+  MANAGED_WSL_DISTRIBUTION,
+  type WslDistributionChoice,
+  WslError,
+} from "./wsl/host.ts";
+export type { WslSetupProgress } from "./wsl/managed.ts";
+export { windowsPathFromWsl, wslPath } from "./wsl/paths.ts";
+export { createWslRuntime, type WslRuntimeOptions } from "./wsl/runtime.ts";
+export type { WslSelfTestResult } from "./wsl/self-test.ts";

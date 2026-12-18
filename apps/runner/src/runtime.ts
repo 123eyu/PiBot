@@ -49,6 +49,9 @@ export async function runRunner(options: {
   logger: RunnerLogger;
   redactor: RunnerRedactor;
   fixturePort?: Port;
+  /** The calling SSH or WSL process owns this private channel and supplies its saved id. */
+  stdio?: { port: Port; deviceId: string };
+  protectedRoots?: readonly string[];
   stopSignal?: AbortSignal;
   pair?: boolean;
   pairCode?: string;
@@ -69,8 +72,8 @@ export async function runRunner(options: {
     throw new Error("unsupported_platform");
   // Report a broken service environment before opening credentials or acquiring ownership.
   UnsafeSandboxEnvironmentError.assertSafe(process.env);
-  await prepareRunnerDataDir(options.dataDir);
-  const lock = await acquireRunnerLock(options.dataDir);
+  if (!options.container) await prepareRunnerDataDir(options.dataDir);
+  const lock = await acquireRunnerLock(options.dataDir, options.container === true);
   let passphrase = options.environmentPassphrase;
   options.environmentPassphrase = undefined;
   const shutdown = new AbortController();
@@ -143,18 +146,22 @@ export async function runRunner(options: {
       ).value;
       options.redactor.add(passphrase);
     }
-    identity = await openRunnerIdentity({
-      directory: join(options.dataDir, "identity"),
-      // A passphrase in the environment is the headless choice of the encrypted file.
-      // (options.environmentPassphrase was already moved into `passphrase` above.)
-      preferFile: passphrase !== undefined,
-      signal: shutdown.signal,
-      passphrase: async (creating) => {
-        if (passphrase === undefined)
-          passphrase = await readPassphrase(creating, shutdown.signal, options.redactor);
-        return passphrase;
-      },
-    });
+    if (!options.stdio) {
+      identity = await openRunnerIdentity({
+        directory: join(options.dataDir, "identity"),
+        // A passphrase in the environment is the headless choice of the encrypted file.
+        // (options.environmentPassphrase was already moved into `passphrase` above.)
+        preferFile: passphrase !== undefined,
+        signal: shutdown.signal,
+        passphrase: async (creating) => {
+          if (passphrase === undefined)
+            passphrase = await readPassphrase(creating, shutdown.signal, options.redactor);
+          return passphrase;
+        },
+      });
+    }
+    const deviceId = options.stdio?.deviceId ?? identity?.deviceId;
+    if (!deviceId) throw new Error("runner_identity_invalid");
     passphrase = undefined;
     const executionData = join(options.dataDir, "execution");
     // Command temp files must live outside the data directory, which the sandbox keeps
@@ -173,9 +180,28 @@ export async function runRunner(options: {
       commandHome,
     ])
       await prepareRunnerDataDir(path);
+    const mountedProtection = new Set(options.protectedRoots ?? []);
+    for (const path of options.protectedRoots ?? []) {
+      // A Windows junction can expose the same protected directory at two guest paths.
+      const canonical = await realpath(path).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+        return path;
+      });
+      mountedProtection.add(canonical);
+    }
+    const protectedRoots = [...mountedProtection];
+    const workspaceProtection = options.stdio
+      ? [...protectedRoots, join(homedir(), ".pibot-runner", "work-locations")]
+      : protectedRoots;
     const command: ExecOptions = {
+      protectedRoots,
       ...runnerResources(),
       platform: process.platform,
+      wsl: {
+        dataDir: options.dataDir,
+        appVersion:
+          typeof __PIBOT_RUNNER_VERSION__ === "string" ? __PIBOT_RUNNER_VERSION__ : "0.0.0",
+      },
       env: { ...process.env },
       systemHome: homedir(),
       tempDir: commandTemp.path,
@@ -205,50 +231,57 @@ export async function runRunner(options: {
           platform: process.platform,
           userHome: homedir(),
           env: { ...process.env },
+          protectedRoots: workspaceProtection,
         });
-    const targetId = `runner:${identity.deviceId}`;
+    const targetId = `runner:${deviceId}`;
     journal = await createExecutionJournal(join(options.dataDir, "journal"), targetId);
     jobs = await createRunnerJobRegistry(join(options.dataDir, "jobs.json"), targetId);
     process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED = "false";
     process.env.CUA_TELEMETRY_ENABLED = "false";
     process.env.CUA_DRIVER_RS_UPDATE_CHECK = "false";
     process.env.CUA_DRIVER_DISABLE_RUN_SCRIPT = "1";
-    computer = createRunnerComputerHost({
-      resourcesDir: join(dirname(process.execPath), "resources"),
-      platform: process.platform,
-      env: { ...process.env },
-      onAudit: (entry) =>
-        options.logger.write("info", "runner.computer", {
-          method: entry.method,
-          botId: entry.botId,
-          runId: entry.runId,
-          ok: entry.ok,
-          ms: entry.ms,
-          ...(entry.code ? { code: entry.code } : {}),
-        }),
-      onDiagnostic: (code) => options.logger.write("warn", "runner.computer.diagnostic", { code }),
-    });
-    phoneControls = await openPhoneAuthorizations(
-      options.dataDir,
-      base64url(identity.keys.signingPublic),
-    );
-    policyFacts = await createRunnerPolicyFacts({
-      target,
-      platform: process.platform,
-      home: homedir(),
-      dataDir: options.dataDir,
-      env: { ...process.env },
-    });
+    if (!options.stdio) {
+      computer = createRunnerComputerHost({
+        resourcesDir: join(dirname(process.execPath), "resources"),
+        platform: process.platform,
+        env: { ...process.env },
+        onAudit: (entry) =>
+          options.logger.write("info", "runner.computer", {
+            method: entry.method,
+            botId: entry.botId,
+            runId: entry.runId,
+            ok: entry.ok,
+            ms: entry.ms,
+            ...(entry.code ? { code: entry.code } : {}),
+          }),
+        onDiagnostic: (code) =>
+          options.logger.write("warn", "runner.computer.diagnostic", { code }),
+      });
+      if (identity) {
+        phoneControls = await openPhoneAuthorizations(
+          options.dataDir,
+          base64url(identity.keys.signingPublic),
+        );
+      }
+      policyFacts = await createRunnerPolicyFacts({
+        target,
+        platform: process.platform,
+        home: homedir(),
+        dataDir: options.dataDir,
+        env: { ...process.env },
+      });
+    }
     runtime = await createRunnerRuntime({
       computer,
       managedGitPort: managedGit,
-      policyFacts: policyFacts.prepare,
+      policyFacts: policyFacts?.prepare,
       phoneControls,
-      deviceId: identity.deviceId,
+      deviceId,
       appVersion: typeof __PIBOT_RUNNER_VERSION__ === "string" ? __PIBOT_RUNNER_VERSION__ : "0.0.0",
       platform: process.platform,
       target,
       commandProtectionRoots: [
+        ...workspaceProtection,
         resolve(options.dataDir),
         await realpath(options.dataDir),
         ...(process.platform === "win32" ? windowsSystemTrees(process.env) : []),
@@ -258,7 +291,8 @@ export async function runRunner(options: {
       registerSecrets: options.redactor.register,
     });
     if (options.fixturePort) await runtime.attach(options.fixturePort);
-    if (!options.fixturePort) {
+    if (options.stdio) await runtime.attach(options.stdio.port);
+    if (!options.fixturePort && identity && phoneControls) {
       phoneNetwork = phoneRunnerNetwork({
         dataDir: options.dataDir,
         identity,
@@ -306,30 +340,32 @@ export async function runRunner(options: {
       const current = network;
       if (options.lifecycle) options.lifecycle.connection = () => current.status().connection;
     }
-    control = await createRunnerControl(
-      lock.startedAt,
-      identity.deviceId,
-      stop,
-      async () => {
-        await network?.revoke();
-      },
-      // A fixture runner has no relay, so it has nothing to reconnect to.
-      () => ({
-        ...(network?.status() ?? { connection: options.fixturePort ? "online" : "connecting" }),
-        ...target?.activitySnapshot?.(),
-      }),
-      () => isolation,
-      () => (Date.now() < pairingExpiresAt && !shutdown.signal.aborted ? pairingCode : undefined),
-      computer.permissions,
-    );
-    await writeRunnerState(options.dataDir, control.state);
+    if (!options.stdio) {
+      control = await createRunnerControl(
+        lock.startedAt,
+        deviceId,
+        stop,
+        async () => {
+          await network?.revoke();
+        },
+        // A fixture runner has no relay, so it has nothing to reconnect to.
+        () => ({
+          ...(network?.status() ?? { connection: options.fixturePort ? "online" : "connecting" }),
+          ...target?.activitySnapshot?.(),
+        }),
+        () => isolation,
+        () => (Date.now() < pairingExpiresAt && !shutdown.signal.aborted ? pairingCode : undefined),
+        computer?.permissions,
+      );
+      await writeRunnerState(options.dataDir, control.state);
+    }
     options.logger.write("info", "runner.started", {
       pid: process.pid,
       targetId: runtime.targetId,
       platform: process.platform,
       arch: process.arch,
-      credentialBackend: identity.backend,
-      connectedSessions: options.fixturePort ? 1 : 0,
+      credentialBackend: identity?.backend ?? "stdio",
+      connectedSessions: options.fixturePort || options.stdio ? 1 : 0,
     });
     // The probe is lazy and a failing Linux host otherwise only shows up as every tool
     // call being refused. Run it once at startup so both the log and `runner status` can answer.
@@ -362,7 +398,7 @@ export async function runRunner(options: {
     if (control) await control.close().catch((error: unknown) => cleanup.push(error));
     await finalizeRunnerOwner({
       dataDir: options.dataDir,
-      deviceId: identity?.deviceId ?? "uninitialized",
+      deviceId: options.stdio?.deviceId ?? identity?.deviceId ?? "uninitialized",
       lock,
       async dispose() {
         const errors: unknown[] = [];

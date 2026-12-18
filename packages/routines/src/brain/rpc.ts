@@ -5,6 +5,7 @@ import { resolveOnceTime } from "@pibot/scheduler";
 import { PowerEventsRepo, transaction } from "@pibot/storage";
 import { RoutinePreauthRepo, RoutineSecretGrantsRepo } from "../store/index.ts";
 import { accessCovers, checkAccessNeeds, checkOwner } from "./checks/access.ts";
+import { estimateWeeklySavingsUsd } from "./checks/savings.ts";
 import {
   addRoutinePreauth,
   firstRunSummary,
@@ -91,7 +92,15 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
   );
   handle("routines.checkStatus", async ({ id }) => {
     const routine = s.require(id);
-    return routine.check ? s.checks.repo.summary(routine.id) : null;
+    if (!routine.check) return null;
+    const summary = s.checks.repo.summary(routine.id);
+    const estimatedSavedUsd = await estimateWeeklySavingsUsd(
+      s.deps.db,
+      s.deps.agent,
+      routine,
+      summary,
+    );
+    return { ...summary, estimatedSavedUsd };
   });
   handle("routines.checkAccess", async (params, { signal }) => {
     const { botId, routineId, workplace } = params;
@@ -111,6 +120,18 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
   handle("routines.dismissCheckFailure", ({ id }) =>
     mutate(async () => {
       s.checks.dismissFailureNotice(id);
+      return { ok: true as const };
+    }),
+  );
+  handle("routines.checkNoise.resolve", ({ id, action }) =>
+    mutate(async () => {
+      s.checks.resolveNoiseSuggestion(id, action);
+      return { ok: true as const };
+    }),
+  );
+  handle("routines.checkNoise.restore", ({ id, ruleId }) =>
+    mutate(async () => {
+      s.checks.restoreNoiseRule(id, ruleId);
       return { ok: true as const };
     }),
   );
@@ -265,4 +286,11 @@ export function registerRoutineRpc(handle: RegisterRpc, s: RoutineService) {
         }
       : { source, runs: s.runs.timeline(from, to, page).map(toRoutineRunView) };
   });
+  handle("routines.webhook.info", async () => {
+    await s.webhooks.sync();
+    return s.webhooks.info();
+  });
+  handle("routines.webhookDelivery.test", ({ delivery, routineName, botId }, { signal }) =>
+    s.testWebhookDelivery(delivery, botId, routineName, signal),
+  );
 }

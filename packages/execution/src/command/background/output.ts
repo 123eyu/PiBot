@@ -12,6 +12,7 @@ export function createBackgroundOutput(
   write: (text: string) => void,
 ) {
   let tail = "";
+  let errorTail = "";
   let failed = false;
   let stderrEnded = false;
   let permissionOnly = false;
@@ -28,7 +29,10 @@ export function createBackgroundOutput(
     const decoder = new StringDecoder("utf8");
     const stream = redactor.stream();
     const capture = (text: string) => {
-      if (source === stderr) permissions.push(text);
+      if (source === stderr) {
+        permissions.push(text);
+        errorTail = (errorTail + text).slice(-20_000);
+      }
       progress.push(text);
       append(text);
     };
@@ -60,6 +64,9 @@ export function createBackgroundOutput(
     },
     text(maxChars: number) {
       return maxChars > 0 ? tail.slice(-maxChars) : "";
+    },
+    errors(maxChars: number) {
+      return maxChars > 0 ? errorTail.slice(-maxChars) : "";
     },
     finish(permissionEligible: boolean) {
       for (const flush of flushers) flush();

@@ -37,7 +37,7 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--mem-c) 14%, transparent);
   color: var(--mem-ink);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .proposal p {
   margin: 0;
@@ -67,7 +67,7 @@
 .meta {
   margin: 0;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 1.6;
 }
 .error {
@@ -80,7 +80,7 @@
 .small.small {
   min-height: 30px;
   padding: 3px 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 /* The main action of a memory screen takes the host colour. */
 .toneFill:enabled {
@@ -94,7 +94,7 @@
 .save.save {
   min-height: 34px;
   padding: 6px 14px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .lead {
@@ -107,12 +107,12 @@
   margin-inline-start: auto;
   min-height: 30px;
   padding: 3px 14px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .lead p {
   flex: 1;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .group {
@@ -125,7 +125,7 @@
   gap: 6px;
   margin: 6px 2px 7px;
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   letter-spacing: 0.03em;
 }
@@ -156,7 +156,7 @@
   gap: 10px;
   padding: 10px 8px 10px 12px;
   border-radius: 14px;
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .row:hover,
 .row:focus-within {
@@ -176,19 +176,19 @@
 .entryText small {
   display: block;
   margin-top: 1px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .rowText {
   display: block;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .rowMenu {
   opacity: 0;
-  transition: opacity 150ms ease;
+  transition: opacity var(--dur-quick) ease;
 }
 .row:hover .rowMenu,
 .row:focus-within .rowMenu,
@@ -267,7 +267,7 @@
 .history li {
   position: relative;
   padding-inline-start: 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .history li::before {
   content: "";
@@ -294,11 +294,11 @@
   padding: 4px 10px;
   border-radius: 9px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
   list-style: none;
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .rowMenu .menu summary {
   padding: 0;
@@ -326,7 +326,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  animation: pop 180ms var(--ease-out);
+  animation: pop var(--dur-quick) var(--ease-out);
 }
 .menuItems > button {
   min-height: 34px;
@@ -334,7 +334,7 @@
   gap: 10px;
   border-radius: 10px;
   justify-content: flex-start;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 400;
   text-align: start;
   white-space: normal;
@@ -365,7 +365,7 @@
 .transfer > [role="status"],
 .transfer > [role="alert"] {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .review {
   align-self: stretch;
@@ -379,7 +379,7 @@
 .reviewHead > strong {
   flex: 1;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .undoRow {
   display: flex;
@@ -395,7 +395,7 @@
   min-width: 0;
 }
 .undoText .text {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .empty {
@@ -409,7 +409,7 @@
 .empty p {
   max-width: 34ch;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .empty .emptyMark.emptyMark {
@@ -430,9 +430,9 @@
   background: var(--prim);
   color: var(--onPrim);
   box-shadow: var(--shadow);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   z-index: 6;
-  animation: pop 220ms var(--ease-spring);
+  animation: pop var(--dur-small) var(--ease-spring);
 }
 .toast button {
   color: inherit;

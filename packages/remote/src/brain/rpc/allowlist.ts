@@ -61,6 +61,8 @@ export const phoneMethods = [
   "routines.checkNow",
   "routines.checkStatus",
   "routines.dismissCheckFailure",
+  "routines.checkNoise.resolve",
+  "routines.checkNoise.restore",
   // A failing check's "Allow reading…" card (local-network page or an ask-every-time site), the
   // same answer the desktop notice records; narrowed below to the routine's saved check.
   "routines.checkAccess",
@@ -103,6 +105,8 @@ export const phoneMethods = [
   "inbox.counts",
   "inbox.dismissMemoryDream",
   "devices.self",
+  // A paired phone may request a one-time runner pairing code only; narrowed below and in gateway.ts.
+  "devices.pairStart",
   "languagePacks.list",
   "languagePacks.read",
   "remote.session.update",
@@ -130,6 +134,10 @@ export const phoneMethods = [
   "changes.checkpoints.restore",
   "conversations.yolo.get",
   "conversations.yolo.set",
+  "conversations.phones.get",
+  "conversations.commands.get",
+  "conversations.phones.revoke",
+  "conversations.commands.revoke",
   "chat.append",
   "chat.retryPreview",
   "chat.retryFromMessage",
@@ -153,6 +161,9 @@ export const phoneMethods = [
   // report the phone's data switches. Desktop → phone calls are not phone methods.
   "remote.share.upload",
   "remote.phoneData.state",
+  "remote.phoneControl.stopped",
+  "remote.phoneControl.paused",
+  "remote.phoneControl.presence",
   // The computer's run records, read-only and last 3 days only (window,
   // page sizes and the log page are enforced in records-limits.ts). backgroundCommands.stop/open
   // and runs.revealLog/openLog stay off: they act on the computer.
@@ -230,6 +241,8 @@ const phoneReads = new Set<string>([
   "inbox.now",
   "inbox.counts",
   "devices.self",
+  // A paired phone may request a one-time runner pairing code only; narrowed below and in gateway.ts.
+  "devices.pairStart",
   "languagePacks.list",
   "languagePacks.read",
   "events.resume",
@@ -243,6 +256,8 @@ const phoneReads = new Set<string>([
   "changes.turn",
   "changes.checkpoints.get",
   "conversations.yolo.get",
+  "conversations.phones.get",
+  "conversations.commands.get",
   "chat.retryPreview",
   "remote.preview.read",
   "office.preview",
@@ -250,6 +265,7 @@ const phoneReads = new Set<string>([
   "changes.lines",
   "browser.tabs",
   "remote.phoneData.state",
+  "judgment.get",
   "bots.profile",
   "models.list",
   "memory.list",
@@ -314,6 +330,8 @@ const phoneEvents = Object.freeze([
   "devices.changed",
   "bots.changed",
   "conversations.yolo.changed",
+  "conversations.phones.changed",
+  "conversations.commands.changed",
   "changes.changed",
   "execution.question.answered",
   "browser.state",
@@ -369,9 +387,9 @@ export function restrictPhoneParams(method: string, params: unknown) {
     if (typeof input.routineId !== "string")
       throw new RpcError(RpcErrorCodes.invalidParams, "remote_parameter_unavailable");
   }
-  // The phone retries a step that waits for the user, as the desktop decision card does; skip,
-  // reassign and the final acceptance change what the plan delivers and stay on the computer.
-  if (method === "groups.workflow.resolve" && (input.action !== "retry" || input.ownerBotId))
+  // Paired phones answer group step decisions with the same single-choice options as the desktop
+  // card (retry, skip, reassign, accept); only reassign may specify a replacement ownerBotId.
+  if (method === "groups.workflow.resolve" && input.action !== "reassign" && input.ownerBotId)
     throw new RpcError(RpcErrorCodes.invalidParams, "remote_parameter_unavailable");
   // Only "check" (continue a start the user already confirmed, cut off before it was admitted).
   // Starting, relaxing checks and modifying a plan need the full card and stay on the computer.
@@ -397,6 +415,9 @@ export function restrictPhoneParams(method: string, params: unknown) {
     throw new RpcError(RpcErrorCodes.invalidParams, "remote_parameter_unavailable");
   if (method === "endpoints.capability.set" && input.expected === undefined)
     throw new RpcError(RpcErrorCodes.invalidParams, "endpoint_snapshot_required");
+  // A paired phone may only create a one-time runner pairing code; phone pairing stays on the host.
+  if (method === "devices.pairStart" && input.kind !== "runner")
+    throw new RpcError(RpcErrorCodes.methodNotFound, "remote_method_unavailable");
   // Settings writes carry only reviewed keys; the unlock mark only on permissions.set.
   restrictSettingsParams(method, input);
 }

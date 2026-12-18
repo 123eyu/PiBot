@@ -9,6 +9,7 @@ import {
   type PiRepairAction,
 } from "@pibot/protocol";
 import { toolNameKey } from "../tools/presentation.ts";
+import { isIsolationSetupAudit } from "./actor.ts";
 import { agentAuditResult, agentAuditSummary, isAgentAudit } from "./agent-audit.ts";
 import { channelAuditResult, channelAuditSummary, isChannelAudit } from "./channel-audit.ts";
 import { checkpointAuditResult, checkpointAuditSummary, isFileCheckpoint } from "./checkpoint.ts";
@@ -47,6 +48,7 @@ export const auditFilters = [
   "collaboration",
   "conversation",
   "memory",
+  "todo",
   "identity",
 ] as const;
 export type AuditFilter = (typeof auditFilters)[number];
@@ -75,6 +77,7 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "acp.session.attach": ["run"],
   "bot.updated": ["run"],
   "feedback.opened": ["approval"],
+  "judgment.sent": ["approval"],
   "import.changed": ["file"],
   "hook.finished": ["run"],
   "remote.request": ["phone"],
@@ -83,8 +86,10 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "channel.changed": ["messaging"],
   "channel.request": ["messaging"],
   "phone.data_read": ["phone"],
+  "phone.control": ["phone"],
   "phone.wake": ["phone"],
-  "personal_todo.changed": ["run"],
+  // Personal to-do changes are to-do records, not command executions.
+  "personal_todo.changed": ["todo"],
   "routine.run.cancelled": ["scheduling"],
   "routine.created": ["scheduling"],
   "routine.updated": ["scheduling"],
@@ -104,6 +109,9 @@ const kindGroups: Record<AuditKind, readonly [AuditGroup, ...AuditGroup[]]> = {
   "routine.check.woke": ["scheduling"],
   "routine.check.command": ["scheduling", "run"],
   "routine.check.blocked": ["scheduling", "approval"],
+  "routine.webhook.triggered": ["scheduling"],
+  "routine.webhook.rejected": ["scheduling", "approval"],
+  "routine.webhook.sent": ["scheduling", "send"],
   "group.topic.renamed": ["collaboration"],
   "group.topic.restored": ["collaboration"],
   "group.topic.switched": ["collaboration"],
@@ -537,6 +545,12 @@ export function auditSummary(
         return t("policy.reason.workspace_folder_added");
       return t("audit.describe.blocked", { operation, reason: auditReason(detail, t) });
     case "yolo.changed":
+      if (detail.reasonCode === "phone_conversation_taken_back")
+        return t("approval.phoneConversationAudit.takenBack");
+      if (detail.reasonCode === "command_conversation_taken_back")
+        return t("approval.commandConversationAudit.takenBack");
+      if (detail.reasonCode === "phone_conversation_stopped")
+        return t("approval.phoneConversationAudit.stopped");
       if (detail.reasonCode === "yolo_unisolated_commands_on") return t("yolo.audit.unisolatedOn");
       if (detail.reasonCode === "yolo_unisolated_commands_off")
         return t("yolo.audit.unisolatedOff");
@@ -550,6 +564,12 @@ export function auditSummary(
     case "execution.changed":
       return t("execution.auditMode");
     case "personal_todo.changed":
+      if (detail.reasonCode === "create") return t("personalTodos.audit.create");
+      if (detail.reasonCode === "done" || detail.reasonCode === "complete")
+        return t("personalTodos.audit.done");
+      if (detail.reasonCode === "open" || detail.reasonCode === "reopen")
+        return t("personalTodos.audit.open");
+      if (detail.reasonCode === "delete") return t("personalTodos.audit.delete");
       return t("personalTodos.audit");
     case "execution.todo.changed":
       if (detail.reasonCode === "group_plan_limit_reached")
@@ -602,7 +622,21 @@ export function auditSummary(
     case "exec.started":
     case "exec.finished":
     case "exec.background.started":
-      return commandOperation(detail, t);
+      return [
+        commandOperation(detail, t),
+        detail.isolationBackend === "wsl"
+          ? t("facts.value.wsl_isolated")
+          : detail.isolationBackend === "srt_win"
+            ? t("facts.value.srt_win_isolated")
+            : detail.isolated === false
+              ? detail.reasonCode === "wsl_native_background" ||
+                detail.reasonCode === "wsl_native_network"
+                ? auditReason(detail, t)
+                : t("permissions.unisolated")
+              : undefined,
+      ]
+        .filter(Boolean)
+        .join(" · ");
     case "exec.promoted_to_background":
       return t("background.promoted");
     case "exec.background.stopped":
@@ -660,6 +694,8 @@ export function auditSummary(
             ? "audit.proxy.disabled"
             : "audit.proxy.updated",
       );
+    case "judgment.sent":
+      return t("audit.kind.judgment.sent");
     case "search.sent":
       return t("audit.describe.search", { provider: auditProvider(detail, t) });
     case "browser.takeover":
@@ -907,6 +943,12 @@ function recordOutcome(entry: AuditEntry, t: T): AuditOutcome {
   if (entry.kind === "remote.request" || entry.kind === "remote.changed")
     return remoteAuditResult(entry, t);
   if (isDeliveryEvidence(entry)) return { text: t("audit.result.recorded"), tone: "muted" };
+  if (isIsolationSetupAudit(entry) && entry.kind === "exec.finished")
+    return detail.reasonCode === "passed" || detail.reasonCode === "ok"
+      ? { text: t("activity.done"), tone: "ok" }
+      : detail.reasonCode === "cancelled" || detail.reasonCode === "wsl_cancelled"
+        ? { text: t("audit.result.cancelled"), tone: "muted" }
+        : { text: t("audit.result.failed"), tone: "danger" };
   if (entry.kind === "tool.journal.started")
     return {
       text: t(

@@ -38,6 +38,7 @@ export function runnerExecution(
     platform: "darwin" | "linux" | "win32";
     userHome: string;
     env: Readonly<NodeJS.ProcessEnv>;
+    protectedRoots?: readonly string[];
   },
 ): ExecutionTarget {
   // Windows reaches one file under several names: a drive path, an admin share of this machine
@@ -50,7 +51,9 @@ export function runnerExecution(
   const contains = (root: string, path: string) => {
     if (host.platform === "win32")
       return windowsWithin(windowsPathName(root, hosts), windowsPathName(path, hosts));
-    const part = relative(root, path);
+    const fold = (value: string) =>
+      /^\/mnt\/[a-z](?:\/|$)/i.test(value) ? value.toLowerCase() : value;
+    const part = relative(fold(root), fold(path));
     return (
       part === "" ||
       (!part.startsWith(`..${sep}`) &&
@@ -68,7 +71,7 @@ export function runnerExecution(
   const privateRoots = async (signal: AbortSignal) => {
     signal.throwIfAborted();
     const boundary = await sensitiveReadBoundary(host.platform, [host.userHome], host.env);
-    return boundary.denyRead;
+    return [...boundary.denyRead, ...(host.protectedRoots ?? [])];
   };
   const searchAuthorizer = async (
     input: {
@@ -130,7 +133,7 @@ export function runnerExecution(
     const result = await canonicalize(path, cwd, signal);
     // Policy resolves a project component by component, including ancestors of the private
     // data root. That metadata is not permission to list/read/write the ancestor itself.
-    if (contains(result.path, dataDir))
+    if ([dataDir, ...(host.protectedRoots ?? [])].some((root) => contains(result.path, root)))
       throw new RpcError(RpcErrorCodes.invalidParams, "runner_path_unavailable");
     return result;
   };
@@ -234,6 +237,10 @@ export function runnerExecution(
     realpath: async (path, signal) => (await canonicalize(path, path, signal)).path,
     async runCommand(input) {
       await guard(input);
+      if (input.wslBinding) {
+        for (const root of input.rootIdentities ?? [])
+          await accessible(root.canonicalPath, root.canonicalPath, input.signal);
+      }
       return local.runCommand({
         ...input,
         dataDir,

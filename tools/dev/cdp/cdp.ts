@@ -123,10 +123,7 @@ export class Cdp {
   }
 
   /** Certify the browser process before selecting or evaluating any renderer. */
-  static async attachOwned(
-    identity: CdpIdentity,
-    signal = AbortSignal.timeout(60_000),
-  ): Promise<Cdp> {
+  private static async ownedEndpoint(identity: CdpIdentity, signal = AbortSignal.timeout(60_000)) {
     const local = (raw: string) => {
       const url = new URL(raw);
       if (
@@ -197,7 +194,7 @@ export class Cdp {
       signal.addEventListener("abort", abort, { once: true });
       if (signal.aborted) abort();
       try {
-        assertCdpProcess(
+        await assertCdpProcess(
           identity,
           await browser.send("Browser.getBrowserCommandLine", {}, 5000),
           await browser.send("SystemInfo.getProcessInfo", {}, 5000),
@@ -209,12 +206,29 @@ export class Cdp {
       browser.close();
     }
     signal.throwIfAborted();
+    return { connect, json };
+  }
+
+  static async checkOwnedBrowser(identity: CdpIdentity, signal: AbortSignal): Promise<void> {
+    await Cdp.ownedEndpoint(identity, signal);
+  }
+
+  static async attachOwned(
+    identity: CdpIdentity,
+    signal = AbortSignal.timeout(60_000),
+  ): Promise<Cdp> {
+    const { connect, json } = await Cdp.ownedEndpoint(identity, signal);
     const pages: unknown = await json("/json/list");
     if (!Array.isArray(pages) || pages.length > 100) throw new Error("cdp_identity_mismatch");
-    const matches = pages.filter(
-      (row) =>
-        row?.type === "page" && typeof row.url === "string" && ownedRenderer(row.url, identity),
-    );
+    const matches = [];
+    for (const row of pages) {
+      if (
+        row?.type === "page" &&
+        typeof row.url === "string" &&
+        (await ownedRenderer(row.url, identity))
+      )
+        matches.push(row);
+    }
     if (matches.length !== 1 || typeof matches[0].webSocketDebuggerUrl !== "string")
       throw new Error("cdp_identity_mismatch");
     return connect(matches[0].webSocketDebuggerUrl);

@@ -102,9 +102,10 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     if (phone && params.decision === "allow") {
       const approval = approvals.get(params.approvalId);
       const offered = approval?.computer?.apps;
+      const wantsAlways = params.always || params.duration === "always";
       if (
         !offered ||
-        (params.always && approval?.routineRunId) ||
+        (wantsAlways && approval?.routineRunId && !approval?.canPreauthorize) ||
         (params.preauthorize && !approval?.canPreauthorize) ||
         params.apps.some(
           (id: string) => !offered.some((app) => sameAppId(app.id, id) && !app.blocked),
@@ -136,8 +137,8 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     local.computerHandoff.resolve(id, action);
     return { ok: true };
   });
-  handle("computer.foreground.resolve", async ({ requestId, allow }, { phone }) => {
-    gate.runs.foregroundResolve(requestId, allow, !phone);
+  handle("computer.foreground.resolve", async ({ requestId, allow, skipFutureAsk }, { phone }) => {
+    gate.runs.foregroundResolve(requestId, allow, !phone, skipFutureAsk === true);
     return { ok: true };
   });
   handle("computer.status", async (_params, { phone }) => {
@@ -304,4 +305,17 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
   });
   handle("computer.settings.get", async () => new ComputerSettingsRepo(db).get());
   handle("computer.settings.set", async (params) => new ComputerSettingsRepo(db).set(params));
+  handle("computer.settings.stopKey", async ({ key }) => {
+    const host = local.deps.host.computerGuard;
+    if (!host) return { saved: false };
+    const available = await host.call(
+      "host.computerGuard.testStopKey",
+      { key },
+      AbortSignal.timeout(5000),
+    );
+    if (!available) return { saved: false };
+    new ComputerSettingsRepo(db).set({ stopKey: key });
+    gate.runs.guard.changed();
+    return { saved: true };
+  });
 }

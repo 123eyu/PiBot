@@ -6,6 +6,7 @@ import { credentialsCapability } from "@pibot/credentials/brain";
 import { externalAgentsCapability } from "@pibot/external-agents/brain";
 import { imagesCapability } from "@pibot/images/brain";
 import { importCapability } from "@pibot/import/brain";
+import { type JudgmentProvider, judgmentCapability } from "@pibot/judgment/brain";
 import { memoryCapability } from "@pibot/memory/brain";
 import { providersCapability } from "@pibot/models/brain";
 import { officeCapability } from "@pibot/office/brain";
@@ -53,6 +54,9 @@ export type BrainOptions = Omit<
 > & {
   /** Desktop main-process half of routines (power, tray); absent on a server or the CLI. */
   routineHost?: RoutineHostAdapter;
+  judgmentProvider?: JudgmentProvider;
+  /** Optional loopback relay endpoint override for isolated judgment testing. */
+  judgmentEndpoint?: string;
   /** Trusted dev channel for routines (manual triggers, clock); never set in a packaged app. */
   routineDev?: RoutineDevAdapter;
   /** Trusted development-only model mirror override, validated by the memory worker. */
@@ -71,6 +75,25 @@ export type BrainOptions = Omit<
   includeLocalGmail?: boolean;
 };
 
+function loopbackJudgmentEndpoint(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = new URL(raw);
+    if (
+      parsed.protocol === "http:" &&
+      parsed.hostname === "127.0.0.1" &&
+      /^\d+$/.test(parsed.port) &&
+      Number(parsed.port) > 0 &&
+      !parsed.username &&
+      !parsed.password
+    )
+      return parsed.toString();
+  } catch {
+    // Ignore malformed env values so the judgment capability keeps the default endpoint.
+  }
+  return undefined;
+}
+
 /**
  * Composition root: the capability packages this build enables, in start order. The brain
  * kernel never imports a capability; adding one is a new package plus one entry here (and its host
@@ -79,6 +102,8 @@ export type BrainOptions = Omit<
 export function capabilities(
   opts: Pick<
     BrainOptions,
+    | "judgmentProvider"
+    | "judgmentEndpoint"
     | "routineDev"
     | "embeddingArtifact"
     | "video"
@@ -94,9 +119,12 @@ export function capabilities(
       | { remoteKernel?: undefined; isPhoneRequest?: undefined }
     ) & { channelsKernel?: ChannelKernelPort },
 ): BrainCapability[] {
+  const judgmentEndpoint =
+    opts.judgmentEndpoint ?? loopbackJudgmentEndpoint(process.env.PIBOT_JUDGMENT_ENDPOINT);
   // Providers supply authentication; connectors need credentials before routines register.
   return [
     providersCapability(opts.video?.testBuiltinBaseUrls),
+    judgmentCapability(opts.judgmentProvider, judgmentEndpoint),
     officeCapability(),
     imagesCapability(),
     videosCapability(opts.video),
@@ -126,6 +154,8 @@ export function capabilities(
 /** The kernel with every enabled capability registered; what the desktop and CLI start. */
 export async function startBrain(opts: BrainOptions) {
   const {
+    judgmentProvider,
+    judgmentEndpoint,
     routineDev,
     embeddingArtifact,
     video,
@@ -150,6 +180,8 @@ export async function startBrain(opts: BrainOptions) {
       channelRequestPlatform: channels.channelRequestPlatform,
       channelRequestLabel: channels.channelRequestLabel,
       capabilities: capabilities({
+        judgmentProvider,
+        judgmentEndpoint,
         routineDev,
         embeddingArtifact,
         video,

@@ -285,6 +285,7 @@ export class RoutineCheckScheduler {
         ...(result.fingerprint !== undefined ? { fingerprint: result.fingerprint } : {}),
         ...(result.snapshotText !== undefined ? { snapshotText: result.snapshotText } : {}),
         ...(result.seenIds !== undefined ? { seenIds: result.seenIds } : {}),
+        ...(result.noiseUpdate !== undefined ? { noiseUpdate: result.noiseUpdate } : {}),
         errorCode: result.errorCode,
         errorMessage: result.errorMessage,
       });
@@ -298,30 +299,23 @@ export class RoutineCheckScheduler {
       if (fresh) await this.service.publish(queued, fresh);
     }
     if (newlyNotifiedFailure) {
-      await this.notifyConsecutiveFailure(
-        routine,
-        result.errorMessage ?? result.errorCode ?? "check_failed",
-      );
+      await this.notifyConsecutiveFailure(routine);
     }
     this.service.changed(routine.id);
   }
 
-  private async notifyConsecutiveFailure(routine: Routine, reason: string): Promise<void> {
+  private async notifyConsecutiveFailure(routine: Routine): Promise<void> {
     // "Never notify" covers this routine's alerts too; the Inbox item still shows the failure.
     if (!this.service.deps.host.notify || routine.notify === "never") return;
-    const redactor = this.service.deps.redactor;
-    // The brain has no UI language; failure reasons are stored as "中文 / English" pairs.
-    const [zh, en = zh] = reason.split(" / ");
     const times = ROUTINE_CHECK_FAILURE_NOTICE_THRESHOLD;
-    const body = redactor
-      .redact(
-        `${routine.name} 的检查连续 ${times} 次失败：${zh} / Check failed ${times} times in a row: ${en}`,
-      )
-      .slice(0, 140);
+    const body =
+      this.service.noticeLanguage() === "zh"
+        ? `一项例行检查已连续失败 ${times} 次。`
+        : `A routine check failed ${times} times in a row.`;
     await abortable(
       this.service.deps.host.notify(
         {
-          title: redactor.redact(`Pi · ${routine.name}`),
+          title: "Pi Bot",
           body,
           botId: routine.botId,
           conversationId: routine.topicConversationId,
@@ -380,6 +374,7 @@ export class RoutineCheckScheduler {
         check,
         previous,
         combined,
+        { detectBaselineNoise: isSavedCheck },
       );
 
       this.service.deps.logger.info(
@@ -429,6 +424,7 @@ export class RoutineCheckScheduler {
       params.check,
       undefined,
       combined,
+      { detectBaselineNoise: false },
     );
     this.service.deps.logger.info(
       JSON.stringify({
@@ -456,6 +452,36 @@ export class RoutineCheckScheduler {
     const dismissed = this.repo.dismissFailureNotice(routineId);
     if (dismissed) this.service.changed(routineId);
     return dismissed;
+  }
+
+  resolveNoiseSuggestion(routineId: string, action: "ignore" | "keep"): boolean {
+    const routine = this.service.require(routineId);
+    const resolved = this.repo.resolveNoiseSuggestion(routine.id, action);
+    if (resolved.changed) {
+      // Fixed reason codes only; never put page text or line samples in audit logs.
+      this.service.audit("routine.check.changed", routine, {
+        actor: "user",
+        checkKind: routine.check?.kind ?? "web",
+        reasonCode: action === "ignore" ? "check_noise_ignored" : "check_noise_kept",
+      });
+      this.service.changed(routine.id);
+    }
+    return resolved.changed;
+  }
+
+  restoreNoiseRule(routineId: string, ruleId: string): boolean {
+    const routine = this.service.require(routineId);
+    const restored = this.repo.restoreNoiseRule(routine.id, ruleId);
+    if (restored) {
+      // Fixed reason code only; never put page text or rule patterns in audit logs.
+      this.service.audit("routine.check.changed", routine, {
+        actor: "user",
+        checkKind: routine.check?.kind ?? "web",
+        reasonCode: "check_noise_restored",
+      });
+      this.service.changed(routine.id);
+    }
+    return restored;
   }
 
   targetLabel(check: RoutineCheck): string {

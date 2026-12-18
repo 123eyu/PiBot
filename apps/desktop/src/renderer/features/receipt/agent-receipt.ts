@@ -66,6 +66,18 @@ export function agentReceiptSection(facts: AgentTurnFacts, t: T): ReceiptSection
   const notReported = t("externalAgents.receipt.notReported", { name: facts.name });
   const rows: ReceiptRow[] = [];
   const row = (key: string, label: string, value: string) => rows.push({ key, label, value });
+  if (facts.isolation === "unisolated")
+    row("isolation", t("externalAgents.create.run"), t("externalAgents.unisolated.badge"));
+  row(
+    "billing",
+    t("receipt.question.cost"),
+    t(
+      facts.agentId === "custom"
+        ? "externalAgents.receipt.billingCustom"
+        : "externalAgents.receipt.billing",
+      { name: facts.name },
+    ),
+  );
   if (facts.durationMs !== undefined)
     row("time", t("externalAgents.receipt.time"), formatReceiptDuration(facts.durationMs, t));
   row("steps", t("externalAgents.receipt.stepsLabel"), grouped(facts.steps ?? 0));

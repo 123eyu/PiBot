@@ -13,6 +13,7 @@ import { turnFile } from "./review/changes-file.ts";
 import { recordFinding } from "./review/changes-review.ts";
 import { assertWorktreeReceipt, verifyWorktreeReceipt } from "./review/changes-worktree-views.ts";
 import { RunChanges } from "./write/changes-turn.ts";
+import { DiscardCheckpoints } from "./write/discard-checkpoint.ts";
 
 const WATCHED_ROOTS = 4;
 const CACHED_ROOTS = 16;
@@ -46,25 +47,11 @@ export class ChangesService {
   }
   assertReceipt = assertWorktreeReceipt;
   /** User writes share the same root/drain lease as agent writes; managed writes already hold it. */
-  userWriteLease?: <T>(
-    scope: ChangesScope,
-    signal: AbortSignal,
-    operation: (signal: AbortSignal, assertAuthorized: () => void) => Promise<T>,
-  ) => Promise<T>;
+  userWriteLease?: ChangesPort["userWriteLease"];
+  authorizeDiscardPath?: ChangesPort["authorizeDiscardPath"];
   /** Only the managed registry can attest an explicit binding and issue narrow admin writes. */
-  managedLayout?: {
-    allows(scope: ChangesScope, signal: AbortSignal): Promise<boolean>;
-    write(
-      scope: ChangesScope,
-      operations: import("@pibot/execution").GitWriteOperation[],
-      signal: AbortSignal,
-    ): Promise<
-      Pick<
-        import("@pibot/execution").CommandResult,
-        "exitCode" | "durationMs" | "timedOut" | "stopped"
-      >
-    >;
-  };
+  managedLayout?: ChangesPort["managedLayout"];
+  readonly discardCheckpoints: DiscardCheckpoints;
   readonly reader: GitReader;
   readonly turn: RunChanges;
   readonly platform: "darwin" | "linux" | "win32";
@@ -111,6 +98,7 @@ export class ChangesService {
         return `${source.groupId ? `group:${source.groupId}` : `dm:${source.botId}`}|${source.groupId ? "" : (source.conversationId ?? "")}`;
       },
     });
+    this.discardCheckpoints = new DiscardCheckpoints(this);
   }
   /** Every RPC gets the service lifetime plus a bound; nothing waits on a stuck Git forever. */
   signal(timeoutMs = 60_000) {
@@ -289,12 +277,13 @@ export class ChangesService {
     const settled = await Promise.allSettled([
       ...watches.map((w) => w.stop()),
       ...[...this.statsJobs.values()].map((value) => value.job),
+      this.discardCheckpoints.dispose(),
       this.turn.dispose(),
     ]);
     // Stats cancellation is expected; failed watcher cleanup cannot certify database shutdown.
     if (
       settled.slice(0, watches.length).some((result) => result.status === "rejected") ||
-      settled.at(-1)?.status === "rejected"
+      settled.slice(-2).some((result) => result.status === "rejected")
     )
       throw new Error("changes_cleanup_unconfirmed");
   }

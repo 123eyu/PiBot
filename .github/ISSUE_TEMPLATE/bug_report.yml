@@ -20,7 +20,7 @@ body:
     attributes:
       label: Platform / 平台
       multiple: true
-      options: [macOS, Windows, Linux, Android, Runner / 执行端, Relay / 中继]
+      options: [macOS, Windows, Linux, Android, Work location / 工作位置, Relay / 中继]
     validations:
       required: true
   - type: textarea

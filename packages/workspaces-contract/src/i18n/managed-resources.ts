@@ -20,7 +20,7 @@ export const managedResourcesZh = {
   "checkpoint.fileConflictUnknown": "这个文件没有撤回，请先核对当前文件。",
   "checkpoint.reselectConflict": "核对并解决冲突后，重新选择文件，再发起撤回。",
   "checkpoint.noRestores": "还没有撤回记录。",
-  "checkpoint.retryRequest": "重试原撤回请求",
+  "checkpoint.retryRequest": "再次提交原撤回请求",
   "checkpoint.requestUnconfirmed": "撤回结果尚未确认。重试会沿用原请求，避免重复操作。",
   "checkpoint.itemReason.snapshot_missing": "没有完整快照，不能撤回。",
   "checkpoint.itemReason.command": "命令改的文件只能看，不能撤回。",
@@ -175,7 +175,7 @@ export const managedResourcesEn: Record<ManagedResourceKey, string> = {
   "checkpoint.reselectConflict":
     "Check and resolve the conflicts, then select files again to start a new restore.",
   "checkpoint.noRestores": "No restore history yet.",
-  "checkpoint.retryRequest": "Retry the original restore",
+  "checkpoint.retryRequest": "Try the original restore again",
   "checkpoint.requestUnconfirmed":
     "The restore result is unconfirmed. Retrying reuses the original request to avoid duplicates.",
   "checkpoint.itemReason.snapshot_missing": "No complete snapshot is available for restore.",

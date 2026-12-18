@@ -8,10 +8,11 @@ import {
   isWindowsRunDisclosureFact,
   systemServiceLabel,
 } from "@pibot/client-core";
+import { pickLocalized } from "@pibot/i18n";
 import type { Approval } from "@pibot/protocol";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { type ReactNode, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage, useLinkState, useSharedText, useText } from "../../runtime/context.tsx";
 import { BlurTarget, Glass, GlassScope, useGlassTarget } from "../../theme/glass.tsx";
@@ -19,7 +20,7 @@ import { PageTint } from "../../theme/page-tint.tsx";
 import { radius, type } from "../../theme/scale.ts";
 import { monoFont, useColors } from "../../theme/use-theme.ts";
 import { BotAvatar } from "../../ui/avatar.tsx";
-import { Button, CheckMark, EmptyState, ErrorLine, ListCard } from "../../ui/controls.tsx";
+import { Banner, Button, CheckMark, EmptyState, ErrorLine, ListCard } from "../../ui/controls.tsx";
 import { NavBar, OfflineBanner } from "../../ui/headers.tsx";
 import { Icon } from "../../ui/icons.tsx";
 import { Sheet, SheetIcon, SheetText, SheetTitle } from "../../ui/sheet.tsx";
@@ -38,16 +39,19 @@ import { RiskTag } from "./RiskTag.tsx";
 import { SpecialApprovalControls } from "./SpecialApprovalControls.tsx";
 import { useApprovalDeadline } from "./use-approval-deadline.ts";
 import {
+  CONVERSATION_HINT,
   canAllowRound,
   canPreauthorize,
   canRemember,
+  conversationOffer,
   needsSpecialReview,
+  usePreflightSelection,
 } from "./use-approvals.ts";
 import { useApprovalSource } from "./where.ts";
 
 const mono = new Set(["program", "read", "write", "cwd"]);
 export function ApprovalDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, select } = useLocalSearchParams<{ id: string; select?: string }>();
   const approvals = useApprovals(),
     router = useRouter(),
     t = useText();
@@ -59,7 +63,7 @@ export function ApprovalDetailScreen() {
         <EmptyState icon="inbox" title={t("approvalGone")} />
       </View>
     );
-  return <Detail approval={approval} />;
+  return <Detail key={approval.id} approval={approval} chooseItems={select === "1"} />;
 }
 /** The card's facts as a two-column list, keys muted (desktop `dl`). */
 function Facts({ approval }: { approval: Approval }) {
@@ -177,7 +181,7 @@ function Why({ approval }: { approval: Approval }) {
     </View>
   );
 }
-function Detail({ approval }: { approval: Approval }) {
+function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: boolean }) {
   const colors = useColors(),
     t = useText(),
     language = useLanguage(),
@@ -191,17 +195,39 @@ function Detail({ approval }: { approval: Approval }) {
     approvals = useApprovals(),
     source = useApprovalSource()(approval);
   const [face, setFace] = useState<"once" | "remember" | "consent">();
+  const [showTechnical, setShowTechnical] = useState(false);
   const deadline = useApprovalDeadline(approval);
   const online = mobile.status === "online";
   const special = needsSpecialReview(approval);
   const disabled = !online || special || approvals.action.busy || deadline.expired;
   const firstFact = approvalText(approval, language).facts[0];
   const target = approvalTarget(approval, language, shared);
+  const plainSummary = approval.plainSummary;
+  const preflightItems = approval.preflightItems;
+  const hasPreflight = !!preflightItems?.length;
+  const preflightSelection = usePreflightSelection();
+  const canSelectPreflight = hasPreflight && preflightSelection;
+  const [selectedItems, setSelectedItems] = useState<number[] | undefined>(() =>
+    chooseItems ? [] : undefined,
+  );
+  const selecting = canSelectPreflight && selectedItems !== undefined;
+  const plainTarget = plainSummary?.targetLabel
+    ? pickLocalized(plainSummary.targetLabel, language)
+    : undefined;
+  const plainDataExposure = plainSummary?.dataExposure
+    ? pickLocalized(plainSummary.dataExposure, language)
+    : undefined;
+  const plainDenyImpact = plainSummary?.denyImpact
+    ? pickLocalized(plainSummary.denyImpact, language)
+    : undefined;
+  const collapseTechnical = !!plainSummary && !hasPreflight;
   const windowsDirectRun = isWindowsDirectRunApproval(approval);
   const remembered = !deadline.paused && canRemember(approval) && !!approvals.remember[approval.id];
   const directRunRemember = deadline.paused ? undefined : approval.directRunRemember;
   const canFuture = !deadline.paused && canPreauthorize(approval);
   const canRound = canAllowRound(approval, deadline.paused);
+  const offer = conversationOffer(approval, deadline.paused);
+  const phoneStep = approval.category === "phone_control" && approval.risk !== "danger";
   // Comes with the round answer, so only where "allow this round" is offered.
   const consentOffer = canRound && approval.windowsConsentOffer === true;
   const canRememberStandard = !deadline.paused && !special && canRemember(approval);
@@ -223,6 +249,7 @@ function Detail({ approval }: { approval: Approval }) {
       preauthorize,
       allowRun,
       grantWindowsConsent,
+      ...(decision === "allow" && selecting ? { preflightApproved: selectedItems } : {}),
     });
     if (outcome === undefined) return;
     toast(
@@ -250,7 +277,8 @@ function Detail({ approval }: { approval: Approval }) {
                 paddingTop: 12,
                 paddingHorizontal: 16,
                 // Room for the floating glass bar, so the last line can scroll clear of it.
-                paddingBottom: 132 + insets.bottom + (canRound ? 48 : 0) + (canFuture ? 48 : 0),
+                paddingBottom:
+                  132 + insets.bottom + (canRound || offer ? 48 : 0) + (canFuture ? 48 : 0),
                 gap: 14,
               }}
             >
@@ -269,48 +297,288 @@ function Detail({ approval }: { approval: Approval }) {
               <ListCard flush danger={approval.risk === "danger"}>
                 <ApprovalHeader
                   approval={approval}
-                  title={approvalText(approval, language).title}
+                  title={
+                    hasPreflight
+                      ? shared("approval.preflight.title")
+                      : approvalText(approval, language).title
+                  }
                 />
+                {!!approval.afterUntrustedSource && (
+                  <View style={{ marginHorizontal: 16, marginBottom: 12 }}>
+                    <Banner
+                      tone="warn"
+                      icon="warning"
+                      text={shared("approval.afterUntrusted", {
+                        source: approval.afterUntrustedSource,
+                      })}
+                    />
+                  </View>
+                )}
+                {hasPreflight && preflightItems && (
+                  <View style={{ marginHorizontal: 16, marginBottom: 12, gap: 8 }}>
+                    <Text style={[type.caption, { color: colors.text, fontWeight: "600" }]}>
+                      {t(
+                        preflightItems.length === 1
+                          ? "approvalPreflightCount.one"
+                          : "approvalPreflightCount",
+                        { count: preflightItems.length },
+                      )}
+                    </Text>
+                    {preflightItems.map((item, index) => {
+                      const label = `${shared(`approval.preflight.kind.${item.kind}`)} · ${item.target}`;
+                      const checked = selectedItems?.includes(index) ?? false;
+                      const content = (
+                        <View key="permission" style={{ flex: 1, gap: 3 }}>
+                          <Text style={[type.caption, { color: colors.text, fontWeight: "600" }]}>
+                            {label}
+                          </Text>
+                          {!!item.why && (
+                            <Text style={[type.caption, { color: colors.text2 }]}>{item.why}</Text>
+                          )}
+                        </View>
+                      );
+                      const style = {
+                        paddingVertical: 8,
+                        paddingHorizontal: 10,
+                        borderRadius: radius.code,
+                        backgroundColor: colors.tert,
+                      };
+                      return selecting ? (
+                        <Pressable
+                          key={`${item.kind}:${item.target}`}
+                          accessibilityRole="checkbox"
+                          accessibilityLabel={label}
+                          accessibilityHint={item.why || undefined}
+                          accessibilityState={{ checked, disabled }}
+                          disabled={disabled}
+                          onPress={() =>
+                            setSelectedItems((current) =>
+                              checked
+                                ? current?.filter((value) => value !== index)
+                                : [...(current ?? []), index],
+                            )
+                          }
+                          style={[
+                            style,
+                            { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 10 },
+                          ]}
+                        >
+                          <CheckMark on={checked} />
+                          {content}
+                        </Pressable>
+                      ) : (
+                        <View key={`${item.kind}:${item.target}`} style={style}>
+                          {content}
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+                {plainSummary && !hasPreflight && (
+                  <View style={{ marginHorizontal: 16, marginBottom: 12, gap: 6 }}>
+                    <View
+                      style={{
+                        display: phoneStep ? "none" : "flex",
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        gap: 6,
+                      }}
+                    >
+                      {plainSummary.concerns.map((concern) => (
+                        <View
+                          key={concern}
+                          style={{
+                            paddingVertical: 2,
+                            paddingHorizontal: 8,
+                            borderRadius: radius.pill,
+                            backgroundColor:
+                              approval.risk === "danger"
+                                ? colors.dangerBg
+                                : concern === "account_money" || concern === "privacy"
+                                  ? colors.warnBg
+                                  : colors.tert,
+                          }}
+                        >
+                          <Text
+                            style={[
+                              type.small,
+                              {
+                                color:
+                                  approval.risk === "danger"
+                                    ? colors.danger
+                                    : concern === "account_money" || concern === "privacy"
+                                      ? colors.warn
+                                      : colors.text2,
+                              },
+                            ]}
+                          >
+                            {shared(`approval.concern.${concern}`)}
+                          </Text>
+                        </View>
+                      ))}
+                      <View
+                        style={{
+                          paddingVertical: 2,
+                          paddingHorizontal: 8,
+                          borderRadius: radius.pill,
+                          backgroundColor: plainSummary.undoable ? colors.okBg : colors.warnBg,
+                        }}
+                      >
+                        <Text
+                          style={[
+                            type.small,
+                            { color: plainSummary.undoable ? colors.ok : colors.warn },
+                          ]}
+                        >
+                          {shared(
+                            plainSummary.undoable ? "approval.undoable" : "approval.notUndoable",
+                          )}
+                        </Text>
+                      </View>
+                    </View>
+                    {!!plainTarget && (
+                      <Text style={{ fontSize: 14, lineHeight: 20, color: colors.text }}>
+                        {plainTarget}
+                      </Text>
+                    )}
+                    {!!plainDataExposure && (
+                      <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text2 }}>
+                        {plainDataExposure}
+                      </Text>
+                    )}
+                    {!!plainDenyImpact && (
+                      <Text style={{ fontSize: 13, lineHeight: 19, color: colors.text2 }}>
+                        {plainDenyImpact}
+                      </Text>
+                    )}
+                  </View>
+                )}
                 {approval.connectorNetworkSite ? (
                   <ConnectorNetworkDestination host={approval.connectorNetworkSite} />
                 ) : (
                   <>
-                    {!!target && <CodeBlock text={target} />}
-                    {!approval.isolation.available &&
-                      approval.command &&
-                      approval.isolation.reason === "windows_unisolated" && (
-                        <Text style={{ marginHorizontal: 16, color: colors.text2 }}>
-                          {isolationReasonText(
-                            approval.isolation.reason,
-                            shared,
-                            approval.isolation.windowsYoloConsent,
+                    {!collapseTechnical ? (
+                      <>
+                        {!!target && <CodeBlock text={target} />}
+                        {!approval.isolation.available &&
+                          approval.command &&
+                          approval.isolation.reason === "windows_unisolated" && (
+                            <Text style={{ marginHorizontal: 16, color: colors.text2 }}>
+                              {isolationReasonText(
+                                approval.isolation.reason,
+                                shared,
+                                approval.isolation.windowsYoloConsent,
+                              )}
+                            </Text>
                           )}
-                        </Text>
-                      )}
-                    {!!approvalLead(approval, language) && (
-                      <Text
-                        style={{
-                          marginHorizontal: 16,
-                          fontSize: 13,
-                          lineHeight: 19,
-                          color: colors.text2,
-                        }}
-                      >
-                        {approvalLead(approval, language)}
-                      </Text>
+                        {!!approvalLead(approval, language) && (
+                          <Text
+                            style={{
+                              marginHorizontal: 16,
+                              fontSize: 13,
+                              lineHeight: 19,
+                              color: colors.text2,
+                            }}
+                          >
+                            {approvalLead(approval, language)}
+                          </Text>
+                        )}
+                        {(windowsDirectRun || isDirectRunApproval(approval)) && (
+                          <View style={{ marginHorizontal: 16, marginBottom: 12 }}>
+                            <SheetText
+                              text={shared(
+                                windowsDirectRun
+                                  ? "facts.value.windows_unisolated"
+                                  : "facts.value.outside_sandbox",
+                              )}
+                            />
+                          </View>
+                        )}
+                        <Facts approval={approval} />
+                      </>
+                    ) : (
+                      <View style={{ marginHorizontal: 16, marginBottom: 12, gap: 8 }}>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: showTechnical }}
+                          onPress={() => setShowTechnical((value) => !value)}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 4,
+                            minHeight: 28,
+                          }}
+                        >
+                          <Icon
+                            name={showTechnical ? "chevron" : "chevronRight"}
+                            color={colors.text2}
+                            size={13}
+                          />
+                          <Text style={[type.caption, { color: colors.text2 }]}>
+                            {showTechnical
+                              ? t("approvalHideDetails")
+                              : shared("approval.technicalDetails")}
+                          </Text>
+                        </Pressable>
+                        {showTechnical && (
+                          <View style={{ marginHorizontal: -16, gap: 8 }}>
+                            {!!target && <CodeBlock text={target} />}
+                            {!approval.isolation.available &&
+                              approval.command &&
+                              approval.isolation.reason === "windows_unisolated" && (
+                                <Text style={{ marginHorizontal: 16, color: colors.text2 }}>
+                                  {isolationReasonText(
+                                    approval.isolation.reason,
+                                    shared,
+                                    approval.isolation.windowsYoloConsent,
+                                  )}
+                                </Text>
+                              )}
+                            {!!approvalLead(approval, language) && (
+                              <Text
+                                style={{
+                                  marginHorizontal: 16,
+                                  fontSize: 13,
+                                  lineHeight: 19,
+                                  color: colors.text2,
+                                }}
+                              >
+                                {approvalLead(approval, language)}
+                              </Text>
+                            )}
+                            {(windowsDirectRun || isDirectRunApproval(approval)) && (
+                              <View style={{ marginHorizontal: 16, marginBottom: 12 }}>
+                                <SheetText
+                                  text={shared(
+                                    windowsDirectRun
+                                      ? "facts.value.windows_unisolated"
+                                      : "facts.value.outside_sandbox",
+                                  )}
+                                />
+                              </View>
+                            )}
+                            <Facts approval={approval} />
+                          </View>
+                        )}
+                      </View>
                     )}
-                    {(windowsDirectRun || isDirectRunApproval(approval)) && (
+                    {approval.screenshot && (
                       <View style={{ marginHorizontal: 16, marginBottom: 12 }}>
-                        <SheetText
-                          text={shared(
-                            windowsDirectRun
-                              ? "facts.value.windows_unisolated"
-                              : "facts.value.outside_sandbox",
-                          )}
+                        <Image
+                          accessibilityLabel={shared("approval.phoneScreenshot")}
+                          source={{
+                            uri: `data:${approval.screenshot.mimeType};base64,${approval.screenshot.data}`,
+                          }}
+                          resizeMode="contain"
+                          style={{
+                            width: "100%",
+                            height: 280,
+                            borderRadius: radius.code,
+                            backgroundColor: colors.tert,
+                          }}
                         />
                       </View>
                     )}
-                    <Facts approval={approval} />
                     <Why approval={approval} />
                     {approval.taskAutoApprove && !deadline.expired && !special && (
                       <Pressable
@@ -404,6 +672,7 @@ function Detail({ approval }: { approval: Approval }) {
                       </View>
                     ) : canFuture ||
                       canRound ||
+                      offer ||
                       (!deadline.paused &&
                         (approval.conversationWebDomain || approval.taskWebRead)) ? null : (
                       <View
@@ -421,6 +690,13 @@ function Detail({ approval }: { approval: Approval }) {
                         <Text style={{ flex: 1, fontSize: 14, color: colors.text2 }}>
                           {t(approval.risk === "danger" ? "rememberDanger" : "rememberNo")}
                         </Text>
+                      </View>
+                    )}
+                    {offer && (
+                      <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+                        <SheetText
+                          text={`${shared(CONVERSATION_HINT[offer])}${language === "zh" ? "" : " "}${shared("approval.phoneConversationTakeBackElsewhere")}`}
+                        />
                       </View>
                     )}
                     {canRound && (
@@ -486,6 +762,14 @@ function Detail({ approval }: { approval: Approval }) {
                   onPress={() => void decide("allow", false, false, true)}
                 />
               )}
+              {offer && (
+                <Button
+                  title={shared("approval.allowPhoneConversation")}
+                  style={{ marginBottom: 8 }}
+                  disabled={disabled}
+                  onPress={() => void decide("allow", true)}
+                />
+              )}
               {canRound && (
                 <Button
                   title={shared("approval.allowRound")}
@@ -508,6 +792,15 @@ function Detail({ approval }: { approval: Approval }) {
                   {shared("facts.value.windows_unisolated")}
                 </Text>
               )}
+              {canSelectPreflight && (
+                <Button
+                  size="lg"
+                  variant="ghost"
+                  title={selecting ? t("cancel") : t("approvalPreflightChoose")}
+                  disabled={disabled}
+                  onPress={() => setSelectedItems(selecting ? undefined : [])}
+                />
+              )}
               <View style={{ flexDirection: "row", gap: 10 }}>
                 <Button
                   size="lg"
@@ -521,11 +814,21 @@ function Detail({ approval }: { approval: Approval }) {
                   variant={approval.preauthorizeDefault ? "ghost" : "prim"}
                   icon={approval.risk === "danger" ? "face" : undefined}
                   title={
-                    approval.connectorNetworkSite
-                      ? shared("connectors.network.allowRemember")
-                      : t(remembered || deadline.paused || legacyDirectRun ? "allow" : "allowOnce")
+                    hasPreflight
+                      ? shared(
+                          selecting
+                            ? "approval.preflight.allowSelected"
+                            : "approval.preflight.allowAll",
+                        )
+                      : approval.connectorNetworkSite || offer
+                        ? shared(offer ? "approval.allowStep" : "connectors.network.allowRemember")
+                        : t(
+                            remembered || deadline.paused || legacyDirectRun
+                              ? "allow"
+                              : "allowOnce",
+                          )
                   }
-                  disabled={disabled}
+                  disabled={disabled || (selecting && !selectedItems?.length)}
                   style={{ flex: 1.4 }}
                   onPress={() =>
                     approval.risk === "danger" ? setFace("once") : void decide("allow")

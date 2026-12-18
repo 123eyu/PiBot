@@ -7,8 +7,8 @@ const ok = z.strictObject({ ok: z.literal(true) });
 const selection = z.strictObject({ selectionId: IdSchema });
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const bringOver = z.strictObject({
-  tool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode"]),
-  key: z.string().regex(/^(?:claude-code|codex|cursor|pi|opencode):plugin:[a-f0-9]{24}$/),
+  tool: z.enum(["claude-code", "codex", "cursor", "pi", "opencode", "dsh"]),
+  key: z.string().regex(/^(?:claude-code|codex|cursor|pi|opencode|dsh):plugin:[a-f0-9]{24}$/),
 });
 const bringOverOrigin = bringOver.extend({ sourcePath: z.string().min(1).max(4096) });
 export type ConnectorImportOrigin = z.output<typeof bringOverOrigin>;
@@ -36,6 +36,7 @@ export const ClaudePluginComponentSchema = z.strictObject({
     "lsp",
     "output-style",
     "theme",
+    "extension",
     "workflow",
     "pibot",
   ]),
@@ -44,7 +45,9 @@ export const ClaudePluginComponentSchema = z.strictObject({
   status: z.enum(["import", "unsupported"]),
   // `secret` marks a component skipped because it looked like it carried a
   // credential, so one such skill no longer refuses the whole plugin.
-  reason: z.enum(["policy-bypass", "executable", "not-supported", "secret"]).optional(),
+  reason: z
+    .enum(["policy-bypass", "executable", "asset-code", "not-supported", "secret"])
+    .optional(),
 });
 export type ClaudePluginComponent = z.output<typeof ClaudePluginComponentSchema>;
 
@@ -64,6 +67,7 @@ export type ClaudePluginConfigField = z.output<typeof ClaudePluginConfigFieldSch
 export const ClaudePluginSkillSchema = z.strictObject({
   id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
   kind: z.enum(["skill", "command"]),
+  piPrompt: z.literal(true).optional(),
   path: safeText,
   name: safeText,
   description: safeText,
@@ -73,6 +77,7 @@ export type ClaudePluginSkill = z.output<typeof ClaudePluginSkillSchema>;
 /** Host-only snapshot envelope. It contains metadata and MCP templates, never resource bodies. */
 export const ClaudePluginBundleSchema = z.strictObject({
   pibotClaudePlugin: z.literal(1),
+  assetSource: z.enum(["pi", "dsh"]).optional(),
   name: safeText,
   version: safeText,
   versionDeclared: z.boolean().optional(),

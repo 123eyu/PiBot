@@ -124,10 +124,15 @@ export async function inspectChatRecovery(
         ["auth_failed", "quota_exhausted", "billing", "no_model"].includes(prior.errorCode ?? "")
       );
     });
+  // A first turn that only reached its approval pause has run nothing yet, so starting it over from an
+  // empty session repeats no side effect. Once any tool ran (or may have), the turn is not empty.
+  const approvalPausedFirstTurn =
+    run.stopReason === "approval_paused" &&
+    (message.tools ?? []).every((tool) => tool.status === "pending" || tool.status === "blocked");
   const emptyStart =
     (history.length === 1 || emptyHistory) &&
     !message.content.trim() &&
-    !message.tools?.length &&
+    (!message.tools?.length || approvalPausedFirstTurn) &&
     !capture.success &&
     !new MessagesRepo(service.deps.db).hasRecoveryHistory(botId, conversationId);
   if (!busy && stored) {
@@ -153,8 +158,10 @@ export async function inspectChatRecovery(
   }
   // A first credential failure can occur before any session exists. A registered but unreadable
   // file is different: its history cannot safely be replaced with an empty session.
+  // External agent Bots manage their own session state rather than Pi JSONL files.
   if (
     continuation === "ready" &&
+    bot.kind !== "agent" &&
     session.state !== "available" &&
     !(session.state === "missing" && emptyStart)
   )

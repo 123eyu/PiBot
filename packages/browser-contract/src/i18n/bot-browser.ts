@@ -4,8 +4,8 @@ export const botBrowserZh = {
   "botBrowser.live": "实时",
   "botBrowser.youDrive": "你在操作",
   "botBrowser.connecting": "连接中",
-  "botBrowser.wide": "宽屏",
-  "botBrowser.narrow": "收窄",
+  "botBrowser.wide": "加宽",
+  "botBrowser.narrow": "还原",
   "botBrowser.close": "收起",
   "botBrowser.fullscreen": "全屏",
   "botBrowser.exitFullscreen": "退出全屏",
@@ -15,11 +15,17 @@ export const botBrowserZh = {
   "botBrowser.address": "网址",
   "botBrowser.addressEdit": "输入网址后按回车",
   "botBrowser.back": "后退",
+  "botBrowser.forward": "前进",
+  "botBrowser.more": "浏览器更多操作",
+  "botBrowser.displayInfo": "画面说明",
+  "botBrowser.googleRefusedShort": "Google 阻止了在此页面登录。",
+  "botBrowser.googleWhy": "为什么",
+  "botBrowser.compatMoved": "Google 兼容模式的完整说明移到了「为什么」。",
   "botBrowser.reload": "刷新",
   "botBrowser.loading": "加载中",
-  "botBrowser.takeover": "接管",
+  "botBrowser.takeover": "我来操作",
   "botBrowser.handBack": "交还给{name}",
-  "botBrowser.takeoverBanner": "你接管了浏览器。你的操作不截图、不交给模型；{name}在等你。",
+  "botBrowser.takeoverBanner": "现在由你操作浏览器。你的操作不截图、不交给模型；{name}在等你。",
   "botBrowser.takeoverWindowBanner":
     "网页已在单独的窗口里打开，像平时用浏览器一样在那里操作，完成后点「交还给{name}」。你的操作不交给模型。",
   "botBrowser.showWindow": "显示窗口",
@@ -28,13 +34,16 @@ export const botBrowserZh = {
   "botBrowser.overlay.working": "正在用浏览器",
   "botBrowser.overlay.waiting": "等你确认",
   "botBrowser.overlay.step": "第 {step} 步",
-  "botBrowser.overlay.takeOver": "我来接管",
+  "botBrowser.overlay.takeOver": "我来操作",
   "botBrowser.overlay.stop": "停止",
+  "botBrowser.overlay.confirmStop": "停止这次浏览器任务？",
+  "botBrowser.overlay.stopConsequence": "任务会结束，已经完成的网页操作会保留。",
+  "botBrowser.overlay.keepGoing": "继续运行",
   "botBrowser.overlay.youDrive": "你在操作",
   "botBrowser.overlay.pausedAt": "{name}停在第 {step} 步",
   "botBrowser.overlay.paused": "{name}在等你",
-  "botBrowser.overlay.endTask": "停止任务",
-  "botBrowser.overlay.continue": "继续让{name}做",
+  "botBrowser.overlay.endTask": "停止",
+  "botBrowser.overlay.continue": "交还给{name}",
   // Google compatibility mode.
   "googleCompat.title": "Google 兼容模式",
   "googleCompat.offNote":
@@ -46,10 +55,13 @@ export const botBrowserZh = {
     "打开后，{name}的浏览器在 Google 的网站（google.com 及其子域名）上会以另一种浏览器（Firefox）的身份出现，这样 Google 才允许登录；其他网站不受影响。Google 随时可能不再接受这种方式。随时可以在资料面板「权限」里关掉。",
   "googleCompat.turnOn": "打开",
   "googleCompat.cancel": "取消",
-  "googleCompat.bannerButton": "打开 Google 兼容模式",
+  "googleCompat.bannerButton": "打开兼容模式再试一次",
+  "googleCompat.officialButton": "用官方 Google 连接",
   "botBrowser.googleSigninRefused":
-    "Google 不允许在内嵌的浏览器（包括这个 Bot 浏览器）里登录 Google 账号。这不是你的账号或密码有问题，重试也不会通过。要用 Google 的服务，以后请通过 Pi Bot 的官方 Google 连接；如果是想用 Google 账号登录别的网站，请改用那个网站自己的账号或其他登录方式。",
-  "botBrowser.takeoverStatus": "已接管 {time} · 登录状态会留在{name}的浏览器里",
+    "Google 不允许在 Bot 浏览器里登录 Google 账号。可以打开 Google 兼容模式再试一次，或改用官方 Google 连接。",
+  "botBrowser.googleSigninRefusedCompatOn":
+    "已开启 Google 兼容模式，但 Google 仍拒绝了这次登录。要用 Google 服务请改用官方 Google 连接；登录别的网站请使用该网站自己的账号。",
+  "botBrowser.takeoverStatus": "你在操作 {time} · 登录状态会留在{name}的浏览器里",
   "botBrowser.statusWorking": "{name}正在使用浏览器",
   "botBrowser.statusIdle": "{name}用完了浏览器 · 10 分钟没用会自动关掉页面",
   "botBrowser.statusSleeping": "页面已关掉省内存 · {name}下次用浏览器时会恢复",
@@ -57,7 +69,7 @@ export const botBrowserZh = {
   "botBrowser.footnote":
     "窄屏画面每秒最多 2 帧、放大或接管时 5 帧，收起后不再取帧 · 和你的浏览器完全分开，没有你的登录",
   "botBrowser.emptyTitle": "{name}现在没在用浏览器。",
-  "botBrowser.emptyBody": "它打开网页时，实时画面会显示在这里，可以随时接管。",
+  "botBrowser.emptyBody": "它打开网页时，实时画面会显示在这里，你随时可以自己来操作。",
   "botBrowser.waitingFrame": "正在取画面…",
   "botBrowser.loadFailed":
     "这个页面没有打开（{error}），画面是空白的出错页。检查网络或代理设置后重新加载。",
@@ -67,7 +79,7 @@ export const botBrowserZh = {
   "botBrowser.paused": "画面已暂停",
   "botBrowser.unavailable": "这台电脑上暂时不能显示浏览器画面。",
   "botBrowser.failed": "操作没成功，请稍后再试。",
-  "botBrowser.notTakenOver": "先点「接管」再操作页面。",
+  "botBrowser.notTakenOver": "先点「我来操作」再操作页面。",
   "botBrowser.invalidAddress": "只能打开 http 或 https 网址。",
   "botBrowser.view": "{name}的浏览器画面",
   "botBrowser.pill": "浏览器",
@@ -91,10 +103,10 @@ export const botBrowserZh = {
   "botBrowser.audit.debuggerPurpose.wait_request": "等待了网页请求",
   "botBrowser.audit.debuggerPurpose.type_trusted": "用可信输入填写了文字",
   "botBrowser.newTab": "新标签页",
-  "botBrowser.sleeping": "已休眠 · 点一下恢复",
+  "botBrowser.sleeping": "页面先休息了 · 点一下恢复",
   "botBrowser.sleepingBody":
-    "页面空闲时关掉以节省内存，标签都记着。点一下、开始接管或 Bot 下次用浏览器时会按原样恢复。",
-  "botBrowser.sleepingTab": "已休眠：{title}",
+    "页面空闲时先关掉省内存，标签和登录状态都还在。点一下、你来操作或 Bot 下次用浏览器时都会按原样恢复。",
+  "botBrowser.sleepingTab": "先休息了：{title}",
   "botBrowser.waking": "正在恢复…",
   "botBrowser.botActing": "{name}正在用这个标签页，稍等再刷新或后退",
   "botBrowser.openBlank": "打开新标签页",
@@ -113,30 +125,40 @@ export const botBrowserZh = {
   // A login form was submitted during the takeover; {sites} are those hostnames only.
   "botBrowser.notice.handBackSignedIn": "{took}（登录了 {sites}）· 已交还给{name}",
   "browserExtension.install.title": "让 Bot 用你的 {browser}？",
+  "browserExtension.unsupported.title": "这次用了 Bot 浏览器",
+  "browserExtension.unsupported.description":
+    "{browser} 装不了 Pi Bot 扩展，所以没法用你在 {browser} 里的登录。",
+  "browserExtension.unsupported.descriptionUnknown":
+    "你当前的默认浏览器装不了 Pi Bot 扩展，所以这次改用了 Bot 浏览器。",
+  "browserExtension.unsupported.recommend":
+    "你还装了 {browser}：装上扩展后，Bot 能用你在 {browser} 里的登录。",
+  "browserExtension.unsupported.installIn": "在 {browser} 里装扩展",
+  "browserExtension.unsupported.noOther":
+    "扩展支持 Chrome、Firefox、Edge 和 Brave；装好后 Bot 就能用你的登录。",
   // Grey line when the extension cannot do one step. The model may switch to computer use, or
   // may not (the person can forbid it), so the line only says what is possible.
-  "browserExtension.update.required":
-    "Pi Bot 浏览器插件需要更新才能做这一步（按快捷键、上传文件或等待网页请求）；更新前，这类步骤只能改用电脑操作。",
-  "browserExtension.update.how": "怎么更新",
+  "browserExtension.update.required": "Pi Bot 浏览器扩展需要更新才能做刚才这一步。",
+  "browserExtension.update.how": "去更新",
   "browserExtension.update.needsApproval":
-    "浏览器更新了 Pi Bot 插件，需要你在浏览器的扩展页面点一下「重新启用」同意新权限；在那之前，这类步骤只能改用电脑操作。",
-  "browserExtension.update.openPage": "打开插件页面",
+    "浏览器更新了 Pi Bot 扩展，需要在扩展页面点「重新启用」同意新权限。",
+  "browserExtension.update.openPage": "去扩展页面",
   // Grey line when the extension stopped answering and reconnecting by itself did not work.
-  "browserExtension.notResponding.line":
-    "你浏览器里的 Pi Bot 插件没有响应，自动重连没成功。这只影响刚才这一步，Bot 之后仍可以用你的浏览器。",
-  "browserExtension.notResponding.reconnect": "重新连接",
+  "browserExtension.notResponding.line": "你浏览器里的 Pi Bot 扩展没响应，刚才那一步没做成。",
+  "browserExtension.notResponding.lineNamed":
+    "{browser} 里的 Pi Bot 扩展没响应，刚才那一步没做成。",
+  "browserExtension.notResponding.reconnect": "重新连接并再试一次",
   "browserExtension.notResponding.connecting": "正在重新连接…",
-  "browserExtension.notResponding.connected": "已重新连上，可以让 Bot 再试一次。",
+  "browserExtension.notResponding.connected": "已重新连上，正在再试一次。",
+  "browserExtension.notResponding.connectedManual": "已重新连上，可以让 Bot 再试一次。",
   "browserExtension.notResponding.failed":
-    "还是没连上：请确认浏览器开着、Pi Bot 插件已启用，再点一次。",
+    "还是没连上：请确认浏览器开着、Pi Bot 扩展已启用，再点一次。",
   // Grey line when a dialog in the user's browser (a file picker, say) holds the Bot's tabs.
-  "browserExtension.dialogOpen.line":
-    "你浏览器里有个对话框（比如选择文件）挡住了 Bot 的标签页，关掉它 Bot 才能继续。",
-  "browserExtension.dialogOpen.show": "显示那个窗口",
-  "browserExtension.dialogOpen.shown": "已调到前面，关掉对话框后让 Bot 再试一次。",
+  "browserExtension.dialogOpen.line": "浏览器里有个对话框挡住了 Bot 的标签页，关掉它才能继续。",
+  "browserExtension.dialogOpen.show": "显示那个窗口并再试一次",
+  "browserExtension.dialogOpen.shown": "已调到前面，关掉对话框后就能继续。",
   "browserExtension.dialogOpen.failed": "没能调出那个窗口，请在浏览器里找到它并关掉对话框。",
   "browserExtension.install.description":
-    "装好后，Bot 可以在你的浏览器里用你已有的登录状态。它在自己的「Pi Bot」标签组里操作，提交表单时遵循你设置的权限。当前任务继续使用 Bot 自带的浏览器。",
+    "装好后，Bot 可以在你的浏览器里用你已有的登录状态。它在自己的「Pi Bot」标签组里操作，提交表单时遵循你设置的权限。当前任务继续使用 Bot 浏览器。",
   "browserExtension.install.step.open": "在 {browser} 里打开 Pi Bot Browser 的商店页",
   "browserExtension.install.step.add": "在商店页点「添加扩展」",
   "browserExtension.install.step.addFirefox": "点「添加到 Firefox」，再在扩展按钮里允许访问网站",
@@ -144,6 +166,7 @@ export const botBrowserZh = {
   "browserExtension.install.open": "打开安装页",
   "browserExtension.install.again": "再打开一次",
   "browserExtension.install.useBot": "继续用 Bot 浏览器",
+  "browserExtension.install.close": "知道了",
   "browserExtension.install.waiting": "已在 {browser} 里打开商店页，装好后这里会自动显示已连上。",
   "browserExtension.install.success": "已连上你的 {browser}",
   "browserExtension.install.successNote": "之后会优先用它；可在 设置 › 浏览器 里改回 Bot 浏览器。",
@@ -172,9 +195,9 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.live": "Live",
   "botBrowser.youDrive": "You're in control",
   "botBrowser.connecting": "Connecting",
-  "botBrowser.wide": "Wide",
-  "botBrowser.narrow": "Narrow",
-  "botBrowser.close": "Hide",
+  "botBrowser.wide": "Widen",
+  "botBrowser.narrow": "Restore width",
+  "botBrowser.close": "Collapse",
   "botBrowser.fullscreen": "Full screen",
   "botBrowser.exitFullscreen": "Exit full screen",
   "botBrowser.escHint": "Esc to exit",
@@ -183,12 +206,18 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.address": "Address",
   "botBrowser.addressEdit": "Type an address and press Enter",
   "botBrowser.back": "Back",
+  "botBrowser.forward": "Forward",
+  "botBrowser.more": "More browser actions",
+  "botBrowser.displayInfo": "Display details",
+  "botBrowser.googleRefusedShort": "Google blocked sign-in on this page.",
+  "botBrowser.googleWhy": "Why?",
+  "botBrowser.compatMoved": "The full explanation for Google compatibility is now under “Why?”",
   "botBrowser.reload": "Reload",
   "botBrowser.loading": "Loading",
-  "botBrowser.takeover": "Take over",
+  "botBrowser.takeover": "Take control",
   "botBrowser.handBack": "Hand back to {name}",
   "botBrowser.takeoverBanner":
-    "You've taken over the browser. Nothing you do is screenshotted or sent to the model; {name} is waiting for you.",
+    "You're in control of the browser. Nothing you do is screenshotted or sent to the model; {name} is waiting for you.",
   "botBrowser.takeoverWindowBanner":
     "The page is open in its own window. Use it there like any browser, then choose “Hand back to {name}”. Nothing you do is sent to the model.",
   "botBrowser.showWindow": "Show window",
@@ -196,13 +225,17 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.overlay.working": "Using the browser",
   "botBrowser.overlay.waiting": "Waiting for you",
   "botBrowser.overlay.step": "step {step}",
-  "botBrowser.overlay.takeOver": "Take over",
+  "botBrowser.overlay.takeOver": "Take control",
   "botBrowser.overlay.stop": "Stop",
+  "botBrowser.overlay.confirmStop": "Stop this browser task?",
+  "botBrowser.overlay.stopConsequence":
+    "The task will end. Actions already taken on the page will remain.",
+  "botBrowser.overlay.keepGoing": "Keep running",
   "botBrowser.overlay.youDrive": "You're in control",
   "botBrowser.overlay.pausedAt": "{name} paused at step {step}",
   "botBrowser.overlay.paused": "{name} is waiting for you",
-  "botBrowser.overlay.endTask": "End task",
-  "botBrowser.overlay.continue": "Let {name} continue",
+  "botBrowser.overlay.endTask": "Stop",
+  "botBrowser.overlay.continue": "Hand back to {name}",
   "googleCompat.title": "Google compatibility mode",
   "googleCompat.offNote":
     "Google doesn't allow signing in to a Google account from embedded browsers. When on, {name}'s browser presents itself as Firefox on Google's sites only, so Google allows the sign-in; other sites are unchanged.",
@@ -213,10 +246,13 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
     "When on, {name}'s browser presents itself as another browser (Firefox) on Google's sites (google.com and its subdomains) so that Google allows signing in. Other sites are not affected. Google may stop accepting this at any time. You can turn it off any time in the profile panel under Permissions.",
   "googleCompat.turnOn": "Turn on",
   "googleCompat.cancel": "Cancel",
-  "googleCompat.bannerButton": "Turn on Google compatibility mode",
+  "googleCompat.bannerButton": "Turn on compatibility mode and try again",
+  "googleCompat.officialButton": "Use official Google connection",
   "botBrowser.googleSigninRefused":
-    "Google doesn't allow signing in to a Google account from embedded browsers like this Bot browser. It isn't your account or password, and trying again won't get through. To use Google services, connect Google later through Pi Bot's official Google connection; to sign in to another site, use that site's own account or another sign-in option.",
-  "botBrowser.takeoverStatus": "Taken over for {time} · Sign-ins stay in {name}'s browser",
+    "Google doesn't allow signing in from the Bot browser. Turn on Google compatibility mode to try again, or use the official Google connection.",
+  "botBrowser.googleSigninRefusedCompatOn":
+    "Google still declined sign-in with compatibility mode on. Use Pi Bot's official Google connection for Google services, or sign in with another option.",
+  "botBrowser.takeoverStatus": "You're in control · {time} · Sign-ins stay in {name}'s browser",
   "botBrowser.statusWorking": "{name} is using the browser",
   "botBrowser.statusIdle": "{name} is done with the browser · Pages close after 10 minutes unused",
   "botBrowser.statusSleeping":
@@ -226,7 +262,7 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
     "Up to 2 frames per second in the sidebar, 5 when enlarged or taken over, none while hidden · Separate from your browser, with none of your sign-ins",
   "botBrowser.emptyTitle": "{name} isn't using the browser right now.",
   "botBrowser.emptyBody":
-    "When it opens a web page, a live view shows up here and you can take over at any time.",
+    "When it opens a web page, a live view shows up here and you can take control at any time.",
   "botBrowser.waitingFrame": "Getting the view…",
   "botBrowser.loadFailed":
     "This page didn't load ({error}), so the view shows a blank error page. Check the network or proxy settings, then reload.",
@@ -236,7 +272,7 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.paused": "View paused",
   "botBrowser.unavailable": "The browser view isn't available on this computer yet.",
   "botBrowser.failed": "That didn't work. Try again in a moment.",
-  "botBrowser.notTakenOver": "Take over first to use the page.",
+  "botBrowser.notTakenOver": "Choose Take control first to use the page.",
   "botBrowser.invalidAddress": "Only http and https addresses can be opened.",
   "botBrowser.view": "{name}'s browser view",
   "botBrowser.pill": "Browser",
@@ -260,10 +296,10 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.audit.debuggerPurpose.wait_request": "Waited for a page request",
   "botBrowser.audit.debuggerPurpose.type_trusted": "Typed text as trusted input",
   "botBrowser.newTab": "New tab",
-  "botBrowser.sleeping": "Asleep · click to restore",
+  "botBrowser.sleeping": "The page is resting · click to restore",
   "botBrowser.sleepingBody":
-    "Idle pages were closed to save memory; the tabs are remembered. Click, take over, or let the Bot use the browser to bring them back as they were.",
-  "botBrowser.sleepingTab": "Asleep: {title}",
+    "Idle pages close to save memory; your tabs and sign-ins are kept. Click, take control, or let the Bot use the browser to bring them back as they were.",
+  "botBrowser.sleepingTab": "Resting: {title}",
   "botBrowser.waking": "Restoring…",
   "botBrowser.botActing": "{name} is using this tab; reload or go back in a moment",
   "botBrowser.openBlank": "Open a new tab",
@@ -281,28 +317,40 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "botBrowser.notice.handBackSites": "{took} (visited {sites}) · Handed back to {name}",
   "botBrowser.notice.handBackSignedIn": "{took} (signed in to {sites}) · Handed back to {name}",
   "browserExtension.install.title": "Let the Bot use your {browser}?",
-  "browserExtension.update.required":
-    "The Pi Bot browser extension needs an update for this step (shortcuts, uploads or waiting for a page request); until then, such steps can only use computer use.",
-  "browserExtension.update.how": "How to update",
+  "browserExtension.unsupported.title": "Used the Bot browser this time",
+  "browserExtension.unsupported.description":
+    "{browser} can't install the Pi Bot extension, so your {browser} sign-ins weren't available.",
+  "browserExtension.unsupported.descriptionUnknown":
+    "Your default browser can't install the Pi Bot extension, so the Bot browser was used instead.",
+  "browserExtension.unsupported.recommend":
+    "You also have {browser}: install the extension so Bots can use your {browser} sign-ins.",
+  "browserExtension.unsupported.installIn": "Install extension in {browser}",
+  "browserExtension.unsupported.noOther":
+    "The extension supports Chrome, Firefox, Edge, and Brave.",
+  "browserExtension.update.required": "The Pi Bot extension needs an update to complete that step.",
+  "browserExtension.update.how": "Update",
   "browserExtension.update.needsApproval":
-    "Your browser updated the Pi Bot extension and needs you to choose “Re-enable” on its extensions page to accept the new permission; until then, such steps can only use computer use.",
-  "browserExtension.update.openPage": "Open the extension page",
+    "Your browser updated the Pi Bot extension. Choose “Re-enable” on the extensions page to accept the new permission.",
+  "browserExtension.update.openPage": "Open extensions page",
   "browserExtension.notResponding.line":
-    "The Pi Bot extension in your browser stopped answering, and reconnecting by itself did not work. Only that step is affected; the Bot can still use your browser afterwards.",
-  "browserExtension.notResponding.reconnect": "Reconnect",
+    "The Pi Bot extension in your browser didn't respond, so that step didn't finish.",
+  "browserExtension.notResponding.lineNamed":
+    "The Pi Bot extension in {browser} didn't respond, so that step didn't finish.",
+  "browserExtension.notResponding.reconnect": "Reconnect and try again",
   "browserExtension.notResponding.connecting": "Reconnecting…",
-  "browserExtension.notResponding.connected": "Reconnected. You can ask the Bot to try again.",
+  "browserExtension.notResponding.connected": "Reconnected. Trying again.",
+  "browserExtension.notResponding.connectedManual":
+    "Reconnected. You can ask the Bot to try again.",
   "browserExtension.notResponding.failed":
     "Still not connected: check that the browser is open and the Pi Bot extension is enabled, then try again.",
   "browserExtension.dialogOpen.line":
-    "A dialog in your browser (such as a file picker) is blocking the Bot's tab. Close it so the Bot can go on.",
-  "browserExtension.dialogOpen.show": "Show that window",
-  "browserExtension.dialogOpen.shown":
-    "Brought to the front. Close the dialog, then ask the Bot to try again.",
+    "A dialog in your browser is blocking the Bot's tab. Close it to continue.",
+  "browserExtension.dialogOpen.show": "Show that window and try again",
+  "browserExtension.dialogOpen.shown": "Brought to the front. Close the dialog to continue.",
   "browserExtension.dialogOpen.failed":
     "Couldn't bring that window forward. Find it in your browser and close the dialog.",
   "browserExtension.install.description":
-    "With the extension, Bots can use your existing sign-ins in your browser. They work in their own Pi Bot tab group and follow your permissions when submitting forms. This task continues in the built-in Bot browser.",
+    "With the extension, Bots can use your existing sign-ins in your browser. They work in their own Pi Bot tab group and follow your permissions when submitting forms. This task continues in the Bot browser.",
   "browserExtension.install.step.open": "Open Pi Bot Browser’s store page in {browser}",
   "browserExtension.install.step.add": "Choose the store’s add or install button",
   "browserExtension.install.step.addFirefox":
@@ -311,6 +359,7 @@ export const botBrowserEn: { [K in keyof typeof botBrowserZh]: string } = {
   "browserExtension.install.open": "Open the store page",
   "browserExtension.install.again": "Open it again",
   "browserExtension.install.useBot": "Keep using the Bot browser",
+  "browserExtension.install.close": "Got it",
   "browserExtension.install.waiting":
     "The store page is open in {browser}. This changes to connected once the extension is added.",
   "browserExtension.install.success": "Your {browser} is connected",

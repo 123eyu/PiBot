@@ -15,34 +15,34 @@ On this page:
 
 1. Click "+" at the top of the sidebar › **New group chat** (⌘2 / Ctrl+2).
 2. Pick a **group template**, or choose members yourself:
-   - Templates: Content & Growth, Lean Dev Team, Product Team, Research Group, Study Group; each card says what it is for. Lean Dev Team and Research Group come with the installer; the others are downloaded from the role library the first time you use them (this needs an internet connection). You preview a template first; **Create group and Bots** then creates its Bots (with the default model and role permissions) and the group, reusing any Bot you already have from the same role. The coordinator posts a welcome message.
+   - Templates: Content desk, Lean Dev Team, One-Person Company, Research Group (and additional templates from the role library); each card says what it is for. Lean Dev Team and Research Group come with the installer; others are downloaded from the role library the first time you use them (this needs an internet connection). You preview a template first; **Create group and Bots** then creates its Bots (with the default model and role permissions) and the group, reusing any Bot you already have from the same role. The coordinator posts a welcome message.
    - Your own: choose at least 2 Bots; there is no upper limit (more members means one message can involve more Bots and use more). Image Bots can be members; the coordinator must be a text Bot.
-3. Enter the **Group name** and choose the **Coordinator**.
+3. Enter the **Group name** and choose the **Coordinator**. You can also write the **First task (optional)**, which is sent once the group is ready.
 4. Click **Create group chat**.
 
 ![New group chat](../images/en/group-new.png)
 
-A group also has its own working folder, **The group's own folder** by default. Click the folder name at the top of the chat to use your project folder instead (only the main folder is writable; references are read-only):
+A group also has its own working folder, **The group's own folder** by default. Click the folder name below the message box to use your project folder instead (only the main folder is writable; references are read-only):
 
 ![Group folder](../images/en/group-folder.png)
 
 ## Giving work to a group
 
-- An empty topic in a new group offers three tailored starter suggestions; each group takes its coordinator's accent colour.
-- Say what you need and the coordinator decides who does it, or @mention a member to have it answer directly.
+- An empty group offers **Start a team collaboration** with three templates: **Research & Draft**, **Build & Review** and **Plan & Organize**. Click one to put its text in the message box, fill in your subject and send it.
+- Say what you need and the coordinator decides who does it, or @mention a member (or **Everyone**) to have it answer directly.
 - Groups have **Execute / Plan only** too. Let everyone analyse with Plan only, then click **Switch to execution**.
 - A group moves its own work forward: once a member replies, the coordinator carries on automatically through implement, test and review without stalling. It stops to ask you only for scope, safety, permission or irreversible decisions, and keeps its progress across restarts. When a test or review fails, the program sends the problems back to be fixed and then hands the fix to the same role to check again; the group's summary follows what the test and review concluded.
 - Pi Bot writes one Markdown document for each development handoff note, test report, or review report. It uses the app's interface language by default. A plan can specify a different language.
 - A development plan can assign the broad change check to one step. Testers run the requirement-specific cases independently and consult the broad check record for the same changes. When a delivery check blocks a step, steps with independent inputs can continue.
-- The top of the group shows "Automatic rounds: N / M": when Bots have replied to each other that many times, they stop and wait for you; a new message from you resets the count. The **Pause automatic conversation** switch next to it is the same as the **Pause** button described below (see [Pause and continue](#pause-and-continue)).
+- While the group works, the bar above the message box shows "Automatic rounds: N / M": when Bots have replied to each other that many times, they stop and wait for you; a new message from you resets the count. Pausing and stopping are here too (see [Pause and continue](#pause-and-continue)).
 - Each member's run can be stopped on its own ("Stop this run by …").
-- **Model and thinking level**: by default every member uses its own model and thinking level (**Use each member's model**, **Use each member's level**). The model control at the top of the group, after the folder name, sets one model and thinking level for everyone in this group topic only. In the tasks panel, a task's details have **Step model** and **Thinking level for this step** for that one step. Other topics and the members' own chats aren't affected.
+- **Model and thinking level**: by default every member uses its own model and thinking level (**Use each member's model**, **Use each member's level**). The model control below the message box sets one model and thinking level for everyone in this group topic only. In the tasks panel, a task's details have **Step model** and **Thinking level for this step** for that one step. Other topics and the members' own chats aren't affected.
 
 ![Group chat](../images/en/group-chat.png)
 
 ## Tasks panel and plans
 
-Click **Tasks** at the top of the group to open the tasks panel:
+Click **Tasks** at the top right of the group to open the tasks panel:
 
 ![Tasks panel](../images/en/group-tasks.png)
 
@@ -62,39 +62,57 @@ For complex work the coordinator first posts an **Execution plan** card: who doe
 
 An image member can own a step, for example "copy → pictures → video": it saves each picture under the file name in the plan, in the plan folder, and the video step picks them up from there; paid generation still asks you first. A review step is optional: when no member who stayed out of the earlier work can review, the coordinator drops the review step rather than letting the maker review its own work.
 
-Serial steps run in the group's main folder. Development steps that can run at the same time: on macOS each uses its own workspace and is merged into the group's folder after review and your permission approval; on Windows and Linux, and while the computer has no Git, they take turns in the group's folder instead. The result is the same, only slower (for Git, see [4 · Working folders and changes](04-folders-and-changes.md#git)).
+Steps that depend on each other run one after another in the group folder. Steps that can run at the same time each get their own working copy: the step says **Writing in its own workspace**, and after its checks pass, **Merged into the group folder**. This works on macOS, Windows and Linux. Without Git, with a folder that is too large, or when the command sandbox isn't available on macOS or Linux, they are **Taking turns in the group folder** instead. The result is the same, only slower (for the exact conditions, see [4 · Working folders and changes](04-folders-and-changes.md#group-steps-at-the-same-time)).
+
+### When a step doesn't pass
+
+The group shows a card with one choice to make; the recommended one is marked. Pick one and click **Confirm choice**:
+
+- **Try again**
+- **Try again with a narrower scope**
+- **Skip this step**
+- **Have another Bot do it**
+- **I reviewed it. Mark as passed**: you take over the check, and the program doesn't verify this step again.
+
+You can answer on your phone too.
+
+### When everything is done
+
+Once every step has passed, a **Delivery summary** lists how many steps were done, who took part and which files came out. From it you can **Review & adopt changes** or **Review full task evidence**.
 
 A plan whose steps all passed can be saved with **Save as a reusable plan** on its completion message and run again directly.
 
 ## Pause and continue
 
-While a group is working, a bar above the input shows the running step and who is on it (for example "Plan running · step 2/4 · Kit: …"), with a **Pause** button on the right.
+While a group is working, a bar above the input shows the running step and who is on it (for example "Plan running · step 2/4 · Kit: …"), with **Pause after this round** and **Stop all** on the right.
 
 [![Pause and continue a group (click for the video)](../../assets/pibot-group-pause.gif)](../../assets/pibot-group-pause.mp4)
 
-- **Pause**: the running steps stop and progress is kept; the bar changes to "Paused · progress kept; step N "…" stopped here". A command running inside a step is stopped; background services (such as a local preview) keep running.
+- **Pause after this round**: members that are replying finish what they are doing, then nothing continues automatically. Progress is kept and the bar changes to **Paused**. **Pause** in the tasks panel does the same.
+- **Stop all**: stops every run in this topic at once; Esc does too. Anything already written is kept.
+- **Pause right away**: send "hold on" or "pause" in the group, or tap **Pause** on the phone. The running steps stop, and so does a command running inside a step; background services (such as a local preview) keep running. The bar says at which step it stopped.
 - **Continue**: both paused steps and interrupted member assignments pick up where they stopped. The Bot that continues is told which files it had changed and which commands it had run (the one the pause cut off is marked "stopped by the pause"), and which files someone else, such as you, changed during the pause. It reruns the command that was cut off and doesn't redo finished work. The continue message names every step resumed.
 - **Status**: **Paused** means the step can resume with **Continue**. **Stopped** means the plan was stopped or cancelled.
 - **Computer sleep**: During active local group work on AC power, Pi Bot asks the computer to stay awake. Work can continue with the screen locked or off. If closing the lid or putting the computer to sleep interrupts a step, Pi Bot checks the original workspace and records after wake and resumes once if it can. A decision card appears in the group when you need to check the previous outcome.
-- **Say it in the chat**: send "hold on" or "pause" to pause a group. "Go on" or "continue" resumes a paused group or shows where to see the status of a step waiting for a background command or automatic continuation. Only a message that is just that counts; a question or a message with other instructions goes to the coordinator as usual.
+- **Say it in the chat**: "go on" or "continue" resumes a paused group or shows where to see the status of a step waiting for a background command or automatic continuation. Only a message that is just that counts; a question or a message with other instructions goes to the coordinator as usual.
 - **Chat while paused**: ask members questions or edit files yourself; Bots answer only when you send a message or mention them. No new plan starts while the group is paused.
-- The **Pause automatic conversation** switch at the top of the chat and **Pause / Continue** on the phone are the same pause (see [11 · Phone app](11-phone-app.md#chats-tasks-and-approvals)).
+- To pause or continue from the phone, see [11 · Phone app](11-phone-app.md#chats-tasks-and-approvals).
 
 ![The bar of a paused group](../images/en/group-pause.png)
 
 ## Group profile and settings
 
-Click the group name to open its profile panel, with Profile, Topics, Skills, Permissions and Settings tabs.
+Click the group name to open its profile panel, with Profile, Topics, Skills, Memory and Permissions tabs.
 
 ![Group profile](../images/en/group-info.png)
 
 - **Group name**, **Coordinator**, **Automatic round limit**, **Announcement** (saved when you leave the box). Renaming a group doesn't interrupt a running step.
   - Groups created manually default to 20 automatic rounds. You can set the limit from 1 to 30. Existing groups keep their saved setting. Plans track step progress separately from automatic rounds, which count actions such as Bots replying to each other.
   - When the group reaches the limit, choose **Continue (reset count)** or **Raise the limit and continue** in the round banner. Both resume the existing work and keep completed steps and outputs. At 30, you can still reset the count.
-- **Members**: see members and add another Bot. Members' private chats are unaffected.
+- **Members**: see members and add another Bot with **+ Add member**; if none fits, **Create one first**. Choose another coordinator before removing the current one; a group keeps at least two members, and a member that is replying can be removed once it finishes. Members' private chats are unaffected.
 - **Used folders**, **Run limits (including the cost cap)**.
   - Open **Limits for the next run** to view or edit the group's budget. The defaults are 4 hours of active execution, 800 model requests, 4,000 tool calls, and 50 million tokens. Existing groups keep their saved budgets. Use **Restore defaults** to apply the new values.
-  - When a group stops because it has used up its budget, **Adjust group budget** appears at the top of the group; it opens these run limits directly, ready to edit.
+  - When a group stops because it has used up its budget, **Adjust group budget** appears on the bar above the message box; it opens these run limits directly, ready to edit.
 - **Skills**: a group can have its own skill list.
 - **Permissions**: a group has its own permission scope, which can only narrow members' permissions, never widen them.
 - **Archive**: stops the group's tasks and keeps chats and files; restore it from Archived in the sidebar.

@@ -18,6 +18,7 @@ import { PhoneAuthorizations } from "../runners/phone-authorizations.ts";
 import { RemoteConnections } from "../sessions/connections.ts";
 import { validateSettingsChange } from "../settings/validate.ts";
 import type { RemoteResources } from "./context.ts";
+import { WorkLocations } from "./work-locations.ts";
 
 /** Only when the last automatic comparison got no answer; `proxy` when a TUN proxy was up. */
 function stunNote(status: { noAnswer: boolean; tun: boolean }) {
@@ -56,6 +57,7 @@ interface InteractiveClientPort {
   setInteractive(state: "available" | "quit"): void;
 }
 export class RemoteService {
+  readonly locations: WorkLocations;
   readonly pairing: PairingManager;
   readonly connections: RemoteConnections;
   readonly offline: RemoteOfflineService;
@@ -186,6 +188,7 @@ export class RemoteService {
   ) {
     if (options.link?.kind === "development" && !r.ctx.dev)
       throw new Error("remote_development_transport_forbidden");
+    this.locations = new WorkLocations(r);
     this.wake = new PhoneWake(r);
     this.offline = new RemoteOfflineService(r, (id, payload) =>
       this.connections.emitTo(id, "remote.offline.changed", payload),
@@ -205,7 +208,12 @@ export class RemoteService {
       () => this.interactive,
     );
     this.notifications = new RemoteNotifications(r, (id) => this.connections.foreground(id));
-    this.pairing = new PairingManager(r, () => this.refresh());
+    this.pairing = new PairingManager(r, async () => {
+      const settings = this.r.settings.get();
+      if (settings.keepAwake && this.awake === "off") await this.applyPower(settings);
+      await this.refresh();
+      this.changed();
+    });
     this.deviceOperations = new RemoteDeviceOperations(
       r,
       this.connections,
@@ -415,6 +423,7 @@ export class RemoteService {
       });
   }
   async start() {
+    this.locations.resume();
     this.authorizationTimer = setInterval(() => this.refreshAuthorizations(), 60_000);
     this.authorizationTimer.unref?.();
     this.offWake = this.options.host?.onWake?.((reason) => this.handleWake(reason));
@@ -459,25 +468,26 @@ export class RemoteService {
     stage.current = "remote";
     await this.refresh();
   }
+  private shouldKeepAwake(settings: RemoteSettings) {
+    return (
+      settings.enabled &&
+      settings.keepAwake &&
+      this.r.devices.page().items.some((device) => device.kind === "phone")
+    );
+  }
   private async applyPower(settings: RemoteSettings) {
     clearTimeout(this.powerTimer);
     this.powerTimer = undefined;
     this.awake = this.options.host
       ? await this.options.host.keepAwake(
-          settings.enabled && settings.keepAwake,
+          this.shouldKeepAwake(settings),
           AbortSignal.any([this.lifetime.signal, this.active.signal, AbortSignal.timeout(20_000)]),
         )
       : "unsupported";
     this.renewPower(settings);
   }
   private renewPower(settings: RemoteSettings) {
-    if (
-      !this.stopping &&
-      !this.paused &&
-      settings.enabled &&
-      settings.keepAwake &&
-      this.options.host
-    ) {
+    if (!this.stopping && !this.paused && this.shouldKeepAwake(settings) && this.options.host) {
       const active = this.active;
       this.powerTimer = setTimeout(() => {
         void this.mutate(async () => {
@@ -669,10 +679,25 @@ export class RemoteService {
     });
   }
   list(params: Parameters<RemoteDeviceOperations["list"]>[0]) {
-    return this.deviceOperations.list(params);
+    return this.withLocations(this.deviceOperations.list(params), params);
   }
-  listWithCodes(params: Parameters<RemoteDeviceOperations["listWithCodes"]>[0]) {
-    return this.deviceOperations.listWithCodes(params);
+  async listWithCodes(params: Parameters<RemoteDeviceOperations["listWithCodes"]>[0]) {
+    return this.withLocations(await this.deviceOperations.listWithCodes(params), params);
+  }
+  private withLocations<T extends { id: string }>(
+    page: { items: T[]; nextAfter: string | null },
+    params: Parameters<RemoteDeviceOperations["list"]>[0],
+  ) {
+    const limit = params?.limit ?? 50;
+    const locations = this.locations.views().filter((item) => item.id > (params?.after ?? ""));
+    const sorted = [...page.items, ...locations].sort((a, b) =>
+      a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
+    );
+    const items = sorted.slice(0, limit);
+    return {
+      items,
+      nextAfter: sorted.length > limit || page.nextAfter ? (items.at(-1)?.id ?? null) : null,
+    };
   }
   rename(id: string, name: string) {
     return this.mutate(() => this.deviceOperations.rename(id, name));
@@ -680,6 +705,14 @@ export class RemoteService {
   revoke(id: string, removeAnyway = false) {
     return this.mutate(async () => {
       const result = await this.deviceOperations.revoke(id, removeAnyway);
+      const settings = this.r.settings.get();
+      if (this.awake === "requested" && !this.shouldKeepAwake(settings)) {
+        await this.applyPower(settings).catch(() => {
+          // The bounded lease still expires if the host stops answering.
+          this.awake = "unsupported";
+          this.r.ctx.logger.warn(JSON.stringify({ module: "remote", event: "power_failed" }));
+        });
+      }
       this.refreshAuthorizations();
       this.changed();
       return result;
@@ -758,6 +791,7 @@ export class RemoteService {
   async stop() {
     this.stopping = true;
     // First, before the power release round trip: the process may be gone soon after.
+    const locations = this.locations.stop();
     await this.connections.leave(LEAVE_WAIT_MS);
     clearInterval(this.authorizationTimer);
     this.offWake?.();
@@ -767,6 +801,7 @@ export class RemoteService {
     this.lifetime.abort();
     this.r.disposeStun();
     await this.wakeRecovery;
+    await locations;
     await this.disconnect();
     await this.tail;
     // A cancelled in-flight runner pairing can hand back its drain owner after disconnect.

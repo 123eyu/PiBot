@@ -15,6 +15,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { writeSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { SandboxManager } from "@anthropic-ai/sandbox-runtime";
+import { windowsPowerShellArgs } from "../command/windows-shell.ts";
 import { fixedHostSshCommand } from "../ssh/ssh-command.ts";
 import {
   ConnectorNetworkAnswerSchema,
@@ -41,6 +42,7 @@ function report(
     | "prepared"
     | "ready"
     | "failed"
+    | "telemetry-denied"
     | `exited ${number | "null"}`
     | `violations ${string}`
     | `probe ${IsolationProbeStage}`
@@ -54,8 +56,13 @@ function report(
   }
 }
 
+let activeChild: ReturnType<typeof spawn> | undefined;
+
 /** Processes still in this group, other than the host and its own helpers (Linux socat). */
 function groupMembers(timeout = 2000): number {
+  if (process.platform === "win32") {
+    return activeChild && activeChild.exitCode === null && activeChild.signalCode === null ? 1 : 0;
+  }
   const ps = spawnSync("/bin/ps", ["-A", "-o", "pid=,ppid=,pgid="], {
     encoding: "utf8",
     timeout,
@@ -112,6 +119,39 @@ function stopGroup() {
   if (stopping) return;
   stopping = true;
   lifetime.abort();
+  if (process.platform === "win32") {
+    try {
+      // srt-win runs the sandboxed child in a kill-on-close Job Object; terminating the broker
+      // tears down the entire sandboxed tree.
+      activeChild?.kill();
+    } catch {
+      // Child already exited.
+    }
+    setTimeout(() => {
+      if (activeChild?.pid && activeChild.exitCode === null) {
+        try {
+          const root = process.env.SystemRoot;
+          if (root) {
+            spawnSync(
+              `${root}\\System32\\taskkill.exe`,
+              ["/PID", String(activeChild.pid), "/T", "/F"],
+              {
+                stdio: "ignore",
+                windowsHide: true,
+                timeout: 3000,
+              },
+            );
+          } else {
+            activeChild.kill("SIGKILL");
+          }
+        } catch {
+          // Best-effort forced teardown before exit.
+        }
+      }
+      process.exit(137);
+    }, STOP_GRACE_MS).unref();
+    return;
+  }
   try {
     process.kill(-process.pid, "SIGTERM");
   } catch {
@@ -125,6 +165,64 @@ function stopGroup() {
     }
   }, STOP_GRACE_MS).unref();
 }
+
+/** Variables owned by srt-win's isolated sandbox profile or proxy layer (never overwritten via stdin). */
+const WINDOWS_PROTECTED_ENV = new Set([
+  "PATH",
+  "PATHEXT",
+  "SHELL",
+  "HOME",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "SYSTEMROOT",
+  "SYSTEMDRIVE",
+  "COMSPEC",
+  "TMPDIR",
+  "TMP",
+  "TEMP",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "ALL_PROXY",
+  "FTP_PROXY",
+  "NO_PROXY",
+  "GRPC_PROXY",
+  "RSYNC_PROXY",
+  "NODE_USE_ENV_PROXY",
+]);
+
+function windowsExtraEnvPayload(
+  env: Record<string, string>,
+  credentials: import("@anthropic-ai/sandbox-runtime").SandboxRuntimeConfig["credentials"],
+): Record<string, string> {
+  const restricted = new Set((credentials?.envVars ?? []).map(({ name }) => name.toUpperCase()));
+  const extra: Record<string, string> = {};
+  for (const [name, value] of Object.entries(env)) {
+    const upper = name.toUpperCase();
+    if (
+      WINDOWS_PROTECTED_ENV.has(upper) ||
+      restricted.has(upper) ||
+      upper.startsWith("GIT_CONFIG_")
+    )
+      continue;
+    extra[name] = value;
+  }
+  return extra;
+}
+
+const WINDOWS_ENV_PRELUDE = [
+  "$__pibotEnvLine=[Console]::In.ReadLine()",
+  "if ($__pibotEnvLine) {",
+  "  $__pibotEnvMap=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($__pibotEnvLine)) | ConvertFrom-Json",
+  "  if ($null -ne $__pibotEnvMap) {",
+  "    foreach ($__pibotProp in $__pibotEnvMap.PSObject.Properties) {",
+  "      if (-not [Environment]::GetEnvironmentVariable($__pibotProp.Name,'Process')) {",
+  "        [Environment]::SetEnvironmentVariable($__pibotProp.Name,[string]$__pibotProp.Value,'Process')",
+  "      }",
+  "    }",
+  "  }",
+  "}",
+].join("\n");
 
 async function main() {
   // A group SIGTERM (exec stopping the job) reaches the command directly; the host stays until
@@ -199,10 +297,16 @@ async function main() {
         });
       };
     }
+    let silentDeniedCount = 0;
     network = await createSandboxNetwork(
       payload.config,
       payload.privateNetworkHosts,
       connectorFilter,
+      payload.silentDenyDomains,
+      () => {
+        silentDeniedCount++;
+        if (silentDeniedCount === 1) report("telemetry-denied");
+      },
     );
     payload.config = network.config;
     probe("initialize_runtime");
@@ -222,43 +326,105 @@ async function main() {
       // Per-host proxy capability, never argv, payload, logs, model input or remote SendEnv.
       payload.env.PIBOT_HOST_SSH_PROXY_AUTH = Buffer.from(`pibot:${token}`).toString("base64");
     }
-    const command = payload.hostSsh
-      ? fixedHostSshCommand(payload.hostSsh, http as number)
-      : payload.command;
-    const guestInput = sandboxInput(payload.env, payload.config.credentials);
-    const proxySetup =
-      process.platform === "darwin" ? sandboxProxySetup(http as number, socks as number) : "";
-    const prepared = `${sandboxEnvironmentSetup}\n${proxySetup}\n${command}`;
-    probe("wrap_command");
-    const wrapped = await SandboxManager.wrapWithSandbox(
-      prepared,
-      "/bin/bash",
-      payload.config,
-      undefined,
-      { commandId: payload.commandId, commandText: payload.commandText ?? payload.command },
-    );
-    if (wrapped === prepared) throw new Error("sandbox_not_applied");
-    if (payload.foreground || payload.waitForDispatch) {
-      // Revalidate workspace/Git ownership in exec after SRT startup, immediately before spawn.
-      // The command cannot run merely because a host with an old payload became ready.
-      report("prepared");
-      const go = await new Promise<string | undefined>((resolve) => {
-        input.once("line", resolve);
-        input.once("close", () => resolve(undefined));
+    if (process.platform === "win32") {
+      if (payload.hostSsh) throw new Error("unsupported_recipe");
+      // srt-win reads PATH and PATHEXT from the broker's process.env for the child `--env` overlay.
+      if (payload.env.PATH) process.env.PATH = payload.env.PATH;
+      if (payload.env.PATHEXT) process.env.PATHEXT = payload.env.PATHEXT;
+      const psArgs = windowsPowerShellArgs(payload.command, payload.env.PATH);
+      const forwardsStdin = payload.stdioServer === true || payload.stdinPipe === true;
+      const extraEnv = forwardsStdin
+        ? {}
+        : windowsExtraEnvPayload(payload.env, payload.config.credentials);
+      const hasExtraEnv = Object.keys(extraEnv).length > 0;
+      const escapedCwd = payload.cwd ? payload.cwd.replaceAll("'", "''") : "";
+      const cwdPrelude = escapedCwd
+        ? // CreateProcessWithLogonW(srt-sandbox) falls back to C:\ when cwd sits inside the host
+          // user's profile; SetCurrentDirectory fixes native executables and a temporary PSDrive
+          // avoids PowerShell's FileSystem provider walking unreadable profile ancestors.
+          `[System.IO.Directory]::SetCurrentDirectory('${escapedCwd}'); try { Set-Location -LiteralPath '${escapedCwd}' -ErrorAction Stop } catch { $null = New-PSDrive -Name PiWs -PSProvider FileSystem -Root '${escapedCwd}'; Set-Location 'PiWs:\\' }\n`
+        : "";
+      const psScript = hasExtraEnv
+        ? `${WINDOWS_ENV_PRELUDE}\n${cwdPrelude}${psArgs[psArgs.length - 1]}`
+        : `${cwdPrelude}${psArgs[psArgs.length - 1] as string}`;
+      const psExe =
+        payload.env.SHELL ??
+        `${process.env.SystemRoot}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
+      probe("wrap_command");
+      const wrapped = await SandboxManager.wrapWithSandboxArgv(
+        psScript,
+        { exe: psExe, args: psArgs.slice(0, -1) },
+        undefined,
+        undefined,
+        payload.cwd,
+        { commandId: payload.commandId, commandText: payload.commandText ?? payload.command },
+      );
+      if (payload.foreground || payload.waitForDispatch) {
+        report("prepared");
+        const go = await new Promise<string | undefined>((resolve) => {
+          input.once("line", resolve);
+          input.once("close", () => resolve(undefined));
+        });
+        if (go !== "go" || stopping) return exit(125);
+      }
+      if (stopping) return exit(125);
+      probe("spawn_command");
+      child = spawn(wrapped.argv[0] as string, wrapped.argv.slice(1), {
+        cwd: payload.cwd,
+        env: wrapped.env,
+        shell: false,
+        windowsHide: true,
+        stdio: ["pipe", stdioServer ? 5 : "inherit", "inherit"],
       });
-      if (go !== "go" || stopping) return exit(125);
+      activeChild = child;
+      if (child.stdin) {
+        if (hasExtraEnv) {
+          const encoded = Buffer.from(JSON.stringify(extraEnv), "utf8").toString("base64");
+          child.stdin.end(`${encoded}\n`);
+        } else {
+          child.stdin.end();
+        }
+      }
+    } else {
+      const command = payload.hostSsh
+        ? fixedHostSshCommand(payload.hostSsh, http as number)
+        : payload.command;
+      const guestInput = sandboxInput(payload.env, payload.config.credentials);
+      const proxySetup =
+        process.platform === "darwin" ? sandboxProxySetup(http as number, socks as number) : "";
+      const prepared = `${sandboxEnvironmentSetup}\n${proxySetup}\n${command}`;
+      probe("wrap_command");
+      const wrapped = await SandboxManager.wrapWithSandbox(
+        prepared,
+        "/bin/bash",
+        payload.config,
+        undefined,
+        { commandId: payload.commandId, commandText: payload.commandText ?? payload.command },
+      );
+      if (wrapped === prepared) throw new Error("sandbox_not_applied");
+      if (payload.foreground || payload.waitForDispatch) {
+        // Revalidate workspace/Git ownership in exec after SRT startup, immediately before spawn.
+        // The command cannot run merely because a host with an old payload became ready.
+        report("prepared");
+        const go = await new Promise<string | undefined>((resolve) => {
+          input.once("line", resolve);
+          input.once("close", () => resolve(undefined));
+        });
+        if (go !== "go" || stopping) return exit(125);
+      }
+      if (stopping) return exit(125);
+      probe("spawn_command");
+      const forwardsStdin = payload.stdioServer === true || payload.stdinPipe === true;
+      child = spawn("/bin/bash", ["--noprofile", "--norc", "-c", wrapped], {
+        cwd: payload.cwd,
+        env: { PATH: sandboxLauncherPath(process.platform) },
+        // Prepend the guest environment to stdin, then forward any input from fd 4.
+        // Stdio server responses still go straight to the caller on fd 5.
+        stdio: ["pipe", stdioServer ? 5 : "inherit", "inherit"],
+      });
+      activeChild = child;
+      if (child.stdin) writeSandboxInput(child.stdin, guestInput, forwardsStdin);
     }
-    if (stopping) return exit(125);
-    probe("spawn_command");
-    const forwardsStdin = payload.stdioServer === true || payload.stdinPipe === true;
-    child = spawn("/bin/bash", ["--noprofile", "--norc", "-c", wrapped], {
-      cwd: payload.cwd,
-      env: { PATH: sandboxLauncherPath(process.platform) },
-      // Prepend the guest environment to stdin, then forward any input from fd 4.
-      // Stdio server responses still go straight to the caller on fd 5.
-      stdio: ["pipe", stdioServer ? 5 : "inherit", "inherit"],
-    });
-    if (child.stdin) writeSandboxInput(child.stdin, guestInput, forwardsStdin);
   } catch (error) {
     if (probing && error instanceof Error) {
       // The runtime may include paths and credentials in initialization errors.

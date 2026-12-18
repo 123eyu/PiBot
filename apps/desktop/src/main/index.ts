@@ -9,6 +9,7 @@ import { bundleIdentity, pruneCompileCache } from "../shared/bundle-identity.ts"
 import { guardConsoleStreams } from "../shared/console-guard.ts";
 import { captureIslandOpens } from "./island/island-open-inbox.ts";
 import { hasPriorPreNotarizedData } from "./updates/mac-signing-probe.ts";
+import { backgroundOzonePlatform } from "./window/linux-background-display.ts";
 import { linuxPasswordStore } from "./window/linux-password-store.ts";
 import { captureProviderLinks } from "./window/provider-link-inbox.ts";
 
@@ -35,12 +36,20 @@ app.on("web-contents-created", (_event, contents) => {
 });
 const entryAtMs = Math.round(performance.now());
 const { PIBOT_DATA_DIR_DISPLAY_PATH: inheritedDataDirDisplayPath, ...entryEnv } = process.env;
-if (process.platform === "win32" && app.isPackaged) {
+const macTestRun =
+  process.platform === "darwin"
+    ? process.argv.find((arg) => /^--pibot-test-run=[a-f0-9-]{36}$/.test(arg))
+    : undefined;
+let ownedTestRun: string | undefined;
+if (app.isPackaged && (process.platform === "win32" || macTestRun)) {
   try {
     const metadata = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8")) as {
       pibotBuildMode?: unknown;
     };
-    if (metadata.pibotBuildMode === "test") entryEnv.PIBOT_TEST_PACKAGE = "1";
+    if (metadata.pibotBuildMode === "test") {
+      if (process.platform === "win32") entryEnv.PIBOT_TEST_PACKAGE = "1";
+      else ownedTestRun = macTestRun;
+    }
   } catch {
     // An ordinary development bundle may not contain packaging metadata.
   }
@@ -92,11 +101,25 @@ if (process.argv.includes("--sandbox-doctor")) {
 } else {
   if (process.platform === "darwin") {
     if (background) app.commandLine.appendSwitch("disable-gpu-compositing");
-    else app.setActivationPolicy("regular");
+    else {
+      app.setActivationPolicy("regular");
+      // Only the background owner uses safeStorage; keep the GUI process's Chromium network/profile
+      // out of the macOS Keychain when there is no secret to read or write.
+      if (!embedded) app.commandLine.appendSwitch("use-mock-keychain");
+    }
   }
-  const passwordStore =
-    process.platform === "linux" ? linuxPasswordStore(originalEnv, process.argv) : undefined;
-  if (passwordStore) app.commandLine.appendSwitch("password-store", passwordStore);
+  if (process.platform === "linux") {
+    // Only the background owner calls safeStorage; give the GUI process "basic" so Chromium's
+    // persistent profile never prompts GNOME Keyring / KWallet before any secret is stored.
+    const passwordStore =
+      background || embedded ? linuxPasswordStore(originalEnv, process.argv) : "basic";
+    if (passwordStore) app.commandLine.appendSwitch("password-store", passwordStore);
+  }
+  const ozone =
+    process.platform === "linux" && background
+      ? backgroundOzonePlatform(originalEnv, process.argv)
+      : undefined;
+  if (ozone) app.commandLine.appendSwitch("ozone-platform", ozone);
   if (background && embedded) app.exit(1);
   else {
     const requested = resolveDataDir({
@@ -148,10 +171,11 @@ if (process.argv.includes("--sandbox-doctor")) {
         !background && !embedded && process.platform === "win32"
           ? captureIslandOpens(process.argv, lifetime.signal)
           : undefined;
-      const quitGui = () => app.quit();
-      if (!background && !embedded) process.on("SIGTERM", quitGui);
+      const quit = () => app.quit();
+      // The replay harness may need to drain a detached owner after the window has gone.
+      if (!embedded && (!background || ownedTestRun)) process.on("SIGTERM", quit);
       app.once("will-quit", () => {
-        process.off("SIGTERM", quitGui);
+        process.off("SIGTERM", quit);
         lifetime.abort();
         prelaunch?.dispose();
       });
@@ -193,6 +217,7 @@ if (process.argv.includes("--sandbox-doctor")) {
                     ...(dev ? [app.getAppPath()] : []),
                     "--pibot-background",
                     "--pibot-from-gui",
+                    ...(ownedTestRun ? [ownedTestRun] : []),
                     ...process.argv.filter((arg) => arg.startsWith("--password-store=")),
                   ],
                 },

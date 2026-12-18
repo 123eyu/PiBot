@@ -50,7 +50,13 @@ export function outsideChangeNote(paths: readonly string[], language: "zh" | "en
 /** Refusals the person made on a card, as opposed to Pi Bot's own rules. */
 const PERSON_DECLINED = new Set(["denied", "declined", "permission_never", "user_stopped"]);
 /** Limits nobody can lift from a card: protected places, privilege escalation. */
-const HARD_LIMIT = /protected|privilege_escalation|cloud_metadata|pibot_local_service/;
+export function isAgentHardRefusal(reason: string) {
+  return (
+    reason === "outside_sandbox_strict" ||
+    reason === "agent_isolation_required" ||
+    /protected|privilege_escalation|cloud_metadata|pibot_local_service/.test(reason)
+  );
+}
 
 /**
  * A request of the agent's that was refused without Pi Bot doing it instead. Fixed words by kind
@@ -64,7 +70,12 @@ export function requestRefusedNote(reason: string, language: "zh" | "en") {
     return language === "zh"
       ? "[Pi Bot] 你刚才的请求没有执行：Pi Bot 没能检查它，所以没有放行。这不是安全规则拒绝，也不说明那个文件或文件夹不能用。可以换一条更短、更直接的命令或单独的读写步骤再试一次；仍然不行就告诉用户 Pi Bot 没能检查这一步。"
       : "[Pi Bot] Your last request was not carried out: Pi Bot could not check it, so it was not allowed. This is not a safety-rule refusal and does not mean that file or folder is off limits. You may try once more with a shorter, more direct command or a separate read or write step; if that also fails, tell the user Pi Bot could not check this step.";
-  const kind = PERSON_DECLINED.has(reason) ? "person" : HARD_LIMIT.test(reason) ? "hard" : "rule";
+  if (reason === "outside_sandbox_strict")
+    return language === "zh"
+      ? "[Pi Bot] 严格安全隔离阻止了这一步。请换一个做法。"
+      : "[Pi Bot] Strict isolation blocks this step. Use another approach.";
+  const hardRefusal = isAgentHardRefusal(reason);
+  const kind = PERSON_DECLINED.has(reason) ? "person" : hardRefusal ? "hard" : "rule";
   const why = {
     person: ["用户在 Pi Bot 里拒绝了这个请求", "the user declined it in Pi Bot"],
     hard: [

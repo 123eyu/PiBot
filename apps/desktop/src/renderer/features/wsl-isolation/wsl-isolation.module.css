@@ -1,0 +1,177 @@
+.notice {
+  margin: 8px 14px 4px;
+}
+
+.compactBanner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--radius-row);
+  background: var(--warnBg);
+  border: 1px solid var(--b2);
+  color: var(--text);
+  font-size: var(--font-size-secondary);
+}
+
+.compactIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--warn);
+}
+
+.compactCopy {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.compactTitle {
+  flex: none;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.compactReason {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text2);
+}
+
+.compactProblem {
+  flex: none;
+  color: var(--danger);
+}
+
+.compactActions {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+}
+
+.compactButton {
+  padding-block: 4px;
+  padding-inline: 10px;
+  font-size: var(--font-size-small);
+}
+
+.settings {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cardBody {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.cardBody > p {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.secondaryNote {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+
+.helpRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.helpLink {
+  padding-inline: 0;
+  color: var(--accent);
+}
+
+.current {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0;
+}
+
+.current > dt {
+  flex: none;
+  color: var(--text2);
+}
+
+.current > dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.checks {
+  margin: 0;
+  padding-inline-start: 18px;
+  color: var(--danger);
+}
+
+.details {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+
+.details > summary {
+  cursor: pointer;
+  color: var(--text2);
+  font-weight: 500;
+}
+
+.details > p {
+  margin: 6px 0 0;
+  line-height: 1.5;
+  color: var(--text2);
+}
+
+.ways {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-row);
+  background: var(--bg2);
+  border: 1px solid var(--b2);
+}
+
+.waysTitle {
+  margin: 0;
+  font-weight: 500;
+  color: var(--text);
+  font-size: var(--font-size-secondary);
+}
+
+.waysList {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: grid;
+  gap: 6px;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+  line-height: 1.5;
+}
+
+.nativeProblem {
+  margin: 0;
+  line-height: 1.5;
+  color: var(--danger);
+  font-size: var(--font-size-secondary);
+}

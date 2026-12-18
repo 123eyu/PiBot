@@ -87,6 +87,40 @@ describe("Keenable search provider", () => {
     });
   });
 
+  it("sends an optional objective only when it is not blank, trimmed and capped", async () => {
+    const http = vi.fn(async (_input: Parameters<typeof searchJson>[0]) => ({ results: [] }));
+    const search = service(http as unknown as typeof searchJson);
+    await search.set({ provider: "keenable", apiKey: KEY });
+    search.disclose("keenable");
+    const signal = new AbortController().signal;
+    const bodies = async (objective?: string) => {
+      http.mockClear();
+      await search.query("q", 3, signal, undefined, undefined, objective);
+      return JSON.parse(http.mock.calls[0]?.[0].body ?? "{}");
+    };
+    const plain = await bodies();
+    expect(plain).toEqual({ query: "q", max_results: 3, snippet_max_length: 1000 });
+    expect(await bodies("   \n ")).toEqual(plain);
+    expect((await bodies("  find the 2026 deadline \n")).objective).toBe("find the 2026 deadline");
+    expect((await bodies("é".repeat(1500))).objective).toHaveLength(1000);
+  });
+
+  it("never sends the objective to another provider", async () => {
+    for (const provider of ["tavily", "brave", "you"] as const) {
+      const http = vi.fn(async () => ({ results: [], web: { results: [] } }));
+      const search = service(http as unknown as typeof searchJson);
+      await search.set({ provider, apiKey: KEY });
+      search.disclose(provider);
+      const signal = new AbortController().signal;
+      await search.query("q", 3, signal);
+      const without = JSON.stringify(http.mock.calls[0]);
+      http.mockClear();
+      await search.query("q", 3, signal, undefined, undefined, "SECRET-OBJECTIVE");
+      expect(JSON.stringify(http.mock.calls[0])).toBe(without);
+      expect(without).not.toContain("objective");
+    }
+  });
+
   it("does not send the Keenable header to other providers", async () => {
     const http = vi.fn(async () => ({ results: [] }));
     const search = service(http as unknown as typeof searchJson);

@@ -83,6 +83,14 @@ export const SENSITIVE_PATHS = {
     "Library/Application Support/Firefox",
     "Library/Application Support/Microsoft Edge",
     "Library/Application Support/Arc",
+    // Mail and chat stores. Other people wrote them, and they hold login codes.
+    "Library/Mail",
+    "Library/Messages",
+    "Library/Application Support/Signal",
+    "Library/Application Support/Telegram Desktop",
+    "Library/Group Containers/6N38VWS5BX.ru.keepcoder.Telegram",
+    "Library/Group Containers/group.net.whatsapp.WhatsApp.shared",
+    "Library/Group Containers/UBF8T346G9.Office/Outlook",
   ],
   linux: [
     ...common,
@@ -104,6 +112,10 @@ export const SENSITIVE_PATHS = {
     ".var/app/com.google.Chrome",
     ".var/app/com.brave.Browser",
     ".var/app/org.chromium.Chromium",
+    ".local/share/evolution",
+    ".local/share/geary",
+    ".config/Signal",
+    ".local/share/TelegramDesktop",
   ],
   win32: [
     ...common,
@@ -119,6 +131,10 @@ export const SENSITIVE_PATHS = {
     "AppData/Local/BraveSoftware",
     "AppData/Local/Vivaldi",
     "AppData/Roaming/Thunderbird",
+    "AppData/Local/Microsoft/Outlook",
+    "AppData/Local/Packages/microsoft.windowscommunicationsapps_8wekyb3d8bbwe",
+    "AppData/Roaming/Signal",
+    "AppData/Roaming/Telegram Desktop/tdata",
   ],
 } as const;
 

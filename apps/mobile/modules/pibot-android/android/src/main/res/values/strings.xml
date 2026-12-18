@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pibot_accessibility_description">First turn on “Let Bots operate this phone” in Pi Bot, then this switch; the other way round it turns itself off again. Bots on your paired computer can then read the screen and tap, type, swipe and open apps. Banking, wallet and password apps are blocked on the phone; you can stop at any time.</string>
+    <string name="pibot_screen_capture_title">Pi Bot screen capture active</string>
+    <string name="pibot_screen_capture_body">Optional screenshots for approval cards when Bots operate this phone. Tap Stop to revoke.</string>
+    <string name="pibot_stop_label">Stop</string>
+</resources>

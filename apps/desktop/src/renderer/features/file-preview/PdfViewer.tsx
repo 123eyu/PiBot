@@ -68,7 +68,7 @@ export default function PdfViewer(props: ViewerProps) {
       void task?.destroy();
     };
   }, [props.result.data, props.result.revision]);
-  const { page, zoom } = props.file.reading;
+  const { page, zoom, fitWidth } = props.file.reading;
   useEffect(() => {
     if (!pdf || !canvas.current) return;
     let closed = false,
@@ -79,7 +79,7 @@ export default function PdfViewer(props: ViewerProps) {
       .then(async (item) => {
         if (closed) return;
         const base = item.getViewport({ scale: 1 }),
-          scale = Math.min(3, ((width - 32) / base.width) * zoom),
+          scale = Math.min(3, (fitWidth === false ? 1 : (width - 32) / base.width) * zoom),
           viewport = item.getViewport({ scale });
         if (viewport.width * viewport.height > 16_000_000) throw Error("canvas_limit");
         surface.width = Math.ceil(viewport.width);
@@ -100,7 +100,7 @@ export default function PdfViewer(props: ViewerProps) {
       render?.cancel();
       surface.width = surface.height = 0;
     };
-  }, [pdf, page, zoom, width]);
+  }, [pdf, page, zoom, width, fitWidth]);
   return (
     <div
       ref={host}

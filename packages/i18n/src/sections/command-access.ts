@@ -18,7 +18,11 @@ export const commandAccessZh = {
     "本次 Docker 客户端未隔离，仅通过专用通道直接执行 Docker，不执行宿主 Shell",
   "paths.importNote":
     "普通命令、后台命令、Docker 和自动检查共用命令搜索路径。仅导入路径，不导入密钥或其他环境变量，不授予目录写权限。包管理器要求的版本需事先准备好，检查时不会自动安装。",
-  "paths.process": "读取应用启动路径",
+  "paths.automatic.one": "自动使用的 {count} 个目录",
+  "paths.automatic": "自动使用的 {count} 个目录",
+  "paths.view": "查看",
+  "paths.extra": "额外目录",
+  "paths.extraHint": "只有工具装在这些目录以外时才需要填，每行一个。",
   "paths.terminal": "从终端环境导入…",
   "paths.shellWarning":
     "读取将启动登录交互 Shell，在命令沙箱外执行你的 Shell 初始化文件（如 .zshrc），其中的脚本可能产生副作用。仅返回 PATH，不返回其他环境变量；5 秒超时。确认后才执行。",
@@ -26,7 +30,6 @@ export const commandAccessZh = {
   "paths.loading": "正在读取命令路径…",
   "paths.error": "读取失败或超时。可手动添加工具所在目录；不会因此放宽沙箱权限。",
   "paths.sourceTerminal": "来源：终端 Shell {shell}。请检查以下目录，确认后才保存。",
-  "paths.sourceProcess": "来源：应用启动环境。请检查以下目录，确认后才保存。",
   "paths.apply": "确认导入路径",
   "paths.tooMany": "合并后的路径超过 200 项，请先移除不需要的目录。",
   "ssh.title": "SSH 主机",
@@ -83,7 +86,11 @@ export const commandAccessEn: Record<keyof typeof commandAccessZh, string> = {
     "This Docker client is not isolated; the dedicated channel runs Docker directly, not a host shell",
   "paths.importNote":
     "Commands, background commands, Docker and auto-checks share command search paths. Only paths are imported, not secrets or other environment variables; no write access is granted. Prepare the required package-manager version in advance; checks do not install it automatically.",
-  "paths.process": "Read app launch paths",
+  "paths.automatic.one": "{count} directory used automatically",
+  "paths.automatic": "{count} directories used automatically",
+  "paths.view": "View",
+  "paths.extra": "Extra directories",
+  "paths.extraHint": "Only add directories for tools installed elsewhere, one per line.",
   "paths.terminal": "Import from terminal environment…",
   "paths.shellWarning":
     "This starts a login interactive shell and executes your initialization files (such as .zshrc) outside the command sandbox. Those scripts may have side effects. Only PATH is returned, not other environment variables; the timeout is 5 seconds. Nothing executes before confirmation.",
@@ -92,7 +99,6 @@ export const commandAccessEn: Record<keyof typeof commandAccessZh, string> = {
   "paths.error":
     "Discovery failed or timed out. You can add tool directories manually; sandbox permissions will not be widened.",
   "paths.sourceTerminal": "Source: terminal shell {shell}. Review these directories before saving.",
-  "paths.sourceProcess": "Source: app launch environment. Review these directories before saving.",
   "paths.apply": "Confirm path import",
   "paths.tooMany": "The merged list exceeds 200 paths. Remove unnecessary entries first.",
   "ssh.title": "SSH hosts",

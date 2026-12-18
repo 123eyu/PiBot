@@ -14,6 +14,7 @@ import {
 } from "../../ui/controls.tsx";
 import { NavBar, OfflineBanner } from "../../ui/headers.tsx";
 import { SettingRow } from "../../ui/rows.tsx";
+import { AddRunnerRow } from "./AddRunnerRow.tsx";
 import { HostBrowserSection } from "./HostBrowserSection.tsx";
 
 /** Devices › This host (resident hosts only): status, models/keys, external agents, and limits. */
@@ -123,6 +124,8 @@ export function ResidentHostScreen() {
             hint={t("hostAgentsHint")}
             onPress={() => router.push("/host-agents")}
           />
+          <Separator />
+          <AddRunnerRow />
         </ListCard>
 
         {resident.browser && <HostBrowserSection status={resident.browser} />}

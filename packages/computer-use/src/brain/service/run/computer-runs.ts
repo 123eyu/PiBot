@@ -11,7 +11,13 @@ import {
   RpcError,
   sameAppId,
 } from "@pibot/computer-use-contract/full";
-import { AppBlocklistRepo, BotsRepo, SettingsRepo } from "@pibot/storage";
+import {
+  AppBlocklistRepo,
+  BotsRepo,
+  ComputerSettingsRepo,
+  ConversationsRepo,
+  SettingsRepo,
+} from "@pibot/storage";
 
 import type { ComputerContext } from "../../context.ts";
 import { delay, ForegroundLock } from "../grants/computer-foreground.ts";
@@ -23,6 +29,8 @@ import { ComputerGuardSync } from "../grants/computer-guard-sync.ts";
 const FOREGROUND_LEASE_MS = 20_000;
 const IDLE_SECONDS = 3;
 const ACTIVITY_POLL_MS = 250;
+// Brief green "done" banner on the Live Island after a computer-use run finishes cleanly.
+const DONE_BANNER_MS = 3_000;
 
 /** Per-window bring-to-front recovery state shared within one run to avoid duplicate cards. */
 export interface VisibilityRecoveryState {
@@ -45,15 +53,27 @@ export interface ComputerRun {
   stoppedByUser: boolean;
   paused: boolean;
   pausedBy: "activity" | "locked" | null;
+  pausedAt: number | null;
   app: ComputerApp | null;
   step: string | null;
   stepCount: number;
   foreground: ComputerForeground | null;
   visibility: Map<string, VisibilityRecoveryState>;
+  /** Apps for which the user chose "don't ask again in this app" during this run. */
+  skipAskApps: Set<string>;
   confirm?: {
     requestId: string;
     action: string;
-    settle(allow: boolean, actor?: "user" | "automatic", fromDesktop?: boolean): void;
+    appId: string;
+    appName: string;
+    expiresAt: string;
+    canSkipFutureAsk: boolean;
+    settle(
+      allow: boolean,
+      actor?: "user" | "automatic",
+      fromDesktop?: boolean,
+      skipFutureAsk?: boolean,
+    ): void;
   };
   resume: Set<() => void>;
   userActive: boolean;
@@ -77,6 +97,10 @@ const clean = (value: string, max: number, fallback: string) =>
  */
 export class ComputerRuns {
   readonly map = new Map<string, ComputerRun>();
+  private readonly doneBanners = new Map<
+    string,
+    { entry: ComputerGuardEntry; timer: ReturnType<typeof setTimeout> }
+  >();
   readonly lock = new ForegroundLock(FOREGROUND_LEASE_MS, () => this.changedAll());
   readonly guard: ComputerGuardSync;
 
@@ -88,7 +112,11 @@ export class ComputerRuns {
       host: () => local.deps.host.computerGuard,
       // The indicator is app chrome: it follows the interface language setting, not the
       // language the user happened to write this run's message in.
-      snapshot: () => ({ language: this.language(), entries: this.entries() }),
+      snapshot: () => ({
+        language: this.language(),
+        entries: this.entries(),
+        stopKey: new ComputerSettingsRepo(local.deps.db).get().stopKey,
+      }),
       onAction: (action) => this.onAction(action),
       logger: local.deps.logger,
       shutdown: local.shutdown.signal,
@@ -114,11 +142,13 @@ export class ComputerRuns {
         stoppedByUser: false,
         paused: false,
         pausedBy: null,
+        pausedAt: null,
         app: null,
         step: null,
         stepCount: 0,
         foreground: null,
         visibility: new Map(),
+        skipAskApps: new Set(),
         resume: new Set(),
         userActive: false,
         screenLocked: false,
@@ -168,6 +198,8 @@ export class ComputerRuns {
     for (const run of this.ofBot(botId)) {
       if (!this.valid(run)) continue;
       run.paused = paused;
+      if (paused) run.pausedAt ??= Date.now();
+      else if (!run.pausedBy) run.pausedAt = null;
       if (!paused) for (const resume of [...run.resume]) resume();
       this.changed(run);
     }
@@ -227,7 +259,8 @@ export class ComputerRuns {
       // Confirmation/idle waits can outlast the between-step lease without certifying drain.
       this.lock.pin(run.runId);
       let confirmedOnDesktop = false;
-      if (step.visibilityReason || (grant.row.foregroundAsk && !held)) {
+      const appSkipped = !step.visibilityReason && run.skipAskApps.has(app.id.toLowerCase());
+      if (step.visibilityReason || (grant.row.foregroundAsk && !held && !appSkipped)) {
         if (!step.visibilityReason && this.local.isYolo(context)) {
           if (!(await this.allowForegroundYolo(run, signal))) {
             return finish("skip");
@@ -235,7 +268,14 @@ export class ComputerRuns {
           this.auditForegroundYolo(run);
         } else {
           request.status = "asking";
-          const confirmed = await this.confirm(run, request.requestId, action, signal);
+          const confirmed = await this.confirm(
+            run,
+            request.requestId,
+            action,
+            app,
+            !step.visibilityReason,
+            signal,
+          );
           if (!confirmed.allow) {
             return finish(confirmed.timedOut ? "timeout" : "skip");
           }
@@ -258,10 +298,15 @@ export class ComputerRuns {
     }
   }
 
-  foregroundResolve(requestId: string, allow: boolean, fromDesktop = true): void {
+  foregroundResolve(
+    requestId: string,
+    allow: boolean,
+    fromDesktop = true,
+    skipFutureAsk = false,
+  ): void {
     const run = [...this.map.values()].find((item) => item.confirm?.requestId === requestId);
     if (!run?.confirm) throw new RpcError(-32602, "computer_foreground_unavailable");
-    run.confirm.settle(allow, "user", fromDesktop);
+    run.confirm.settle(allow, "user", fromDesktop, skipFutureAsk);
   }
 
   /** A mode switch releases only this conversation's application confirmation, never OS consent. */
@@ -319,9 +364,14 @@ export class ComputerRuns {
     run: ComputerRun,
     requestId: string,
     action: string,
+    app: ComputerApp,
+    canSkipFutureAsk: boolean,
     signal: AbortSignal,
   ): Promise<{ allow: boolean; fromDesktop: boolean; timedOut: boolean }> {
     run.context.executionClock?.pause("computer_foreground");
+    const budget = this.waitBudget(run);
+    const expiresAt = new Date(Date.now() + budget).toISOString();
+    if (run.foreground) run.foreground.expiresAt = expiresAt;
     return new Promise((resolve, reject) => {
       const cleanup = () => {
         run.context.executionClock?.resume("computer_foreground");
@@ -334,7 +384,11 @@ export class ComputerRuns {
         allow: boolean,
         actor: "user" | "automatic" = "user",
         fromDesktop = false,
+        skipFutureAsk = false,
       ) => {
+        if (allow && skipFutureAsk && canSkipFutureAsk && actor === "user") {
+          run.skipAskApps.add(app.id.toLowerCase());
+        }
         cleanup();
         this.local.approvals.audit.append({
           botId: run.botId,
@@ -349,6 +403,7 @@ export class ComputerRuns {
               actor === "automatic" && allow && this.local.isYolo(run.context)
                 ? "yolo"
                 : (run.foreground?.visibilityReason ?? "computer_foreground"),
+            ...(allow && skipFutureAsk && canSkipFutureAsk ? { remembered: true } : {}),
             ...(run.foreground?.visibilityReason
               ? { target: auditText(run.foreground.app.id, this.local.deps.redactor) }
               : {}),
@@ -362,9 +417,17 @@ export class ComputerRuns {
         reject(signal.reason);
       };
       // Unanswered like an approval card: 10 minutes in chat, the routine's wait otherwise.
-      const timer = setTimeout(() => settle(false, "automatic"), this.waitBudget(run));
+      const timer = setTimeout(() => settle(false, "automatic"), budget);
       signal.addEventListener("abort", abort, { once: true });
-      run.confirm = { requestId, action, settle };
+      run.confirm = {
+        requestId,
+        action,
+        appId: app.id,
+        appName: clean(app.name, 200, app.id),
+        expiresAt,
+        canSkipFutureAsk,
+        settle,
+      };
       this.changed(run);
     });
   }
@@ -393,6 +456,8 @@ export class ComputerRuns {
         run.userActive = !skipIdleWait && activity.idleSeconds < IDLE_SECONDS;
         // Injected input into a locked screen lands in the login window's password field.
         run.pausedBy = activity.locked ? "locked" : run.userActive ? "activity" : null;
+        if (run.paused || run.pausedBy) run.pausedAt ??= Date.now();
+        else run.pausedAt = null;
         request.status = activity.locked
           ? "waiting_unlock"
           : run.userActive
@@ -411,7 +476,7 @@ export class ComputerRuns {
   private onAction(action: ComputerGuardAction) {
     if (action.kind === "foreground") {
       try {
-        this.foregroundResolve(action.requestId, action.allow);
+        this.foregroundResolve(action.requestId, action.allow, true, action.skipFutureAsk === true);
       } catch {
         // The step was already answered, skipped or stopped; a late click has nothing to do.
       }
@@ -483,24 +548,37 @@ export class ComputerRuns {
     this.guard.changed();
   }
 
+  private navigationOf(run: ComputerRun): ComputerGuardEntry["target"] {
+    const conversationId = run.context.conversationId;
+    if (!conversationId) return { view: "new-chat", botId: run.botId };
+    const conversation = new ConversationsRepo(this.local.deps.db).get(conversationId);
+    if (conversation?.groupId) {
+      return conversation.kind === "thread"
+        ? { view: "group", groupId: conversation.groupId, threadId: conversation.id }
+        : { view: "group", groupId: conversation.groupId };
+    }
+    return { botId: run.botId, tab: "topics", conversationId };
+  }
+
   private entries(): ComputerGuardEntry[] {
     const bots = new BotsRepo(this.local.deps.db);
-    return [...this.map.values()]
+    const active = [...this.map.values()]
       .filter(
         (run) =>
           this.valid(run) &&
           !run.context.runWorkplace?.boundary.location?.target.startsWith("runner:"),
       )
       .slice(0, 20)
-      .map((run) => {
+      .map((run): ComputerGuardEntry => {
         const grant = this.valid(run) as RunGrant;
         const bot = bots.get(run.botId);
-        const waiting = !!run.foreground && run.foreground.status !== "running" && !run.confirm;
+        const waiting = !!run.foreground && run.foreground.status !== "running";
         const activeApp = run.app ? clean(run.app.name, 200, run.app.id) : undefined;
         const grantApps = grant.apps.map((app) => clean(app.name, 200, app.id));
         const apps = activeApp
           ? [activeApp, ...grantApps.filter((name) => name !== activeApp)]
           : grantApps;
+        const paused = run.paused || !!run.pausedBy;
         return {
           botId: run.botId,
           runId: run.runId,
@@ -517,20 +595,25 @@ export class ComputerRuns {
               }
             : {}),
           apps,
-          mode:
-            run.paused || run.pausedBy
-              ? "paused"
-              : waiting
-                ? "waiting"
-                : this.lock.holds(run.runId)
-                  ? "foreground"
-                  : "background",
+          mode: paused
+            ? "paused"
+            : waiting
+              ? "waiting"
+              : this.lock.holds(run.runId)
+                ? "foreground"
+                : "background",
           pausedBy: run.paused ? "user" : run.pausedBy,
+          ...(paused && run.pausedAt ? { pausedAt: run.pausedAt } : {}),
           step: run.step,
+          stepCount: run.stepCount,
+          target: this.navigationOf(run),
           confirm: run.confirm
             ? {
                 requestId: run.confirm.requestId,
                 action: run.confirm.action,
+                appName: run.confirm.appName,
+                expiresAt: run.confirm.expiresAt,
+                canSkipFutureAsk: run.confirm.canSkipFutureAsk,
                 ...(run.foreground?.visibilityReason
                   ? {
                       visibilityReason: run.foreground.visibilityReason,
@@ -541,6 +624,11 @@ export class ComputerRuns {
             : null,
         };
       });
+    const activeBots = new Set(active.map((entry) => entry.botId));
+    const done = [...this.doneBanners.values()]
+      .map((item) => item.entry)
+      .filter((entry) => !activeBots.has(entry.botId));
+    return [...active, ...done].slice(0, 20);
   }
 
   /** Marks a run as actively stopped by the user so its final state renders the stopped notice. */
@@ -594,6 +682,50 @@ export class ComputerRuns {
   /** Revoke local authority immediately, retaining the physical lock until certified drain. */
   close(run: ComputerRun): void {
     if (run.closed) return;
+    if (
+      !run.stoppedByUser &&
+      run.hadGrant &&
+      run.stepCount > 0 &&
+      !run.context.runWorkplace?.boundary.location?.target.startsWith("runner:")
+    ) {
+      const bot = new BotsRepo(this.local.deps.db).get(run.botId);
+      const appName = run.app
+        ? clean(run.app.name, 200, run.app.id)
+        : (run.grant?.apps[0]?.name ?? "App");
+      const existing = this.doneBanners.get(run.botId);
+      if (existing) clearTimeout(existing.timer);
+      const entry: ComputerGuardEntry = {
+        botId: run.botId,
+        runId: run.runId,
+        botName: clean(bot?.name ?? "", 80, "Bot"),
+        ...colorOf(bot?.avatarColor),
+        ...(bot
+          ? {
+              avatar: {
+                shape: bot.avatarShape,
+                color: bot.avatarColor,
+                eyes: bot.avatarEyes,
+                image: bot.avatarImage ?? null,
+              },
+            }
+          : {}),
+        apps: [clean(appName, 200, "App")],
+        mode: "done",
+        pausedBy: null,
+        step: null,
+        stepCount: run.stepCount,
+        target: this.navigationOf(run),
+        confirm: null,
+      };
+      const timer = setTimeout(() => {
+        if (this.doneBanners.get(run.botId)?.entry === entry) {
+          this.doneBanners.delete(run.botId);
+          this.guard.changed();
+        }
+      }, DONE_BANNER_MS);
+      timer.unref?.();
+      this.doneBanners.set(run.botId, { entry, timer });
+    }
     run.closed = true;
     clearTimeout(run.expiry);
     this.lock.pin(run.runId);
@@ -613,6 +745,8 @@ export class ComputerRuns {
   dispose(): void {
     this.guard.dispose();
     this.lock.dispose();
+    for (const item of this.doneBanners.values()) clearTimeout(item.timer);
+    this.doneBanners.clear();
     for (const run of this.map.values()) clearTimeout(run.expiry);
   }
 }

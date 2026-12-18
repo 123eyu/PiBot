@@ -126,6 +126,11 @@ export function changesErrorKey(error: unknown): TranslationKey {
     case "changes_ref_exists":
     case "changes_busy":
     case "changes_stale":
+    case "changes_discard_checkpoint_unavailable":
+    case "changes_discard_checkpoint_volume":
+    case "changes_discard_checkpoint_file":
+    case "changes_discard_undo_expired":
+    case "changes_discard_undo_interrupted":
     case "changes_author_missing":
     case "changes_operation_in_progress":
     case "changes_isolation_unavailable":

@@ -2,7 +2,9 @@
 // with esbuild under React Native resolution (react-native → browser → module conditions), records
 // every import that resolves to a Node builtin with the chain that pulled it in, and prints the
 // size of what the phone would carry. Exit 1 when a builtin is reachable.
-// Usage: node tools/dev/portable-graph.ts <entry.ts> [--metafile out.json]
+// Usage: node tools/dev/portable-graph.ts <entry.ts> [--metafile out.json | --check]
+// --check (part of `pnpm lint`) prints only what is wrong: neither tsc nor the tests notice a Node
+// import that breaks the phone bundle.
 import { readFileSync, writeFileSync } from "node:fs";
 import { builtinModules, createRequire } from "node:module";
 import { dirname, relative, resolve } from "node:path";
@@ -98,19 +100,26 @@ for (const [file, input] of Object.entries(meta.inputs)) {
   const key = m?.[1] ?? "(workspace)";
   byPackage.set(key, (byPackage.get(key) ?? 0) + input.bytes);
 }
-console.log(
-  JSON.stringify(
-    {
-      entry: entryArg,
-      inputs: Object.keys(meta.inputs).length,
-      phoneShims: [...swapped],
-      minifiedBytes: bytes,
-      inputBytesByPackage: Object.fromEntries([...byPackage].sort((a, b) => b[1] - a[1])),
-      nodeBuiltins: hits.map((h) => ({ import: h.path, chain: chain(h.importer).slice(0, 8) })),
-      nonLiteralDynamicImports: nonLiteral,
-    },
-    null,
-    1,
-  ),
-);
+const problems = {
+  nodeBuiltins: hits.map((h) => ({ import: h.path, chain: chain(h.importer).slice(0, 8) })),
+  nonLiteralDynamicImports: nonLiteral,
+};
+if (rest[0] === "--check") {
+  if (hits.length || nonLiteral.length)
+    console.error(`${entryArg} cannot run on the phone:\n${JSON.stringify(problems, null, 1)}`);
+} else
+  console.log(
+    JSON.stringify(
+      {
+        entry: entryArg,
+        inputs: Object.keys(meta.inputs).length,
+        phoneShims: [...swapped],
+        minifiedBytes: bytes,
+        inputBytesByPackage: Object.fromEntries([...byPackage].sort((a, b) => b[1] - a[1])),
+        ...problems,
+      },
+      null,
+      1,
+    ),
+  );
 if (hits.length || nonLiteral.length) process.exitCode = 1;

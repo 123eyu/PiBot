@@ -1,5 +1,10 @@
 import { type createTranslator, policyReasonKey, type TranslationKey } from "@pibot/i18n";
-import type { Approval, PolicyStep } from "@pibot/protocol";
+import {
+  type Approval,
+  CONVERSATION_COMMAND,
+  CONVERSATION_PHONE,
+  type PolicyStep,
+} from "@pibot/protocol";
 import { auditReasonKeys } from "../audit/facts.ts";
 
 const reasonKeys: Record<string, TranslationKey> = {
@@ -42,6 +47,8 @@ const reasonKeys: Record<string, TranslationKey> = {
   pi_repair_confirm: "policy.reason.pi_repair_confirm",
   dispatch_auto_approve_offer: "policy.reason.dispatch_auto_approve_offer",
   yolo_not_covered: "policy.reason.yolo_not_covered",
+  conversation_phone: "policy.reason.conversation_phone",
+  conversation_command: "policy.reason.conversation_command",
   run_allowable: "policy.reason.run_allowable",
   acp_create_confirm: "policy.reason.acp_create_confirm",
   settings_security_confirm: "policy.reason.settings_security_confirm",
@@ -104,14 +111,34 @@ const reasonKeys: Record<string, TranslationKey> = {
   command_install_confirmation: "policy.reason.command_install_confirmation",
   command_background_confirmation: "policy.reason.command_background_confirmation",
   sandboxed_command: "policy.reason.sandboxed_command",
+  sandbox_contained: "policy.reason.sandbox_contained",
+  outside_read_offline: "policy.reason.outside_read_offline",
+  outside_file_read: "policy.reason.outside_file_read",
+  outside_read_network_confirmation: "policy.reason.outside_read_network_confirmation",
+  outside_share_confirmation: "policy.reason.outside_share_confirmation",
+  use_private_temp: "policy.reason.use_private_temp",
+  publish_command_confirmation: "policy.reason.publish_command_confirmation",
+  account_cli_read_confirmation: "policy.reason.account_cli_read_confirmation",
+  account_cli_write_confirmation: "policy.reason.account_cli_write_confirmation",
+  docker_project_confirmation: "policy.reason.docker_project_confirmation",
+  user_global_registry_confirmation: "policy.reason.user_global_registry_confirmation",
+  user_referenced: "policy.reason.user_referenced",
+  task_preflight_granted: "policy.reason.task_preflight_granted",
+  project_folder_trusted: "policy.reason.project_folder_trusted",
+  conversation_command_allowed: "policy.reason.conversation_command_allowed",
+  outside_look_only: "policy.reason.outside_look_only",
+  workplace_artifact_open: "policy.reason.workplace_artifact_open",
+  after_untrusted_content: "policy.reason.after_untrusted_content",
   privilege_escalation_denied: "policy.reason.privilege_escalation_denied",
   incomplete_analysis: "policy.reason.incomplete_analysis",
   windows_requires_approval: "policy.reason.windows_requires_approval",
   windows_ordinary_command: "policy.reason.windows_ordinary_command",
   windows_read_only: "policy.reason.windows_read_only",
   windows_file_read_confirmation: "policy.reason.windows_file_read_confirmation",
+  external_agent_unisolated: "policy.reason.external_agent_unisolated",
   windows_unisolated: "policy.reason.windows_unisolated",
   outside_sandbox_once: "policy.reason.outside_sandbox_once",
+  outside_sandbox_tls: "policy.reason.outside_sandbox_tls",
   outside_sandbox_strict: "policy.reason.outside_sandbox_strict",
   sandbox_outside_command: "policy.reason.sandbox_outside_command",
   outside_sandbox_no_block: "policy.reason.outside_sandbox_no_block",
@@ -161,6 +188,7 @@ const reasonKeys: Record<string, TranslationKey> = {
   computer_run_grant: "policy.reason.computer_run_grant",
   computer_grant_required: "policy.reason.computer_grant_required",
   computer_permission_missing: "policy.reason.computer_permission_missing",
+  computer_wayland_session: "policy.reason.computer_wayland_session",
   computer_browser_extension_first: "policy.reason.computer_browser_extension_first",
   routine_preauth: "policy.reason.routine_preauth",
   routine_preauth_eligible: "policy.reason.routine_preauth_eligible",
@@ -231,6 +259,19 @@ const reasonKeys: Record<string, TranslationKey> = {
   invalid_tool_input: "policy.reason.invalid_tool_input",
   tool_authorization_refused: "policy.reason.tool_authorization_refused",
   pi_dispatch_model_unavailable: "policy.reason.pi_dispatch_model_unavailable",
+  jev_review_recommended: "policy.reason.jev_review_recommended",
+  jev_auto_allowed: "policy.reason.jev_auto_allowed",
+  jev_skipped_danger: "policy.reason.jev_skipped_danger",
+  jev_reviewed_keep_ask: "policy.reason.jev_reviewed_keep_ask",
+  jev_risk_review: "facts.value.jev_risk_review",
+  jev_risk_refuse: "facts.value.jev_risk_refuse",
+  jev_risk_delete: "facts.value.jev_risk_delete",
+  jev_risk_overwrite: "facts.value.jev_risk_overwrite",
+  jev_risk_send: "facts.value.jev_risk_send",
+  jev_risk_credentials: "facts.value.jev_risk_credentials",
+  jev_risk_money: "facts.value.jev_risk_money",
+  jev_risk_system: "facts.value.jev_risk_system",
+  jev_risk_install: "facts.value.jev_risk_install",
   stopped: "policy.reason.stopped",
 };
 
@@ -283,12 +324,38 @@ function windowsMissingConsent(
   );
 }
 
+/** Whether this card offers "allow operating this phone in this conversation". Old peers omit it. */
+export function offersPhoneConversation(approval: Pick<Approval, "explanation" | "risk">) {
+  return (
+    approval.risk !== "danger" &&
+    !!approval.explanation?.some((step) => step.code === CONVERSATION_PHONE)
+  );
+}
+
+/**
+ * What "allow in this conversation" on this card covers: operating the phone, or commands of this
+ * kind outside the sandbox. Undefined where it is not offered; old peers send neither mark.
+ */
+export function offersConversation(
+  approval: Pick<Approval, "explanation" | "risk">,
+): "phone" | "command" | undefined {
+  if (offersPhoneConversation(approval)) return "phone";
+  return approval.risk !== "danger" &&
+    approval.explanation?.some((step) => step.code === CONVERSATION_COMMAND)
+    ? "command"
+    : undefined;
+}
+
 export function approvalExplanation(
   approval: Pick<Approval, "explanation" | "draft"> &
     Partial<Pick<Approval, "isolation" | "windowsConsentOffer">>,
   t: ReturnType<typeof createTranslator>,
 ) {
-  const chain = approval.explanation ?? [];
+  const all = approval.explanation ?? [];
+  // The card offers the conversation instead of the round, which stays only for older clients.
+  const chain = all.some((step) => step.code === CONVERSATION_PHONE)
+    ? all.filter((step) => step.code !== "run_allowable")
+    : all;
   const explain = (step: PolicyStep) =>
     approval.draft?.operation === "calendar_create" &&
     [
@@ -348,7 +415,8 @@ const WINDOWS_DELETE_SKIP_KEYS: ReadonlyArray<readonly [string, TranslationKey]>
  * of action auto-approve never answers, so the person does not think the switch is broken.
  */
 export function yoloNotCoveredText(
-  approval: Pick<Approval, "explanation" | "risk"> & Partial<Pick<Approval, "isolation">>,
+  approval: Pick<Approval, "explanation" | "risk"> &
+    Partial<Pick<Approval, "isolation" | "grantScope">>,
   t: ReturnType<typeof createTranslator>,
 ): string | undefined {
   const chain = approval.explanation ?? [];
@@ -356,8 +424,14 @@ export function yoloNotCoveredText(
   const codes = new Set(chain.map((step) => step.code));
   if (approval.risk !== "danger" && windowsMissingConsent(approval))
     return t("approval.yoloSkip.windowsConsent");
+  // A card that offers a lasting answer must not say the person is asked every time.
+  if (
+    approval.risk !== "danger" &&
+    (approval.grantScope?.kind === "outside_command" || offersConversation(approval))
+  )
+    return t("approval.yoloSkip.other");
   const deleteSkip = WINDOWS_DELETE_SKIP_KEYS.find(([code]) => codes.has(code))?.[1];
-  const kind: TranslationKey =
+  const kind: TranslationKey | undefined =
     deleteSkip ??
     (approval.risk === "danger"
       ? "approval.yoloSkip.danger"
@@ -377,6 +451,6 @@ export function yoloNotCoveredText(
                     ? "approval.yoloSkip.windowsCommand"
                     : codes.has("windows_unisolated") || codes.has("windows_ordinary_command")
                       ? "approval.yoloSkip.windows"
-                      : "approval.yoloSkip.other");
-  return t("approval.yoloSkip", { reason: t(kind) });
+                      : undefined);
+  return kind ? t("approval.yoloSkip", { reason: t(kind) }) : t("approval.yoloSkip.other");
 }

@@ -102,6 +102,8 @@ export function useTasks() {
       }),
     pauseRoutine: (id: string) =>
       mutate((signal) => runtime.call("routines.setEnabled", { id, enabled: false }, signal)),
+    setRoutineEnabled: (id: string, enabled: boolean) =>
+      mutate((signal) => runtime.call("routines.setEnabled", { id, enabled }, signal)),
     pause: (length: PauseLength) =>
       mutate((signal) =>
         runtime.call(

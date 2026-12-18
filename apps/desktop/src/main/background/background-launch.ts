@@ -1,12 +1,14 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { type FSWatcher, watch } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
+import { claimOwnerGone, readProcessStart } from "@pibot/execution/process-identity";
 import type { Logger } from "@pibot/observability";
 import { type BackgroundWire, IndependentBackgroundStateSchema } from "@pibot/protocol/background";
 import { desktopLaunchEnvironment } from "../window/login-item-scope.ts";
 import { connectBackground } from "./background-connection.ts";
 import {
   assertBackgroundSocketFits,
+  descriptorPublishedAt,
   readDescriptor,
   secureDirectory,
 } from "./background-directory.ts";
@@ -49,6 +51,7 @@ const CONNECT_CEILING_MS = 180_000;
 // A retiring owner may legitimately take this long: brain retirement alone allows 90 s + 3 s
 // (retire-brain.ts). The wait ends on the PID's exit, so the common case costs well under 1 s.
 const RETIRING_OWNER_EXIT_MS = 100_000;
+type Descriptor = Awaited<ReturnType<typeof readDescriptor>>;
 export type LaunchProgress =
   | "spawned"
   | "respawned"
@@ -104,7 +107,7 @@ export async function launchBackground(options: {
   let child: ChildProcess | undefined;
   // undefined while the spawned owner runs; its exit code (signal deaths as 128) afterwards.
   let childExit: number | undefined;
-  let deadClaim: Awaited<ReturnType<typeof readDescriptor>> | undefined;
+  let deadClaim: Descriptor | undefined;
   let respawnDelay = 100;
   // An owner seen earlier in this launch that is not ours; spawning while it lives would only
   // lose its single-instance lock (index.ts quits with code 0) and burn a process start.
@@ -159,14 +162,45 @@ export async function launchBackground(options: {
     respawnDelay = Math.min(respawnDelay * 2, 1000);
     spawnOwner();
   };
-  const ownerDead = (descriptor: { pid: number; utilityPid: number | null }) =>
-    !processAlive(descriptor.pid) &&
-    (descriptor.utilityPid === null || !processAlive(descriptor.utilityPid));
+  // PIDs already matched to their claim in this launch, so a starting owner is not asked for its
+  // start time on every retry.
+  const confirmedOwners = new Set<string>();
+  const processGone = async (descriptor: Descriptor, pid: number) => {
+    if (pid === child?.pid && childExit === undefined) return false;
+    const key = `${descriptor.instance}:${pid}`;
+    if (confirmedOwners.has(key)) return !processAlive(pid);
+    const publishedAt = await descriptorPublishedAt(options.dataDir).catch(
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+      },
+    );
+    // Withdrawn since it was read: the next attempt reads whatever replaced it.
+    if (publishedAt === undefined) return false;
+    let started: number | undefined;
+    const gone = await claimOwnerGone(pid, publishedAt, {
+      signal: options.signal,
+      read: async (value, signal) => {
+        started = await (windows?.processStart ?? readProcessStart)(value, signal);
+        return started;
+      },
+    });
+    if (!gone && started !== undefined) confirmedOwners.add(key);
+    return gone;
+  };
+  const ownerDead = async (descriptor: Descriptor) =>
+    (await processGone(descriptor, descriptor.pid)) &&
+    (descriptor.utilityPid === null || (await processGone(descriptor, descriptor.utilityPid)));
+  /** Only a process that really is that owner is waited for once its claim is withdrawn. */
+  const notePreviousOwner = async (descriptor: Descriptor) => {
+    if (descriptor.pid === child?.pid) return;
+    previousOwner = (await processGone(descriptor, descriptor.pid)) ? undefined : descriptor.pid;
+  };
   const missingWindowsListener = (error: unknown): error is WindowsSecurityError =>
     error instanceof WindowsSecurityError &&
     error.reason === "security_rejected" &&
     error.check === "listener_missing";
-  const sameDeadClaim = (descriptor: Awaited<ReturnType<typeof readDescriptor>>) =>
+  const sameDeadClaim = (descriptor: Descriptor) =>
     deadClaim !== undefined &&
     descriptor.pid === deadClaim.pid &&
     descriptor.utilityPid === deadClaim.utilityPid &&
@@ -258,7 +292,7 @@ export async function launchBackground(options: {
           // live owner: handle it like the dead claim after ENOENT below — start our own owner, or
           // let the one already spawned publish its claim — and retry. A live claim is still never
           // taken over; only ownerDead decides which of the two this is.
-          if (descriptor && ownerDead(descriptor)) {
+          if (descriptor && (await ownerDead(descriptor))) {
             await trySpawn();
             options.progress?.("retry");
             await wake.wait(watcher ? 500 : 100, options.signal);
@@ -312,9 +346,9 @@ export async function launchBackground(options: {
           if (descriptor) {
             // A published claim whose socket is not accepting: its owner is still starting, is
             // retiring (server closed, release pending), or died and left the claim behind.
-            if (descriptor.pid !== child?.pid) previousOwner = descriptor.pid;
+            await notePreviousOwner(descriptor);
             // Recovery after a crash stays the owner's: it re-verifies both deaths before reclaiming.
-            if (ownerDead(descriptor)) await trySpawn();
+            if (await ownerDead(descriptor)) await trySpawn();
           } else if (previousOwner !== undefined && processAlive(previousOwner)) {
             // Released its claim but still exiting (launchd unregister, app.quit).
             await waitRetiring(previousOwner);
@@ -331,9 +365,10 @@ export async function launchBackground(options: {
           const descriptor = await readDescriptor(options.dataDir, windows, options.signal).catch(
             () => undefined,
           );
-          if (descriptor && !ownerDead(descriptor)) {
+          if (descriptor && !(await ownerDead(descriptor))) {
             if (missingWindowsListener(error)) lastListenerFailure = error;
-            previousOwner = descriptor.pid === child.pid ? undefined : descriptor.pid;
+            if (descriptor.pid === child.pid) previousOwner = undefined;
+            else await notePreviousOwner(descriptor);
             options.progress?.("retry");
             await wake.wait(watcher ? 500 : 100, options.signal);
             continue;
@@ -353,7 +388,7 @@ export async function launchBackground(options: {
           !child &&
           descriptor &&
           (!windows || missingWindowsListener(error)) &&
-          ownerDead(descriptor)
+          (await ownerDead(descriptor))
         ) {
           if (windows) deadClaim = descriptor;
           spawnOwner();
@@ -371,14 +406,14 @@ export async function launchBackground(options: {
         // fail too (seen as check "unknown" at 10:06:42 on the test machine): any Windows security
         // rejection is "still starting" while our own child lives, and nothing is trusted from it.
         const liveClaimMissingListener =
-          windows && missingWindowsListener(error) && descriptor && !ownerDead(descriptor);
+          windows && missingWindowsListener(error) && descriptor && !(await ownerDead(descriptor));
         if (
           windows &&
           ((child && childExit === undefined && error instanceof WindowsSecurityError) ||
             liveClaimMissingListener)
         ) {
           if (liveClaimMissingListener) lastListenerFailure = error;
-          if (descriptor && descriptor.pid !== child?.pid) previousOwner = descriptor.pid;
+          if (descriptor) await notePreviousOwner(descriptor);
           options.progress?.("retry");
           await wake.wait(watcher ? 500 : 100, options.signal);
           continue;
@@ -391,7 +426,7 @@ export async function launchBackground(options: {
           descriptor &&
           missingWindowsListener(error) &&
           sameDeadClaim(descriptor) &&
-          ownerDead(descriptor)
+          (await ownerDead(descriptor))
         ) {
           await trySpawn();
           options.progress?.("retry");

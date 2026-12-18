@@ -1,17 +1,17 @@
-import {
-  routineCheckAccessFixable,
-  routineCheckErrorText,
-  routineCheckStatsLine,
-} from "@pibot/client-core";
 import type { Routine, RoutineDraft, RoutinePatch } from "@pibot/protocol";
-import { type Peer, useRpc, useSettings, useSettingsDialog } from "@pibot/renderer-kit";
-import { Button, CloseButton, Icon, IconTile } from "@pibot/ui";
+import {
+  type Peer,
+  useNavigation,
+  useRpc,
+  useSettings,
+  useSettingsDialog,
+} from "@pibot/renderer-kit";
+import { Button, CloseButton, IconTile, Switch } from "@pibot/ui";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useRemote, useRoutineAction, useRoutineRefresh } from "../shell/remote.ts";
 import styles from "../shell/routines.module.css";
-import { RunHistory } from "../timeline/RunHistory.tsx";
-import { CheckAccessAllowButton } from "./CheckAccessAllowButton.tsx";
 import { RoutineConfirmation } from "./RoutineConfirmation.tsx";
+import { RoutineDetailView, type SaveIndicator } from "./RoutineDetailView.tsx";
 import { RoutineEditor, type RoutineSubmitOptions, routineDraft } from "./RoutineEditor.tsx";
 import { useRoutineBot } from "./use-routine-bot.ts";
 
@@ -19,26 +19,37 @@ export function RoutineDialog({
   id,
   botId,
   initial,
+  initialConfirmDelete,
   close,
   changed,
 }: {
   id?: string;
   botId?: string;
   initial?: import("../shell/navigation.ts").RoutinePrefill;
+  initialConfirmDelete?: boolean;
   close(): void;
   changed(): void;
 }) {
   const { peer } = useRpc();
   const { t } = useSettings();
+  const { openSettings } = useNavigation();
   const title = useId();
   const modal = useSettingsDialog(close);
   const [dirty, setDirty] = useState(false);
-  const [confirm, setConfirm] = useState<"leave" | "delete">();
+  const [confirm, setConfirm] = useState<"leave" | "delete" | undefined>(
+    initialConfirmDelete && id ? "delete" : undefined,
+  );
+  const [saveStatus, setSaveStatus] = useState<SaveIndicator>("idle");
   const deleteButton = useRef<HTMLButtonElement>(null);
+  const deleteCard = useRef<HTMLDivElement>(null);
+  const cancelDelete = useRef<HTMLButtonElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const previousConfirm = useRef(confirm);
   useLayoutEffect(() => {
-    if (!confirm && previousConfirm.current) {
+    if (confirm === "delete" && previousConfirm.current !== "delete") {
+      deleteCard.current?.scrollIntoView({ block: "nearest" });
+      cancelDelete.current?.focus({ preventScroll: true });
+    } else if (!confirm && previousConfirm.current) {
       const opener =
         previousConfirm.current === "delete" ? deleteButton.current : closeButton.current;
       const target = opener && !opener.disabled ? opener : closeButton.current;
@@ -71,23 +82,23 @@ export function RoutineDialog({
   const [saved, setSaved] = useState<Routine | null | undefined>(() => (id ? undefined : null));
   const [expectedVersion, setExpectedVersion] = useState<number>();
   const syncLocalVersion = useRef(false);
-  // The editor's original version and input lifetime survive remote reads and peer replacement.
-  // Live permission toggles made inside this dialog sync expectedVersion without remounting inputs.
+  // Runs only when a read arrives: rerunning after a local save would put the older read's version
+  // back over the one just saved, and the window would then report an edit made elsewhere.
   useEffect(() => {
-    if (remote.value === undefined) return;
-    setSaved((original) => original ?? remote.value);
-    if (remote.value) {
-      if (expectedVersion === undefined || syncLocalVersion.current) {
-        setExpectedVersion(remote.value.version);
-        syncLocalVersion.current = false;
-      }
-    }
-  }, [remote.value, expectedVersion]);
+    const read = remote.value;
+    if (read === undefined) return;
+    setSaved((original) => original ?? read);
+    if (!read) return;
+    const adopt = syncLocalVersion.current;
+    syncLocalVersion.current = false;
+    setExpectedVersion((known) => (known === undefined || adopt ? read.version : known));
+  }, [remote.value]);
   const conflict =
     !!saved &&
     !!remote.value &&
     expectedVersion !== undefined &&
-    expectedVersion !== remote.value.version;
+    // Versions only grow; a lower one is the read from before this window's own save.
+    remote.value.version > expectedVersion;
   const executionBot = useRoutineBot(remote.value?.botId ?? saved?.botId ?? botId);
   const deleted = !!(remote.value?.deletedAt || saved?.deletedAt);
   const disabled =
@@ -97,7 +108,7 @@ export function RoutineDialog({
       setConfirm(undefined);
       return;
     }
-    if (dirty) setConfirm("leave");
+    if (!saved && dirty) setConfirm("leave");
     else modal.close();
   };
   const submit = async (draft: RoutineDraft, options: RoutineSubmitOptions = {}) => {
@@ -105,8 +116,6 @@ export function RoutineDialog({
     const completed = await action.run(async () => {
       let target: Routine;
       if (saved) {
-        // Pre-authorizations of an existing routine are managed live through permissions RPCs;
-        // omit preauth from update unless switching Bots or clearing an invalidation state.
         const includePreauth = draft.botId !== saved.botId || !!saved.authorizationError;
         const patch: RoutinePatch = includePreauth
           ? draft
@@ -118,7 +127,6 @@ export function RoutineDialog({
         });
       } else {
         target = await peer.call("routines.create", draft);
-        // Transition to the created record immediately so a later step error never duplicates it.
         setSaved(target);
         setExpectedVersion(target.version);
         changed();
@@ -143,6 +151,39 @@ export function RoutineDialog({
       modal.close();
     }
   };
+  const toggleEnabled = (enabled: boolean) => {
+    if (!peer || !id || !remote.value || (enabled && executionBot.blocked)) return;
+    void action
+      .run(() => peer.call("routines.setEnabled", { id, enabled }))
+      .then((r) => {
+        if (r) {
+          changed();
+          syncLocalVersion.current = true;
+          setSaved(r);
+          setExpectedVersion(r.version);
+          remote.refresh();
+        }
+      });
+  };
+  const triggerRunNow = () => {
+    if (!peer || !id || executionBot.blocked) return;
+    void action
+      .run(() => peer.call("routines.runNow", { id }))
+      .then((r) => {
+        if (r) changed();
+      });
+  };
+  const triggerCheckNow = () => {
+    if (!peer || !id) return;
+    void action
+      .run(() => peer.call("routines.checkNow", { id, wakeOnChange: true }))
+      .then((r) => {
+        if (r) {
+          changed();
+          checkStatus.refresh();
+        }
+      });
+  };
   const remove = () => {
     if (!peer || !id || disabled || confirm !== "delete") return;
     void action
@@ -154,17 +195,10 @@ export function RoutineDialog({
         }
       });
   };
-  const deleteFeedback = [
-    action.error && t(action.error),
-    remote.error && t(remote.error),
-    conflict && t("routines.versionConflict"),
-    deleted && t("routines.deleted"),
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const headerTitle = id
-    ? saved?.name || remote.value?.name || t("routines.edit")
-    : t("routines.new");
+  const activeRoutine = remote.value ?? saved ?? null;
+  const isExisting = Boolean(id && activeRoutine);
+  const headerTitle = id ? activeRoutine?.name || t("routines.edit") : t("routines.new");
+
   return (
     <dialog
       ref={modal.dialog}
@@ -181,83 +215,27 @@ export function RoutineDialog({
       <header className={styles.header}>
         <IconTile icon="clock" tone="orange" />
         <h2 id={title}>{headerTitle}</h2>
+        {isExisting && activeRoutine && !deleted && (
+          <div className={styles.headerSwitchWrap}>
+            <span className={styles.headerSwitchLabel}>
+              {t(activeRoutine.enabled ? "routines.detail.statusOn" : "routines.detail.statusOff")}
+            </span>
+            <Switch
+              label={`${t("routines.enabled")} · ${activeRoutine.name}`}
+              checked={activeRoutine.enabled}
+              disabled={disabled || (!activeRoutine.enabled && executionBot.blocked)}
+              onCheckedChange={toggleEnabled}
+            />
+          </div>
+        )}
         <CloseButton ref={closeButton} label={t("workspace.close")} onClick={requestClose} />
       </header>
+
       <div className={`${styles.body} ${styles.stack}`}>
         {saved?.authorizationError && (
           <p role="alert" className={styles.warn}>
             {t("routines.reauthorizationRequired")}
           </p>
-        )}
-        {checkStatus.value && (
-          <div className={styles.checkDetailStrip}>
-            <span className={styles.note}>{routineCheckStatsLine(checkStatus.value, t)}</span>
-            {checkStatus.value.failureNoticeActive && id && (
-              <div role="alert" className={styles.checkFailureStrip}>
-                <p className={styles.checkFailureText}>
-                  {t("routines.checkFirst.failureNoticeInline", {
-                    count: checkStatus.value.consecutiveFailures,
-                    reason: routineCheckErrorText(
-                      checkStatus.value.lastErrorCode,
-                      checkStatus.value.lastErrorMessage,
-                      t,
-                    ),
-                  })}
-                </p>
-                <div className={styles.row}>
-                  {remote.value && routineCheckAccessFixable(checkStatus.value.lastErrorCode) && (
-                    <CheckAccessAllowButton
-                      routine={remote.value}
-                      onDone={() => {
-                        changed();
-                        remote.refresh();
-                        checkStatus.refresh();
-                      }}
-                    />
-                  )}
-                  <Button
-                    variant="secondary"
-                    disabled={disabled || !!confirm}
-                    onClick={() => {
-                      if (!peer) return;
-                      void action
-                        .run(() => peer.call("routines.checkNow", { id, wakeOnChange: true }))
-                        .then((r) => {
-                          if (r) {
-                            changed();
-                            checkStatus.refresh();
-                          }
-                        });
-                    }}
-                  >
-                    {t("routines.checkFirst.retry")}
-                  </Button>
-                  {remote.value?.enabled && (
-                    <Button
-                      variant="secondary"
-                      disabled={disabled || dirty || !!confirm}
-                      onClick={() => {
-                        if (!peer) return;
-                        void action
-                          .run(() => peer.call("routines.setEnabled", { id, enabled: false }))
-                          .then((r) => {
-                            if (r) {
-                              changed();
-                              syncLocalVersion.current = true;
-                              setSaved(r);
-                              remote.refresh();
-                              checkStatus.refresh();
-                            }
-                          });
-                      }}
-                    >
-                      {t("routines.checkFirst.pause")}
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
         )}
         {confirm === "leave" && (
           <RoutineConfirmation
@@ -279,33 +257,70 @@ export function RoutineDialog({
           </p>
         )}
         {deleted && confirm !== "delete" && <p className={styles.note}>{t("routines.deleted")}</p>}
-        {saved !== undefined && (!deleted || dirty) && (
-          <RoutineEditor
-            key={id ?? "new"}
-            saved={saved ?? undefined}
+
+        {isExisting && activeRoutine && !deleted ? (
+          <RoutineDetailView
+            routine={activeRoutine}
             checkSummary={checkStatus.value}
-            initial={saved ? routineDraft(saved) : initial}
-            botId={botId}
-            disabled={disabled || !!confirm}
-            onSubmit={submit}
-            onDirtyChange={setDirty}
+            expectedVersion={expectedVersion ?? activeRoutine.version}
+            // Not while it re-reads after a save: the next edit may already be under way.
+            disabled={action.disabled || conflict || deleted || !!confirm}
+            onSaved={(updated) => {
+              syncLocalVersion.current = true;
+              setSaved(updated);
+              setExpectedVersion(updated.version);
+              changed();
+              remote.refresh();
+            }}
+            onRunNow={triggerRunNow}
+            onCheckNow={triggerCheckNow}
+            onSaveStatusChange={setSaveStatus}
             onAutoApproveUpdated={() => {
               syncLocalVersion.current = true;
               changed();
               remote.refresh();
             }}
-            onPreauthUpdated={() => {
-              changed();
-            }}
+            onPreauthUpdated={() => changed()}
             onCheckRan={() => {
               changed();
+              remote.refresh();
               checkStatus.refresh();
             }}
           />
+        ) : (
+          saved !== undefined &&
+          (!deleted || dirty) && (
+            <RoutineEditor
+              key={id ?? "new"}
+              saved={saved ?? undefined}
+              checkSummary={checkStatus.value}
+              initial={saved ? routineDraft(saved) : initial}
+              botId={botId}
+              disabled={disabled || !!confirm}
+              onSubmit={submit}
+              onDirtyChange={setDirty}
+              onAutoApproveUpdated={() => {
+                syncLocalVersion.current = true;
+                changed();
+                remote.refresh();
+              }}
+              onPreauthUpdated={() => changed()}
+              onCheckRan={() => {
+                changed();
+                checkStatus.refresh();
+              }}
+            />
+          )
         )}
+
         {action.error && confirm !== "delete" && (
           <p role="alert" className={styles.error}>
             {t(action.error)}
+            {action.error === "errors.no_model" && (
+              <Button variant="ghost" onClick={() => openSettings("models")}>
+                {t("chat.configureModel")}
+              </Button>
+            )}
           </p>
         )}
         {executionBot.unsupported && (
@@ -313,107 +328,101 @@ export function RoutineDialog({
             {t("media.routineReferencesUnsupported")}
           </p>
         )}
-        {remote.value && (
-          <>
-            {remote.value.pausedReason && (
-              <p className={styles.warn}>{t(`routines.paused.${remote.value.pausedReason}`)}</p>
-            )}
-            {confirm !== "delete" && (
-              <div className={styles.manageRow}>
-                <Button
-                  variant="secondary"
-                  disabled={
-                    disabled ||
-                    dirty ||
-                    !!confirm ||
-                    (!remote.value.enabled && executionBot.blocked)
-                  }
+        {remote.value?.pausedReason === "away_7d" && (
+          <div className={styles.banner} data-tone="warn">
+            <span className={styles.grow}>{t("routines.paused.away_7d")}</span>
+            <Button
+              variant="secondary"
+              disabled={disabled || !!confirm || executionBot.blocked}
+              onClick={() => {
+                if (peer && id && !executionBot.blocked)
+                  void action
+                    .run(() => peer.call("routines.resumeAway", { ids: [id] }))
+                    .then((r) => {
+                      if (r) {
+                        changed();
+                        syncLocalVersion.current = true;
+                        setSaved(undefined);
+                        remote.refresh();
+                      }
+                    });
+              }}
+            >
+              {t("routines.resumeOne")}
+            </Button>
+          </div>
+        )}
+
+        {confirm === "delete" && activeRoutine && (
+          <div
+            ref={deleteCard}
+            role="alertdialog"
+            aria-label={t("routines.detail.deleteTask")}
+            className={styles.deleteConfirmCard}
+          >
+            <div className={styles.deleteConfirmHead}>
+              <IconTile icon="clock" tone="orange" size="sm" />
+              <strong>{t("routines.detail.deleteTitle", { name: activeRoutine.name })}</strong>
+            </div>
+            <p className={styles.deleteConfirmBody}>
+              {t("routines.detail.deleteBody", {
+                bot: executionBot.value?.name ?? activeRoutine.botId,
+              })}
+            </p>
+            {activeRoutine.enabled && (
+              <p className={styles.deleteConfirmHint}>
+                {t("routines.detail.deletePauseHint")}{" "}
+                <button
+                  type="button"
+                  className={styles.inlineLink}
                   onClick={() => {
-                    if (
-                      peer &&
-                      id &&
-                      remote.value &&
-                      (remote.value.enabled || !executionBot.blocked)
-                    )
-                      void action
-                        .run(() =>
-                          peer.call("routines.setEnabled", { id, enabled: !remote.value?.enabled }),
-                        )
-                        .then((r) => {
-                          if (r) {
-                            changed();
-                            syncLocalVersion.current = true;
-                            setSaved(r);
-                            remote.refresh();
-                          }
-                        });
+                    setConfirm(undefined);
+                    toggleEnabled(false);
                   }}
                 >
-                  {t(remote.value.enabled ? "routines.disable" : "routines.enable")}
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={disabled || !!confirm || executionBot.blocked}
-                  onClick={() => {
-                    if (peer && id && !executionBot.blocked)
-                      void action
-                        .run(() => peer.call("routines.runNow", { id }))
-                        .then((r) => {
-                          if (r) changed();
-                        });
-                  }}
-                >
-                  <Icon name="play" size={13} />
-                  {t("routines.runNow")}
-                </Button>
-                {remote.value.pausedReason === "away_7d" && (
-                  <Button
-                    variant="secondary"
-                    disabled={disabled || dirty || !!confirm || executionBot.blocked}
-                    onClick={() => {
-                      if (peer && id && !executionBot.blocked)
-                        void action
-                          .run(() => peer.call("routines.resumeAway", { ids: [id] }))
-                          .then((r) => {
-                            if (r) {
-                              changed();
-                              syncLocalVersion.current = true;
-                              setSaved(undefined);
-                              remote.refresh();
-                            }
-                          });
-                    }}
-                  >
-                    {t("routines.resumeOne")}
-                  </Button>
-                )}
-                <Button
-                  ref={deleteButton}
-                  variant="ghost"
-                  className={styles.dangerButton}
-                  disabled={disabled || !!confirm}
-                  onClick={() => setConfirm("delete")}
-                >
-                  {t("common.delete")}
-                </Button>
-              </div>
+                  {t("routines.detail.deletePauseAction")}
+                </button>
+              </p>
             )}
-          </>
+            <div className={styles.deleteConfirmActions}>
+              <Button ref={cancelDelete} variant="ghost" onClick={() => setConfirm(undefined)}>
+                {t("common.cancel")}
+              </Button>
+              <Button
+                variant="primary"
+                className={styles.dangerPrimaryBtn}
+                disabled={disabled}
+                onClick={remove}
+              >
+                {t("routines.detail.deleteTask")}
+              </Button>
+            </div>
+          </div>
         )}
-        {confirm === "delete" && (
-          <RoutineConfirmation
-            message={t("routines.confirmDelete")}
-            confirmLabel={t("common.delete")}
-            disabled={disabled}
-            feedback={deleteFeedback || undefined}
-            retry={remote.error ? remote.refresh : undefined}
-            retryDisabled={action.busy || remote.loading || !peer}
-            confirm={remove}
-            cancel={() => setConfirm(undefined)}
-          />
-        )}
-        {remote.value && <RunHistory routineId={remote.value.id} botId={remote.value.botId} />}
       </div>
+
+      {isExisting && activeRoutine && !deleted && (
+        <footer className={styles.detailFooter}>
+          <span className={styles.detailAutoSave} data-state={saveStatus}>
+            {t(
+              saveStatus === "saving"
+                ? "routines.detail.saving"
+                : saveStatus === "saved"
+                  ? "routines.detail.saved"
+                  : "routines.detail.autoSave",
+            )}
+          </span>
+          <button
+            ref={deleteButton}
+            type="button"
+            className={styles.detailDeleteBtn}
+            disabled={disabled || !!confirm}
+            onClick={() => setConfirm("delete")}
+          >
+            {t("routines.detail.deleteTask")}
+          </button>
+        </footer>
+      )}
     </dialog>
   );
 }

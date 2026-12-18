@@ -30,15 +30,17 @@ export function PlanSteps({
   plan,
   disabled,
   changeStep,
+  hideGoal = false,
 }: {
   plan: TodoPlan;
   disabled?: boolean;
+  hideGoal?: boolean;
   changeStep(id: string, status: Status): void;
 }) {
   const t = useT();
   return (
     <div className={styles.planCard}>
-      {!!plan.goal && <p className={styles.planGoal}>{plan.goal}</p>}
+      {!hideGoal && !!plan.goal && <p className={styles.planGoal}>{plan.goal}</p>}
       {plan.items.map((item) => (
         <div className={`${styles.step} ${styles.planStep}`} key={item.id} data-state={item.status}>
           <button

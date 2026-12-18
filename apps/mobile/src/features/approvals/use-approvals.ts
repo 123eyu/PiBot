@@ -1,4 +1,4 @@
-import { approvalDeadline } from "@pibot/client-core";
+import { approvalDeadline, offersConversation } from "@pibot/client-core";
 import {
   type Approval,
   isPiManagerCategory,
@@ -7,11 +7,13 @@ import {
   RpcErrorCodes,
 } from "@pibot/protocol";
 import { useEffect, useRef, useState } from "react";
-import { useLinkState, useRuntime, useText } from "../../runtime/context.tsx";
+import { useLinkState, useMobileSelector, useRuntime, useText } from "../../runtime/context.tsx";
 import { confirmLocally } from "../../runtime/local-auth.ts";
 import { useAction } from "../../runtime/use-action.ts";
 import { STORED_APPROVALS, StoredApprovalsSchema, storeKeys } from "../../storage/phone-store.ts";
 
+/** Enough for every card a chat shows; older answers just read as plain results. */
+const ANSWERED_HERE = 200;
 /** No answer came back because the link went away, not because the computer refused. */
 function lostWithLink(error: unknown) {
   if (error instanceof RpcError)
@@ -42,9 +44,18 @@ export function canAllowRound(approval: Approval, paused: boolean) {
     !needsSpecialReview(approval) &&
     !isPiManagerCategory(approval.category) &&
     !approval.connectorNetworkSite &&
+    !conversationOffer(approval, paused) &&
     !!approval.explanation?.some((step) => step.code === "run_allowable")
   );
 }
+/** The conversation answer (a phone, or a command) takes the place of the round where offered. */
+export function conversationOffer(approval: Approval, paused: boolean) {
+  return !paused && approval.status === "pending" ? offersConversation(approval) : undefined;
+}
+export const CONVERSATION_HINT = {
+  phone: "approval.phoneConversationHint",
+  command: "approval.commandConversationHint",
+} as const;
 export function canPreauthorize(approval: Approval) {
   return (
     approval.category !== "read_ai_config" &&
@@ -53,6 +64,13 @@ export function canPreauthorize(approval: Approval) {
     approval.risk !== "danger"
   );
 }
+export function usePreflightSelection() {
+  return useMobileSelector(
+    (state) =>
+      state.desktop?.computerId === state.selectedId && state.desktop?.preflightSelection === true,
+  );
+}
+
 export interface ApprovalDecisionOptions {
   allowRun?: boolean;
   /** With `allowRun`: also record the computer's Windows direct-run consent (after the unlock). */
@@ -61,6 +79,7 @@ export interface ApprovalDecisionOptions {
   remember?: boolean;
   rememberDirectRun?: boolean;
   preauthorize?: boolean;
+  preflightApproved?: number[];
 }
 
 /** State behind ApprovalsProvider: one pending list shared by the tab badge, list, detail and chat. */
@@ -68,16 +87,22 @@ export function useApprovalsState() {
   const runtime = useRuntime(),
     mobile = useLinkState(),
     t = useText();
+  const preflightSelection = usePreflightSelection();
   const store = runtime.storage.store;
   const copy = (id: string | undefined) =>
     id ? (store.peek(storeKeys.approvals(id), StoredApprovalsSchema) ?? []) : [];
   // Proposal 4/10: the last pending list opens at once (read-only until the computer answers).
   const [items, setItems] = useState<Approval[]>(() => copy(mobile.selectedId)),
     [hasMore, setHasMore] = useState(false),
-    [total, setTotal] = useState<number>();
+    [total, setTotal] = useState<number>(),
+    [extraWaiting, setExtraWaiting] = useState(0);
   const [remember, setRemember] = useState<Record<string, boolean>>({});
   // Dispatch cards' "auto-approve this task" starts ticked (owner 2026-12-02); this holds the unticks.
   const [autoTaskOff, setAutoTaskOff] = useState<Record<string, boolean>>({});
+  // Cards this phone answered in this session, so their result line can say 「在手机上」. The
+  // computer's records do not say which device answered, so only this phone's own answers are
+  // marked; a restart forgets them and the line falls back to the plain result.
+  const [answeredHere, setAnsweredHere] = useState<ReadonlySet<string>>(() => new Set());
   const [unsent, setUnsent] = useState<{
     approval: Approval;
     decision: "allow" | "deny";
@@ -133,7 +158,14 @@ export function useApprovalsState() {
       signal.throwIfAborted();
       show(more ? [...itemsRef.current, ...page].slice(-500) : page);
       setHasMore(page.length === 50);
-      if (counts) setTotal(counts.approval + (counts.routine_approval ?? 0));
+      if (counts) {
+        setTotal(counts.approval + (counts.routine_approval ?? 0));
+        setExtraWaiting(
+          (counts.group_plan_action ?? 0) +
+            (counts.user_question ?? 0) +
+            (counts.computer_handoff ?? 0),
+        );
+      }
     });
   // biome-ignore lint/correctness/useExhaustiveDependencies: effects own the canonical device/peer/route, not transient request state.
   useEffect(() => {
@@ -143,6 +175,7 @@ export function useApprovalsState() {
       itemsRef.current = copy(mobile.selectedId);
       setItems(itemsRef.current);
       setTotal(undefined);
+      setExtraWaiting(0);
       setHasMore(false);
       setRemember({});
       setUnsent(undefined);
@@ -201,11 +234,20 @@ export function useApprovalsState() {
       const grantWindowsConsent = allowRun && options?.grantWindowsConsent === true;
       const allowConversation = options?.allowConversation;
       const rememberDirectRun = options?.rememberDirectRun;
+      const preflightApproved = options?.preflightApproved;
       const rememberChoice = options?.remember ?? !!remember[approval.id];
       // The re-read guards an allow against a card that changed on the computer. A deny is safe
       // on any version of it, and right after a reconnect that read queued behind every screen's
       // reload (v0.0.2: 14 s from the tap to the computer).
       if (needsSpecialReview(approval)) throw new Error("approval_changed");
+      if (
+        preflightApproved &&
+        (decision !== "allow" ||
+          !preflightSelection ||
+          !approval.preflightItems?.length ||
+          preflightApproved.length === 0)
+      )
+        throw new Error("approval_changed");
       if (decision === "allow") await currentApproval(approval, signal);
       if (grantWindowsConsent && !approval.windowsConsentOffer) throw new Error("approval_changed");
       // The device consent outlives this card, so it takes the same native unlock as a dangerous
@@ -261,6 +303,7 @@ export function useApprovalsState() {
                 ? { allowTaskWeb: true }
                 : { allowConversation: true }
               : {}),
+            ...(preflightApproved ? { preflightApproved } : {}),
             ...(approval.conversationId ? { conversationId: approval.conversationId } : {}),
           },
           signal,
@@ -279,6 +322,8 @@ export function useApprovalsState() {
       }
       signal.throwIfAborted();
       show(itemsRef.current.filter((a) => a.id !== approval.id));
+      if (!result.superseded)
+        setAnsweredHere((current) => new Set([...current, approval.id].slice(-ANSWERED_HERE)));
       // The computer closed a paused card whose conversation moved on; nothing ran.
       return result.superseded ? ("superseded" as const) : decision;
     });
@@ -305,6 +350,7 @@ export function useApprovalsState() {
     resolveSpecial,
     items,
     total: total ?? items.length,
+    extraWaiting,
     hasMore,
     load,
     resolve,
@@ -313,6 +359,8 @@ export function useApprovalsState() {
     setRemember,
     autoTaskOff,
     setAutoTaskOff,
+    /** Ids of cards answered on this phone in this session. */
+    answeredHere,
     /** The answer the link lost, shown on its card with a retry. */
     unsent,
     retryUnsent: () =>

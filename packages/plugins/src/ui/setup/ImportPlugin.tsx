@@ -13,9 +13,11 @@ import {
   useSettings,
   useWorkspace,
 } from "@pibot/renderer-kit";
-import { Button } from "@pibot/ui";
+import { Button, Chip, IconTile } from "@pibot/ui";
 import { useEffect, useId, useRef, useState } from "react";
 import { ConnectorPanel } from "../page/ConnectorPanel.tsx";
+import { DeepSeekAgentTip } from "../page/connections/DeepSeekAgentTip.tsx";
+import { ConnectionTile } from "../page/connections/DrawerParts.tsx";
 import drawerStyles from "../page/connections/drawer.module.css";
 import { localText } from "../page/connections/local-text.ts";
 import styles from "../page/connectors.module.css";
@@ -45,6 +47,7 @@ export function ImportPlugin({
   presetTarget,
   broughtOverImported,
   connected,
+  openDeepSeekAgent,
 }: {
   close(): void;
   changed(): void;
@@ -54,6 +57,7 @@ export function ImportPlugin({
   bringOverKey?: string;
   presetTarget?: { kind: "bot" | "group"; id: string };
   broughtOverImported?(installationId: string): void;
+  openDeepSeekAgent?(): void;
   /** Opens the new connection's details after 连接, instead of only closing. */
   connected?(installationId: string, connectorIds: string[]): void;
 }) {
@@ -71,6 +75,7 @@ export function ImportPlugin({
     groups: presetTarget?.kind === "group" ? [presetTarget.id] : [],
   }));
   const [text, setText] = useState(initialText);
+  const [customDirty, setCustomDirty] = useState(false);
   const [preview, setPreview] = useState<PreviewSummary>();
   const [config, setConfig] = useState<Record<string, string | number | boolean>>({});
   const [plainFields, setPlainFields] = useState<string[]>([]);
@@ -161,7 +166,9 @@ export function ImportPlugin({
   const expired = !!preview && now >= Date.parse(preview.expiresAt);
   const assignAfterImport = !!preview?.fromBringOver && preview.servers.length > 0;
   const noSkillTarget = !targets.bots.length && !targets.groups.length;
-  const targetRequired = !!preview?.plugin?.skillCount && !preview.servers.length && noSkillTarget;
+  const assetSource = preview?.plugin?.assetSource;
+  const targetRequired =
+    !assetSource && !!preview?.plugin?.skillCount && !preview.servers.length && noSkillTarget;
   // With no servers and no skills there is nothing to import; a button that imports nothing
   // looked like a broken preview next to a 「0 个技能」 heading.
   const nothingToImport = !preview?.servers.length && (preview?.plugin?.skillCount ?? 0) === 0;
@@ -237,7 +244,12 @@ export function ImportPlugin({
       setPreview(previewSummary(value));
       // Pre-select the main Bot for skill-only packages so the primary confirm action is ready
       // without guessing why it is disabled; the user still reviews and can change targets.
-      if (!presetTarget && value.plugin?.skillCount && !value.manifest.servers.length) {
+      if (
+        !presetTarget &&
+        value.plugin?.skillCount &&
+        !value.plugin.assetSource &&
+        !value.manifest.servers.length
+      ) {
         const activeBots = workspace.bots.filter((bot) => !bot.archivedAt);
         const mainBot = activeBots.find((bot) => bot.isMain) ?? activeBots[0];
         if (mainBot)
@@ -488,28 +500,57 @@ export function ImportPlugin({
       ? pickLocalized(preview.plugin.application.name, language)
       : "") ||
       localText(pickLocalized(preview.name, language), language));
+  const previewSubtitle =
+    preview &&
+    ((preview.plugin?.application
+      ? pickLocalized(preview.plugin.application.description, language)
+      : "") ||
+      localText(pickLocalized(preview.description, language), language));
+  const isDirty = Boolean(
+    (!preview && (custom ? customDirty : text.trim())) ||
+      (preview && Object.values(config).some((value) => String(value).trim())),
+  );
   return (
     <ConnectorPanel
-      title={
-        name
-          ? t("connections.drawer.connectTitle", { name })
-          : t(custom ? "connectors.preset.custom" : "connectors.import")
+      title={name ?? t(custom ? "connections.add.mcp" : "connectors.import")}
+      leading={
+        name ? (
+          <ConnectionTile name={name} size="sm" />
+        ) : (
+          <IconTile icon={custom ? "terminal" : "box"} tone="violet" size="sm" />
+        )
+      }
+      status={
+        preview ? (
+          <Chip tone="neutral">{t("connections.drawer.status.unconnected")}</Chip>
+        ) : undefined
+      }
+      subtitle={
+        preview
+          ? previewSubtitle
+          : custom
+            ? t("connections.drawer.mcpSubtitle")
+            : t("connectors.jsonNote")
       }
       close={close}
       busy={busy === "import"}
+      dirty={isDirty}
       footer={
         preview && (
           <>
-            {preview.servers.length > 0 && !assignAfterImport && !partialInstallation && (
-              <Button
-                variant="ghost"
-                className={drawerStyles.footStart}
-                disabled={!canImport}
-                onClick={() => void install(false)}
-              >
-                {t("connections.drawer.importOnly")}
-              </Button>
-            )}
+            {preview.servers.length > 0 &&
+              !assetSource &&
+              !assignAfterImport &&
+              !partialInstallation && (
+                <Button
+                  variant="ghost"
+                  className={drawerStyles.footStart}
+                  disabled={!canImport}
+                  onClick={() => void install(false)}
+                >
+                  {t("connections.drawer.importOnly")}
+                </Button>
+              )}
             {targetRequired && !partialInstallation && (
               <span className={drawerStyles.footHint} role="status">
                 {t("connectors.skillOnlyTargetRequired")}
@@ -523,12 +564,12 @@ export function ImportPlugin({
               disabled={
                 partialInstallation ? !peer || noSkillTarget || !!busy || uncertain : !canImport
               }
-              onClick={() => void install(true)}
+              onClick={() => void install(!assetSource)}
             >
               {t(
                 partialInstallation
                   ? "common.retry"
-                  : assignAfterImport
+                  : assetSource || assignAfterImport
                     ? "connectors.importOnly"
                     : preview.servers.length
                       ? "connections.drawer.connect"
@@ -553,11 +594,11 @@ export function ImportPlugin({
           <CustomMcp
             busy={!!busy || !peer}
             edited={clearKeyRepair}
+            onDirtyChange={setCustomDirty}
             preview={(input) => void read(undefined, input)}
           />
         ) : (
           <div className={styles.formCard}>
-            <p className={styles.note}>{t("connectors.jsonNote")}</p>
             <div className={styles.row}>
               {initialSelectionId && error && (
                 <Button
@@ -623,6 +664,11 @@ export function ImportPlugin({
           targetRequired={targetRequired}
         />
       )}
+      {assetSource === "dsh" &&
+        openDeepSeekAgent &&
+        preview?.plugin?.components.some(({ reason }) => reason === "asset-code") && (
+          <DeepSeekAgentTip add={openDeepSeekAgent} />
+        )}
       {preview && nothingToImport && (
         <p className={styles.note}>{t("connectors.nothingToImport")}</p>
       )}

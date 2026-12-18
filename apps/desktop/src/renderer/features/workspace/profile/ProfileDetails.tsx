@@ -24,7 +24,6 @@ import { ImageModelFields } from "./ImageModelFields.tsx";
 import { useImageCatalog } from "./image-catalog.ts";
 import { ProfileReview } from "./ProfileReview.tsx";
 import type { BotUpdate } from "./use-bot-editor.ts";
-import { useModelLocation } from "./use-model-location.ts";
 import { VideoModelFields } from "./VideoModelFields.tsx";
 import { useVideoCatalog } from "./video-catalog.ts";
 
@@ -34,14 +33,17 @@ export function ProfileDetails({
   save,
   busy,
   catalog,
+  modelSection,
+  personaSection,
 }: {
   bot: Bot;
   save(patch: BotUpdate): Promise<boolean>;
   busy: boolean;
   catalog: ReturnType<typeof useCatalog>;
+  modelSection?: string;
+  personaSection?: string;
 }) {
   const t = useT();
-  const location = useModelLocation(bot.modelProvider, catalog.providers);
   const { openSettings } = useNavigation();
   const [advanced, setAdvanced] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -150,8 +152,65 @@ export function ProfileDetails({
   );
   return (
     <div className={styles.stack}>
+      {bot.category !== "image" && (
+        <section className={styles.foldCard} data-open={advanced || undefined}>
+          <button
+            id={personaSection}
+            type="button"
+            className={styles.foldHead}
+            aria-expanded={advanced}
+            onClick={() => setAdvanced((value) => !value)}
+          >
+            <IconTile icon="user" tone="pink" size="lg" />
+            <span className={styles.rowText}>
+              <strong>{t("panel.persona")}</strong>
+              <small className={styles.personaPreview}>
+                {bot.systemPrompt.trim() || t("panel.personaSummary")}
+              </small>
+            </span>
+            <Icon name="chevronRight" size={16} className={styles.foldChevron} />
+          </button>
+          {bot.role && (
+            <div className={styles.foldBody}>
+              <RoleLine role={bot.role} />
+              {!bot.isMain && <BuiltinUpdate target={{ botId: bot.id }} disabled={busy} />}
+            </div>
+          )}
+          {advanced && (
+            <div className={styles.foldBody}>
+              <span className={styles.note}>{t("workspace.persona")}</span>
+              <InlineBotField
+                multiline
+                className={styles.persona}
+                label={t("workspace.persona")}
+                value={bot.systemPrompt}
+                maxLength={100000}
+                disabled={busy}
+                save={(systemPrompt) => save({ systemPrompt })}
+              />
+              {!bot.systemPrompt.trim() && (
+                <p className={styles.note}>{t("workspace.emptyPersona")}</p>
+              )}
+              {/* Norms are kept and edited apart from the persona; they follow it. */}
+              <span className={styles.note}>{t("builtin.profile.norms")}</span>
+              <InlineBotField
+                multiline
+                className={styles.persona}
+                label={t("builtin.profile.norms")}
+                value={bot.norms ?? ""}
+                maxLength={20000}
+                disabled={busy}
+                save={(norms) => save({ norms })}
+              />
+              <span className={styles.note}>{t("builtin.profile.normsHint")}</span>
+              {bot.role && <BuiltinNorms key={bot.id} bot={bot} save={save} busy={busy} />}
+            </div>
+          )}
+        </section>
+      )}
       {bot.category === "image" ? (
-        <section className={styles.modelRows}>
+        <section id={modelSection} tabIndex={-1} className={styles.modelRows}>
+          <h2 className={styles.profileSectionTitle}>{t("panel.chooseModel")}</h2>
           <p className={styles.note}>
             {t("media.category.image")} · {t("media.categoryFixed")}
           </p>
@@ -200,19 +259,16 @@ export function ProfileDetails({
           )}
         </section>
       ) : (
-        <section className={styles.modelRows}>
-          <p className={styles.note}>
-            {t(
-              location.local === true
-                ? "agentWork.local"
-                : location.local === false
-                  ? "agentWork.remote"
-                  : "agentWork.locationUnknown",
-            )}
-          </p>
+        <section id={modelSection} tabIndex={-1} className={styles.modelRows}>
+          <h2 className={styles.profileSectionTitle}>{t("panel.chooseModel")}</h2>
           <div className={styles.row}>
             <IconTile icon="key" tone="violet" size="lg" />
-            <span className={styles.rowLabel}>{t("workspace.model")}</span>
+            <span className={styles.rowLabel}>
+              {t("workspace.model")}
+              <small className={styles.rowHint} title={t("panel.modelHint")}>
+                {t("panel.modelHint")}
+              </small>
+            </span>
             <Combobox
               {...text}
               variant="pill"
@@ -237,7 +293,12 @@ export function ProfileDetails({
           {videoField}
           <div className={styles.row}>
             <IconTile icon="bolt" tone="amber" size="lg" />
-            <span className={styles.rowLabel}>{t("workspace.thinking")}</span>
+            <span className={styles.rowLabel}>
+              {t("workspace.thinking")}
+              <small className={styles.rowHint} title={t("panel.thinkingHint")}>
+                {t("panel.thinkingHint")}
+              </small>
+            </span>
             {levels.length > 4 ? (
               <Combobox
                 {...text}
@@ -262,62 +323,14 @@ export function ProfileDetails({
           )}
         </section>
       )}
-      {bot.role && <RoleLine role={bot.role} />}
-      {/* Offered only while the role has a newer built-in version. */}
-      {bot.role && !bot.isMain && <BuiltinUpdate target={{ botId: bot.id }} disabled={busy} />}
-      <ProfileAutoCheck key={bot.id} bot={bot} />
-      <ProfileReview key={`review:${bot.id}`} bot={bot} save={save} busy={busy} />
-      <ProfileHooks key={`hooks:${bot.id}`} bot={bot} />
-      {bot.category !== "image" && (
-        <section className={styles.foldCard} data-open={advanced || undefined}>
-          <button
-            type="button"
-            className={styles.foldHead}
-            aria-expanded={advanced}
-            onClick={() => setAdvanced((value) => !value)}
-          >
-            <IconTile icon="user" tone="pink" size="lg" />
-            <span className={styles.rowText}>
-              <strong>{t("panel.persona")}</strong>
-              <small>{t("panel.personaSummary")}</small>
-            </span>
-            <Icon name="chevronRight" size={16} className={styles.foldChevron} />
-          </button>
-          {advanced && (
-            <div className={styles.foldBody}>
-              <span className={styles.note}>{t("workspace.persona")}</span>
-              <InlineBotField
-                multiline
-                className={styles.persona}
-                label={t("workspace.persona")}
-                value={bot.systemPrompt}
-                maxLength={100000}
-                disabled={busy}
-                save={(systemPrompt) => save({ systemPrompt })}
-              />
-              {!bot.systemPrompt.trim() && (
-                <p className={styles.note}>{t("workspace.emptyPersona")}</p>
-              )}
-              {/* Norms are kept and edited apart from the persona; they follow it. */}
-              <span className={styles.note}>{t("builtin.profile.norms")}</span>
-              <InlineBotField
-                multiline
-                className={styles.persona}
-                label={t("builtin.profile.norms")}
-                value={bot.norms ?? ""}
-                maxLength={20000}
-                disabled={busy}
-                save={(norms) => save({ norms })}
-              />
-              <span className={styles.note}>{t("builtin.profile.normsHint")}</span>
-              {bot.role && <BuiltinNorms key={bot.id} bot={bot} save={save} busy={busy} />}
-            </div>
-          )}
-        </section>
-      )}
-      {/* Folders are chosen per conversation; the Bot only lists what it has used. */}
-      <UsedFolders botId={bot.id} />
+      <section className={styles.profileStack}>
+        <h2 className={styles.profileSectionTitle}>{t("panel.habits")}</h2>
+        <ProfileAutoCheck key={bot.id} bot={bot} />
+        <ProfileReview key={`review:${bot.id}`} bot={bot} save={save} busy={busy} />
+        <ProfileHooks key={`hooks:${bot.id}`} bot={bot} />
+      </section>
       <BotChannelsSection bot={bot} />
+      <UsedFolders botId={bot.id} />
     </div>
   );
 }

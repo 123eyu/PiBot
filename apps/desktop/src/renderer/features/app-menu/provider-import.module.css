@@ -13,7 +13,7 @@
   background: color-mix(in srgb, var(--avatar-green) 9%, var(--card));
 }
 .card h2 {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   color: var(--ink-green);
   margin: 0 0 8px;
 }

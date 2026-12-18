@@ -16,8 +16,9 @@
   color: var(--text2);
   cursor: pointer;
   transition:
-    color 140ms ease,
-    transform 160ms var(--ease-out);
+    color var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-quick) var(--ease-out),
+    transform var(--dur-quick) var(--ease-out);
   -webkit-app-region: no-drag;
 }
 .button[data-close-button]:enabled:hover {
@@ -29,7 +30,12 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .button[data-close-button] {
-    transition: none;
+    transition:
+      color var(--dur-reduced-motion) var(--ease-out),
+      box-shadow var(--dur-reduced-motion) var(--ease-out);
+  }
+  .button[data-close-button]:enabled:active {
+    transform: none;
   }
 }
 .button[data-close-button]:focus-visible {

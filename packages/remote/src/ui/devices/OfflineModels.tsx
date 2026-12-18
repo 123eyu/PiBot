@@ -1,5 +1,6 @@
 import { KeychainErrorCard, SettingsLine, SettingsRow, useT } from "@pibot/renderer-kit";
 import { Button, Switch } from "@pibot/ui";
+import { type ReactNode, useState } from "react";
 import styles from "../settings/remote.module.css";
 import { useOfflineModels } from "./use-offline-models.ts";
 
@@ -13,6 +14,32 @@ export function OfflineModels({ deviceId, disabled }: { deviceId: string; disabl
   const data = useOfflineModels(deviceId);
   const view = data.view;
   const busy = disabled || data.saving || !view;
+  /** Giving a key to the phone waits for this plain-words confirmation; taking it back does not. */
+  const [confirming, setConfirming] = useState<"judgment" | "search">();
+  const confirmCard = (text: string, action: string, accept: () => void): ReactNode => (
+    <SettingsLine
+      role="alert"
+      tone="warn"
+      action={
+        <div className={styles.actions}>
+          <Button variant="secondary" onClick={() => setConfirming(undefined)}>
+            {t("remote.cancel")}
+          </Button>
+          <Button
+            disabled={busy}
+            onClick={() => {
+              setConfirming(undefined);
+              accept();
+            }}
+          >
+            {action}
+          </Button>
+        </div>
+      }
+    >
+      {text}
+    </SettingsLine>
+  );
   return (
     <div className={styles.endpointCard}>
       <h3>{t("remote.offline.title")}</h3>
@@ -90,23 +117,66 @@ export function OfflineModels({ deviceId, disabled }: { deviceId: string; disabl
           })}
         </>
       )}
+      {view?.judgment?.hasKey && (
+        <>
+          <h4 className={styles.subhead}>{t("settings.judgment")}</h4>
+          <SettingsRow label={t("judgment.phoneShare")} note={t("judgment.phoneShareNote")}>
+            <div className={styles.actions}>
+              <Switch
+                label={t("judgment.phoneShare")}
+                checked={view.judgment.shared}
+                disabled={busy}
+                onCheckedChange={(checked) => {
+                  if (checked) setConfirming("judgment");
+                  else {
+                    setConfirming(undefined);
+                    void data.setJudgmentShare(false);
+                  }
+                }}
+              />
+            </div>
+          </SettingsRow>
+          {confirming === "judgment" &&
+            !view.judgment.shared &&
+            confirmCard(
+              t("judgment.phoneShareConfirm"),
+              t("judgment.phoneShareConfirmAction"),
+              () => void data.setJudgmentShare(true),
+            )}
+        </>
+      )}
       {view?.search && (
         <>
           <h4 className={styles.subhead}>{t("remote.offline.search")}</h4>
           {view.search.provider ? (
-            <SettingsRow
-              label={t("remote.offline.searchShare", { provider: view.search.provider })}
-              note={t("remote.offline.searchShareNote")}
-            >
-              <div className={styles.actions}>
-                <Switch
-                  label={t("remote.offline.searchShare", { provider: view.search.provider })}
-                  checked={view.search.shared}
-                  disabled={busy}
-                  onCheckedChange={(checked) => void data.setSearchShare(checked)}
-                />
-              </div>
-            </SettingsRow>
+            <>
+              <SettingsRow
+                label={t("remote.offline.searchShare", { provider: view.search.provider })}
+                note={t("remote.offline.searchShareNote")}
+              >
+                <div className={styles.actions}>
+                  <Switch
+                    label={t("remote.offline.searchShare", { provider: view.search.provider })}
+                    checked={view.search.shared}
+                    disabled={busy}
+                    onCheckedChange={(checked) => {
+                      if (checked) setConfirming("search");
+                      else {
+                        setConfirming(undefined);
+                        void data.setSearchShare(false);
+                      }
+                    }}
+                  />
+                </div>
+              </SettingsRow>
+              {confirming === "search" &&
+                !view.search.shared &&
+                confirmCard(
+                  t("remote.confirmSearchShare", { provider: view.search.provider }),
+                  t("remote.confirmSearchShareAction"),
+                  () => void data.setSearchShare(true),
+                )}
+            </>
           ) : (
             <SettingsLine>{t("remote.offline.searchNone")}</SettingsLine>
           )}

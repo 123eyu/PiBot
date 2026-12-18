@@ -13,14 +13,21 @@ const text = (max: number) =>
     .max(max)
     .refine((value) => !value.includes("\0"));
 
-export const DiscoverySourceIdSchema = z.enum(["claude-code", "codex", "cursor", "pi", "opencode"]);
+export const DiscoverySourceIdSchema = z.enum([
+  "claude-code",
+  "codex",
+  "cursor",
+  "pi",
+  "opencode",
+  "dsh",
+]);
 export type DiscoverySourceId = z.output<typeof DiscoverySourceIdSchema>;
 export const DiscoveredItemKindSchema = z.enum(["skill", "mcp", "plugin"]);
 export type DiscoveredItemKind = z.output<typeof DiscoveredItemKindSchema>;
 /** Opaque handle of one scanned item; the brain maps it back to the file it came from. */
 export const DiscoveredItemKeySchema = z
   .string()
-  .regex(/^(?:claude-code|codex|cursor|pi|opencode):(?:skill|mcp|plugin):[a-f0-9]{24}$/);
+  .regex(/^(?:claude-code|codex|cursor|pi|opencode|dsh):(?:skill|mcp|plugin):[a-f0-9]{24}$/);
 export const DiscoverySecretNameSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_.-]{0,127}$/);
 export const DiscoveredItemSchema = z.strictObject({
   key: DiscoveredItemKeySchema,
@@ -60,7 +67,9 @@ export const DiscoveredItemSchema = z.strictObject({
    * invalid: settings Pi Bot cannot read (the import's own conversion refuses them, or an earlier
    * bring-over was refused for them; offered again once the file changes).
    */
-  unavailable: z.enum(["internal", "empty", "invalid"]).optional(),
+  unavailable: z.enum(["internal", "empty", "invalid", "executable"]).optional(),
+  /** A loose prompt is stored as untrusted Markdown in Skills. */
+  promptTemplate: z.literal(true).optional(),
   workingDirectory: text(4096).pipe(z.string().min(1)).optional(),
   registrySites: z
     .array(text(253).pipe(z.string().min(1)))
@@ -80,7 +89,7 @@ export const DiscoveryResultSchema = z.strictObject({
   /** Null until the user agreed and a scan ran. */
   scannedAt: time.nullable(),
   consent: z.boolean(),
-  sources: z.array(DiscoverySourceSchema).max(5),
+  sources: z.array(DiscoverySourceSchema).max(6),
 });
 export type DiscoveryResult = z.output<typeof DiscoveryResultSchema>;
 export const BringOverReasonSchema = z.enum([
@@ -156,7 +165,7 @@ export type ConnectionToken = z.output<typeof ConnectionTokenSchema>;
 export const DiscoveryMethods = {
   /** Without consent this returns `consent: false` and reads no file. */
   "connections.discover": {
-    params: z.strictObject({}),
+    params: z.strictObject({ scanAssets: z.literal(true).optional() }),
     result: DiscoveryResultSchema,
   },
   "connections.discoverConsent": {

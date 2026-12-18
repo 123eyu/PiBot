@@ -1,4 +1,11 @@
 import type { Grant, GrantScope } from "@pibot/protocol-base";
+import {
+  ACCOUNT_CLI_READ_REASON,
+  ACCOUNT_CLI_WRITE_REASON,
+  classifyAccountCli,
+} from "../commands/cli-account-ops.ts";
+import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
+import { WINDOWS_TLS_OUTSIDE_SANDBOX_REASON } from "../commands/windows-tls.ts";
 import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
   automaticDownload,
@@ -8,34 +15,53 @@ import {
   readonlyDownload,
 } from "./command-consent.ts";
 import {
+  DOCKER_PROJECT_SAFE_REASON,
   GIT_CONFIGURATION_CONFIRMATION_REASON,
   GIT_HOOK_CONFIRMATION_REASON,
   GIT_HOOKS_PATH_CONFIRMATION_REASON,
   OUTSIDE_WRITE_REASON,
   WINDOWS_FILE_READ_CONFIRMATION,
+  WINDOWS_ORDINARY_COMMAND,
   WINDOWS_READ_ONLY,
 } from "./confirmation-reasons.ts";
 import { deny } from "./deny.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { gitEntryDecision } from "./git-entry-policy.ts";
-import { jev } from "./jev.ts";
 import { effectiveLevel } from "./levels.ts";
 import {
+  conversationCommand,
+  type OutsideEffect,
+  outsideEffect,
+  windowsLiteralAnalysis,
+} from "./outside-effect.ts";
+import { OUTSIDE_FILE_READ_REASON } from "./outside-read-reasons.ts";
+import {
+  CONVERSATION_COMMAND_REASON,
   fixedOutsideCommand,
   LOCAL_SERVICE_REASON,
   listedOutsideCommand,
+  OUTSIDE_LOOK_REASON,
   OUTSIDE_SANDBOX_REASON,
   outsideSandboxDecision,
 } from "./outside-sandbox.ts";
 import type { RequestFacts } from "./request-facts.ts";
 import { ROUTINE_DOMAIN_APPROVAL_REASON } from "./routine-auto-approve.ts";
+import {
+  isVerifiedSandbox,
+  PROJECT_TRUST_REASON,
+  TASK_PREFLIGHT_REASON,
+  USER_GLOBAL_REGISTRY_REASON,
+  USER_REFERENCED_REASON,
+} from "./sandbox-level1.ts";
 import type { EvaluationInput, PolicyOptions, PolicyResult } from "./types.ts";
 
 export interface FinishPorts {
   matchesGrant: typeof import("../grants/grants.ts").matchesGrant;
   containsPath: typeof import("../paths/paths.ts").containsPath;
   publicReadDomain: typeof import("../targets/web.ts").publicReadDomain;
+  readsQuietly: typeof import("./outside-read.ts").readsQuietly;
   serviceDecision: typeof import("./finish-service-decisions.ts").serviceDecision;
+  isProjectScopedDocker: typeof import("../commands/docker-safety.ts").isProjectScopedDocker;
 }
 
 export function finishShared(
@@ -53,6 +79,27 @@ export function finishShared(
       ? { ...prepared.scope, target: locationTarget }
       : prepared.scope;
   if (result.decision === "deny") return result;
+  const hasGrant = (wanted: GrantScope | undefined) =>
+    !!wanted &&
+    !!input.grants?.some((grant) =>
+      matchesGrant(
+        grant,
+        { botId: input.botId, category: "run_command", scope: wanted },
+        options.platform,
+      ),
+    );
+  const projectTrust = (): GrantScope | undefined =>
+    result.cwd ? { kind: "project_trust", root: result.cwd, target: locationTarget } : undefined;
+  /** What "always allow" on a card for recoverable work remembers: this kind, in this folder. */
+  const commandKind = (effect: OutsideEffect): GrantScope | undefined =>
+    effect.kind === "ordinary" && result.cwd && effect.shape.length <= 200
+      ? {
+          kind: "outside_command",
+          shape: effect.shape,
+          root: result.cwd,
+          target: locationTarget,
+        }
+      : undefined;
   if (result.category === "read_ai_config") {
     const level = effectiveLevel(
       input.settings.levels.read_ai_config,
@@ -132,6 +179,24 @@ export function finishShared(
   const outputWrite = outputWriteScope(input, result, options.platform, containsPath);
   if (outputWrite) trace.step("boundary", "group_output", "info");
   if (level === "never") return deny(result, "permission_never", trace, "level");
+  if (prepared.userReferenced) {
+    result.decision = "allow";
+    result.reason = USER_REFERENCED_REASON;
+    result.canRemember = false;
+    delete result.grantScope;
+    return trace.result(result, "boundary");
+  }
+  if (prepared.publishCommand) {
+    result.decision = "ask";
+    result.reason = PUBLISH_COMMAND_REASON;
+    result.risk = "danger";
+    result.canRemember = false;
+    delete result.grantScope;
+    delete result.scriptScope;
+    result.facts.push({ kind: "warning", value: PUBLISH_COMMAND_REASON, risk: "danger" });
+    trace.step("danger", prepared.publishCommand, "info");
+    return trace.result(result, "danger");
+  }
   if (input.request.category === "web" && input.request.browserSensitive) {
     result.decision = "ask";
     // Publishing has its own reason so the card can say why even YOLO asks about it.
@@ -150,6 +215,41 @@ export function finishShared(
   // Before the outside-sandbox card and every level/grant/YOLO path: those cannot answer it.
   if (input.gitEntries) return gitEntryDecision(input, input.gitEntries, result, trace);
   if (input.request.category === "run_command") {
+    if (prepared.windowsTlsTool) {
+      const program = prepared.windowsTlsTool.slice(0, 64);
+      const tlsScope: GrantScope | undefined = result.cwd
+        ? {
+            kind: "outside_tls",
+            program,
+            root: result.cwd,
+            target: locationTarget,
+          }
+        : undefined;
+      result.facts.push({ kind: "program", value: program });
+      result.facts.push({ kind: "warning", value: WINDOWS_TLS_OUTSIDE_SANDBOX_REASON });
+      if (
+        !input.afterUntrustedContent &&
+        tlsScope &&
+        input.grants?.some((grant) =>
+          matchesGrant(
+            grant,
+            { botId: input.botId, category: "run_command", scope: tlsScope },
+            options.platform,
+          ),
+        )
+      ) {
+        result.decision = "allow";
+        result.reason = "grant_matched";
+        result.canRemember = false;
+        return trace.result(result, "grant");
+      }
+      result.decision = "ask";
+      result.reason = WINDOWS_TLS_OUTSIDE_SANDBOX_REASON;
+      result.risk = "normal";
+      result.canRemember = !!tlsScope;
+      if (tlsScope) result.grantScope = tlsScope;
+      return trace.result(result, "boundary");
+    }
     if (
       input.outsideSandbox?.status === "eligible" &&
       options.platform === "darwin" &&
@@ -201,10 +301,156 @@ export function finishShared(
         input.outsideSandbox.automatic ?? [],
         options.platform,
       );
+    if (
+      prepared.namesPiBotData &&
+      (automatic ||
+        input.request.outsideSandbox === true ||
+        (input.outsideSandbox?.status === "eligible" &&
+          (fixedOutsideCommand(result.analysis, options.platform) ||
+            listedOutsideCommand(
+              input.request.command,
+              result.analysis,
+              input.outsideSandbox.listed,
+              options.platform,
+            ))))
+    )
+      return deny(result, "sensitive_path", trace, "boundary");
     if (automatic) result.facts.push({ kind: "warning", value: "sandbox_outside_auto" });
     // Programs that need the person's own login or bypass the proxy go straight to
     // the outside-sandbox card instead of a doomed sandboxed try; a command the person had
     // remembered still runs without asking.
+    const accountCli = !automatic
+      ? classifyAccountCli(result.analysis, options.platform)
+      : undefined;
+    if (accountCli && input.outsideSandbox?.status === "eligible") {
+      if (accountCli.access === "write") {
+        result.decision = "ask";
+        result.reason = ACCOUNT_CLI_WRITE_REASON;
+        result.risk = "danger";
+        result.canRemember = false;
+        delete result.grantScope;
+        result.facts.push(
+          { kind: "warning", value: ACCOUNT_CLI_WRITE_REASON, risk: "danger" },
+          { kind: "warning", value: "outside_sandbox_login" },
+        );
+        return trace.result(result, "danger");
+      }
+      const cliScope: GrantScope | undefined = result.cwd
+        ? {
+            kind: "account_cli_read",
+            program: accountCli.program,
+            root: result.cwd,
+            target: locationTarget,
+          }
+        : undefined;
+      if (
+        cliScope &&
+        input.grants?.some((grant) =>
+          matchesGrant(
+            grant,
+            { botId: input.botId, category: "run_command", scope: cliScope },
+            options.platform,
+          ),
+        )
+      ) {
+        result.decision = "allow";
+        result.reason = "grant_matched";
+        result.canRemember = false;
+        return trace.result(result, "grant");
+      }
+      if (
+        !input.afterUntrustedContent &&
+        input.taskPreflightGrants?.some(
+          (entry) => entry.kind === "outside_program" && entry.target === accountCli.program,
+        )
+      ) {
+        result.decision = "allow";
+        result.reason = TASK_PREFLIGHT_REASON;
+        result.canRemember = false;
+        return trace.result(result, "grant");
+      }
+      result.decision = "ask";
+      result.reason = ACCOUNT_CLI_READ_REASON;
+      result.risk = "normal";
+      result.canRemember = !!cliScope;
+      if (cliScope) result.grantScope = cliScope;
+      result.facts.push(
+        { kind: "warning", value: ACCOUNT_CLI_READ_REASON },
+        { kind: "warning", value: "outside_sandbox_login" },
+      );
+      return trace.result(result, "boundary");
+    }
+    const dockerInvocations =
+      result.analysis?.commands.filter((cmd) => {
+        const name = cmd.program
+          .split(/[\\/]/)
+          .at(-1)
+          ?.replace(/\.exe$/i, "")
+          .toLowerCase();
+        return name === "docker" || name === "docker-compose";
+      }) ?? [];
+    if (dockerInvocations.length > 0 && !automatic) {
+      const unsafeDocker = dockerInvocations.some(
+        (cmd) =>
+          !result.cwd ||
+          !ports.isProjectScopedDocker(cmd.args, result.cwd, [result.cwd], options.platform),
+      );
+      if (unsafeDocker) {
+        result.decision = "ask";
+        result.reason = OUTSIDE_SANDBOX_REASON;
+        result.risk = "danger";
+        result.canRemember = false;
+        delete result.grantScope;
+        result.facts.push({ kind: "warning", value: "outside_sandbox", risk: "danger" });
+        return trace.result(result, "danger");
+      }
+      if (
+        input.outsideSandbox?.status === "eligible" &&
+        result.cwd &&
+        result.analysis?.commands.length === 1
+      ) {
+        const dockerScope: GrantScope = {
+          kind: "docker_project",
+          root: result.cwd,
+          target: locationTarget,
+        };
+        if (
+          input.grants?.some((grant) =>
+            matchesGrant(
+              grant,
+              { botId: input.botId, category: "run_command", scope: dockerScope },
+              options.platform,
+            ),
+          )
+        ) {
+          result.decision = "allow";
+          result.reason = "grant_matched";
+          result.canRemember = false;
+          return trace.result(result, "grant");
+        }
+        if (
+          !input.afterUntrustedContent &&
+          input.taskPreflightGrants?.some(
+            (entry) => entry.kind === "outside_program" && entry.target === "docker",
+          )
+        ) {
+          result.decision = "allow";
+          result.reason = TASK_PREFLIGHT_REASON;
+          result.canRemember = false;
+          return trace.result(result, "grant");
+        }
+        result.decision = "ask";
+        result.reason = DOCKER_PROJECT_SAFE_REASON;
+        result.risk = "normal";
+        result.canRemember = true;
+        result.grantScope = dockerScope;
+        result.facts.push(
+          { kind: "warning", value: DOCKER_PROJECT_SAFE_REASON },
+          { kind: "warning", value: "outside_sandbox" },
+        );
+        return trace.result(result, "boundary");
+      }
+    }
     if (
       !automatic &&
       input.outsideSandbox?.status === "eligible" &&
@@ -232,6 +478,60 @@ export function finishShared(
         );
     if (outside?.decision === "deny") return deny(result, outside.reason, trace, "boundary");
     if (outside) {
+      const effect = commandEffect(
+        input,
+        result,
+        options.platform,
+        !incomplete &&
+          result.analysis?.readonly === true &&
+          !result.analysis.network &&
+          !prepared.outside &&
+          !result.outsideReads?.length &&
+          !result.secretUses?.length,
+      );
+      const allowOutside = (reason: string, axis: "boundary" | "grant") => {
+        result.decision = "allow";
+        result.reason = reason;
+        result.outsideAllowed = true;
+        result.canRemember = false;
+        delete result.grantScope;
+        return trace.result(result, axis);
+      };
+      // No one is there to notice an unattended run leaving the sandbox, so a routine keeps asking.
+      if (!input.routineRun) {
+        if (effect.kind === "look") return allowOutside(OUTSIDE_LOOK_REASON, "boundary");
+        if (trustHolds(input, effect, true) && hasGrant(projectTrust()))
+          return allowOutside(PROJECT_TRUST_REASON, "grant");
+        const scope = commandKind(effect);
+        if (scope && hasGrant(scope)) return allowOutside("grant_matched", "grant");
+        if (scope) {
+          result.decision = "ask";
+          result.reason = outside.reason;
+          result.risk = "normal";
+          result.canRemember = true;
+          result.grantScope = scope;
+          result.projectTrustHelps = true;
+          result.facts.push({ kind: "warning", value: "outside_sandbox" });
+          return trace.result(result, "boundary");
+        }
+        // What other people wrote may be choosing the script, so one answer stops covering it.
+        const command =
+          effect.kind === "unknown" && !input.afterUntrustedContent?.external
+            ? conversationCommand(result.analysis, result.cwd, options.platform)
+            : undefined;
+        if (command && input.conversationCommands?.includes(command.key))
+          return allowOutside(CONVERSATION_COMMAND_REASON, "grant");
+        if (command) {
+          result.decision = "ask";
+          result.reason = outside.reason;
+          result.risk = "normal";
+          result.canRemember = false;
+          result.conversationCommand = command;
+          result.facts.push({ kind: "warning", value: "outside_sandbox" });
+          delete result.grantScope;
+          return trace.result(result, "boundary");
+        }
+      }
       result.decision = "ask";
       result.reason = outside.reason;
       result.risk = "danger";
@@ -373,7 +673,45 @@ export function finishShared(
     return trace.result(result, "danger");
   }
   const commandConsent = commandConfirmation(input, result);
-  if (commandConsent) return confirmCommand(result, commandConsent, trace);
+  if (commandConsent) {
+    if (
+      commandConsent === "command_network_confirmation" &&
+      !input.afterUntrustedContent &&
+      result.analysis?.domains.length &&
+      result.analysis.domains.every((domain) =>
+        input.taskPreflightGrants?.some(
+          (entry) => entry.kind === "domain" && entry.target === domain,
+        ),
+      )
+    ) {
+      result.decision = "allow";
+      result.reason = TASK_PREFLIGHT_REASON;
+      result.commandNetwork = commandNetwork(input);
+      result.canRemember = false;
+      delete result.grantScope;
+      return trace.result(result, "grant");
+    }
+    if (commandConsent === USER_GLOBAL_REGISTRY_REASON && result.userGlobalRegistry) {
+      result.decision = "ask";
+      result.reason = USER_GLOBAL_REGISTRY_REASON;
+      result.canRemember = true;
+      result.grantScope = { kind: "domain", domain: result.userGlobalRegistry.host };
+      result.facts.push({ kind: "warning", value: USER_GLOBAL_REGISTRY_REASON });
+      return trace.result(result, "boundary");
+    }
+    const site = result.analysis?.domains.length === 1 ? result.analysis.domains[0] : undefined;
+    if (commandConsent === "command_network_confirmation" && input.outsideReads && site) {
+      // One named site: answer for that site, now or from now on, instead of for the internet.
+      confirmCommand(result, commandConsent, trace);
+      const network = commandNetwork(input);
+      result.commandNetwork = { ...network, domains: [...new Set([...network.domains, site])] };
+      result.domain = site;
+      result.canRemember = true;
+      result.grantScope = { kind: "domain", domain: site };
+      return result;
+    }
+    return confirmCommand(result, commandConsent, trace);
+  }
   if (result.reason === WINDOWS_FILE_READ_CONFIRMATION) return trace.result(result, "boundary");
   if (
     result.reason === WINDOWS_READ_ONLY &&
@@ -383,8 +721,64 @@ export function finishShared(
     result.decision = "allow";
     return trace.result(result, "boundary");
   }
+  if (category === "run_command" && !outside && result.risk === "normal" && result.cwd) {
+    const effect = commandEffect(input, result, options.platform);
+    // Windows without a sandbox: every command already runs outside, so the second check gives the
+    // same answers there. Elsewhere the command is contained and has its own, narrower questions.
+    const unsandboxed =
+      options.platform === "win32" && !input.wslCommand && !isVerifiedSandbox(input.isolation);
+    // A routine's own pre-approval already names the exact command, so it keeps its rules.
+    if (unsandboxed && effect.kind === "risky" && !input.routineRun) {
+      result.decision = "ask";
+      result.risk = "danger";
+      result.canRemember = false;
+      delete result.grantScope;
+      return trace.result(result, "danger");
+    }
+    const allowHere = (reason: string) => {
+      result.decision = "allow";
+      result.reason = reason;
+      result.canRemember = false;
+      delete result.grantScope;
+      // Nothing enforces a site list without a sandbox, and execution refuses a run that asks for
+      // one; the card this answer came from already said the command can use the network.
+      if (!unsandboxed) result.commandNetwork = commandNetwork(input);
+      return trace.result(result, "grant");
+    };
+    if (trustHolds(input, effect, false)) {
+      if (hasGrant(projectTrust())) return allowHere(PROJECT_TRUST_REASON);
+      // The card may offer folder trust only here, where giving it answers this very question.
+      result.projectTrustHelps = true;
+    }
+    const kind = unsandboxed ? commandKind(effect) : undefined;
+    if (kind && !input.routineRun) {
+      if (hasGrant(kind)) return allowHere("grant_matched");
+      result.canRemember = true;
+      result.grantScope = kind;
+    }
+    // Only lines the Windows scan found nothing special in, and nobody else's text is steering.
+    const command =
+      unsandboxed &&
+      effect.kind === "unknown" &&
+      result.reason === WINDOWS_ORDINARY_COMMAND &&
+      !input.routineRun &&
+      !input.afterUntrustedContent?.external &&
+      input.request.category === "run_command" &&
+      !input.request.background
+        ? conversationCommand(
+            windowsLiteralAnalysis(input.request.command),
+            result.cwd,
+            options.platform,
+          )
+        : undefined;
+    if (command) {
+      if (input.conversationCommands?.includes(command.key))
+        return allowHere(CONVERSATION_COMMAND_REASON);
+      result.conversationCommand = command;
+    }
+  }
   if (incomplete) {
-    if (options.platform !== "win32") {
+    if (options.platform !== "win32" || input.wslCommand) {
       result.facts.push({ kind: "warning", value: "incomplete_analysis" });
       result.reason = "incomplete_analysis";
       // The ordinary "cannot fully analyse" ask on a read script; brain offers it to a
@@ -462,6 +856,29 @@ export function finishShared(
     boundDownload();
     return trace.result(result, "grant");
   }
+  if (!input.afterUntrustedContent && input.taskPreflightGrants?.length) {
+    const targetPath = result.path?.path;
+    const folderPreflight =
+      (category === "read_file" || category === "list_dir") &&
+      !!targetPath &&
+      input.taskPreflightGrants.some(
+        (entry) =>
+          entry.kind === "folder" && containsPath(entry.target, targetPath, options.platform),
+      );
+    const domainPreflight =
+      category === "web" &&
+      result.domain &&
+      input.taskPreflightGrants.some(
+        (entry) => entry.kind === "domain" && entry.target === result.domain,
+      );
+    if (folderPreflight || domainPreflight) {
+      result.decision = "allow";
+      result.reason = TASK_PREFLIGHT_REASON;
+      result.canRemember = false;
+      delete result.grantScope;
+      return trace.result(result, "grant");
+    }
+  }
   trace.step("grant", scope ? "grant_not_matched" : "grant_unavailable", "info");
   if (level === "ask" && readonlyCommand(input, result)) {
     // Fully understood, read-only, inside one work folder, no network: nothing to protect.
@@ -472,7 +889,6 @@ export function finishShared(
     boundDownload();
     return trace.result(result, "level");
   }
-  jev.review(input.request);
   if (outputWrite && result.risk === "normal") {
     // Nothing to remember: the exemption follows the folder, not a choice the person made.
     result.decision = "allow";
@@ -480,6 +896,21 @@ export function finishShared(
     result.canRemember = false;
     delete result.grantScope;
     return trace.result(result, "level");
+  }
+  if (
+    outside &&
+    level === "ask" &&
+    (category === "read_file" || category === "list_dir") &&
+    result.path?.exists &&
+    ports.readsQuietly(input, category, result.path.path, options.platform)
+  ) {
+    // The file tools cannot send anything, and protected places were refused before this.
+    result.decision = "allow";
+    result.reason = OUTSIDE_FILE_READ_REASON;
+    result.outsideReads = [result.path.path];
+    result.canRemember = false;
+    delete result.grantScope;
+    return trace.result(result, "boundary");
   }
   result.decision = level === "always" ? "allow" : "ask";
   result.reason = level === "always" ? "permission_always" : "permission_ask";
@@ -490,6 +921,40 @@ export function finishShared(
  * qualifies: an outside target keeps its unconditional one-off card, and a plan step's
  * own folder is inside this root, so a reviewer's report is covered without a separate rule.
  */
+/** The second check of a command that runs without a sandbox. */
+function commandEffect(
+  input: EvaluationInput,
+  result: PolicyResult,
+  platform: PolicyOptions["platform"],
+  readonlyProven = false,
+): OutsideEffect {
+  if (input.request.category !== "run_command") return { kind: "unknown" };
+  const effect = outsideEffect({
+    command: input.request.command,
+    analysis: result.analysis,
+    platform,
+    dangerous: result.risk === "danger" || !!result.outsideWrites?.length,
+    readonlyProven,
+  });
+  // Content written by others can make a Bot edit a build script and then run a command that was
+  // allowed long ago. A person answers that one again; the answer is not remembered.
+  return effect.kind === "ordinary" &&
+    effect.runsProjectCode &&
+    input.afterUntrustedContent?.external &&
+    input.afterUntrustedContent.projectChanged
+    ? { kind: "unknown" }
+    : effect;
+}
+/**
+ * What folder trust covers: recoverable work always. Commands whose effect is unknown only where
+ * there is no sandbox to leave and nothing written by other people could be steering them.
+ */
+function trustHolds(input: EvaluationInput, effect: OutsideEffect, leavesSandbox: boolean) {
+  return (
+    effect.kind === "ordinary" ||
+    (effect.kind === "unknown" && !leavesSandbox && !input.afterUntrustedContent?.external)
+  );
+}
 function outputWriteScope(
   input: EvaluationInput,
   result: PolicyResult,

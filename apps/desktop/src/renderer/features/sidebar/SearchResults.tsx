@@ -1,6 +1,7 @@
 import type { Bot, Group, Message, MethodResults } from "@pibot/protocol";
 import {
   BotAvatar,
+  hostPlatform,
   locateConversation,
   useAction,
   useNavigation,
@@ -9,13 +10,23 @@ import {
   useT,
   useWorkspace,
 } from "@pibot/renderer-kit";
-import { Button, GroupAvatar } from "@pibot/ui";
+import { Button, GroupAvatar, Icon } from "@pibot/ui";
 import { type ReactNode, useMemo } from "react";
 import { Highlight, searchSnippet, searchText } from "./search-snippet.tsx";
 import styles from "./sidebar.module.css";
 
 type Results = MethodResults["search.query"];
 type Owner = NonNullable<Results["conversations"]>[number];
+export interface WorkspaceSearchFile {
+  path: string;
+  rootName: string;
+}
+export const searchScopes = ["all", "bots", "groups", "messages", "files"] as const;
+export type SearchScope = (typeof searchScopes)[number];
+
+function openSidePaneTab(tab: "changes" | "tasks" | "browser" | "preview") {
+  window.dispatchEvent(new CustomEvent("pibot:open-side-pane", { detail: { tab } }));
+}
 
 function OwnerAvatar({ bot, group, bots }: { bot?: Bot; group?: Group; bots: Map<string, Bot> }) {
   return group ? (
@@ -40,6 +51,7 @@ function SearchRow({
   children,
   disabled,
   open,
+  openSidePane,
 }: {
   avatar: ReactNode;
   title: ReactNode;
@@ -47,15 +59,22 @@ function SearchRow({
   children?: ReactNode;
   disabled: boolean;
   open(): void;
+  openSidePane?(): void;
 }) {
   const { language } = useSettings();
+  const platform = hostPlatform();
   const date = time ? new Date(time) : undefined;
   return (
     <button
       type="button"
       className={`${styles.bot} ${styles.searchRow}`}
       disabled={disabled}
-      onClick={open}
+      onClick={(event) => {
+        const mod =
+          platform === "darwin" ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+        if (mod && openSidePane) openSidePane();
+        else open();
+      }}
     >
       <span className={styles.avatar}>{avatar}</span>
       <span className={styles.summary}>
@@ -79,9 +98,111 @@ function SearchRow({
   );
 }
 
+export function SearchScopeCandidates({
+  scope,
+  busy,
+  workspaceFiles,
+  open,
+  close,
+}: {
+  scope: SearchScope;
+  busy: boolean;
+  workspaceFiles?: readonly WorkspaceSearchFile[];
+  open(key: string): void;
+  close?(): void;
+}) {
+  const t = useT();
+  const data = useWorkspace();
+  const { openBotPanel, navigate } = useNavigation();
+  const botsById = useMemo(() => new Map(data.bots.map((bot) => [bot.id, bot])), [data.bots]);
+  if (scope === "bots") {
+    const active = data.bots.filter((bot) => !bot.archivedAt);
+    if (!active.length) return <p className={styles.searchNote}>{t("workspace.empty")}</p>;
+    return (
+      <section aria-label={t("workspace.searchScope.bots")}>
+        <h2>{t("workspace.searchScope.bots")}</h2>
+        {active.map((bot) => (
+          <SearchRow
+            key={bot.id}
+            avatar={<OwnerAvatar bot={bot} bots={botsById} />}
+            title={bot.name}
+            disabled={busy}
+            open={() => open(`dm:${bot.id}`)}
+            openSidePane={() => {
+              openBotPanel(bot.id, "details", true);
+              close?.();
+            }}
+          >
+            {bot.description ? <span className={styles.preview}>{bot.description}</span> : null}
+          </SearchRow>
+        ))}
+      </section>
+    );
+  }
+  if (scope === "groups") {
+    const active = data.groups.filter((group) => !group.archivedAt);
+    if (!active.length) return <p className={styles.searchNote}>{t("workspace.searchNoGroups")}</p>;
+    return (
+      <section aria-label={t("workspace.searchScope.groups")}>
+        <h2>{t("workspace.searchScope.groups")}</h2>
+        {active.map((group) => (
+          <SearchRow
+            key={group.id}
+            avatar={<OwnerAvatar group={group} bots={botsById} />}
+            title={group.name}
+            disabled={busy}
+            open={() => open(`group:${group.id}`)}
+            openSidePane={() => {
+              navigate({ name: "chat", groupId: group.id, groupPanel: "capabilities" });
+              close?.();
+            }}
+          >
+            {group.announcement ? (
+              <span className={styles.preview}>{group.announcement}</span>
+            ) : null}
+          </SearchRow>
+        ))}
+      </section>
+    );
+  }
+  if (scope === "messages") {
+    return <p className={styles.searchNote}>{t("workspace.searchMessagesPrompt")}</p>;
+  }
+  if (scope === "files") {
+    if (!workspaceFiles?.length) {
+      return <p className={styles.searchNote}>{t("workspace.searchFilesPrompt")}</p>;
+    }
+    return (
+      <section aria-label={t("globalNotice.workspaceFiles")}>
+        <h2>{t("globalNotice.workspaceFiles")}</h2>
+        {workspaceFiles.slice(0, 15).map((file) => (
+          <SearchRow
+            key={file.path}
+            avatar={<Icon name="file" />}
+            title={file.path}
+            disabled={busy}
+            open={() => {
+              openSidePaneTab("changes");
+              close?.();
+            }}
+            openSidePane={() => {
+              openSidePaneTab("changes");
+              close?.();
+            }}
+          >
+            <span className={styles.preview}>{file.rootName}</span>
+          </SearchRow>
+        ))}
+      </section>
+    );
+  }
+  return null;
+}
+
 export function SearchResults({
   query,
-  results,
+  results: source,
+  workspaceFiles,
   searching,
   error,
   searchingMore,
@@ -89,9 +210,13 @@ export function SearchResults({
   busy,
   open,
   openMessage,
+  scope,
+  remember,
+  close,
 }: {
   query: string;
   results?: Results;
+  workspaceFiles?: readonly WorkspaceSearchFile[];
   searching: boolean;
   error: boolean;
   searchingMore: boolean;
@@ -99,12 +224,28 @@ export function SearchResults({
   busy: boolean;
   open(key: string): void;
   openMessage(message: Message): void;
+  scope: SearchScope;
+  remember(): void;
+  close?(): void;
 }) {
   const t = useT(),
     { peer } = useRpc(),
-    { navigate } = useNavigation(),
+    { navigate, openBotPanel } = useNavigation(),
     data = useWorkspace(),
     action = useAction();
+  const results = useMemo(() => {
+    if (!source || scope === "all") return source;
+    return {
+      ...source,
+      bots: scope === "bots" ? source.bots : [],
+      groups: scope === "groups" ? source.groups : [],
+      topics: source.topics?.filter((topic) =>
+        scope === "groups" ? !!topic.groupId : scope === "bots" && !!topic.botId && !topic.groupId,
+      ),
+      messages: scope === "messages" ? source.messages : [],
+      nextCursor: scope === "messages" ? source.nextCursor : null,
+    };
+  }, [scope, source]);
   const bots = useMemo(() => new Map(data.bots.map((bot) => [bot.id, bot])), [data.bots]);
   const groups = useMemo(
     () => new Map(data.groups.map((group) => [group.id, group])),
@@ -124,6 +265,7 @@ export function SearchResults({
       const target = await locateConversation(peer, id, signal, data.bots, data.groups);
       signal.throwIfAborted();
       navigate(target);
+      close?.();
     });
   const resolve = (owner: Partial<Owner> | undefined, conversationId: string, botId?: string) => {
     const group = owner?.groupId
@@ -148,6 +290,26 @@ export function SearchResults({
       )}
     </>
   );
+  const openFileMessage = (conversationId: string, messageId: string, sidePane = false) =>
+    void action.run(async (signal) => {
+      if (!peer) return;
+      const target = await locateConversation(peer, conversationId, signal, data.bots, data.groups);
+      signal.throwIfAborted();
+      navigate({ ...target, focus: { messageId } });
+      if (sidePane) requestAnimationFrame(() => openSidePaneTab("changes"));
+      close?.();
+    });
+  const files = scope === "all" || scope === "files" ? (source?.files ?? []) : [];
+  const lowered = query.toLocaleLowerCase();
+  const matchedWorkspaceFiles = useMemo(
+    () =>
+      scope === "all" || scope === "files"
+        ? (workspaceFiles ?? [])
+            .filter((file) => file.path.toLocaleLowerCase().includes(lowered))
+            .slice(0, 20)
+        : [],
+    [lowered, scope, workspaceFiles],
+  );
   const chatCount =
     (results?.bots.length ?? 0) + (results?.groups.length ?? 0) + (results?.topics?.length ?? 0);
   return (
@@ -167,6 +329,11 @@ export function SearchResults({
           title={heading(bot, undefined)}
           disabled={busy}
           open={() => open(`dm:${bot.id}`)}
+          openSidePane={() => {
+            remember();
+            openBotPanel(bot.id, "details", true);
+            close?.();
+          }}
         />
       ))}
       {results?.groups.map((group) => (
@@ -176,6 +343,11 @@ export function SearchResults({
           title={heading(undefined, group)}
           disabled={busy}
           open={() => open(`group:${group.id}`)}
+          openSidePane={() => {
+            remember();
+            navigate({ name: "chat", groupId: group.id, groupPanel: "capabilities" });
+            close?.();
+          }}
         />
       ))}
       {results?.topics?.map((topic) => {
@@ -186,7 +358,10 @@ export function SearchResults({
             avatar={<OwnerAvatar bot={bot} group={group} bots={bots} />}
             title={heading(bot, group, topic.title || t("workspace.openChat"))}
             disabled={busy || action.busy}
-            open={() => openTopic(topic.id)}
+            open={() => {
+              remember();
+              void openTopic(topic.id);
+            }}
           />
         );
       })}
@@ -216,6 +391,52 @@ export function SearchResults({
           </SearchRow>
         );
       })}
+      {!!matchedWorkspaceFiles.length && (
+        <div role="presentation" className={styles.searchHead}>
+          {t("globalNotice.workspaceFiles")}
+        </div>
+      )}
+      {matchedWorkspaceFiles.map((file) => (
+        <SearchRow
+          key={`ws:${file.path}`}
+          avatar={<Icon name="file" />}
+          title={<Highlight text={file.path} query={query} />}
+          disabled={busy}
+          open={() => {
+            remember();
+            openSidePaneTab("changes");
+            close?.();
+          }}
+          openSidePane={() => {
+            remember();
+            openSidePaneTab("changes");
+            close?.();
+          }}
+        >
+          <span className={styles.preview}>{file.rootName}</span>
+        </SearchRow>
+      ))}
+      {!!files.length && (
+        <div role="presentation" className={styles.searchHead}>
+          {t("globalNotice.files")}
+        </div>
+      )}
+      {files.map((file) => (
+        <SearchRow
+          key={file.id}
+          avatar={<Icon name="file" />}
+          title={<Highlight text={file.name} query={query} />}
+          disabled={busy || action.busy}
+          open={() => {
+            remember();
+            void openFileMessage(file.conversationId, file.messageId);
+          }}
+          openSidePane={() => {
+            remember();
+            void openFileMessage(file.conversationId, file.messageId, true);
+          }}
+        />
+      ))}
       {results?.nextCursor && (
         <Button variant="ghost" disabled={searchingMore} onClick={searchOlder}>
           {searchingMore ? t("common.loading") : t("workspace.searchOlder")}
@@ -226,7 +447,9 @@ export function SearchResults({
         !results.bots.length &&
         !results.groups.length &&
         !results.messages.length &&
-        !results.topics?.length && <p className={styles.searchEmpty}>{t("workspace.noMatch")}</p>}
+        !results.topics?.length &&
+        !matchedWorkspaceFiles.length &&
+        !files.length && <p className={styles.searchEmpty}>{t("workspace.noMatch")}</p>}
       {busy && <p role="status">{t("common.loading")}</p>}
     </>
   );

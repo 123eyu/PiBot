@@ -24,4 +24,8 @@ export const AGENT_COLORS = {
   opencode: "ink",
   antigravity: "blue",
   dsh: "blue",
+  copilot: "ink",
+  kimi: "blue",
+  qwen: "violet",
+  cline: "ink",
 } as const;

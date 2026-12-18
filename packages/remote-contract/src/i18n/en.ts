@@ -1,4 +1,52 @@
 export const remoteEn = {
+  "remote.locations.title": "Add work location",
+  "remote.locations.local": "This computer",
+  "remote.locations.localNote": "Choose a folder below the message box to work on this computer.",
+  "remote.locations.wsl": "WSL",
+  "remote.locations.ssh": "SSH host",
+  "remote.locations.other": "Other device",
+  "remote.locations.sshAddress": "SSH alias or user@address",
+  "remote.locations.sshAliases": "Hosts from your SSH settings",
+  "remote.locations.chooseSsh": "Choose a host…",
+  "remote.locations.wslDistro": "Choose a distribution",
+  "remote.locations.install": "Connect and install",
+  "remote.locations.retry": "Try again",
+  "remote.locations.cancel": "Cancel",
+  "remote.locations.trust": "Trust this fingerprint",
+  "remote.locations.instructions": "Open instructions",
+  "remote.locations.last": "Last connected: {time}",
+  "remote.locations.removeFiles": "Also delete the files Pi Bot installed on this device",
+  "remote.locations.remove": "Remove",
+  "remote.locations.disconnect": "Disconnect",
+  "remote.locations.reconnect": "Reconnect",
+  "remote.locations.noIsolation":
+    "Commands that need isolation are blocked. On Linux, check that bubblewrap is installed and can start.",
+  "remote.locations.stage.checking": "Checking sign-in…",
+  "remote.locations.stage.installing": "Installing…",
+  "remote.locations.stage.connecting": "Connecting…",
+  "remote.locations.failure.invalid_address":
+    "Enter an SSH alias or user@address, or choose an installed distribution.",
+  "remote.locations.failure.ssh_missing":
+    "This computer couldn’t find the OpenSSH client. Install it and try again.",
+  "remote.locations.failure.wsl_missing":
+    "This computer couldn’t open WSL. Check that WSL and your distribution are installed.",
+  "remote.locations.failure.unknown_host":
+    "This is the first connection to this host. Check the fingerprint below before trusting it.",
+  "remote.locations.failure.host_changed":
+    "This host’s fingerprint has changed. Verify the host in your terminal before reconnecting.",
+  "remote.locations.failure.login_required":
+    "This host requires a password, another verification step, or an SSH key. Set up key-based sign-in in your terminal, then try again.",
+  "remote.locations.failure.offline":
+    "Couldn’t connect to this work location. Check its connection and try again.",
+  "remote.locations.failure.unsupported": "This operating system or processor isn’t supported yet.",
+  "remote.locations.failure.asset_unavailable":
+    "The work location files for this version of Pi Bot are unavailable. Check your connection or update Pi Bot, then try again.",
+  "remote.locations.failure.install_failed":
+    "Couldn’t finish installation. Check that your home folder is writable and has room, then try again.",
+  "remote.locations.failure.local_only": "Set up work locations in Pi Bot on this computer.",
+  "remote.locations.failure.busy": "This work location is busy. Try again in a moment.",
+  "remote.locations.failure.capacity":
+    "You have 16 work locations. Remove one before adding another.",
   "remote.resident.usePhone":
     "No interactive terminal detected. Pair from the phone and set up this host there.",
   "remote.resident.chooseProvider": "Choose a model provider by number (Enter to skip):",
@@ -22,6 +70,10 @@ export const remoteEn = {
   "remote.resident.installAdapter":
     "This agent uses an adapter. Download its pinned adapter now? (y/N):",
   "remote.resident.pair": "Scan or enter this pairing code on your phone (expires {expires}):",
+  "remote.resident.pairRunner":
+    "Use this one-time pairing code on the new work location (expires {expires}):",
+  "remote.resident.pairRunnerHint":
+    'Pass it via PIBOT_RUNNER_PAIR_CODE, or run pibot runner pair "<code>" on that device.',
   "remote.resident.generatedPassphrase":
     "Save this encryption passphrase now in a password manager. It is shown only once. If lost, you must pair again and re-enter keys. Keep these logs private.",
   "remote.resident.pairPrivate": "Do not share the code or logs containing it.",
@@ -31,20 +83,20 @@ export const remoteEn = {
     "Agent detection is pending or unavailable. Run setup to refresh.",
   "remote.resident.desktopUnsupported":
     "This host has no desktop interface. Computer use, the Bot browser, system notifications, clipboard and Live Island are unsupported. Use web fetch or a connected computer for webpages.",
-  "remote.runnerControl.title": "Allow this phone to control runners while the computer is offline",
+  "remote.runnerControl.title":
+    "Allow this phone to control work locations while the computer is offline",
   "remote.runnerControl.note":
-    "Authorizations last 24 hours and renew while connected. Revocations take effect when the runner receives them, or on expiry.",
+    "Authorizations last 24 hours and renew while connected. Revocations take effect when the work location receives them, or on expiry.",
   "remote.runnerControl.expires": "Expires {time}",
   "remote.runnerControl.loading": "Loading authorizations…",
   "remote.runnerControl.ready": "Authorization delivered",
-  "remote.runnerControl.pending": "Waiting for runner confirmation",
-  "remote.runnerControl.unsupported": "Update the runner to support phone control",
+  "remote.runnerControl.pending": "Waiting for work location confirmation",
+  "remote.runnerControl.unsupported": "Update the work location to support phone control",
   "remote.runnerControl.revoke_pending": "Revocation pending",
   "remote.runnerControl.off": "Off",
   "remote.runnerControl.empty": "No device authorizations on this page.",
   "remote.runnerControl.first": "First page",
   "remote.runnerControl.next": "Next page",
-
   "remote.cap.title": "Device capabilities",
   "remote.cap.refresh": "Refresh capabilities",
   "remote.cap.disconnected": "Connect to the brain to manage device capabilities.",
@@ -53,7 +105,7 @@ export const remoteEn = {
   "remote.cap.empty": "No device capabilities have been registered yet.",
   "remote.cap.device.desktop": "This computer",
   "remote.cap.device.phone": "Phone",
-  "remote.cap.device.runner": "Runner",
+  "remote.cap.device.runner": "Work location",
   "remote.cap.availability.available": "Available on device",
   "remote.cap.availability.local_switch_off": "Off on device",
   "remote.cap.availability.unsupported": "Unsupported on device",
@@ -86,17 +138,16 @@ export const remoteEn = {
     "Connecting to the service that links devices. This may take a moment…",
   "remote.error.runnerPairStartFailed":
     "Could not create a code for the other computer. Check that device connections are on, then try again.",
-  "remote.runner.role": "Pi Bot Runner lets your Bots work on the other computer.",
-  "remote.runner.download": "Download, install and open Pi Bot Runner on the other computer.",
+  "remote.runner.role": "Let your Bots work on another computer or server.",
+  "remote.runner.download": "Download, install and open Pi Bot Runner on the other device.",
   "remote.runner.openTray":
-    "On Mac or Windows, choose Pair… from the Pi Bot Runner menu in the menu bar or taskbar.",
-  "remote.runner.pasteCode": "Copy the code below and paste it into Pi Bot Runner.",
-  "remote.runner.commandLine":
-    "On Linux, or from a terminal on the other computer, run this command with the full code.",
+    "On Mac or Windows, choose Pair… from the Pi Bot Runner icon in the menu bar or taskbar.",
+  "remote.runner.pasteCode":
+    "Copy the code below and paste it into Pi Bot Runner on the other device.",
   "remote.runner.creating": "Creating a pairing code…",
   "remote.privacyDetails": "Privacy details",
   "remote.disclosureDetails":
-    "The connection service (relay) sees IP addresses, connection times, message sizes and online status. It forwards encrypted data and does not store chats. The official service runs on Cloudflare and counts connections by day and device type without storing room IDs or IP addresses in those counts. If phone notifications are on, Expo and Android’s Google delivery service deliver short notices and encrypted references without chat or approval contents. For direct connections across networks, devices check their public address with a lookup service (STUN). Choose it under Advanced · Public address lookup: Auto (asks Cloudflare and Bilibili and uses whichever is faster on the current network; the default for new installs), Cloudflare only (the earlier default), Bilibili only, or a custom address. Phones and runners use the service this computer chose. Test speed sends one lookup to each service. These services see only the public address and do not carry chats or files. Same network only connects to no STUN service.",
+    "The connection service (relay) sees IP addresses, connection times, message sizes and online status. It forwards encrypted data and does not store chats. The official service runs on Cloudflare and counts connections by day and device type without storing room IDs or IP addresses in those counts. If phone notifications are on, Expo and Android’s Google delivery service deliver short notices and encrypted references without chat or approval contents. For direct connections across networks, devices check their public address with a lookup service (STUN). Choose it under Advanced · Public address lookup: Auto (asks Cloudflare and Bilibili and uses whichever is faster on the current network; the default for new installs), Cloudflare only (the earlier default), Bilibili only, or a custom address. Phones and work locations use the service this computer chose. Test speed sends one lookup to each service. These services see only the public address and do not carry chats or files. Same network only connects to no STUN service.",
   "remote.direct.fallback":
     "A direct connection was unavailable. Your devices are connected and you can use them normally.",
   "remote.verifyCode": "Compare safety code",
@@ -107,22 +158,22 @@ export const remoteEn = {
   "remote.tryAgain": "Try again",
   "remote.enableBeforePair":
     "Turn on device connections before adding a phone or another computer.",
-  "remote.runner.reconnecting": "Runner is reconnecting",
-  "remote.runner.drainFailed": "Runner connection cleanup is unconfirmed; retrying cleanup",
+  "remote.runner.reconnecting": "Work location is reconnecting",
+  "remote.runner.drainFailed": "Work location connection cleanup is unconfirmed; retrying cleanup",
   "remote.error.pairUnavailable":
     "Device connections are still getting ready. Wait a moment, then try again.",
   "remote.error.pairFailed":
-    "Pairing did not finish. Keep the other computer’s Pi Bot Runner open and try a fresh code.",
+    "Pairing did not finish. Keep Pi Bot Runner open on the other computer and try a fresh code.",
   "remote.error.phonePairFailed":
     "Could not create a phone pairing code. Check that this computer can reach the internet, then try again.",
   "remote.error.pairRelayMismatch":
-    "The other computer is using a different connection service. Generate a code here and paste it into Pi Bot Runner.",
+    "The other computer is using a different connection service. Generate a code here and paste it into Pi Bot Runner on the other device.",
   "remote.error.pairInvalid":
-    "Invalid pairing code. Copy the complete code displayed by the runner again.",
+    "Invalid pairing code. Copy the complete code displayed by the work location again.",
   "remote.error.revocationPending":
     "This device is blocked locally; relay revocation is pending. Retry revoking it.",
   "remote.error.revocationPending.runner":
-    "This runner is blocked locally; revocation delivery or room cleanup is incomplete. Retry revoking it or choose Remove anyway.",
+    "This work location is blocked locally; revocation delivery or room cleanup is incomplete. Retry revoking it or choose Remove anyway.",
   "remote.error.revocationPending.phone":
     "This phone is blocked locally; relay credential revocation is incomplete. Retry revoking it or choose Remove anyway.",
   "remote.error.busy": "Another operation is in progress. Wait for it to finish, then try again.",
@@ -132,46 +183,44 @@ export const remoteEn = {
   "remote.runner.addTitle": "Add another computer or server",
   "remote.runner.addedNamed": "✓ Added “{name}”",
   "remote.runner.expired": "The code expired. Choose New code to generate another",
-  "remote.runner.waiting": "Waiting for runner…",
+  "remote.runner.waiting": "Waiting for work location…",
   "remote.runner.relayUnreachable":
     "This computer cannot reach the service that links the devices. Check its internet connection.",
   "remote.runner.relayTls":
     "This computer could not make a secure connection to the service that links the devices. Check the service’s secure connection settings.",
   "remote.runner.relayCertificate":
     "This computer could not verify the connection service’s certificate. Check the service’s certificate and your computer’s clock.",
-  "remote.runner.useLegacy": "Runner already has a code? Enter it",
+  "remote.runner.useLegacy": "Have a code from the other device? Enter it",
   "remote.runner.useGenerated": "Use a code from this computer",
   "remote.runner.closeCode": "Close",
-  "remote.runner.pairNote":
-    "Run pibot runner pair on the other computer and paste its one-use code here. Both devices must use this relay. Expires after 10 minutes.",
-  "remote.runner.kind": "Runner",
+  "remote.runner.kind": "Work location",
   "remote.phone.kind": "Phone",
-  "remote.runner.name": "Runner name",
-  "remote.runner.folder": "Runner folder",
+  "remote.runner.name": "Work location name",
+  "remote.runner.folder": "Work location folder",
   "remote.runner.mixed": "A workspace's primary and read-only folders must be on the same device.",
-  "remote.runner.pick": "Choose a folder on a runner…",
+  "remote.runner.pick": "Choose a folder on a work location…",
   "remote.runner.pickOn": 'Choose a folder on "{name}"…',
-  "remote.runner.pickOffline": "Runner offline; its folders can't be chosen now",
+  "remote.runner.pickOffline": "Work location offline; its folders can't be chosen now",
   "remote.runner.back": "Back",
   "remote.runner.drives": "This PC",
-  "remote.runner.reading": "Reading the runner's folders…",
+  "remote.runner.reading": "Reading the work location's folders…",
   "remote.runner.up": "Up one level",
   "remote.runner.noFolders": "No subfolders here",
   "remote.runner.truncated": "Too many items; only some subfolders are shown",
   "remote.runner.useThis": "Use this folder: {name}",
   "remote.runner.offlineName": "{name} (offline)",
   "remote.runner.offlineFolder":
-    "The runner is offline. Try again when it reconnects, or use a folder on this computer.",
+    "The work location is offline. Try again when it reconnects, or use a folder on this computer.",
   "remote.runner.pathUnavailable":
-    "Choose a project folder on a local drive. The runner excludes mapped drives, network shares, system folders, drive roots, and its own data.",
-  "remote.runner.unreadable": "Can't read this runner folder (missing or no permission).",
-  "remote.runner.moveTitle": "{name} proposes working on a runner",
-  "remote.runner.moveTarget": 'Runner "{runner}": {folder}',
+    "Choose a project folder on a local drive. The work location excludes mapped drives, network shares, system folders, drive roots, and its own data.",
+  "remote.runner.unreadable": "Can't read this work location folder (missing or no permission).",
+  "remote.runner.moveTitle": "{name} proposes working on a work location",
+  "remote.runner.moveTarget": 'Work location "{runner}": {folder}',
   "remote.runner.moveIntro":
     "If you agree, this topic works in that folder from the next message (read-only references and writable folders are cleared); otherwise nothing changes.",
   "remote.runner.moveAccept": "Move there",
   "remote.runner.moveDecline": "Don't move",
-  "remote.runner.moveAccepted": "Moved to the runner folder",
+  "remote.runner.moveAccepted": "Moved to the work location folder",
   "remote.runner.moveDeclined": "Not moved",
   "remote.runner.moveClosed": "This card was already answered.",
   "remote.lanDiscovery": "Local network discovery",
@@ -182,19 +231,19 @@ export const remoteEn = {
   "remote.revocationPending":
     "This computer rejects the device. Remote revocation is incomplete; retry revocation.",
   "remote.revocationPending.runner":
-    "This runner is blocked locally. The runner has not confirmed pairing deletion. Retry revoking it or choose Remove anyway.",
+    "This work location is blocked locally. The work location has not confirmed pairing deletion. Retry revoking it or choose Remove anyway.",
   "remote.revocationPending.phone":
     "This phone is blocked locally. Relay credential revocation is incomplete. Retry revoking it or choose Remove anyway.",
   "remote.removeAnyway": "Remove anyway",
   "remote.removeAnywayConfirm.runner":
-    "This computer has already blocked the other device. Removing it stops further attempts to tell it and clears this computer’s pairing details. The other device may still show the old pairing. On that device, choose Unpair in the Pi Bot Runner menu. On Linux, run pibot runner revoke.",
+    "This computer has already blocked the other device. Removing it stops further attempts to tell it and clears this computer’s pairing details. The other device may still show the old pairing. On that device, choose Unpair… in the Pi Bot Runner menu. On Linux, follow the unpairing steps in the device’s setup guide.",
   "remote.removeAnywayConfirm.phone":
     "Relay credential revocation is incomplete. This stops revocation retries, retires the local room, and deletes local pairing credentials. Audit records are kept. The phone may still keep this pairing; unpair on the phone to clear it. Desktop trust is already revoked, so it can no longer connect to this computer. Remove anyway?",
   "audit.actor.phone": "Phone",
   "settings.remote": "Remote access",
   "remote.title": "Devices",
   "remote.lead":
-    "Chat, follow tasks and approve on a paired phone; a runner is another computer your Bots work on. This computer must be online.",
+    "Chat, follow tasks and approve on a paired phone; a work location is another computer your Bots work on. This computer must be online.",
   "remote.enabled": "Allow paired devices to connect",
   "remote.disclosure":
     "When enabled, Pi Bot can link paired devices over the internet. Your devices encrypt what they send so the connection service cannot read the contents.",
@@ -234,10 +283,12 @@ export const remoteEn = {
   "remote.desktopName": "Computer name",
   "remote.keepAwakeRequested": "Keeping this computer awake",
   "remote.keepAwakeUnsupported": "Unsupported on this computer",
-  "remote.keepAwakeOff": "Not keeping this computer awake",
+  "remote.keepAwakeWhenPaired": "Your computer will stay awake when you connect a phone",
+  "remote.keepAwakeAsk": "Want to control this computer from your phone while away? Keep it awake",
+  "remote.keepAwakeEnable": "Turn on",
+  "remote.keepAwakeLater": "Not now",
   "remote.keepAwake": "Keep awake while remote access is on",
-  "remote.keepAwakeNote":
-    "Off by default. Closing the lid or manually sleeping may still disconnect.",
+  "remote.keepAwakeNote": "Closing the lid or manually sleeping may still disconnect.",
   "remote.confirmNew":
     "This change sends connection data somewhere new (see the note above). Confirm to save it, or cancel to keep the current setting.",
   "remote.confirmSave": "Confirm and save",
@@ -248,15 +299,16 @@ export const remoteEn = {
   "remote.stale": "Settings changed. Please reload.",
   "remote.devices": "Devices",
   "remote.phones": "Phones",
-  "remote.runners": "Runners",
+  "remote.runners": "Work locations",
   "remote.addDevice": "Add device",
   "remote.addPhone": "Phone (scan)",
+  "remote.addPhoneDisabledHint": "Turn on remote access first",
   "remote.addRunner": "Another computer / server",
   "remote.advanced": "Advanced",
   "remote.advancedSummary": "Relay · Direct connection · LAN discovery · Keep awake",
   "remote.tab.capabilities": "Capabilities",
   "remote.tab.offline": "When this computer is offline",
-  "remote.tab.runners": "Runners it can direct",
+  "remote.tab.runners": "Work locations it can direct",
   "remote.tab.phones": "Phone control",
   "remote.runner.commandsBlocked": "Commands that need system protection are blocked",
   "remote.empty": "No paired devices",
@@ -325,7 +377,7 @@ export const remoteEn = {
   "remote.status.relay_unavailable":
     "No connection service is set up. Choose a service in Advanced.",
   "remote.status.secrets_unavailable":
-    "System secret storage needs permission re-granted. Click Retry below.",
+    "System secret storage needs permission re-granted. Click Try again below.",
   "remote.status.connection_failed": "Connection failed. Waiting to reconnect.",
   "remote.status.keep_awake_unsupported":
     "Keeping this computer awake for remote access is unsupported.",
@@ -340,6 +392,9 @@ export const remoteEn = {
   "remote.offline.searchShare": "Also give the {provider} search key to the phone",
   "remote.offline.searchShareNote":
     "When neither the computer nor a resident host is reachable, the phone searches with it (a model service's own search comes first). Like model keys it travels only over the encrypted pairing session and is never shown or logged; turning this off or revoking the phone clears it.",
+  "remote.confirmSearchShare":
+    "Give the {provider} search key to this phone? The key will be stored in the phone’s secure storage. When neither the computer nor a resident host is reachable, the phone sends its search queries to {provider} directly. To take it back, turn this switch off or revoke the phone.",
+  "remote.confirmSearchShareAction": "Give the key",
   "remote.offline.searchNone":
     "This computer uses a search service without a key, so the phone can only use a model service's own search when it stands in.",
   "remote.offline.modelsCount": "models",
@@ -355,4 +410,142 @@ export const remoteEn = {
   "remote.offline.botNoModel":
     "Its model can't be used on a phone (for example a subscription login)",
   "remote.offline.botToggle": "Usable offline: {name}",
+  "remote.phoneControl.title": "Bots operating phones",
+  "remote.phoneControl.note":
+    "When on, Bots can see what is on this phone's screen and tap, type, swipe and open apps. Sending, paying, deleting and similar steps ask you every time; banking, wallet and password apps are invisible to Bots.",
+  "remote.phoneControl.allow": "Let Bots operate this phone",
+  "remote.phoneControl.allowNamed": "Let Bots operate: {name}",
+  "remote.phoneControl.viaConnectionTool": "Connected through this computer",
+  "remote.phoneControl.viaApp": "Pi Bot phone app",
+  "remote.phoneControl.iosUnsupported": "The Pi Bot phone app cannot operate an iPhone",
+  "remote.phoneControl.offline": "Offline",
+  "remote.phoneControl.noteCode.offline": "Offline \u2014 open Pi Bot on the phone",
+  "remote.phoneControl.noteCode.build_unsupported":
+    "This phone's Pi Bot version cannot be operated",
+  "remote.phoneControl.noteCode.switch_off":
+    "Turn on \u201cLet Bots operate this phone\u201d in Pi Bot on the phone",
+  "remote.phoneControl.noteCode.accessibility_off":
+    "Turn on Pi Bot in the phone's Accessibility settings",
+  "remote.phoneControl.noteCode.ios_unsupported": "The Pi Bot phone app cannot operate an iPhone",
+  "remote.phoneControl.lastUsed": "Last used: {time}",
+  "remote.phoneControl.empty": "No phones Bots can operate yet.",
+  "remote.phoneControl.connectionTool": "Phone connection tool on this computer",
+  "remote.phoneControl.connectionToolDescription":
+    "Phones connected through this computer (iPhone or Android via USB)",
+  "remote.phoneControl.connectionToolConsent":
+    "When a Bot first uses a phone, Pi Bot starts this third-party tool under your account, outside Pi Bot's sandbox. It uses the tool only to read the screen, tap, type, swipe and open apps. The tool may ask again about payments in its own window, where you answer it yourself. Keep its default safety setting for payments and let Pi Bot ask about other actions. The tool collects anonymous usage statistics by default. You can turn them off in its own settings. You can stop a round in the tool’s own window. To revoke access, return here and turn off the phone connection tool.",
+  "remote.phoneControl.setupPair":
+    "Install the Pi Bot Android app from the website and pair it using Add device above.",
+  "remote.phoneControl.setupPairLink": "Add device",
+  "remote.phoneControl.setupEnable": "On the phone, turn on “Let Bots operate this phone.”",
+  "remote.phoneControl.setupPaired": "{name} is paired",
+  "remote.phoneControl.setupPairedSwitchOff":
+    "{name} is connected. Turn on “Let Bots operate this phone” on the phone to continue.",
+  "remote.phoneControl.setupPhoneEnabled": "{name} has phone control enabled.",
+  "remote.phoneControl.setupIphone":
+    "You can operate the iPhone screen when a phone connection tool is installed on your computer. Fixed actions such as sending a message or setting an alarm use Shortcuts; add them on the phone under Devices › Capabilities.",
+  "remote.phoneControl.confirmTitle": "Let Bots operate \u201c{name}\u201d?",
+  "remote.phoneControl.confirmBody":
+    "What they can do: see the phone's current screen (notifications and dialogs included), tap, type, swipe, go back and open apps.\nAlways asked first: sending, paying, deleting, ordering, calling, installing, opening links that leave the app and changing settings.\nNever touched: banking, wallet, payment and password-manager apps, and password or code fields.\nHow to stop: stop the round in Pi Bot; you can also press Stop on the phone or touch the phone to pause it until you tap Continue.\nWhere to undo: Settings \u2192 Remote access \u2192 Bots operating phones, turn this switch off.",
+  "remote.phoneControl.confirmAllow": "Allow",
+  "remote.phoneControl.cancel": "Cancel",
+  "remote.phoneControl.card.screen":
+    "{bot} wants to see the screen of the phone \u201c{phone}\u201d",
+  "remote.phoneControl.card.act": "{bot} wants to operate the phone \u201c{phone}\u201d",
+  "remote.phoneControl.card.run":
+    "{bot} wants to do {count} steps on the phone \u201c{phone}\u201d",
+  "remote.phoneControl.card.risky": "{bot} wants to {risks} on the phone \u201c{phone}\u201d",
+  "remote.phoneControl.card.lead":
+    "Allows only the step above; the Bot sees what is on this phone's screen. Sending, paying, deleting and similar steps still ask you separately.",
+  "remote.phoneControl.card.riskLead":
+    "This step will {risks}, which always needs your confirmation. Check the target against the screenshot; after you allow it Pi Bot reads the screen again and does nothing if it changed.",
+  "remote.phoneControl.card.connectionTool":
+    "This phone uses the phone connection tool on this computer. The third-party tool may ask again about payments in its own window, where you answer it yourself.",
+  "remote.phoneControl.card.phone": "Phone",
+  "remote.phoneControl.card.step": "Step",
+  "remote.phoneControl.card.thisStep": "This step: {step}",
+  "remote.phoneControl.card.theseSteps": "These steps: {step}",
+  "remote.phoneControl.card.readScreen": "look at the phone's current screen",
+  "remote.phoneControl.card.why": "Bot's note: {why}",
+  "remote.phoneControl.card.stepN": "Step {n}",
+  "remote.phoneControl.card.needs": "Needs confirmation",
+  "remote.phoneControl.card.sees": "Can see",
+  "remote.phoneControl.card.seesValue":
+    "Text and elements on the current screen, notifications and dialogs included; not banking, wallet or password apps",
+  "remote.phoneControl.risk.send": "send",
+  "remote.phoneControl.risk.pay": "pay",
+  "remote.phoneControl.risk.order": "place an order",
+  "remote.phoneControl.risk.delete": "delete",
+  "remote.phoneControl.risk.call": "make a call",
+  "remote.phoneControl.risk.install": "install an app",
+  "remote.phoneControl.risk.link": "open a link outside the app",
+  "remote.phoneControl.risk.settings": "change settings",
+  "remote.phoneControl.step.tap": "Tap \u201c{target}\u201d",
+  "remote.phoneControl.step.longPress": "Press and hold \u201c{target}\u201d",
+  "remote.phoneControl.step.type": "Type \u201c{text}\u201d into \u201c{target}\u201d",
+  "remote.phoneControl.step.typeFocused": "Type \u201c{text}\u201d",
+  "remote.phoneControl.step.submit": "{step} and press Enter",
+  "remote.phoneControl.step.swipe": "Swipe {direction}",
+  "remote.phoneControl.step.swipeIn": "Swipe {direction} in \u201c{target}\u201d",
+  "remote.phoneControl.step.key": "Press {key}",
+  "remote.phoneControl.step.openApp": "Open {app}",
+  "remote.phoneControl.step.back": "Go back",
+  "remote.phoneControl.step.home": "Go to the home screen",
+  "remote.phoneControl.step.wait": "Wait for \u201c{text}\u201d",
+  "remote.phoneControl.dir.up": "up",
+  "remote.phoneControl.dir.down": "down",
+  "remote.phoneControl.dir.left": "left",
+  "remote.phoneControl.dir.right": "right",
+  "remote.phoneControl.joiner": ", ",
+  "policy.reason.phone_commit_confirmation":
+    "This step sends, pays, deletes or commits to something, so it always asks you",
+  "policy.reason.phone_finance_app":
+    "Banking, wallet, payment and password apps are off limits to Bots",
+  "policy.reason.phone_protected_app":
+    "Bots never act in Pi Bot itself, permission dialogs or the app installer",
+  "policy.reason.phone_secret_field": "Bots never type into password, PIN or code fields",
+  "policy.reason.phone_unsafe_link": "Bots never open this kind of link",
+  "policy.reason.phone_not_allowed": "You have not let Bots operate this phone",
+  "policy.reason.phone_ambiguous": "Several phones match and the Bot did not say which",
+  "policy.reason.phone_offline": "No phone Bots may operate is online",
+  "policy.reason.phone_unknown": "No such phone",
+  "policy.reason.phone_unavailable": "The phone could not be read right now",
+  "policy.reason.phone_invalid": "The call's arguments are not valid",
+  "policy.reason.phone_step_invalid":
+    "The step's target is not on the current screen, or the step is malformed",
+  "remote.phoneShortcut.card.title":
+    "{bot} wants to run a shortcut on iPhone \u201c{phone}\u201d: {action}",
+  "remote.phoneShortcut.card.riskyTitle": "{bot} wants to {action} on iPhone \u201c{phone}\u201d",
+  "remote.phoneShortcut.card.lead":
+    "Runs one fixed action through Apple Shortcuts on your iPhone, with no screen reading or arbitrary taps. You can turn this off in Pi Bot on iPhone or delete the shortcut anytime.",
+  "remote.phoneShortcut.card.riskLead":
+    "Sending messages always asks you here, and iPhone asks you to confirm once more before sending.",
+  "remote.phoneShortcut.card.phone": "iPhone",
+  "remote.phoneShortcut.card.action": "Action",
+  "remote.phoneShortcut.card.shortcut": "Shortcut",
+  "remote.phoneShortcut.card.detail": "Details",
+  "remote.phoneShortcut.card.recipient": "To",
+  "remote.phoneShortcut.card.message": "Message",
+  "remote.phoneShortcut.card.needs": "Needs confirmation",
+  "remote.phoneShortcut.action.send_message": "Send a message",
+  "remote.phoneShortcut.action.open_app": "Open an app",
+  "remote.phoneShortcut.action.create_reminder": "Create a reminder",
+  "remote.phoneShortcut.action.create_calendar_event": "Create a calendar event",
+  "remote.phoneShortcut.action.media_playback": "Control music playback",
+  "remote.phoneShortcut.action.open_url": "Open a URL",
+  "remote.phoneShortcut.action.set_alarm": "Set an alarm",
+  "remote.phoneShortcut.action.set_timer": "Set a timer",
+  "remote.phoneShortcut.action.set_dnd": "Toggle Do Not Disturb",
+  "remote.phoneShortcut.media.play": "Play",
+  "remote.phoneShortcut.media.pause": "Pause",
+  "remote.phoneShortcut.media.toggle": "Play / Pause",
+  "remote.phoneShortcut.media.next": "Next track",
+  "remote.phoneShortcut.media.previous": "Previous track",
+  "remote.phoneShortcut.dnd.on": "Turn on Do Not Disturb",
+  "remote.phoneShortcut.dnd.off": "Turn off Do Not Disturb",
+  "remote.phoneShortcut.dnd.forMinutes": "Turn on Do Not Disturb ({minutes} min)",
+  "remote.phoneShortcut.timer": "{minutes} min",
+  "remote.phoneShortcut.done": "Ran on iPhone: {action}",
+  "remote.phoneShortcut.missing": "Shortcut \u201c{shortcut}\u201d is not added on iPhone",
+  "remote.phoneShortcut.cancelled": "Cancelled on iPhone: {action}",
 } as const;

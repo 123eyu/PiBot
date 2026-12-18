@@ -7,24 +7,24 @@
 }
 .heading {
   margin: 0;
-  font-size: 17px;
+  font-size: var(--font-size-card-title);
 }
 .subheading {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   color: var(--text2);
 }
 .note {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   overflow-wrap: anywhere;
 }
 .warn {
   margin: 0;
   padding: 8px 12px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   border-radius: var(--radius-row);
   background: var(--warnBg);
   color: var(--text);
@@ -47,7 +47,7 @@
   box-shadow: var(--shadow-soft);
   color: var(--text2);
   border: 1px solid transparent;
-  transition: border-color 160ms ease;
+  transition: border-color var(--dur-quick) ease;
 }
 .searchField:focus-within {
   border-color: color-mix(in srgb, var(--avatar-violet) 55%, transparent);
@@ -82,11 +82,11 @@
   background: var(--tert);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
   transition:
-    background-color 160ms ease,
-    color 160ms ease;
+    background-color var(--dur-quick) ease,
+    color var(--dur-quick) ease;
 }
 .cats button:hover {
   background: var(--hover);
@@ -128,9 +128,9 @@
   text-align: start;
   cursor: pointer;
   transition:
-    transform 160ms var(--ease-out),
-    border-color 120ms ease,
-    background-color 120ms ease;
+    transform var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) ease,
+    background-color var(--dur-quick) ease;
 }
 .choice:hover:not(:disabled) {
   transform: translateY(-2px);
@@ -158,13 +158,13 @@
   overflow-wrap: anywhere;
 }
 .choiceBlurb {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   overflow-wrap: anywhere;
 }
 /* Secondary line under a blurb (a template's member count and coordinator). */
 .choiceMeta {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   opacity: 0.85;
 }
 /* The role grid: three soft cards a row, avatar on top, one line of description. */
@@ -193,10 +193,10 @@
   text-align: start;
   cursor: pointer;
   transition:
-    transform 160ms var(--ease-out),
-    box-shadow 200ms ease,
-    border-color 160ms ease,
-    background-color 160ms ease;
+    transform var(--dur-quick) var(--ease-out),
+    box-shadow var(--dur-small) ease,
+    border-color var(--dur-quick) ease,
+    background-color var(--dur-quick) ease;
 }
 .choice:hover:not(:disabled) {
   transform: translateY(-2px);
@@ -218,7 +218,7 @@
   width: 100%;
 }
 .roles .choiceBlurb {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -275,14 +275,14 @@
 .list {
   margin: 0;
   padding-inline-start: 18px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .pre {
   margin: 0;
   padding: 10px 12px;
   border-radius: var(--radius-row);
   background: var(--tert);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   unicode-bidi: plaintext;
@@ -295,7 +295,7 @@
   border-radius: var(--radius-row);
   background: var(--tert);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -312,13 +312,13 @@
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: var(--tert);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .field {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .input,
 .textarea {
@@ -362,7 +362,7 @@
   border-radius: var(--radius-pill);
   background: var(--tert);
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 
 /* Profession picks: each card takes the colour of the Bots it brings (avatar tokens),
@@ -428,7 +428,7 @@
   gap: 3px;
 }
 .teamLine {
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   white-space: nowrap;
   overflow: hidden;
@@ -475,7 +475,7 @@
   border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--c, var(--text2)) 12%, transparent);
   color: var(--ci, var(--text));
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 
 /* Refresh stays beside search; longer locales may wrap below it. */
@@ -496,7 +496,7 @@
   background: transparent;
   color: var(--accent);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   cursor: pointer;
 }
 .catalogRefresh:focus-visible {
@@ -519,7 +519,7 @@
 }
 .catalogUpdateNote {
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -527,4 +527,614 @@
 .catalogCard[data-offline="true"] {
   color: var(--text2);
   filter: grayscale(1);
+}
+
+/* --- Welcome Step 3 Helper grid & summary --- */
+.helperGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.helperGrid .choice {
+  border-color: var(--b2);
+  box-shadow: none;
+}
+
+.helperGrid .choice[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--brand) 65%, transparent);
+  background: color-mix(in srgb, var(--brand) 5%, var(--card));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 12%, transparent);
+}
+
+.helperSummary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-row);
+  background: color-mix(in srgb, var(--brand) 7%, var(--card));
+}
+
+.helperSummaryText {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-secondary);
+  color: var(--text);
+}
+
+.helperDetails {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--b1);
+}
+
+.helperLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.inlineLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  cursor: pointer;
+}
+
+.inlineLink:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.inlineLink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.inlineRenameForm {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inlineRenameInput {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--b3);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+}
+
+.inlineRenameInput:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.moreHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* --- New Bot picker: top description bar, highlighted matches, category row --- */
+.describeBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, var(--b2));
+  border-radius: var(--radius-card);
+  background: var(--bg);
+  transition: border-color var(--dur-quick) var(--ease-out);
+}
+
+.describeBar:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accentBg);
+}
+
+.describeIcon {
+  flex: none;
+  color: var(--text2);
+}
+
+.describeInput {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-body);
+}
+
+.describeInput:focus-visible {
+  outline: none;
+}
+
+.describeSubmit {
+  flex: none;
+  --button-fill: var(--prim);
+  --button-on: var(--onPrim);
+  border-radius: 10px;
+  min-height: 34px;
+  padding: 0 14px;
+}
+
+.catsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.choice[data-highlighted="true"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accentBg);
+}
+
+.roles .choiceBlurb {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unavailableCard {
+  cursor: default;
+  opacity: 0.78;
+}
+
+.unavailableCard:hover {
+  transform: none;
+  box-shadow: var(--shadow-soft);
+}
+
+.configureLink {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+.configureLink:hover {
+  text-decoration: underline;
+}
+
+.configureLink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.importInline {
+  margin: 4px 0 0;
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}
+
+/* --- New Bot Confirmation & Sub-pages --- */
+.confirmForm,
+.subPage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  animation: subSlideIn var(--dur-move) var(--ease-out);
+}
+
+.subHeader {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.backLink {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 2px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  cursor: pointer;
+}
+
+.backLink:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--hover);
+}
+
+.backLink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.subTitle {
+  margin: 0;
+  font-size: var(--font-size-card-title);
+  font-weight: 700;
+  text-align: center;
+  color: var(--text);
+}
+
+.subSpacer {
+  justify-self: end;
+}
+
+.confirmHero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.nameFieldWrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.smallLabel {
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+
+.nameInputBox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  height: 42px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--bg);
+}
+
+.nameInputBox:focus-within {
+  border-color: var(--accent);
+}
+
+.nameInputBox[data-invalid] {
+  border-color: var(--danger);
+}
+
+.nameInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.nameInput:focus-visible {
+  outline: none;
+}
+
+.nameHint {
+  flex: none;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+
+.starterSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.starterList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.starterRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-row);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
+}
+
+.starterRow:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.starterRow[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accentBg);
+}
+
+.starterRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.starterRowIcon {
+  flex: none;
+  color: var(--text2);
+}
+
+.groupedCard {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-card);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.settingRow,
+.settingLinkRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  box-sizing: border-box;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+}
+
+.settingLinkRow {
+  cursor: pointer;
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+
+.settingRow + .settingRow,
+.settingRow + .settingLinkRow,
+.settingLinkRow + .settingLinkRow,
+.settingLinkRow + .settingRow,
+.inlineModelPicker + .settingLinkRow {
+  border-top: 1px solid var(--b1);
+}
+
+.settingLinkRow:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.settingLinkRow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.settingRowText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settingRowText strong {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settingRowText span {
+  font-size: var(--font-size-small);
+  color: var(--text2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.rowActionBtn {
+  flex: none;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 9px;
+}
+
+.rowChevron {
+  flex: none;
+  color: var(--text2);
+}
+
+.inlineModelPicker {
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--b1);
+  background: var(--tert);
+}
+
+.confirmFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.darkPrimaryBtn {
+  --button-fill: var(--prim);
+  --button-on: var(--onPrim);
+  border-radius: var(--radius-pill);
+  padding-inline: 18px;
+}
+
+/* --- Sub-pages: What it can do / Skills / Norms --- */
+.permSection {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.permSectionTitle {
+  margin: 0;
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  color: var(--text2);
+}
+
+.permItemRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.permItemRow + .permItemRow {
+  border-top: 1px solid var(--b1);
+}
+
+.permBadge {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.permBadge[data-kind="ok"] {
+  background: var(--okBg);
+  color: var(--ok);
+}
+
+.permBadge[data-kind="ask"] {
+  background: var(--accentBg);
+  color: var(--accent);
+}
+
+.permBadge[data-kind="never"] {
+  background: var(--tert);
+  color: var(--text2);
+}
+
+.permBadge[data-kind="lock"] {
+  background: var(--warnBg);
+  color: var(--warn);
+}
+
+.permItemText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.permItemText strong {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.permItemText span {
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+
+.subFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.normsList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.normRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: var(--font-size-secondary);
+}
+
+.normRow + .normRow {
+  border-top: 1px solid var(--b1);
+}
+
+.normIndex {
+  flex: none;
+  width: 20px;
+  text-align: right;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+
+.normText {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+}
+
+.subCopyRow {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@keyframes subSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(var(--move-card));
+  }
+}
+
+@media (max-width: 640px) {
+  .helperGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirmForm,
+  .subPage {
+    animation: none;
+  }
 }

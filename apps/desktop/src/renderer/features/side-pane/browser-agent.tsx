@@ -34,7 +34,7 @@ export function useBrowserAgent(options: {
   );
   return useMemo(() => {
     const last = steps.at(-1);
-    if (!runId || !last || !isBrowserTool(last.tool)) return undefined;
+    if (!runId || !last) return undefined;
     const waitingTool =
       waiting && waiting.runId === runId
         ? steps.find((step) => step.toolCallId === waiting.toolCallId)
@@ -44,11 +44,13 @@ export function useBrowserAgent(options: {
         <ApprovalCard
           key={waiting.id}
           approval={waiting}
+          mirror
           conversationId={conversationId}
           refresh={refresh}
           decide={decide}
         />
       ) : undefined;
+    if (!card && !isBrowserTool(last.tool)) return undefined;
     return {
       acting: true,
       waiting: !!card,

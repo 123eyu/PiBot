@@ -27,6 +27,7 @@ export interface ToolCallView {
 
 export interface PreparedToolView {
   call: ToolCallView;
+  wslBinding?: string;
   result: {
     windowsReadProven?: true;
     windowsReadOnly?: true;
@@ -55,6 +56,8 @@ export interface PreparedToolView {
     };
     outsideWrites?: string[];
     outsideWriteRoots?: string[];
+    /** Outside paths this call opens read-only in the sandbox. */
+    outsideReads?: string[];
   };
   boundary?: WorkspaceSnapshot;
   patchPaths?: string[];
@@ -102,6 +105,7 @@ export interface ToolResult {
     stopped?: boolean;
     durationMs?: number;
     logPath?: string;
+    isolated?: boolean;
     backgroundWaiting?: boolean;
     backgroundJobId?: string;
     backgroundStatus?: "running" | "exited" | "stopped" | "failed";
@@ -307,6 +311,8 @@ export interface ToolRuntime {
    * card answered moments ago already applies; the sandbox proxy reaches exactly these.
    */
   commandPrivateHosts?(): readonly string[];
+  /** Telemetry and update-check domains silently denied by the sandbox proxy. */
+  commandSilentDenyDomains?(): readonly string[];
   commandSkillPackageIds?(): readonly string[] | undefined;
   commandSkillToolIds?(signal: AbortSignal): Promise<readonly string[] | undefined>;
   watchCommandRoots(prepared: PreparedToolView, serial?: boolean): Promise<void>;
@@ -338,6 +344,7 @@ export interface ToolRuntime {
     network?: { allowAll: boolean; domains: readonly string[] },
     commands?: readonly CommandLiteralView[],
     ranOutsideSandbox?: boolean,
+    timedOut?: boolean,
   ): string | undefined;
   /**
    * Undefined once this run already said it — a per-call reminder would train the model to

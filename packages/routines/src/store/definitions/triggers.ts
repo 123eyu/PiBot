@@ -100,7 +100,11 @@ export class RoutineTriggersRepo {
           routineId,
           config.kind,
           JSON.stringify(config),
-          config.kind === "folder" ? config.cooldownMin : 5,
+          config.kind === "folder"
+            ? config.cooldownMin
+            : config.kind === "webhook"
+              ? Math.max(1, Math.min(60, Math.ceil((config.cooldownSec || 1) / 60)))
+              : 5,
           now,
         );
       }

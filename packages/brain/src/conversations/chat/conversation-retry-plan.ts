@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { inspectRetrySession, resolveSessionFile } from "@pibot/agent";
-import { chatAddition, type KernelMethodParams, RpcError } from "@pibot/protocol-base";
+import {
+  chatAddition,
+  type KernelMethodParams,
+  messageForward,
+  RpcError,
+} from "@pibot/protocol-base";
 import {
   BotsRepo,
   ConversationRetriesRepo,
@@ -55,6 +60,7 @@ export function createConversationRetryPlan({
       message.conversationId !== topic.id ||
       message.role !== "user" ||
       message.status !== "done" ||
+      (s.fork === "regenerate" && !!messageForward(message)) ||
       !run ||
       (run.userMessageId !== origin?.id && !isAddition) ||
       run.conversationId !== origin?.conversationId ||
@@ -92,7 +98,7 @@ export function createConversationRetryPlan({
       signal,
     };
     const inspected = await inspectRetrySession(session);
-    const runs = repo.runsAfter(current.run.id, s.conversationId);
+    const runs = s.fork ? [] : repo.runsAfter(current.run.id, s.conversationId);
     const restores = [];
     const paths = new Set<string>();
     if (platform === "darwin")
@@ -140,9 +146,9 @@ export function createConversationRetryPlan({
       restores,
       before,
       fileCount: paths.size,
-      restoreFiles: platform === "darwin" && files.managed,
+      restoreFiles: !s.fork && platform === "darwin" && files.managed,
       hash: hash([
-        [s.botId, s.conversationId, s.messageId],
+        [s.botId, s.conversationId, s.messageId, ...(s.fork ? [s.fork] : [])],
         inspected,
         current.topic.workplaceRevision,
         before.map((m) => [m.id, m.updatedAt]),

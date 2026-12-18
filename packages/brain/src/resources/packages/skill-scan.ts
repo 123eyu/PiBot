@@ -43,6 +43,7 @@ export interface ScannedSkillPackage {
   skillFile: SkillSourceFile;
   totalBytes: number;
   skipped: number;
+  skippedFiles?: string[];
   summary: SkillPackageSummary;
   /** Bounded README text for advisory installation detection; never added to the saved files. */
   installationDocuments?: string[];
@@ -166,13 +167,19 @@ export async function scanSkillPackage(
   from: "folder" | "zip" | "file",
   signal: AbortSignal,
   activity?: () => void,
+  strictPath = false,
 ): Promise<ScannedSkillPackage> {
   const entries =
     from === "folder"
-      ? await folderEntries(path, signal, activity)
+      ? await folderEntries(path, signal, activity, strictPath)
       : from === "zip"
         ? await zipEntries(path, signal, activity)
-        : { files: [await sourceFile(path, "SKILL.md")], skipped: 0 };
+        : {
+            files: [
+              await sourceFile(path, "SKILL.md", strictPath ? new Map() : undefined, strictPath),
+            ],
+            skipped: 0,
+          };
   const depth = (file: SkillSourceFile) => file.path.split("/").length;
   const ignoredSkillRoot =
     /^(?:node_modules|\.git|tests?|fixtures?|examples?|__tests__|__pycache__|\.venv|venv|vendor|dist|build)$/i;
@@ -229,6 +236,7 @@ export async function scanSkillPackage(
   };
   const variables = new Map<string, boolean>();
   let skipped = entries.skipped;
+  const skippedFiles = [...(entries.skippedFiles ?? [])];
   for (const entry of entries.files) {
     signal.throwIfAborted();
     if (entry === skill) continue;
@@ -237,6 +245,14 @@ export async function scanSkillPackage(
       continue;
     }
     const file = { ...entry, path: entry.path.slice(prefix.length) };
+    if (strictPath) {
+      const data = await readScannedFile(file, signal, file.bytes, activity);
+      if (textOf(data) === undefined || scriptLike(file.path, data)) {
+        if (skippedFiles.length < 100) skippedFiles.push(file.path);
+        skipped++;
+        continue;
+      }
+    }
     const analysis = await analyze(file, signal, activity);
     files.push({ ...file, script: analysis.script, text: analysis.text });
     summary.fileCount++;
@@ -292,6 +308,7 @@ export async function scanSkillPackage(
     skillFile: skill,
     totalBytes: summary.totalBytes,
     skipped,
+    ...(skippedFiles.length ? { skippedFiles } : {}),
     summary,
     ...(installationDocuments.length ? { installationDocuments } : {}),
   };

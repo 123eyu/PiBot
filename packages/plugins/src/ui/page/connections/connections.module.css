@@ -31,7 +31,7 @@
 }
 .header h1 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--font-size-page-title);
   font-weight: 700;
 }
 .header h1:focus {
@@ -42,7 +42,7 @@
   margin: 4px 0 0;
   padding-left: 42px;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 /* Where the shared tabs sit on this page; their look comes from @pibot/ui Tabs. */
 .tabs {
@@ -57,11 +57,11 @@
 }
 .body {
   min-height: 100%;
+  width: 100%;
   box-sizing: border-box;
   padding: 16px 36px 20px;
   display: flex;
   flex-direction: column;
-  max-width: 1040px;
 }
 .bring {
   display: flex;
@@ -76,7 +76,7 @@
   );
   box-shadow: var(--shadow-soft);
   margin-bottom: 14px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .bring > span:nth-child(2) {
   flex: 1;
@@ -105,7 +105,7 @@
 .source.large {
   width: 34px;
   height: 34px;
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .toolbar {
   display: flex;
@@ -133,7 +133,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   outline: none;
 }
 .rows {
@@ -161,20 +161,52 @@
   border-bottom: 0;
 }
 /* Apps tab: cards in a grid; status sits inline beside the name, never on top of it. */
+.appSections {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.appSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.appSectionTitle {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+  color: var(--text2);
+}
+.reauthBanner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-row);
+  background: var(--warnBg);
+  color: var(--warn);
+  font-size: var(--font-size-secondary);
+}
+.reauthBanner > span {
+  flex: 1 1 200px;
+  min-width: 0;
+}
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap: 12px;
 }
 .appCard {
   display: flex;
   flex-direction: column;
+  gap: 12px;
   min-width: 0;
   padding: 14px;
   border-radius: 16px;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  transition: transform 160ms var(--ease-out);
+  transition: transform var(--dur-quick) var(--ease-out);
 }
 .appCard:hover {
   transform: translateY(-2px);
@@ -186,24 +218,28 @@
   gap: 8px;
   min-width: 0;
 }
+/* Long badges move under the description instead of squeezing it to one word per line. */
+.cardTop .rowOpen {
+  flex: 1 1 180px;
+}
 .cardFoot {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
   min-height: 32px;
-  margin-top: 12px;
+  margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid var(--b1);
 }
 .cardFoot button {
   min-height: 30px;
   padding: 4px 14px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .who {
   margin-inline-end: auto;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .rowOpen {
@@ -234,7 +270,7 @@
   background: var(--lc);
   display: grid;
   place-items: center;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 700;
   color: var(--on-tone);
   flex: none;
@@ -262,7 +298,7 @@
   min-width: 0;
 }
 .rowText b {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
 }
 /* A name with a small tag after it (a skill a plugin package brought). */
@@ -279,7 +315,7 @@
   white-space: nowrap;
 }
 .rowText div {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   white-space: nowrap;
   overflow: hidden;
@@ -303,7 +339,7 @@
 .faces small {
   margin-inline-start: 6px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .groupTile {
   border-radius: 7px;
@@ -319,12 +355,12 @@
 .foot {
   margin-top: auto;
   padding-top: 14px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .footLink {
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   background: none;
   border: 0;
@@ -344,13 +380,13 @@
   gap: 10px;
   text-align: center;
   color: var(--text2);
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   max-width: 520px;
   margin: 0 auto;
 }
 .empty b {
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 .actions {
   display: flex;
@@ -359,17 +395,17 @@
   margin-top: 4px;
 }
 .note {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   margin: 0;
 }
 .status {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   margin: 0 0 10px;
 }
 .error {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--danger);
   background: var(--dangerBg);
   padding: 10px 14px;
@@ -385,7 +421,7 @@
   background: var(--card);
   border: 1px solid var(--b1);
   margin: 0 0 10px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .cliCommand {
   overflow-wrap: anywhere;
@@ -411,7 +447,7 @@
   border-radius: 12px;
   background: var(--warnBg);
   color: var(--warn);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   margin: 0 0 10px;
 }
 .setupRow > span {
@@ -433,7 +469,7 @@
   border-radius: 14px;
   box-shadow: var(--shadow-soft);
   padding: 6px;
-  animation: menuIn 160ms var(--ease-out);
+  animation: menuIn var(--dur-quick) var(--ease-out);
   display: flex;
   flex-direction: column;
 }
@@ -447,7 +483,7 @@
   align-items: center;
   gap: 10px;
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   text-align: start;
   padding: 8px 10px;
@@ -464,7 +500,7 @@
 .menuItem small {
   display: block;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 400;
 }
 .addButton {
@@ -491,7 +527,7 @@
 .panelHead small {
   display: block;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .section {
   display: flex;
@@ -503,7 +539,7 @@
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 700;
 }
 .section h3::before {
@@ -526,7 +562,7 @@
   align-items: center;
   gap: 4px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   background: none;
   border: 0;
@@ -581,7 +617,7 @@
   display: grid;
   grid-template-columns: 56px 1fr;
   gap: 6px 12px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   align-items: center;
 }
 .kv > :nth-child(odd) {
@@ -589,7 +625,7 @@
 }
 .linkButton {
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text);
   background: none;
   border: 0;
@@ -601,7 +637,7 @@
 }
 .danger {
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--danger);
   background: none;
   border: 0;
@@ -614,7 +650,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   margin-top: 4px;
 }
@@ -631,7 +667,7 @@
 }
 .groupCount {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 500;
   color: var(--text2);
   font-variant-numeric: tabular-nums;
@@ -640,7 +676,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .selectLinks {
@@ -653,7 +689,7 @@
   background: none;
   padding: 0 2px;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 500;
   color: var(--accent);
   cursor: pointer;
@@ -669,7 +705,7 @@
   align-items: center;
   padding: 8px 0;
   border-top: 1px solid var(--b1);
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 .check:first-of-type {
   border-top: 0;
@@ -693,29 +729,59 @@
 .check small {
   display: block;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .tag {
   flex: none;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   border-radius: var(--radius-pill);
   background: var(--tert);
   padding: 1px 8px;
 }
+.previewFoot,
 .dialogFoot {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
   gap: 8px;
+  width: 100%;
+}
+.dialogFoot {
   padding-top: 12px;
   border-top: 1px solid var(--b1);
 }
 .dialogFoot > span {
-  flex: 1 1 200px;
-  font-size: 12.5px;
+  flex: 1 1 144px;
+  min-width: 0;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
+}
+.dialogFootActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+}
+.dialogFootActions > button {
+  white-space: nowrap;
+}
+.deepSeekTip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block: 4px 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-row);
+  color: var(--text2);
+  background: var(--tert);
+  font-size: var(--font-size-secondary);
+}
+.deepSeekTip > button {
+  flex: none;
 }
 /* Import progress; the track is a border tone so it reads in both light and dark. */
 .bar {
@@ -728,7 +794,7 @@
   height: 100%;
   border-radius: 3px;
   background: var(--text2);
-  transition: width 120ms linear;
+  transition: width var(--dur-quick) linear;
 }
 /* Without a total there is no percentage; a moving band says "working" instead of full. */
 .barPending {
@@ -742,7 +808,7 @@
   width: 35%;
   border-radius: 3px;
   background: var(--text2);
-  animation: barPending 1.2s ease-in-out infinite;
+  animation: barPending var(--dur-pulse) ease-in-out infinite;
 }
 @keyframes barPending {
   from {
@@ -780,12 +846,12 @@
 }
 .tokensLead {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.6;
   color: var(--text2);
 }
 .tokensLead .linkButton {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .need {
   display: flex;
@@ -795,7 +861,7 @@
   border-radius: 12px;
   background: var(--warnBg);
   color: var(--warn);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .need > span {
   flex: 1;
@@ -820,17 +886,17 @@
 }
 .tokenName {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .tokenText small {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .tokenWho {
   flex: none;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .tokenForm {
@@ -845,7 +911,7 @@
 }
 .tokenFormHead h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-body);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -853,7 +919,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .tokenField input {
@@ -865,7 +931,7 @@
   color: var(--text);
   font: inherit;
   font-weight: 400;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 .dangerButton {
   background: var(--dangerBg);
@@ -907,7 +973,7 @@
   gap: 8px;
   margin: 0 2px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   letter-spacing: 0.03em;
 }
@@ -971,7 +1037,7 @@
   gap: 8px 12px;
   min-width: 0;
   padding: 11px 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .softCard > * + * {
   border-top: 1px solid var(--b1);
@@ -990,7 +1056,7 @@
 }
 .tileText small {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .tileText .mono,
 .mono {
@@ -1025,7 +1091,7 @@
 .tileChevron {
   flex: none;
   color: var(--text2);
-  transition: transform 200ms var(--ease-out);
+  transition: transform var(--dur-small) var(--ease-out);
 }
 .tileAction:hover:not(:disabled) .tileChevron {
   transform: translateX(2px);
@@ -1033,7 +1099,7 @@
 .quiet {
   margin: 0 4px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .facts {
@@ -1042,7 +1108,7 @@
   gap: 6px 14px;
   margin: 0;
   padding: 11px 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .facts dt {
   color: var(--text2);
@@ -1059,11 +1125,11 @@
   padding: 36px 16px 20px;
   text-align: center;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .blankState > b {
   color: var(--text);
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
 }
 .blankState > span {
   max-width: 46ch;
@@ -1113,14 +1179,14 @@
   background: var(--card);
   border: 1px solid var(--b1);
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .previewSummaryLine {
   display: flex;
   gap: 8px;
   align-items: baseline;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .previewSummaryLine > span {
   flex: none;
@@ -1141,7 +1207,7 @@
 }
 .previewSection h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .previewProgram {
@@ -1158,11 +1224,11 @@
   display: flex;
   gap: 10px;
   align-items: baseline;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 .previewProgramHead small {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .previewList {
   display: flex;
@@ -1184,7 +1250,7 @@
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   text-align: start;
   cursor: pointer;
 }
@@ -1208,11 +1274,11 @@
 .previewRowText small {
   display: block;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .previewChip {
   flex: none;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   border-radius: var(--radius-pill);
   padding: 1px 8px;
   background: var(--tert);
@@ -1229,13 +1295,14 @@
   padding: 4px 0 12px 12px;
 }
 .previewDetails summary {
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   cursor: pointer;
   margin: 0 0 6px;
 }
 .previewFootNote {
-  flex: 1 1 200px;
-  font-size: 12.5px;
+  flex: 1 1 144px;
+  min-width: 0;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }

@@ -7,7 +7,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .visuallyHidden {
   position: absolute;
@@ -43,7 +43,7 @@
   gap: 6px 12px;
   padding: 0 14px 10px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   min-width: 0;
 }
 .repoSummary {
@@ -113,7 +113,7 @@
   min-height: 24px;
   height: 24px;
   padding: 2px 4px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 400;
   color: var(--text2);
 }
@@ -128,7 +128,7 @@
   height: 20px;
   padding: 0 8px;
   border-radius: 10px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   white-space: nowrap;
   background: var(--tert);
@@ -157,7 +157,7 @@
 }
 .segments span {
   padding: 4px 11px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 
 /* shared small controls */
@@ -175,7 +175,7 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -257,7 +257,7 @@
 .smallPrimary {
   min-height: 32px;
   padding: 4px 16px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .dangerButton {
   background: var(--danger);
@@ -270,7 +270,7 @@
   border: 2px solid var(--b3);
   border-top-color: var(--accent);
   border-radius: 50%;
-  animation: spin 0.8s linear infinite;
+  animation: spin var(--dur-upgrade) linear infinite;
 }
 @keyframes spin {
   to {
@@ -294,7 +294,7 @@
   gap: 8px;
   padding: 9px 12px;
   border-radius: 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 18px;
 }
 .bannerInfo {
@@ -333,7 +333,7 @@
 }
 .officePage {
   margin: 2px 0 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--text2);
 }
@@ -349,7 +349,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .officeHead > b {
   min-width: 0;
@@ -368,7 +368,7 @@
 .officeBefore,
 .officeAfter {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 17px;
   color: var(--text2);
   white-space: pre-wrap;
@@ -379,7 +379,7 @@
 }
 .officeNote {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   line-height: 17px;
   color: var(--text3);
 }
@@ -428,7 +428,7 @@
   align-items: center;
   gap: 4px 8px;
   padding: 10px 14px 6px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .summary b {
   font-weight: 650;
@@ -458,7 +458,7 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   outline: none;
 }
 .search input:focus-visible {
@@ -520,7 +520,7 @@
   padding: 24px;
   text-align: center;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .dirRow,
 .moreRow,
@@ -536,7 +536,7 @@
   background: transparent;
   color: var(--text2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: pointer;
 }
@@ -602,7 +602,7 @@
   height: 18px;
   padding: 0 3px;
   border-radius: 5px;
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   background: var(--accentBg);
   color: var(--accent);
@@ -638,7 +638,7 @@
   background: transparent;
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: pointer;
 }
@@ -664,7 +664,7 @@
   background: var(--accentBg);
   color: var(--accent);
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 700;
 }
 .rowStat {
@@ -700,7 +700,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -778,7 +778,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .diffPath > span {
@@ -790,12 +790,12 @@
   white-space: nowrap;
   color: var(--text2);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .position {
   padding: 0 2px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -811,7 +811,7 @@
   border-radius: 8px;
   background: var(--tert);
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .hunk {
   /* Inline comments size to the visible hunk width while the code scrolls sideways. */
@@ -833,7 +833,7 @@
   padding: 4px 6px 4px 10px;
   background: var(--tert);
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .hunkHead > span {
   flex: 1;
@@ -845,13 +845,13 @@
 }
 .hunkHead .mini {
   height: 24px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   padding: 0 8px;
 }
 .code {
   overflow-x: auto;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 20px;
 }
 .chunk {
@@ -991,7 +991,7 @@
   background: repeating-conic-gradient(var(--tert) 0% 25%, var(--card) 0% 50%) 50% / 16px 16px;
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   text-align: center;
   overflow-wrap: anywhere;
 }
@@ -1018,7 +1018,7 @@
   height: 12px;
   border-radius: 6px;
   background: var(--tert);
-  animation: pulse 1.2s ease-in-out infinite;
+  animation: pulse var(--dur-pulse) ease-in-out infinite;
 }
 @keyframes pulse {
   50% {
@@ -1054,7 +1054,7 @@
   align-items: center;
   gap: 6px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .commentHead b {
   color: var(--text);
@@ -1062,14 +1062,14 @@
 }
 .commentRef {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .commentState {
   margin-left: auto;
 }
 .commentText {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 19px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1091,7 +1091,7 @@
   color: var(--text);
   font: inherit;
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 19px;
   resize: vertical;
   outline: none;
@@ -1129,7 +1129,7 @@
   border-radius: 12px;
   background: var(--accentBg);
   color: var(--accent);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .commentsBar > span {
   flex: 1;
@@ -1147,7 +1147,7 @@
 .selection {
   flex: 1;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   text-align: right;
 }
 .authorRow {
@@ -1156,7 +1156,7 @@
   align-items: center;
   gap: 6px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .authorRow > span {
   flex-basis: 100%;
@@ -1171,18 +1171,18 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .footNote {
   margin: 0;
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   line-height: 16px;
 }
 .errorText,
 .okText {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .errorText {
   color: var(--danger);
@@ -1198,7 +1198,7 @@
   border-radius: 12px;
   background: var(--okBg);
   color: var(--ok);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .toast > span {
   flex: 1;
@@ -1215,7 +1215,7 @@
   align-items: center;
   gap: 8px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .readonlyFoot > span {
   flex: 1;
@@ -1231,12 +1231,12 @@
   gap: 8px;
   padding: 24px 32px;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: center;
 }
 .empty b {
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--font-size-body);
   font-weight: 650;
 }
 .history {
@@ -1276,11 +1276,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 .commitMeta {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .commitHeader {
   flex: none;
@@ -1302,7 +1302,7 @@
 }
 .commitHeader span {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .overlay {
   position: absolute;
@@ -1326,13 +1326,13 @@
   box-shadow: var(--shadow);
 }
 .dialog b {
-  font-size: 15px;
+  font-size: var(--font-size-body);
   font-weight: 650;
 }
 .dialog p {
   margin: 0;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
 }
 .dialogActions {
@@ -1344,7 +1344,7 @@
 .dialogActions > button {
   min-height: 34px;
   padding: 4px 16px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 /* chat header pill and reply card */
@@ -1361,7 +1361,7 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
   cursor: pointer;
   -webkit-app-region: no-drag;
@@ -1381,7 +1381,7 @@
   border-radius: 16px;
   background: var(--card);
   box-shadow: var(--shadow);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .cardTop {
   display: flex;
@@ -1404,7 +1404,7 @@
   background: transparent;
   color: var(--accent);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
 }
 .cardOpen:hover {
@@ -1422,7 +1422,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: pointer;
 }
@@ -1444,7 +1444,7 @@
   margin: 0;
   padding: 4px 14px 11px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 @media (prefers-reduced-motion: reduce) {
   .spin,
@@ -1463,7 +1463,7 @@
   padding: 2px 6px;
   border-radius: 8px;
   background: var(--accentBg);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .gapButton {
   display: inline-flex;
@@ -1527,7 +1527,7 @@ button.gapButton:focus-visible {
   border-radius: 10px;
   display: inline-flex;
   align-items: center;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1555,7 +1555,7 @@ button.gapButton:focus-visible {
   background: var(--warnBg);
   color: var(--warn);
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 700;
 }
 .reviewing {
@@ -1565,7 +1565,7 @@ button.gapButton:focus-visible {
   height: 28px;
   padding: 0 10px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
 }
 .miniWarn {
@@ -1578,7 +1578,7 @@ button.gapButton:focus-visible {
   height: 28px;
   padding: 0 6px 0 10px;
   color: var(--ok);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
 }
 .upstream {
@@ -1597,7 +1597,7 @@ button.gapButton:focus-visible {
   justify-content: center;
   background: var(--tert);
   color: var(--text2);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 600;
 }
 figure.imageBox {
@@ -1628,7 +1628,7 @@ figure.imageBox {
   overflow: auto;
   border-bottom: 1px solid var(--b1);
   padding: 10px 14px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .reviewHistory p {
@@ -1733,7 +1733,7 @@ figure.imageBox {
   font-weight: 600;
 }
 .fileRow {
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .fileRow[data-on] {
   background: color-mix(in srgb, var(--avatar-green) 11%, transparent);
@@ -1788,8 +1788,8 @@ figure.imageBox {
 }
 .commit {
   transition:
-    background-color 150ms ease,
-    transform 180ms var(--ease-out);
+    background-color var(--dur-quick) ease,
+    transform var(--dur-quick) var(--ease-out);
 }
 .commit:hover {
   transform: translateX(2px);
@@ -1814,7 +1814,7 @@ figure.imageBox {
 }
 .empty b {
   color: var(--text);
-  font-size: 14.5px;
+  font-size: var(--font-size-body);
 }
 .emptyTile.emptyTile {
   width: 52px;
@@ -1825,7 +1825,7 @@ figure.imageBox {
 .dialog {
   border-radius: 18px;
   box-shadow: var(--shadow-soft);
-  animation: dialogIn 260ms var(--ease-out);
+  animation: dialogIn var(--dur-base) var(--ease-out);
 }
 @keyframes dialogIn {
   from {
@@ -1913,11 +1913,11 @@ figure.imageBox {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .reviewerText small {
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .reviewerText small.reviewerWarn {
   color: var(--warn);
@@ -1929,11 +1929,95 @@ figure.imageBox {
   margin-top: 4px;
   padding: 8px 10px 2px;
   border-top: 1px solid var(--b1);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   cursor: pointer;
 }
 .reviewerNote {
   padding: 2px 10px 6px;
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
+}
+
+.discardConfirm,
+.discardUndo {
+  margin: 8px 12px;
+  animation: showDiscard var(--dur-base) var(--ease-out);
+}
+.discardUndo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 8px 12px 0;
+  background: var(--card);
+  border: 1px solid var(--b1);
+  border-radius: 12px;
+}
+.undoCountdown {
+  width: 100%;
+  height: 2px;
+  background: var(--ok);
+  transform-origin: left;
+  animation: undoCountdown 8s linear forwards;
+}
+@keyframes showDiscard {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes undoCountdown {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .undoCountdown {
+    animation: none;
+  }
+}
+
+.subpage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  animation: changesSubpageIn var(--dur-base) var(--ease-out);
+}
+.readonlyFooter {
+  margin: 4px 12px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+@keyframes changesSubpageIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .subpage {
+    animation-name: showDiscard;
+  }
+}
+
+.commitRow .textarea {
+  flex: 1;
+  min-width: 64px;
+  max-height: 80px;
+}
+.fileRow > div:has(button[aria-haspopup="dialog"]) {
+  opacity: 0;
+}
+.fileRow:is(:hover, :focus-within) > div:has(button[aria-haspopup="dialog"]) {
+  opacity: 1;
+}
+
+.fileRow[data-restored] {
+  animation: restoredFile var(--dur-success) var(--ease-out);
+}
+@keyframes restoredFile {
+  from {
+    background: var(--okBg);
+  }
 }

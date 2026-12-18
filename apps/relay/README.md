@@ -9,7 +9,7 @@ Cloudflare Worker + SQLite类型Durable Object（仅用于免费版DO注册，�
 - `GET /room/:roomId?credential=…&period=…&role=desktop|phone`：WebSocket升级。roomId为当前UTC日/凭证的哈希承诺；改动凭证/周期403，参数400，未升级426，desktop / 同一runner占用409，限流429。同一房间与周期（即已通过凭证校验）的新phone连接以关闭码4001替换仍为OPEN的旧phone连接（网络切换后的半开连接），并先给desktop发`pibot:offline`再发`pibot:online`；未通过凭证的连接在校验处被拒，碰不到旧连接。
 - 每房间最多1个desktop和1个phone；只转发二进制帧，完整帧≤1MiB，超限关闭1009，文本关闭1003。离线时丢弃，不排队、不补发。在线状态文本 `pibot:online` / `pibot:offline`，不作为身份认证。
 - `pibot:ping` 自动回复 `pibot:pong`，使用 `acceptWebSocket` / `serializeAttachment` / `setWebSocketAutoResponse`。二进制帧仍须两端Noise认证解密；中继不知道消息内容。
-- IP建连60次/分钟；默认Workers Rate Limiting绑定，缺失/异常时回退按IP散列寻址的DO内存计数。推送按roomId每分钟30条，使用同类绑定/内存回退；计数在DO回收后清零，绑定限流属于Cloudflare近似限流，不是持久全局配额。
+- IP建连60次/分钟；默认Workers Rate Limiting绑定，缺失/异常时回退按IP散列寻址的DO内存计数。推送每分钟上限：同一来源IP 300条（先于读取正文）、同一台手机（token散列）60条、同一roomId 30条；任何人都能算出有效的房间凭证，所以不能只按roomId限。IPv6按/64计。使用同类绑定/内存回退；自建镜像由Caddy写入来源IP，客户端自带的`CF-Connecting-IP`会被覆盖；计数在DO回收后清零，绑定限流属于Cloudflare近似限流，不是持久全局配额。
 - `POST /push`，JSON严格仅 `{room:{roomId,credential,period},expoToken,kind,route}`，最多4096字节；kind为approval/run_done/run_failed，route是link生成的加密路由。成功接受Expo返回202，Expo回报DeviceNotRegistered时返回410（桌面据此清除该token），输入400、限流429、上游失败502/请求超时503、未配置secret503。
 - Expo上游固定 `https://exp.host/--/api/v2/push/send`，只发通用双语通知和加密route/kind；禁止自定义正文/上游地址。请求10秒期限，EXPO_ACCESS_TOKEN只从Worker secret读取。workerd的fetch只支持manual/follow；使用manual并拒绝非2xx，不向重定向目标转发token。Expo成功接收不等于APNs/FCM送达。
 

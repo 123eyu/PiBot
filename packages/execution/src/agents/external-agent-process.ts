@@ -1,18 +1,20 @@
-// The only way an external ACP agent process starts (hard rule 9). macOS / Linux run it inside
-// the agent's outer sandbox; Windows has no command sandbox and runs it unisolated only after the
-// user confirmed that agent — the brain passes `unisolated` only then.
-import { isAbsolute, resolve } from "node:path";
+// The only way an external ACP agent process starts. The brain authorizes the launch boundary.
+import { isAbsolute, resolve, win32 } from "node:path";
 import { startUnisolatedConnectorServer } from "../connectors/connector-unisolated.ts";
 import { type ConnectorServerStream, openSandboxedStdio } from "../connectors/stdio-host.ts";
 import { checkedRoot, within } from "../core/paths.ts";
 import type { ExecRedactor } from "../core/types.ts";
 import { ExecError } from "../core/types.ts";
+import { installedWindowsRoot } from "../core/windows-environment.ts";
 import { childNodeRuntime } from "../runtime/child-node.ts";
 import { recordAgentPlaceholders, removeAgentPlaceholders } from "./agent-placeholders.ts";
 import {
   type ExternalAgentSandboxInput,
   externalAgentSandboxConfig,
 } from "./external-agent-sandbox.ts";
+
+import { resolveWindowsAgentShim } from "./windows-agent-shim.ts";
+import { startWslExternalAgent } from "./wsl-agent-process.ts";
 
 export interface ExternalAgentLaunch {
   platform: NodeJS.Platform;
@@ -30,34 +32,55 @@ export interface ExternalAgentLaunch {
   sandbox: Omit<ExternalAgentSandboxInput, "signal" | "platform">;
   tempDir: string;
   signal: AbortSignal;
+  beforeUnisolatedSpawn?(): void;
   redactor?: ExecRedactor;
   /** Dev-probe seam: run this host script instead of the built-in sandbox host. */
   hostScriptPath?: string;
   /** Linux: where absent placeholder names are recorded for cleanup after a crash. */
   placeholderLedger?: string;
+  /** Windows: launch an agent installed inside a WSL2 distribution via wsl.exe. */
+  wsl?: {
+    distro: string;
+    nodePath?: string;
+    appVersion?: string;
+  };
 }
 
 export async function startExternalAgent(
   options: ExternalAgentLaunch,
 ): Promise<ConnectorServerStream> {
   options.signal.throwIfAborted();
+  if (options.wsl) {
+    return startWslExternalAgent({ ...options, wsl: options.wsl });
+  }
   const { program } = options;
   const command = program.kind === "node" ? childNodeRuntime().executable : program.path;
   const args = program.kind === "node" ? [program.script, ...program.args] : [...program.args];
-  if (!isAbsolute(command) || (program.kind === "node" && !isAbsolute(program.script)))
+  const absolute = options.platform === "win32" ? win32.isAbsolute : isAbsolute;
+  if (!absolute(command) || (program.kind === "node" && !absolute(program.script)))
     throw new ExecError("invalid_input");
   const env: NodeJS.ProcessEnv = { ...options.env };
   const roots = options.sandbox.writeRoots;
   if (options.isolation === "unisolated") {
-    if (options.platform !== "win32") throw new ExecError("isolation_unavailable");
+    if (!["win32", "darwin", "linux"].includes(options.platform))
+      throw new ExecError("isolation_unavailable");
+    const launch =
+      options.platform === "win32" && program.kind === "program"
+        ? await resolveWindowsAgentShim(command, env, options.signal)
+        : { command, prefix: [] };
     return startUnisolatedConnectorServer({
       platform: options.platform,
-      command,
-      args,
+      command: launch.command,
+      args: [...launch.prefix, ...args],
       cwd: options.cwd,
       env,
       readWriteRoots: roots,
+      ...(options.platform === "win32"
+        ? { windowsRoot: installedWindowsRoot(env) }
+        : { outsideSandbox: { userHome: options.sandbox.systemHome, userEnv: env } }),
+      ...(options.beforeUnisolatedSpawn ? { beforeSpawn: options.beforeUnisolatedSpawn } : {}),
       signal: options.signal,
+      ...(options.redactor ? { redactor: options.redactor } : {}),
     });
   }
   const cwd = await checkedRoot(resolve(options.cwd));
@@ -100,6 +123,9 @@ export async function startExternalAgent(
         npm_config_cache: "npm-cache",
         npm_config_logs_dir: "npm-logs",
         TMPPREFIX: "zsh",
+        // Copilot extracts its bundled runtime before ACP initialize. Its default macOS cache
+        // is under Library; a per-process cache leaves that host directory closed.
+        ...(options.sandbox.agentKind === "copilot" ? { COPILOT_CACHE_HOME: "copilot-cache" } : {}),
       },
     },
     signal: options.signal,

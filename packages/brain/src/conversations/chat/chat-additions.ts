@@ -143,6 +143,34 @@ export class ChatAdditionService {
     return updated;
   }
 
+  /**
+   * Removes an addition that is still waiting in the run's queue before the run takes it.
+   * Once the run has admitted it, it is too late: `append_delivered`.
+   */
+  async cancel(params: StatusParams) {
+    const { botId, topicId, requestId, groupId } = params;
+    const message = this.appendStatus(params).message;
+    const addition = message ? chatAddition(message) : undefined;
+    if (!message?.runId || !addition) throw new RpcError(-32011, "append_unavailable");
+    if (addition.state === "cancelled") return message;
+    if (addition.state !== "queued") throw new RpcError(-32011, "append_delivered");
+    const runId = message.runId;
+    const { run } = groupId
+      ? this.deps.queue.groupAppendTarget(groupId, botId, message.conversationId, runId, botId)
+      : this.deps.queue.appendTarget(botId, topicId, runId);
+    if (!(await run.session?.cancelAddition?.(requestId)))
+      throw new RpcError(-32011, "append_delivered");
+    const updated = new ChatAdditionsRepo(this.deps.db).state(requestId, "cancelled") ?? message;
+    this.deps.peer.emit("chat.message", {
+      botId,
+      conversationId: message.conversationId,
+      runId,
+      messageId: updated.id,
+      message: updated,
+    });
+    return updated;
+  }
+
   appendStatus({ botId, topicId, requestId, groupId }: StatusParams) {
     const topic = this.conversations.get(topicId);
     if (groupId) {

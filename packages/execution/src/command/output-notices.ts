@@ -49,6 +49,12 @@ export function timeoutOutput(output: string, seconds: number) {
 }
 
 const DENIAL = /operation not permitted|read-only file system/i;
+// On Linux a protected name the project does not have yet is covered with a device node, so creating
+// the folder or a file in it fails with one of these instead of a refusal.
+const COVERED = /not a directory|file exists|file already exists/i;
+// `bash: .vscode/a: Not a directory`.
+const BARE_COVERED =
+  /(?:^|[\s:])((?:\/|\.{1,2}\/)?[^\s:'"`]*\/[^\s:'"`]*|\.[^\s:/'"`]+)\s*:\s*(?:not a directory|file exists)/i;
 // Quoted paths cover Node (`EPERM: operation not permitted, open 'dep/.idea/x'`), GNU tools, Git.
 // A quote right after a letter is an apostrophe (`Can't create '…'`), never an opening quote.
 const QUOTED = /(?<![\p{L}\p{N}])['"‘“`]([^'"’”`\n]{1,4096})['"’”`]/gu;
@@ -131,6 +137,7 @@ export interface DenialSignal {
 export class SandboxDenials {
   private pending = "";
   private readonly found = new Set<string>();
+  private readonly covered = new Set<string>();
   private readonly signals = new Map<string, DenialSignal>();
   private readonly recent: string[] = [];
 
@@ -161,6 +168,12 @@ export class SandboxDenials {
       (CHROMIUM_CONTEXT.test(value) && this.recent.some((line) => SIGTRAP_CRASH.test(line)))
     )
       this.signal("system_service", "mach_register", "sandbox");
+    if (COVERED.test(value))
+      for (const path of [
+        ...[...value.matchAll(QUOTED)].map((match) => match[1]),
+        BARE_COVERED.exec(value)?.[1],
+      ])
+        if (path && PATHLIKE.test(path) && this.covered.size < MAX_PATHS) this.covered.add(path);
     if (!DENIAL.test(value)) return;
     if (BARE_ERRNO.test(value) && this.recent.some((line) => SOCKET_CALL.test(line)))
       this.signal("network", "local_bind", "socket");
@@ -185,10 +198,14 @@ export class SandboxDenials {
     if (path && this.found.size < MAX_PATHS) this.found.add(path);
   }
 
-  finish(): { paths: string[]; signals: DenialSignal[] } {
+  finish(): { paths: string[]; covered: string[]; signals: DenialSignal[] } {
     this.line(this.pending);
     this.pending = "";
-    return { paths: [...this.found], signals: [...this.signals.values()] };
+    return {
+      paths: [...this.found],
+      covered: [...this.covered],
+      signals: [...this.signals.values()],
+    };
   }
 }
 

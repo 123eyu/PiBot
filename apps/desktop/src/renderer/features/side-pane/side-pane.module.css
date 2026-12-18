@@ -7,51 +7,21 @@
   background: var(--dangerBg);
   padding: 1px 5px;
   border-radius: var(--radius-pill);
-  font-size: 11px;
+  font-size: var(--font-size-small);
+}
+.layout {
+  flex: 1;
 }
 .pane {
-  position: relative;
-  flex: 0 0 440px;
-  width: 440px;
-  min-width: 0;
-  min-height: 0;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--b1);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
   background: var(--bg);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
-  animation: paneIn 320ms var(--ease-out);
-}
-@keyframes paneIn {
-  from {
-    transform: translateX(24px);
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pane {
-    animation: none;
-  }
-}
-.pane[data-wide] {
-  flex: 1 1 0;
-  width: auto;
-}
-/* Fullscreen Bot browser: the chat column hides and the pane takes the whole area. */
-.pane[data-full] {
-  flex: 1 1 0;
-  width: auto;
-  border-left: 0;
-}
-.fullBody > :first-child {
-  display: none;
-}
-/* Wide layout: the chat column keeps ~400px and the sidebar takes the rest. */
-.wideBody > :first-child {
-  flex: 0 0 400px;
-  max-width: 400px;
 }
 .head {
   flex: none;
@@ -69,7 +39,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 650;
 }
 .grow {
@@ -89,7 +59,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -100,28 +70,31 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.content {
+.deck {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.content[data-leaving]:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: var(--bg);
+  pointer-events: none;
+  animation: sidePaneLeaving var(--dur-quick) var(--ease-out) both;
+}
+@keyframes sidePaneLeaving {
+  to {
+    opacity: 0;
+  }
+}
+.content:not([hidden]) {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-@media (max-width: 1180px) {
-  .pane:not([data-wide]) {
-    flex-basis: 380px;
-    width: 380px;
-  }
-}
-/* Keep enough room for the chat composer beside the task pane in compact windows (~960px). */
-@media (max-width: 1050px) {
-  .pane:not([data-wide]):not([data-full]) {
-    flex-basis: 300px;
-    width: 300px;
-  }
-  .wideBody > :first-child {
-    flex: 0 0 340px;
-    max-width: 340px;
-  }
 }
 /* Title-bar pills (changes "+N −M", "browser in use") sit together at the right edge. */
 .pills {
@@ -139,7 +112,7 @@
   border-radius: 50%;
   background: var(--ok);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
-  animation: live 1.2s ease-in-out infinite;
+  animation: live var(--dur-pulse) ease-in-out infinite;
 }
 @keyframes live {
   50% {
@@ -149,21 +122,6 @@
 .head > [role="group"] {
   min-width: 0;
 }
-@media (max-width: 850px) {
-  .pane:not([data-full]) {
-    position: absolute;
-    z-index: 35;
-    inset: 0 0 0 auto;
-    width: min(100%, 420px);
-    max-width: 100%;
-    box-shadow: var(--shadow);
-  }
-  .wideBody > :first-child {
-    flex: 1;
-    max-width: none;
-  }
-}
-
 /* Each side-pane entry is its own pill in its colour (任务 amber, 改动 green, 浏览器 blue,
    预览 violet); the open one is tinted and ringed. Entries still appear only when relevant. */
 .navigation {
@@ -184,10 +142,10 @@
   white-space: nowrap;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  animation: entryIn 300ms var(--ease-spring);
+  animation: entryIn var(--dur-move) var(--ease-spring);
   transition:
-    background-color 200ms ease,
-    box-shadow 200ms ease;
+    background-color var(--dur-small) ease,
+    box-shadow var(--dur-small) ease;
 }
 .entry[data-tone="amber"] {
   --tone: var(--avatar-amber);
@@ -237,7 +195,8 @@
   font-variant-numeric: tabular-nums;
 }
 @media (prefers-reduced-motion: reduce) {
-  .entry.entry {
+  .entry.entry,
+  .liveDot {
     animation: none;
   }
 }
@@ -249,12 +208,12 @@
   margin: 0;
   padding: 64px 24px 24px;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   text-align: center;
 }
 .empty b {
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 .empty p {
   max-width: 280px;
@@ -279,4 +238,14 @@
   .badge {
     display: none;
   }
+}
+
+.heading {
+  min-inline-size: 0;
+  margin-inline-start: 4px;
+}
+.status {
+  display: block;
+  color: var(--text2);
+  font-size: var(--font-size-small);
 }

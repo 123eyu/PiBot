@@ -1,7 +1,8 @@
-// The grey line when the user's browser extension cannot do one step: too old, or disabled by
-// the browser until the user accepts its new permission. The step itself goes on with computer use.
+// Single-line action bar when the user's browser extension cannot do one step: too old, or
+// disabled by the browser until the user accepts its new permission.
 import type { ChatNotice } from "@pibot/protocol";
 import { useRpc, useT } from "@pibot/renderer-kit";
+import { Button, Icon } from "@pibot/ui";
 import { useEffect, useState } from "react";
 import { browserExtensionStores } from "../../../app/browser-extension-store.ts";
 import styles from "../chat.module.css";
@@ -30,22 +31,22 @@ export function BrowserExtensionUpdateLine({
   }, [peer]);
   const approval = notice.reason === "needs_approval";
   return (
-    <p className={styles.systemLine} role="note" data-notice-id={notice.id}>
-      {t(approval ? "browserExtension.update.needsApproval" : "browserExtension.update.required")}
+    <div className={styles.extensionActionBar} role="note" data-notice-id={notice.id}>
+      <Icon name="info" size={15} className={styles.extensionActionIcon} />
+      <span className={styles.extensionActionText}>
+        {t(approval ? "browserExtension.update.needsApproval" : "browserExtension.update.required")}
+      </span>
       {store && (
-        <>
-          {" "}
-          <button
-            type="button"
-            className={styles.sandboxLink}
-            // The store page offers the update, or names the extension to re-enable; the
-            // browser's own extensions page cannot be opened from outside the browser.
-            onClick={() => window.open(store, "_blank", "noopener,noreferrer")}
-          >
-            {t(approval ? "browserExtension.update.openPage" : "browserExtension.update.how")}
-          </button>
-        </>
+        <Button
+          variant="secondary"
+          className={styles.extensionActionBtn}
+          // The store page offers the update, or names the extension to re-enable; the
+          // browser's own extensions page cannot be opened from outside the browser.
+          onClick={() => window.open(store, "_blank", "noopener,noreferrer")}
+        >
+          {t(approval ? "browserExtension.update.openPage" : "browserExtension.update.how")}
+        </Button>
       )}
-    </p>
+    </div>
   );
 }

@@ -994,7 +994,7 @@ export function SkillDetailExtras({
   );
 }
 
-/** The approval card before anything is installed; it names the interpreter and the writes. */
+/** The in-panel approval card before anything is installed; avoids stacking a third modal. */
 function RuntimePrepareDialog({
   name,
   status,
@@ -1025,14 +1025,9 @@ function RuntimePrepareDialog({
   const network = status.networkDomains;
   const domains = (useMirror ? network?.withMirror : undefined) ?? network?.primary;
   return (
-    <div className={styles.overlay} role="presentation">
-      <div
-        className={`${styles.dialog} ${styles.wideDialog}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("skills.runtime.approval.title", { name })}
-      >
-        <h2>{t("skills.runtime.approval.title", { name })}</h2>
+    <section className={styles.card} aria-label={t("skills.runtime.approval.title", { name })}>
+      <div className={styles.cardHead}>{t("skills.runtime.approval.title", { name })}</div>
+      <div className={styles.cardBody}>
         <p className={styles.kv}>
           <span>{t("skills.runtime.approval.uses")}</span>
           <span>
@@ -1116,24 +1111,22 @@ function RuntimePrepareDialog({
             {t(error)}
           </p>
         )}
-        <div className={styles.dialogActions}>
-          <Button variant="ghost" disabled={busy} onClick={close}>
-            {t("skills.runtime.approval.notNow")}
-          </Button>
-          <Button
-            variant="primary"
-            loading={busy}
-            disabled={!status.planHash || busy}
-            onClick={confirm}
-          >
-            {t(
-              resolving
-                ? "skills.runtime.approval.resolvePython"
-                : "skills.runtime.approval.confirm",
-            )}
-          </Button>
-        </div>
       </div>
-    </div>
+      <div className={styles.cardActions}>
+        <Button variant="ghost" disabled={busy} onClick={close}>
+          {t("skills.runtime.approval.notNow")}
+        </Button>
+        <Button
+          variant="primary"
+          loading={busy}
+          disabled={!status.planHash || busy}
+          onClick={confirm}
+        >
+          {t(
+            resolving ? "skills.runtime.approval.resolvePython" : "skills.runtime.approval.confirm",
+          )}
+        </Button>
+      </div>
+    </section>
   );
 }

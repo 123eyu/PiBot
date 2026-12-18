@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pibot_accessibility_description">请先在 Pi Bot 里打开「让 Bot 操作这台手机」，再来开这个开关；顺序反了它会自动关上。打开后，已配对电脑上的 Bot 可以 读取屏幕并执行点按、输入、滑动和打开 App。银行、钱包和密码类 App 会在手机端拦截，你可以随时停止。</string>
+    <string name="pibot_screen_capture_title">Pi Bot 截屏授权已开启</string>
+    <string name="pibot_screen_capture_body">用于 Bot 操作手机时在审批卡上附截图。点「停止」可立即收回。</string>
+    <string name="pibot_stop_label">停止</string>
+</resources>

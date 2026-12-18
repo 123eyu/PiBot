@@ -1,4 +1,4 @@
-import { type Attachment, base64Bytes } from "@pibot/protocol";
+import { type Attachment, base64Bytes, FILE_LIMIT, MAX_ATTACHMENTS } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button, Icon, IconTile } from "@pibot/ui";
 import { useRef } from "react";
@@ -76,11 +76,38 @@ export function AttachmentButton({
   );
 }
 
-export function AttachmentDropOverlay({ active }: { active: boolean }) {
+export function AttachmentDropOverlay({
+  active,
+  name,
+  count = 0,
+}: {
+  active: boolean;
+  name?: string;
+  /** Files being dragged, when the system reports them; their sizes are only known on drop. */
+  count?: number;
+}) {
   const t = useT();
+  const extra = Math.max(0, count - MAX_ATTACHMENTS);
   return active ? (
     <div className={styles.dropOverlay} role="status">
-      <div className={styles.dropPrompt}>{t("attachments.drop")}</div>
+      <div className={styles.dropPrompt} data-attachment-drop>
+        <strong>{name ? t("attachments.dropRecipient", { name }) : t("attachments.drop")}</strong>
+        {count > 0 && (
+          <span className={styles.dropCount} data-over={extra > 0 || undefined}>
+            {extra > 0 ? (
+              t("attachments.dropTooMany", { count, max: MAX_ATTACHMENTS, extra })
+            ) : (
+              <>
+                <Icon name="check" size={14} />
+                {t(count === 1 ? "attachments.dropCount.one" : "attachments.dropCount", { count })}
+              </>
+            )}
+          </span>
+        )}
+        <small>
+          {t("attachments.dropLimits", { count: MAX_ATTACHMENTS, mb: FILE_LIMIT / (1024 * 1024) })}
+        </small>
+      </div>
     </div>
   ) : null;
 }
@@ -120,6 +147,20 @@ export function AttachmentIssues({
     </div>
   ) : null;
 }
+export function AttachmentProgress({ value }: { value?: { name: string; percent: number } }) {
+  const t = useT();
+  if (!value) return null;
+  const label = t("attachments.readProgress", { name: value.name });
+  return (
+    <div className={styles.readProgress} data-attachment-progress>
+      <span>
+        {label} · {value.percent}%
+      </span>
+      <progress aria-label={label} max={100} value={value.percent} />
+    </div>
+  );
+}
+
 export function AttachmentDrafts({
   drafts,
   disabled,

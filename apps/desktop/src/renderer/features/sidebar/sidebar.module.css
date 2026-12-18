@@ -1,4 +1,6 @@
 .sidebar {
+  --sidebar-inset: 12px;
+  container: app-sidebar / inline-size;
   width: 300px;
   flex: none;
   display: flex;
@@ -6,21 +8,36 @@
   background: var(--side);
   border-right: 1px solid var(--b1);
 }
+.dragRow {
+  height: 38px;
+  flex: none;
+  -webkit-app-region: drag;
+}
+.topBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 12px var(--sidebar-inset);
+}
+.dragRow + .topBar {
+  padding-top: 0;
+}
 .titlebar {
-  height: 64px;
+  height: 38px;
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 18px;
+  padding: 0 var(--sidebar-inset);
   -webkit-app-region: drag;
 }
 .bot {
-  width: calc(100% - 16px);
+  width: 100%;
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 8px;
+  margin: 0;
   padding: 9px 10px;
   border: 0;
   border-radius: 12px;
@@ -38,7 +55,7 @@
   margin-top: 6px;
   padding: 8px 10px;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .bot:focus-visible {
   outline: 2px solid var(--accent);
@@ -70,14 +87,25 @@
 }
 .summary strong {
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
+.isolationBadge {
+  position: absolute;
+  inset-inline-end: -2px;
+  top: -2px;
+  height: 17px;
+  min-width: 17px;
+  padding: 2px;
+  justify-content: center;
+  border: 1px solid var(--card);
+}
+
 .summary > span:not(.accountBadge) {
   min-height: 1.5em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 /* Account status chip sits on its own row so narrow sidebars never squeeze the agent name out. */
@@ -98,6 +126,20 @@
   padding: 0;
   border-radius: 50%;
 }
+.footer:has([data-layout-hint="sidebar"]) .settings {
+  animation: settings-moved var(--dur-pulse) var(--ease-out);
+}
+@keyframes settings-moved {
+  40% {
+    background: var(--tert);
+    transform: scale(var(--scale-complete));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .footer:has([data-layout-hint="sidebar"]) .settings {
+    animation: none;
+  }
+}
 .menu {
   position: fixed;
   inset: auto;
@@ -117,14 +159,14 @@
 }
 @media (max-width: 1050px) {
   .sidebar {
-    width: 250px;
+    width: 228px;
   }
 }
 
 .waitingTitle {
   padding: 8px 18px;
   color: var(--warn);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .summary > .waiting {
   color: var(--warn);
@@ -168,7 +210,7 @@
   align-items: center;
   gap: 8px;
   margin: 12px 10px 4px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   color: var(--text2);
 }
@@ -185,19 +227,19 @@
   border-radius: 12px;
   background: var(--tert);
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .scroll {
   overflow-y: auto;
   min-height: 0;
   flex: 1;
-  padding: 4px 8px;
+  padding: 0 var(--sidebar-inset) 4px;
 }
 .empty {
   margin: 0;
   padding: 10px 12px;
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .bot[aria-current="page"] {
   position: relative;
@@ -235,7 +277,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin: 0 8px 0 10px;
+  margin: 0 2px;
 }
 .sectionHeading button {
   min-width: 0;
@@ -243,7 +285,7 @@
   padding: 2px 6px;
   gap: 6px;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   color: var(--text2);
 }
@@ -251,7 +293,7 @@
   color: var(--text);
 }
 .sectionChevron {
-  transition: transform 200ms var(--ease-out);
+  transition: transform var(--dur-small) var(--ease-out);
 }
 .sectionName {
   min-width: 0;
@@ -259,7 +301,7 @@
 }
 .note {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .danger {
   color: var(--danger);
@@ -269,22 +311,23 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin: 0 12px 10px;
+  margin: 0 var(--sidebar-inset) 12px;
   padding: 10px 12px;
   border-radius: 14px;
   background: var(--dangerBg);
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .health button {
   min-height: 28px;
   padding: 3px 12px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--on-tone);
   background: var(--danger);
   border-color: transparent;
 }
-.health > span {
+/* The text only: the icon tile before it is a span too and keeps its own size. */
+.health > span:last-of-type {
   flex: 1 1 160px;
 }
 .menu > span {
@@ -318,7 +361,7 @@
   flex-basis: 100%;
   margin: 0;
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .rename button {
@@ -341,7 +384,7 @@
 .searchRow .nameLine strong {
   min-width: 0;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 .topicTitle {
   color: var(--text2);
@@ -371,14 +414,14 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 0 8px 6px;
-  padding: 4px 0;
+  margin: 0 0 8px;
+  padding: 4px;
   border-radius: 16px;
   background: color-mix(in srgb, var(--tert) 70%, transparent);
 }
 .pinnedBlock .bot {
-  width: calc(100% - 8px);
-  margin: 0 4px;
+  width: 100%;
+  margin: 0;
 }
 .pinnedRow .bot:hover {
   background: var(--b2);
@@ -402,42 +445,40 @@
 
 .nameLine time {
   flex: none;
-  font-size: 11px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .summary {
   flex: 1;
 }
-.acpStatus,
 .footerActions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .shortcuts {
-  /* Three coloured pills. Equal thirds cut the English "Routines" (with its icon) to
-     "Routin…" while "Log" had room to spare, so each pill starts from its own label width and
-     shares what is left; an ellipsis remains only for a very narrow sidebar. */
   display: flex;
   gap: 6px;
-  padding: 0 12px 10px;
+  padding: 0 var(--sidebar-inset) 12px;
 }
 .shortcuts .shortcut {
+  /* Sized from their labels so a short one (记录 / Log) lends room to a long one (Routines),
+     which otherwise cut off at the default width in English. */
   flex: 1 1 auto;
   min-width: 0;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 8px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 6px;
   border-radius: 10px;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   justify-content: center;
   color: var(--tone-ink);
   background: color-mix(in srgb, var(--tone) 12%, transparent);
   transition:
-    transform 150ms ease,
-    background-color 200ms ease;
+    transform var(--dur-quick) ease,
+    background-color var(--dur-small) ease;
 }
 .shortcuts .shortcut:hover {
   transform: translateY(-1px);
@@ -460,6 +501,7 @@
 }
 .shortcuts .shortcut[aria-current="page"] {
   background: color-mix(in srgb, var(--tone) 26%, transparent);
+  box-shadow: inset 0 0 0 1px var(--tone-ink);
 }
 .shortcutLabel {
   min-width: 0;
@@ -471,13 +513,6 @@
   background: var(--tert);
   border: 1px solid var(--b2);
 }
-.pendingDot {
-  width: 7px;
-  height: 7px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--tone);
-}
 .count {
   flex: none;
   min-width: 16px;
@@ -487,63 +522,58 @@
   display: grid;
   place-items: center;
   border-radius: var(--radius-pill);
-  font-size: 10.5px;
+  font-size: var(--font-size-small);
   color: var(--on-tone);
-  background: var(--tone);
+  background: var(--tone-ink);
+  animation: inbox-pop var(--dur-small) var(--ease-spring);
 }
-.shortcut[data-empty] .count,
-.shortcut[data-empty] .pendingDot {
+.shortcut[data-empty] .count {
   display: none;
 }
-/* Placed after base shortcut rules so narrow-sidebar spacing wins the cascade at <=1050px. */
-@media (max-width: 1050px) {
+@keyframes inbox-pop {
+  from {
+    opacity: 0;
+  }
+  60% {
+    transform: scale(var(--scale-complete));
+  }
+}
+@keyframes sidebar-fade {
+  from {
+    opacity: 0;
+  }
+}
+@container app-sidebar (width < 276px) {
+  .topBar {
+    --sidebar-inset: 8px;
+    gap: 6px;
+  }
   .shortcuts {
+    --sidebar-inset: 8px;
     gap: 4px;
-    padding: 0 8px 10px;
+  }
+  .scroll,
+  .health {
+    --sidebar-inset: 8px;
   }
   .shortcuts .shortcut {
-    padding: 0 6px;
-    gap: 4px;
-    font-size: 11.5px;
-  }
-  .shortcuts .shortcut > svg {
-    width: 13px;
-    height: 13px;
-  }
-  /* The count pill already carries the amber pending marker; dropping the extra dot saves space. */
-  .shortcuts .pendingDot {
-    display: none;
+    padding-inline: 4px;
+    gap: 3px;
+    font-size: var(--font-size-small);
   }
 }
-.acpConnection {
-  min-width: 0;
-}
-.acpStatus {
-  min-width: 0;
-  padding: 4px 8px 4px 10px;
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  color: var(--ok);
-  background: var(--okBg);
-}
-.acpDisconnect {
-  flex: none;
-  min-height: 26px;
-  padding: 0 5px;
-  font-size: 11px;
-  -webkit-app-region: no-drag;
+@media (prefers-reduced-motion: reduce) {
+  .count {
+    animation: sidebar-fade var(--dur-reduced-motion) var(--ease-out);
+  }
+  .shortcuts .shortcut:hover {
+    transform: none;
+  }
 }
 .acpError {
   margin: 4px 0 0;
   color: var(--danger);
-  font-size: 11px;
-}
-/* One line only; the full sentence is in the title tooltip. */
-.statusText {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: var(--font-size-small);
 }
 .statusDot {
   width: 6px;
@@ -564,7 +594,7 @@
   border: 0;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  transition: transform 150ms ease;
+  transition: transform var(--dur-quick) ease;
 }
 .connect:hover {
   transform: translateY(-1px);
@@ -586,7 +616,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .connectHint {
@@ -594,13 +624,40 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 400;
   color: var(--text2);
 }
 .connectChevron {
   flex: none;
   color: var(--text2);
+}
+@container app-sidebar (width < 250px) {
+  /* Below 250 px the three pills keep only their words so they stay on one line. */
+  .shortcuts .shortcut > svg {
+    display: none;
+  }
+  .footer {
+    padding-inline: 8px;
+  }
+  .footerActions {
+    gap: 4px;
+  }
+  .connect {
+    gap: 4px;
+    padding-inline: 4px;
+  }
+  .connect > span:first-child {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+  .connect .connectTitle {
+    font-size: var(--font-size-small);
+  }
+  .connect .connectHint,
+  .connect .connectChevron {
+    display: none;
+  }
 }
 .rename button:focus-visible {
   outline: 2px solid var(--accent);
@@ -659,7 +716,7 @@
   align-items: center;
   gap: 8px;
   margin: 6px 0 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 700;
 }
 .archiveSection > h2::before {
@@ -671,7 +728,7 @@
 }
 .archiveSection > p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .archiveList {
@@ -692,14 +749,14 @@
 .archiveRow button {
   min-height: 30px;
   padding: 4px 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .archiveName {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -713,7 +770,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 700;
   color: var(--on-tone);
   background: var(--avatar-teal);
@@ -726,7 +783,7 @@
   padding: 18px 12px;
   border-radius: 14px;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
   background: var(--tert);
 }
@@ -734,7 +791,7 @@
   margin: 0;
   padding: 10px 12px;
   border-radius: 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--danger);
   background: var(--dangerBg);
 }
@@ -742,7 +799,7 @@
   margin: 0;
   padding: 10px 12px;
   border-radius: 12px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--warn);
   background: var(--warnBg);
 }
@@ -750,7 +807,7 @@
 .newMenu {
   width: 264px;
   -webkit-app-region: no-drag;
-  animation: newMenuIn 180ms var(--ease-out);
+  animation: newMenuIn var(--dur-quick) var(--ease-out);
 }
 .newMenu button {
   min-height: 52px;
@@ -765,11 +822,11 @@
   min-width: 0;
 }
 .newMenuTitle {
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 650;
 }
 .newMenuNote {
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-weight: 400;
   color: var(--text2);
 }
@@ -797,4 +854,272 @@
   background: var(--tert);
   color: var(--text2);
   font: 11.5px var(--font-mono, ui-monospace, monospace);
+}
+
+.search input {
+  padding-inline-end: 47px;
+  text-overflow: ellipsis;
+}
+.searchKey {
+  flex: none;
+  margin-inline-start: auto;
+  padding: 1px 5px;
+  color: var(--text2);
+  background: var(--tert);
+  border: 1px solid var(--b2);
+  border-radius: 5px;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.searchTools {
+  display: grid;
+  gap: 8px;
+  margin: 4px 10px 10px;
+}
+.searchTools fieldset {
+  width: 100%;
+  font-size: var(--font-size-small);
+}
+.recentSearches {
+  display: grid;
+  gap: 3px;
+}
+.recentSearches p,
+.newMenuGroup {
+  margin: 4px 6px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.recentSearches button {
+  justify-content: flex-start;
+  min-height: 32px;
+  padding: 5px 9px;
+}
+.newMenuItem {
+  min-inline-size: 0;
+}
+.newMenuDivider {
+  margin: 4px 6px;
+  border-block-start: 1px solid var(--b1);
+}
+.footerActions .settings svg {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.footerActions .settings:hover svg {
+  transform: rotate(40deg);
+}
+:global(body:has([data-settings-screen][open]:not([data-closing]))) .footerActions .settings svg {
+  transform: rotate(90deg);
+}
+.connectHint[data-attention] {
+  color: var(--warn);
+}
+@media (prefers-reduced-motion: reduce) {
+  .footerActions .settings:hover svg,
+  :global(body:has([data-settings-screen][open])) .footerActions .settings svg {
+    transform: none;
+  }
+}
+
+.searchTrigger.searchTrigger {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 0 8px 0 11px;
+  gap: 7px;
+  justify-content: flex-start;
+  border: 1px solid var(--b2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+  font-weight: 400;
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+.searchTrigger.searchTrigger:enabled:hover {
+  border-color: var(--b3);
+  color: var(--text);
+}
+.searchTriggerIcon {
+  flex: none;
+  color: var(--text2);
+}
+.searchTriggerLabel {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: start;
+}
+.newButton.newButton {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  flex: none;
+  border: 1px solid var(--b2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  transition:
+    border-color var(--dur-quick) var(--ease-out),
+    background-color var(--dur-quick) var(--ease-out);
+}
+.newButton.newButton:enabled:hover,
+.newButton.newButton[aria-expanded="true"] {
+  border-color: var(--b3);
+}
+.newButton.newButton[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 100px var(--hover);
+}
+/* In dark theme --card matches --side, so the search field and "+" button use the elevated --tert surface. */
+:global([data-theme="dark"]) .searchTrigger.searchTrigger,
+:global([data-theme="dark"]) .newButton.newButton {
+  background: var(--tert);
+}
+:global([data-theme="dark"]) .searchKey {
+  background: var(--card);
+}
+@media (prefers-reduced-motion: reduce) {
+  .searchTrigger.searchTrigger,
+  .newButton.newButton {
+    transition: none;
+  }
+}
+.globalSearch {
+  width: min(42rem, 100% - 32px);
+  max-height: min(42rem, 75dvh);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--b1);
+  background: var(--card);
+  color: var(--text);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--move-menu))) scale(0.98);
+  transition:
+    opacity var(--dur-quick) var(--ease-in),
+    transform var(--dur-quick) var(--ease-in),
+    overlay var(--dur-quick) allow-discrete,
+    display var(--dur-quick) allow-discrete;
+}
+.globalSearch[open] {
+  display: flex;
+  flex-direction: column;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--dur-small) var(--ease-out),
+    transform var(--dur-small) var(--ease-out),
+    overlay var(--dur-small) allow-discrete,
+    display var(--dur-small) allow-discrete;
+}
+@starting-style {
+  .globalSearch[open] {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--move-menu))) scale(0.98);
+  }
+}
+.globalSearch::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(3px);
+  opacity: 0;
+  transition:
+    opacity var(--dur-quick) var(--ease-in),
+    overlay var(--dur-quick) allow-discrete,
+    display var(--dur-quick) allow-discrete;
+}
+.globalSearch[open]::backdrop {
+  opacity: 1;
+  transition:
+    opacity var(--dur-small) var(--ease-out),
+    overlay var(--dur-small) allow-discrete,
+    display var(--dur-small) allow-discrete;
+}
+@starting-style {
+  .globalSearch[open]::backdrop {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .globalSearch,
+  .globalSearch[open] {
+    transform: none;
+    transition:
+      opacity var(--dur-reduced-motion) ease-out,
+      overlay var(--dur-reduced-motion) allow-discrete,
+      display var(--dur-reduced-motion) allow-discrete;
+  }
+  @starting-style {
+    .globalSearch[open] {
+      opacity: 0;
+      transform: none;
+    }
+  }
+  .globalSearch::backdrop,
+  .globalSearch[open]::backdrop {
+    transition:
+      opacity var(--dur-reduced-motion) ease-out,
+      overlay var(--dur-reduced-motion) allow-discrete,
+      display var(--dur-reduced-motion) allow-discrete;
+  }
+}
+/* On Windows/Linux keep the 32px title strip uncovered so window controls never dim. */
+:global(:root[data-title-strip]) .globalSearch::backdrop {
+  inset: var(--titlebar-height, 32px) 0 0 0;
+}
+:global(:root[data-title-strip]) .globalSearch {
+  margin-block-start: calc(var(--titlebar-height, 32px) + 16px);
+  max-height: min(42rem, calc(100dvh - var(--titlebar-height, 32px) - 32px));
+}
+.searchFooter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 6px 12px;
+  border-block-start: 1px solid var(--b1);
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
+.searchTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-block-end: 1px solid var(--b1);
+}
+.searchTop input {
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-row);
+  padding: 8px;
+}
+.searchTop input:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.searchOptions {
+  overflow: auto;
+  min-height: 0;
+  padding: 8px;
+}
+.searchOptions h2 {
+  color: var(--text2);
+  margin: 10px 6px 6px;
+  font-size: var(--font-size-secondary);
+}
+.searchOptions > section > button {
+  width: 100%;
+  justify-content: flex-start;
 }

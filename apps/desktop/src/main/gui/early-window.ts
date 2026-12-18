@@ -17,6 +17,7 @@ export function createEarlyWindow(options: {
   dataDir: string;
   outputDir: string;
   dev: boolean;
+  stallDetect?: boolean;
   rendererUrl?: string;
   logger: Logger;
   /** Windows reads its display language with PowerShell; the locale IPC waits for it. */
@@ -46,6 +47,7 @@ export function createEarlyWindow(options: {
     bounds: saved.state.bounds,
     outputDir: options.outputDir,
     logger: options.logger,
+    stallDetect: options.stallDetect,
     isQuitting: () => hooks.isQuitting(),
     saveBounds: (bounds) => {
       saved.state.bounds = bounds;

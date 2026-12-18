@@ -453,7 +453,7 @@ export function SkillProgramSetup({
  * offered for removal in plain words. Keeping them is fine; nothing is removed without a click.
  */
 export function UnusedProgramsNotice() {
-  const { t } = useSettings();
+  const { t, language } = useSettings();
   const { peer } = useRpc();
   const [found, setFound] = useState<{
     botId: string;
@@ -502,7 +502,9 @@ export function UnusedProgramsNotice() {
     <div className={styles.notice} role="status">
       <p>
         {t("skills.tools.unused", {
-          names: found.tools.map((tool) => `${tool.program} ${tool.version}`).join("、"),
+          names: found.tools
+            .map((tool) => `${tool.program} ${tool.version}`)
+            .join(language === "zh" ? "、" : ", "),
         })}
       </p>
       {error && (

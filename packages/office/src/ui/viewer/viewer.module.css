@@ -44,5 +44,5 @@
   background: var(--card);
   box-shadow: var(--shadow-soft);
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }

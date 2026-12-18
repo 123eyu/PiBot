@@ -32,13 +32,13 @@ Click **Connect** beside a platform to review what passes through that company's
 Incoming messages follow deterministic routing rules (never guessed by a model), and replies always return to the originating chat or topic:
 
 1. **Reply-quote**: replying to a message sent by a Bot or group routes back to that Bot or group.
-2. **Mention or command**: `@BotName`, `BotName: …`, or `/alias` goes straight to that Bot or group. You can set a lowercase alias in a Bot's profile under **Where to find me**.
+2. **Mention or command**: `@BotName`, `BotName: …`, or `/alias` goes straight to that Bot or group. You can set a lowercase alias in a Bot's profile under **Find this Bot in messaging apps**.
 3. **Topic / thread**: messages inside a topic or thread bound to a Bot or group keep going to it.
 4. **Default**: private chats default to Pi (which can reply itself or dispatch to another Bot whose reply arrives directly labelled `【BotName】`); IM groups go to the linked Pi Bot group once confirmed by the owner.
 
 In the desktop app, messages sent from a messaging app display a source badge such as `From Telegram`. Sending and receiving images and files works across all six platforms.
 
-![Set a Bot's messaging alias under Where to find me in its profile panel](../images/en/messaging-profile.png)
+![Set a Bot's messaging alias under Find this Bot in messaging apps in its profile panel](../images/en/messaging-profile.png)
 
 ## Approvals and notifications
 

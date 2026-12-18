@@ -15,6 +15,10 @@ export interface AgentBotRecord {
   agentId: ExternalAgentId;
   custom: CustomAgent | null;
   adapterVersion: string | null;
+  /** An installation the person explicitly selected when switching to a built-in agent. */
+  program?: string;
+  /** Windows: WSL2 distribution hosting this agent, when created from a WSL install. */
+  wslDistro?: string;
 }
 
 export interface AgentSessionRecord {
@@ -29,6 +33,7 @@ const PreferencesSchema = z.strictObject({
   shareScopedMemory: z.boolean().optional(),
   mode: z.string().max(200).optional(),
   model: z.string().max(600).optional(),
+  program: z.string().max(4096).nullable().optional(),
   /** The no-ask mode the user confirmed (`isNoAskMode`); a saved one without it is not applied. */
   modeConfirmed: z.string().max(200).optional(),
   /** The agent's other settings by config id (reasoning effort, speed, …). */
@@ -71,8 +76,8 @@ export class ExternalAgentBotsRepo {
   create(record: AgentBotRecord) {
     this.db
       .prepare(
-        `INSERT INTO external_agent_bots(bot_id, agent_id, custom_json, adapter_version, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
+        `INSERT INTO external_agent_bots(bot_id, agent_id, custom_json, adapter_version, created_at, program, wsl_distro)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         record.botId,
@@ -80,13 +85,15 @@ export class ExternalAgentBotsRepo {
         record.custom ? JSON.stringify(CustomAgentSchema.parse(record.custom)) : null,
         record.adapterVersion,
         new Date().toISOString(),
+        record.program ?? null,
+        record.wslDistro ?? null,
       );
   }
 
   get(botId: string): AgentBotRecord | undefined {
     const row = this.db
       .prepare(
-        "SELECT bot_id, agent_id, custom_json, adapter_version FROM external_agent_bots WHERE bot_id=?",
+        "SELECT bot_id, agent_id, custom_json, adapter_version, program, wsl_distro FROM external_agent_bots WHERE bot_id=?",
       )
       .get(botId);
     return row ? this.parse(row) : undefined;
@@ -96,7 +103,7 @@ export class ExternalAgentBotsRepo {
   list(): AgentBotRecord[] {
     return this.db
       .prepare(
-        `SELECT e.bot_id, e.agent_id, e.custom_json, e.adapter_version FROM external_agent_bots e
+        `SELECT e.bot_id, e.agent_id, e.custom_json, e.adapter_version, e.program, e.wsl_distro FROM external_agent_bots e
          JOIN bots b ON b.id = e.bot_id WHERE b.archived_at IS NULL
          ORDER BY e.created_at DESC LIMIT 200`,
       )
@@ -118,10 +125,10 @@ export class ExternalAgentBotsRepo {
     };
   }
 
-  saveOptions(botId: string, options: AgentSessionOptions) {
+  saveOptions(botId: string, options: AgentSessionOptions | null) {
     this.db
       .prepare("UPDATE external_agent_bots SET options_json=? WHERE bot_id=?")
-      .run(JSON.stringify(options), botId);
+      .run(options ? JSON.stringify(options) : null, botId);
   }
 
   setDefault(botId: string, patch: AgentPreferences) {
@@ -148,6 +155,10 @@ export class ExternalAgentBotsRepo {
       agentId: agentId.data,
       custom,
       adapterVersion: typeof row.adapter_version === "string" ? row.adapter_version : null,
+      ...(typeof row.program === "string" ? { program: row.program } : {}),
+      ...(typeof row.wsl_distro === "string" && row.wsl_distro
+        ? { wslDistro: row.wsl_distro }
+        : {}),
     };
   }
 }
@@ -218,6 +229,16 @@ export class ExternalAgentSessionsRepo {
     return preferences;
   }
 
+  preferences(botId: string) {
+    return this.db
+      .prepare("SELECT preferences_json FROM external_agent_sessions WHERE bot_id=?")
+      .all(botId)
+      .flatMap((row) => {
+        const preferences = parseJson(row.preferences_json, PreferencesSchema);
+        return preferences ? [preferences] : [];
+      });
+  }
+
   forget(botId: string, conversationId: string) {
     this.db
       .prepare(
@@ -226,6 +247,8 @@ export class ExternalAgentSessionsRepo {
       .run(botId, conversationId);
   }
 }
+
+const WSL_SCAN_SETTING_KEY = "externalAgents.wslScanConsented";
 
 /**
  * Decision 5: Windows runs an agent unisolated only after this confirmation. The subject
@@ -255,14 +278,41 @@ export class ExternalAgentConfirmationsRepo {
         .changes > 0
     );
   }
+
+  wslScanConsented() {
+    const row = this.db
+      .prepare("SELECT value FROM settings WHERE key=?")
+      .get(WSL_SCAN_SETTING_KEY) as { value?: unknown } | undefined;
+    return row?.value === "true";
+  }
+
+  setWslScanConsented(enabled: boolean) {
+    if (enabled) {
+      this.db
+        .prepare(
+          `INSERT INTO settings(key, value) VALUES (?, 'true')
+           ON CONFLICT(key) DO UPDATE SET value='true'`,
+        )
+        .run(WSL_SCAN_SETTING_KEY);
+    } else {
+      this.db.prepare("DELETE FROM settings WHERE key=?").run(WSL_SCAN_SETTING_KEY);
+    }
+  }
 }
 
-/** A known agent by id; a custom command by its Bot and a digest of program and arguments. */
+/** A known agent by id; a custom command or WSL Bot by its Bot (and command digest for custom). */
 export function confirmationSubject(
-  record: Pick<AgentBotRecord, "agentId" | "custom">,
+  record: Pick<AgentBotRecord, "agentId" | "custom" | "wslDistro">,
   botId?: string,
+  perBot = false,
 ) {
-  if (record.agentId !== "custom") return record.agentId;
+  if (record.wslDistro) {
+    if (!botId) throw new Error("confirmation needs its Bot");
+    return `bot:${botId}:${record.agentId}`;
+  }
+  if (perBot && !botId) throw new Error("confirmation needs its Bot");
+  if (record.agentId !== "custom")
+    return perBot ? `bot:${botId}:${record.agentId}` : record.agentId;
   if (!botId || !record.custom) throw new Error("custom confirmation needs its Bot");
   const digest = createHash("sha256")
     .update(JSON.stringify([record.custom.command, record.custom.args]))

@@ -52,7 +52,9 @@ export async function append(
       message.conversationId !== this.target.conversationId
     )
       throw new Error("Wrong addition receipt");
-    const accepted = !["interrupted", "unsent"].includes(chatAddition(message)?.state ?? "");
+    const accepted = !["interrupted", "unsent", "cancelled"].includes(
+      chatAddition(message)?.state ?? "",
+    );
     this.publish({
       messages: [...this.state.messages.filter((m) => m.id !== message.id), message].sort((a, b) =>
         a.createdAt.localeCompare(b.createdAt),
@@ -127,7 +129,7 @@ export async function confirmAppend(this: GroupSession) {
     const accepted =
       receipt.state === "accepted" &&
       receipt.message &&
-      !["interrupted", "unsent"].includes(chatAddition(receipt.message)?.state ?? "");
+      !["interrupted", "unsent", "cancelled"].includes(chatAddition(receipt.message)?.state ?? "");
     this.publish({
       appendUncertain: false,
       requestError: accepted ? undefined : "append_unavailable",

@@ -41,6 +41,7 @@ export class FormulaBook {
   private readonly unsupported = new Set<string>();
   /** 记在单元格上，别的公式用了未实现函数不应该连带把这一格标成未支持。 */
   private readonly unsupportedCells = new Set<string>();
+  private unsupportedHits = 0;
 
   constructor(sheets: SheetInput[]) {
     for (const sheet of sheets) {
@@ -75,9 +76,13 @@ export class FormulaBook {
           value:
             isFault(value) || value === null
               ? undefined
-              : typeof value === "number" || typeof value === "string" || typeof value === "boolean"
-                ? value
-                : undefined,
+              : typeof value === "number"
+                ? Number.isFinite(value)
+                  ? value
+                  : undefined
+                : typeof value === "string" || typeof value === "boolean"
+                  ? value
+                  : undefined,
           unsupported,
         });
       }
@@ -101,7 +106,7 @@ export class FormulaBook {
     if (typeof input !== "object") return input;
     if (this.busy.has(key) || depth > DEPTH) return fault("#REF!");
     this.busy.add(key);
-    const unsupported = this.unsupported.size;
+    const unsupportedBefore = this.unsupportedHits;
     let result: Value;
     try {
       // 单元格里只可能是标量；区域结果按标量规则取唯一值，其余给 #VALUE!。
@@ -110,10 +115,11 @@ export class FormulaBook {
       // 解析失败说明公式超出本地引擎的范围，保留用户给的缓存值。
       result = fault("#NAME?");
       this.unsupported.add("PARSE");
+      this.unsupportedHits++;
     } finally {
       this.busy.delete(key);
     }
-    if (this.unsupported.size > unsupported) this.unsupportedCells.add(key);
+    if (this.unsupportedHits > unsupportedBefore) this.unsupportedCells.add(key);
     if (isFault(result) && input.cachedValue !== undefined) {
       this.values.set(key, input.cachedValue);
       return input.cachedValue;
@@ -128,6 +134,8 @@ export class FormulaBook {
       case "str":
       case "bool":
         return node.v;
+      case "err":
+        return fault(node.v);
       case "name":
         return fault("#NAME?");
       case "neg": {
@@ -142,12 +150,13 @@ export class FormulaBook {
         const target = node.sheet ? node.sheet.toLowerCase() : sheet;
         if (!this.sheets.has(target)) return fault("#REF!");
         if (!node.to) return this.value(target, node.from, depth);
-        return this.range(target, node.from, node.to);
+        return this.range(target, node.from, node.to, depth);
       }
       case "call": {
         const fn = FUNCTIONS[node.name];
         if (!fn) {
           this.unsupported.add(node.name);
+          this.unsupportedHits++;
           return fault("#NAME?");
         }
         return fn(node.args.map((arg) => this.node(arg, sheet, depth)));
@@ -157,7 +166,7 @@ export class FormulaBook {
     }
   }
 
-  private range(sheet: string, from: Cell, to: Cell): Arg {
+  private range(sheet: string, from: Cell, to: Cell, depth: number): Arg {
     const top = Math.min(from.row, to.row);
     const bottom = Math.max(from.row, to.row);
     const left = Math.min(from.column, to.column);
@@ -167,7 +176,7 @@ export class FormulaBook {
     for (let row = top; row <= bottom; row++) {
       const values: Value[] = [];
       for (let column = left; column <= right; column++)
-        values.push(this.value(sheet, { column, row }, 0));
+        values.push(this.value(sheet, { column, row }, depth));
       rows.push(values);
     }
     return rows;
@@ -226,19 +235,30 @@ function binary(op: string, left: Arg, right: Arg): Value {
 }
 
 function compare(left: Value, right: Value): number | FormulaFault {
-  if (left instanceof Object && "code" in left) return left;
-  if (right instanceof Object && "code" in right) return right;
-  if (left === null && right === null) return 0;
-  if (left === null) return rank(right) > 0 ? -1 : 1;
-  if (right === null) return rank(left) > 0 ? 1 : -1;
+  if (isFault(left)) return left;
+  if (isFault(right)) return right;
+  if (left === null) return right === null ? 0 : compareBlank(right);
+  if (right === null) {
+    const order = compareBlank(left);
+    return order === 0 ? 0 : -order;
+  }
   const leftRank = rank(left);
   const rightRank = rank(right);
   if (leftRank !== rightRank) return leftRank < rightRank ? -1 : 1;
   if (typeof left === "number" && typeof right === "number")
     return left === right ? 0 : left < right ? -1 : 1;
+  if (typeof left === "boolean" && typeof right === "boolean")
+    return left === right ? 0 : left ? 1 : -1;
   const a = String(left).toLowerCase();
   const b = String(right).toLowerCase();
   return a === b ? 0 : a < b ? -1 : 1;
+}
+
+/** Excel compares a blank cell as 0 against numbers, "" against text, and FALSE against booleans. */
+function compareBlank(other: number | string | boolean): number {
+  if (typeof other === "number") return other === 0 ? 0 : 0 < other ? -1 : 1;
+  if (typeof other === "string") return other === "" ? 0 : -1;
+  return other === false ? 0 : -1;
 }
 
 /** Excel 的比较顺序：数字 < 文本 < 逻辑值。 */

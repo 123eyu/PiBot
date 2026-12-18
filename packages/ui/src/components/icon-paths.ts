@@ -32,6 +32,7 @@ export const iconPaths = {
     "M15 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M3 21v-3a8 8 0 0 1 16 0v3M18 4a4 4 0 0 1 0 8M21 21v-3a8 8 0 0 0-3-6",
   settings: "M9 3h6l1 4 4 1v8l-4 1-1 4H9l-1-4-4-1V8l4-1ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0",
   link: "M9 15l6-6M8 12l-3 3a4 4 0 0 0 6 6l3-3M10 6l3-3a4 4 0 0 1 6 6l-3 3",
+  external: "M13 4h7v7M20 4l-9 9M16 13v7H4V8h7",
   key: "M11 9a4 4 0 1 0 8 0a4 4 0 1 0-8 0M12.2 11.8 4 20M6.5 17.5l2 2M9 15l2 2",
   chevron: "M6 9l6 6 6-6",
   star: "M12 3l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1Z",
@@ -89,6 +90,11 @@ export const iconPaths = {
   eye: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
   // The sidebar ＋ menu's 新建 Bot row.
   bot: "M9 7h6a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4ZM10 11v2M14 11v2M12 3v4",
+  // Privacy reassurance and non-overridable role limits.
+  lock: "M6 11h12v9H6ZM8 11V8a4 4 0 0 1 8 0v3",
+  // Pointer mark for the permissions stage preview and light-theme toggle.
+  cursor: "M5 3l14 7-6 2-2 6Z",
+  sun: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
 } as const;
 
 export type IconName = keyof typeof iconPaths;

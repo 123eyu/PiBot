@@ -107,6 +107,7 @@ export async function startBackgroundOwner(options: {
   let hostWork = 0;
   const powerInputs = routineOutbox(options.logger);
   let tray: ReturnType<typeof createTray> | undefined;
+  let guardControl: { isActive(): boolean; stopAll(): void } | undefined;
   let trayState: TrayState | null = null;
   let activeRuns = 0;
   let trayVisible = true;
@@ -628,6 +629,7 @@ export async function startBackgroundOwner(options: {
         platform: process.platform,
         monitor: powerMonitor,
         gate,
+        shouldProbe: () => storage.accessed(),
         probe: () => storage.isAsyncEncryptionAvailable(),
         signal: lifetime.signal,
         log: (reason) =>
@@ -884,9 +886,11 @@ export async function startBackgroundOwner(options: {
     const makeTray = () =>
       createTray({
         resourcesDir: fileURLToPath(new URL("../../resources/", import.meta.url)),
+        outputDir: options.outputDir,
+        logger: options.logger,
         language,
         open,
-        show: (view) => navigate({ view }),
+        show: (target) => navigate(target),
         // The old "Quit": with a window attached it closes only the GUI, and this owner keeps
         // scheduling when the exit preference says so. Without a window, or when the owner
         // would stop with it, it did the same as "Quit completely", so it is not offered.
@@ -901,11 +905,23 @@ export async function startBackgroundOwner(options: {
         },
         inbox: {
           // Never wakes a standby brain: a menu count is not worth a brain start.
-          count: (signal) => {
+          read: (signal) => {
             if (!brain || !childReady) return Promise.reject(new Error("background_not_ready"));
-            return brain.inboxCount(signal);
+            return brain.trayInbox(signal);
           },
         },
+        computerUse: {
+          active: () => guardControl?.isActive() ?? false,
+          stopAll: () => guardControl?.stopAll(),
+        },
+        runs: {
+          stop: async (runId) => {
+            if (!brain || !childReady) throw new Error("background_not_ready");
+            await brain.abortRun(runId);
+          },
+          failed: () => options.logger.warn("Tray stop run unavailable"),
+        },
+        keyringRecovery: () => navigate({ view: "settings" }),
         routines: {
           pause: async (until) => {
             await ensureWorking("host");
@@ -949,6 +965,7 @@ export async function startBackgroundOwner(options: {
           return ownedServer.gui(method, params, options);
         },
       },
+      openApproval: (approvalId) => navigate({ view: "inbox", approvalId }),
       focusBot: (botId, tab, target) => navigate(target ?? { botId, tab }),
     });
     lifetime.own(() => capabilities?.dispose());
@@ -964,6 +981,22 @@ export async function startBackgroundOwner(options: {
         if (process.platform !== "win32") return navigate(target);
         wakeGui();
         return islandOpen.open(target);
+      },
+      resolveApproval: async (approvalId, decision) => {
+        if (!brain || !childReady) throw new Error("background_not_ready");
+        await brain.resolveApproval(approvalId, decision);
+      },
+      resolveDraft: async (draftId, decision, reviewedDigest) => {
+        if (!brain || !childReady) throw new Error("background_not_ready");
+        await brain.resolveDraft(draftId, decision, reviewedDigest);
+      },
+      resolveHandoff: async (handoffId, action) => {
+        if (!brain || !childReady) throw new Error("background_not_ready");
+        await brain.resolveHandoff(handoffId, action);
+      },
+      openComputerSettings: async (pane) => {
+        if (!brain || !childReady) throw new Error("background_not_ready");
+        await brain.openComputerSettings(pane);
       },
     });
     island = ownedIsland;
@@ -985,8 +1018,13 @@ export async function startBackgroundOwner(options: {
           logger: options.logger,
           onAction: input.onAction,
         }),
+      visibilityChanged: () => tray?.refresh(),
     });
-    lifetime.own(() => computerGuard.dispose());
+    guardControl = computerGuard;
+    lifetime.own(() => {
+      guardControl = undefined;
+      computerGuard.dispose();
+    });
     const computer = createComputerHost({
       logger: options.logger,
       outputDir: options.outputDir,
@@ -1066,7 +1104,10 @@ export async function startBackgroundOwner(options: {
           activeRuns = count;
           tray?.updateActiveRuns(count);
         },
-        onLiveActivity: (value) => island?.activity(value),
+        onLiveActivity: (value) => {
+          island?.activity(value);
+          tray?.updateLiveActivity(value);
+        },
         onStartupProgress: (phase) => {
           startupProgressAt = new Date().toISOString();
           startupPhase = phase;

@@ -1,15 +1,15 @@
 // The phone answering by itself while the computer is unreachable.
 export const offlineZh = {
   offlineRunnerRecords: "手机离线指挥记录（联网后同步回电脑）",
-  offlineRunnerConfirm: "执行端操作需要本次确认",
+  offlineRunnerConfirm: "工作位置操作需要本次确认",
   offlineRunnerDanger: "风险：危险；请核对命令与目录",
   offlineRunnerNormal: "风险：常规；请核对命令与目录",
   offlineRunnerOnceOnly:
-    "只允许本次；自动批准模式和已记住授权均不能代答。文件与命令只在授权执行端执行。",
-  offlineRunnerAllowOnce: "允许一次",
+    "只允许本次；自动批准模式和已记住授权均不能代答。文件与命令只在授权工作位置执行。",
+  offlineRunnerAllowOnce: "允许",
   offlineRunnerDeny: "拒绝",
   offlineRunnerConfirmFailed: "未能确认，请重试或拒绝",
-  offlineRunnerOutput: "执行端输出（外部数据）",
+  offlineRunnerOutput: "工作位置输出（外部数据）",
   offlineRunnerDone: "已完成",
   offlineRunnerFailed: "执行失败",
   offlineRunnerExit: "退出码 {code}",
@@ -21,11 +21,11 @@ export const offlineZh = {
   offlineRunnerAuthorizationUntil: "授权有效至 {date}；执行仍须权限判定与本次确认",
   offlineRunnerNoAuthorization: "未收到有效授权，请连接电脑同步",
   offlineRunnerAuthorizationFailed: "无法读取授权状态，请重新同步",
-  offlineLine: "电脑离线，由手机直接回复；已授权的执行端工具需要逐次确认",
+  offlineLine: "电脑离线，由手机直接回复；已授权的工作位置工具需要逐次确认",
   offlineLinePhoneOnly: "电脑离线，由手机直接回复",
-  offlineRunnerReady: "可以指挥执行端 {name}（{folder}）；每条命令先在手机上确认。",
+  offlineRunnerReady: "可以指挥工作位置 {name}（{folder}）；每条命令先在手机上确认。",
   offlineRunnerNone:
-    "这次不能指挥执行端：这个话题的主文件夹不在执行端上，或手机上次同步时电脑连不上那台执行端。电脑连上后把话题移到执行端上的文件夹，同步一次，之后电脑离线时手机也能指挥它。",
+    "这次不能指挥工作位置：这个话题的主文件夹不在工作位置上，或手机上次同步时电脑连不上那台工作位置。电脑连上后把话题移到工作位置上的文件夹，同步一次，之后电脑离线时手机也能指挥它。",
   offlineSubtitle: "手机直接回复",
   offlineUnavailable:
     "群、受管 Git、操作电脑、Bot 浏览器、Office、连接应用、技能和联网查资料仍要等电脑连上。",
@@ -36,7 +36,7 @@ export const offlineZh = {
   offlineDetails: "离线详情",
   offlineDetailsCan: "可以",
   offlineDetailsWait: "要等电脑",
-  offlineDetailsRunner: "执行端",
+  offlineDetailsRunner: "工作位置",
   offlineDetailsList:
     "新消息会在电脑重新连上后发出；已开启手机直接回复的 Bot 可以继续在手机上回复。",
   offlineDetailsListWait: "新消息会在电脑重新连上后发出；手机暂时不能直接回复。",
@@ -83,15 +83,15 @@ export const offlineZh = {
 };
 export const offlineEn: Record<keyof typeof offlineZh, string> = {
   offlineRunnerRecords: "Phone offline control records (sync back when connected)",
-  offlineRunnerConfirm: "Confirm this runner operation",
+  offlineRunnerConfirm: "Confirm this work location operation",
   offlineRunnerDanger: "Risk: dangerous. Check the command and folder.",
   offlineRunnerNormal: "Risk: normal. Check the command and folder.",
   offlineRunnerOnceOnly:
-    "This operation only. Auto-approve and remembered approvals cannot answer. Commands and files run only on the authorized runner.",
-  offlineRunnerAllowOnce: "Allow once",
+    "This operation only. Auto-approve and remembered approvals cannot answer. Commands and files run only on the authorized work location.",
+  offlineRunnerAllowOnce: "Allow",
   offlineRunnerDeny: "Deny",
   offlineRunnerConfirmFailed: "Could not confirm. Retry or deny.",
-  offlineRunnerOutput: "Runner output (external data)",
+  offlineRunnerOutput: "Work location output (external data)",
   offlineRunnerDone: "Completed",
   offlineRunnerFailed: "Execution failed",
   offlineRunnerExit: "Exit code {code}",
@@ -99,18 +99,19 @@ export const offlineEn: Record<keyof typeof offlineZh, string> = {
   offlineRunnerUnknown: "Outcome unknown. Inspect before retrying.",
   offlineRunnerPending: "Pending",
 
-  offlineRunnerAuthorization: "This phone may control the runner while the computer is offline",
+  offlineRunnerAuthorization:
+    "This phone may control the work location while the computer is offline",
   offlineRunnerAuthorizationUntil:
     "Authorized until {date}; execution still requires policy and confirmation",
   offlineRunnerNoAuthorization: "No valid authorization received. Connect to the computer to sync.",
   offlineRunnerAuthorizationFailed: "Could not read authorization status. Sync again.",
   offlineLine:
-    "Computer offline. The phone replies directly; authorized runner tools require confirmation.",
+    "Computer offline. The phone replies directly; authorized work location tools require confirmation.",
   offlineLinePhoneOnly: "Computer offline. The phone replies directly.",
   offlineRunnerReady:
-    "This Bot can control the runner {name} ({folder}); each command is confirmed on the phone first.",
+    "This Bot can control the work location {name} ({folder}); each command is confirmed on the phone first.",
   offlineRunnerNone:
-    "No runner this time: this topic's folder is not on a runner, or the computer could not reach that runner when the phone last synced. Once the computer is back, move the topic to a folder on the runner and sync once; after that the phone can control it while the computer is offline.",
+    "No work location this time: this topic's folder is not on a work location, or the computer could not reach that work location when the phone last synced. Once the computer is back, move the topic to a folder on the work location and sync once; after that the phone can control it while the computer is offline.",
   offlineSubtitle: "Replying on the phone",
   offlineUnavailable:
     "Groups, managed Git, computer use, the Bot browser, Office, connected apps, skills and web search still need the computer.",
@@ -121,7 +122,7 @@ export const offlineEn: Record<keyof typeof offlineZh, string> = {
   offlineDetails: "Offline details",
   offlineDetailsCan: "Available now",
   offlineDetailsWait: "Wait for the computer",
-  offlineDetailsRunner: "Runner",
+  offlineDetailsRunner: "Work location",
   offlineDetailsList:
     "New messages will be sent when the computer is back; Bots enabled for phone replies can continue replying here.",
   offlineDetailsListWait:

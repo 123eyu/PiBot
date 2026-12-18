@@ -52,6 +52,65 @@ function bundledGitPath(
   return git && bundledGitReady(git) ? [win32.dirname(git.program)] : [];
 }
 
+function standardCommandPaths(platform: NodeJS.Platform, systemRoot: string) {
+  return platform === "win32"
+    ? [
+        win32.join(systemRoot, "System32"),
+        win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0"),
+      ]
+    : ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
+}
+
+function commandSearchPath(
+  platform: NodeJS.Platform,
+  original: Readonly<NodeJS.ProcessEnv>,
+  paths: string[],
+  additions: string[],
+  resourcesDir?: string,
+  systemHome?: string,
+) {
+  const user =
+    platform === "win32"
+      ? windowsUserPath(original, [...paths, ...additions])
+      : commandPaths(platform, original.PATH ?? "");
+  // GUI launchers often omit user-installed executables. Discover just the conventional
+  // locations without running shell startup files or importing other environment variables.
+  const fallback = systemHome ? userCommandDirectories(platform, systemHome) : [];
+  // Explicit choices and the launcher's environment select the user's Node/toolchain on Unix.
+  // Windows retains System32 precedence. No variables other than PATH are imported here.
+  const search =
+    platform === "win32"
+      ? [...paths, ...additions, ...user, ...bundledGitPath(platform, original, resourcesDir)]
+      : [
+          ...additions,
+          ...user.filter((entry) => !fallback.includes(posix.normalize(entry))),
+          ...paths,
+          ...fallback,
+        ];
+  return [...new Set(search)];
+}
+
+/** The search path Pi Bot supplies before any explicitly configured additional directories. */
+export function automaticCommandPaths(
+  platform: NodeJS.Platform,
+  env: Readonly<NodeJS.ProcessEnv>,
+  home: string,
+  resourcesDir?: string,
+) {
+  const systemRoot = platform === "win32" ? installedWindowsRoot(env) : "";
+  if (systemRoot === undefined) throw new ExecError("invalid_input");
+  const path = platform === "win32" ? win32 : posix;
+  const search = commandSearchPath(
+    platform,
+    env,
+    standardCommandPaths(platform, systemRoot),
+    [],
+    resourcesDir,
+    home,
+  );
+  return commandPaths(platform, search.join(path.delimiter));
+}
+
 export function commandEnvironment(
   platform: NodeJS.Platform,
   original: Readonly<NodeJS.ProcessEnv>,
@@ -72,27 +131,10 @@ export function commandEnvironment(
   const systemRoot = windows ? (installedWindowsRoot(original) ?? "") : "";
   if (windows && (!isAbsolute(systemRoot) || /[\0\r\n]/.test(systemRoot)))
     throw new ExecError("invalid_input");
-  const paths = windows
-    ? [join(systemRoot, "System32"), join(systemRoot, "System32", "WindowsPowerShell", "v1.0")]
-    : ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
-  const user = windows
-    ? windowsUserPath(original, [...paths, ...additions])
-    : commandPaths(platform, original.PATH ?? "");
-  // GUI launchers often omit user-installed executables. Discover just the conventional
-  // locations without running shell startup files or importing other environment variables.
-  const fallback = systemHome ? userCommandDirectories(platform, systemHome) : [];
-  // Explicit choices and the launcher's environment select the user's Node/toolchain on Unix.
-  // Windows retains System32 precedence. No variables other than PATH are imported here.
-  const search = windows
-    ? [...paths, ...additions, ...user, ...bundledGitPath(platform, original, resourcesDir)]
-    : [
-        ...additions,
-        ...user.filter((entry) => !fallback.includes(posix.normalize(entry))),
-        ...paths,
-        ...fallback,
-      ];
+  const paths = standardCommandPaths(platform, systemRoot);
+  const search = commandSearchPath(platform, original, paths, additions, resourcesDir, systemHome);
   return {
-    PATH: [...new Set(search)].join(delimiter),
+    PATH: search.join(delimiter),
     HOME: home,
     LANG: original.LANG && !/[\0\r\n]/.test(original.LANG) ? original.LANG : "en_US.UTF-8",
     TERM: "dumb",
@@ -100,6 +142,17 @@ export function commandEnvironment(
     TMPDIR: temp,
     TMP: temp,
     TEMP: temp,
+    // Disable background framework/CLI telemetry and update checks inside agent commands so they
+    // neither phone home nor create noisy blocked-domain notices.
+    DO_NOT_TRACK: "1",
+    NEXT_TELEMETRY_DISABLED: "1",
+    NPM_CONFIG_UPDATE_NOTIFIER: "false",
+    PIP_DISABLE_PIP_VERSION_CHECK: "1",
+    DOTNET_CLI_TELEMETRY_OPTOUT: "1",
+    HOMEBREW_NO_ANALYTICS: "1",
+    ASTRO_TELEMETRY_DISABLED: "1",
+    EXPO_NO_TELEMETRY: "1",
+    TURBO_TELEMETRY_DISABLED: "1",
     // Git's other global file is $XDG_CONFIG_HOME/git/config, and commands get a per-run
     // XDG folder they can write. Pinning the global file to HOME/.gitconfig (what Git reads anyway)
     // keeps a command from planting hooks/helpers there for a later Git command in the same run.

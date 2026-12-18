@@ -9,6 +9,7 @@ const PrefsSchema = z.object({
   notifications: z.boolean().default(false),
   calls: z.boolean().default(false),
   ui: z.boolean().default(false),
+  shortcuts: z.boolean().default(false),
   shell: z.boolean().default(false),
   media: z.boolean(),
   smsCode: z.boolean(),
@@ -20,6 +21,7 @@ export const DEFAULT_PHONE_DATA: PhoneDataPrefs = {
   notifications: false,
   calls: false,
   ui: false,
+  shortcuts: false,
   shell: false,
   media: false,
   smsCode: false,
@@ -29,7 +31,15 @@ const LogSchema = z
   .array(
     z.object({
       at: z.iso.datetime(),
-      category: z.enum(["media", "media_get", "sms_code", "calls", "notifications"]),
+      category: z.enum([
+        "media",
+        "media_get",
+        "sms_code",
+        "calls",
+        "notifications",
+        "phone_control",
+        "phone_shortcut",
+      ]),
       count: z.number().int().nonnegative().max(100),
       outcome: z.string().max(40),
     }),

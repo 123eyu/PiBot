@@ -13,6 +13,7 @@ export { ComputerError, DEFAULT_CALL_TIMEOUT_MS, scrubDriverText } from "./core/
 export type * from "./core/types.ts";
 export { CUA_TOOL_WHITELIST, fromThrown } from "./cua/client.ts";
 export { createCuaLoader, resolveCuaEntry, unpackedEntry } from "./cua/loader.ts";
+export { waylandSession } from "./drivers/linux.ts";
 export type { WindowsAppListSource } from "./drivers/win-app-list.ts";
 export { isAlwaysBlocked, isBlockedWindow } from "./guard/blocklist.ts";
 export {
@@ -43,6 +44,8 @@ export function createPlatformDriver(options: {
   timeoutMs?: number;
   windowsProgramFiles?: string;
   windowsAppList?: WindowsAppListSource;
+  /** Linux: the desktop session is Wayland (`waylandSession`). */
+  wayland?: boolean;
 }): ComputerDriver {
   switch (options.platform) {
     case "darwin":

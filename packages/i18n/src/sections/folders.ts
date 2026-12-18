@@ -2,7 +2,7 @@
 // line, and the Bot's read-only "used folders" list.
 export const foldersZh = {
   "folders.open": "打开",
-  "folders.groupUsedNote": "文件夹属于各个话题，在聊天顶部选择。这里列出这个群用过的文件夹。",
+  "folders.groupUsedNote": "文件夹属于各个话题，在输入框下方选择。这里列出这个群用过的文件夹。",
   "folders.home": "Bot 自己的文件夹",
   "folders.trigger": "文件夹：{name}，点击修改",
   "folders.more": "{name} +{count}",
@@ -25,7 +25,7 @@ export const foldersZh = {
   "folders.readonlyFolders": "只读参考文件夹",
   "folders.primaryWritable": "主文件夹 · 可写",
   "folders.writableFull": "一个话题最多追加 4 个可写文件夹。",
-  "folders.writableUnsupported": "这个执行位置暂不支持追加可写文件夹。",
+  "folders.writableUnsupported": "这个工作位置暂不支持追加可写文件夹。",
   "folders.protected": "这个文件夹属于受保护位置，不能加为可写文件夹。",
   "folders.writableBoundary":
     "主文件夹和追加的可写文件夹可以读写（仍受权限限制），只读参考只能读取。",
@@ -44,7 +44,8 @@ export const foldersZh = {
   "folders.boundary": "只有主文件夹可写（仍受权限限制），只读参考只能读取。",
   "folders.groupHome": "群自己的文件夹",
   "folders.usedTitle": "用过的文件夹",
-  "folders.usedNote": "文件夹属于各个对话，在聊天顶部选择。这里列出这个 Bot 用过的文件夹。",
+  "folders.botUsedTitle": "它用过的文件夹",
+  "folders.usedNote": "每个对话的文件夹可以在输入框下方选择。",
   "folders.usedEmpty": "还没有用过文件夹。",
   "folders.lastUsed": "最近使用 {time}",
   "folders.inTopics": "在 {count} 个话题里用：{titles}",
@@ -56,12 +57,21 @@ export const foldersZh = {
   "folders.forgetHint": "还有 {count} 个话题 / 任务在用，移除记录不影响它们。",
   "folders.forgotten": "已移除记录；仍有 {count} 个话题 / 任务照常使用这个文件夹。",
   "folders.usedError": "无法读取用过的文件夹。",
-  "folders.changeInHeader": "在聊天顶部的文件夹选择器里添加或修改。",
+  "folders.changeInHeader": "在输入框下方的文件夹选择器里添加或修改。",
+  "folders.sensitive": "标为敏感文件夹",
+  "folders.sensitiveActive": "敏感文件夹",
+  "folders.sensitiveMarker": "敏感",
+  "folders.clearSensitiveButton": "取消敏感标记",
+  "folders.clearSensitive": "取消标记「{name}」为敏感？",
+  "folders.clearSensitiveHint":
+    "取消后，此文件夹里的任务可以按默认规则连接软件包源和代码托管网站。",
+  "folders.sensitiveHint": "标为敏感后，此文件夹里的任务连软件包源也会先问你",
+  "folders.sensitiveToggleNamed": "{name} · 标为敏感文件夹",
 };
 export const foldersEn = {
   "folders.open": "Open",
   "folders.groupUsedNote":
-    "Folders belong to topics and are selected in the chat header. This lists the folders this group has used.",
+    "Folders belong to topics and are chosen below the message box. This lists the folders this group has used.",
   "folders.home": "Bot’s own folder",
   "folders.trigger": "Folder: {name}. Click to change",
   "folders.more": "{name} +{count}",
@@ -106,8 +116,9 @@ export const foldersEn = {
     "Only the main folder is writable (within permissions); references are read-only.",
   "folders.groupHome": "The group’s own folder",
   "folders.usedTitle": "Used folders",
+  "folders.botUsedTitle": "Folders this Bot has used",
   "folders.usedNote":
-    "Folders belong to each chat and are chosen at the top of the chat. This lists the folders this Bot has used.",
+    "Folders belong to each chat and are chosen below the message box. This lists the folders this Bot has used.",
   "folders.usedEmpty": "No folders used yet.",
   "folders.lastUsed": "Last used {time}",
   "folders.inTopics": "Used in {count} topics: {titles}",
@@ -121,5 +132,14 @@ export const foldersEn = {
   "folders.forgotten":
     "Record removed; {count} topics / routines keep using this folder as before.",
   "folders.usedError": "Could not load the used folders.",
-  "folders.changeInHeader": "Add or change folders with the folder picker at the top of the chat.",
+  "folders.changeInHeader": "Add or change folders with the folder picker below the message box.",
+  "folders.sensitive": "Mark as sensitive folder",
+  "folders.sensitiveActive": "Sensitive folder",
+  "folders.sensitiveMarker": "Sensitive",
+  "folders.clearSensitiveButton": "Clear sensitive mark",
+  "folders.clearSensitive": "Clear the sensitive mark for {name}?",
+  "folders.clearSensitiveHint":
+    "Tasks in this folder can then use default access to package registries and code hosting sites.",
+  "folders.sensitiveHint": "In sensitive folders, even package registries ask before connecting",
+  "folders.sensitiveToggleNamed": "{name} · Mark as sensitive folder",
 };

@@ -1,7 +1,10 @@
 import { spawn } from "node:child_process";
 import { isSea } from "node:sea";
 import { setTimeout as delay } from "node:timers/promises";
-import { processAlive, readRunnerState } from "./state.ts";
+import { processAlive, readRunnerState, runnerOwnerAlive } from "./state.ts";
+
+const EXIT_POLL_MS = 100;
+const EXIT_IDENTITY_CHECK_MS = 2_000;
 
 /** SEA's executable owns its entry point; source/directory builds still need the script argument. */
 export function runnerInvocation() {
@@ -17,9 +20,9 @@ export async function startLinuxDaemon(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
-  if (process.platform !== "linux") throw new Error("unsupported_platform");
+  if (process.platform !== "linux") throw new Error("linux_only_command");
   const state = await readRunnerState(dataDir);
-  if (state && processAlive(state.pid)) throw new Error("runner_already_running");
+  if (state && (await runnerOwnerAlive(state, signal))) throw new Error("runner_already_running");
   const invocation = runnerInvocation();
   const child = spawn(invocation.executable, [...invocation.prefix, ...args], {
     detached: true,
@@ -61,8 +64,13 @@ export async function waitRunnerExit(
   owner: { pid: number; startedAt: string },
   signal: AbortSignal,
 ) {
+  let nextIdentityCheck = Date.now() + EXIT_IDENTITY_CHECK_MS;
   while (processAlive(owner.pid)) {
     signal.throwIfAborted();
-    await delay(100, undefined, { signal });
+    if (Date.now() >= nextIdentityCheck) {
+      if (!(await runnerOwnerAlive(owner, signal))) return;
+      nextIdentityCheck = Date.now() + EXIT_IDENTITY_CHECK_MS;
+    }
+    await delay(EXIT_POLL_MS, undefined, { signal });
   }
 }

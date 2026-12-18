@@ -37,7 +37,7 @@ export function ModelRecovery({ message, bot }: { message: Message; bot?: Bot })
                   "provider_rejected",
                   "chatgpt_plan_not_eligible",
                 ].includes(message.errorCode ?? "")
-              ? "chat.changeModel"
+              ? "chat.continueOtherModel"
               : "recovery.title",
         )}
       </Button>

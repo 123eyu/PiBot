@@ -14,6 +14,7 @@ function canvasMount(container: HTMLElement, canvas: HTMLCanvasElement | null) {
   while (mount?.parentElement && mount.parentElement !== container) mount = mount.parentElement;
   return mount?.parentElement === container ? mount : undefined;
 }
+const space = (container: HTMLElement) => `${container.clientWidth}x${container.clientHeight}`;
 /** Fixed local modules keep the package's relative workers/WASM intact in dev and packaged builds. */
 async function moduleFor(format: string) {
   const name = format === "docx" ? "docx" : format === "xlsx" ? "xlsx" : "pptx";
@@ -31,6 +32,9 @@ export default function OfficeViewer(props: ViewerProps) {
   const { result, file } = props;
   const ready = useRef(false),
     restoring = useRef(false);
+  /** The space the page was last laid out for, and the way to lay it out again. */
+  const laidOut = useRef(""),
+    layOut = useRef<(() => void) | undefined>(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: immutable file revision owns an engine; reading updates use the live ref
   useEffect(() => {
     const element = canvas.current,
@@ -99,6 +103,7 @@ export default function OfficeViewer(props: ViewerProps) {
           mount.style.height = `${container.clientHeight}px`;
         }
       }
+      laidOut.current = space(container);
       await instance?.load(previewBytes(result.data).buffer);
       if (closed) return;
       const value = instance as Viewer,
@@ -118,11 +123,13 @@ export default function OfficeViewer(props: ViewerProps) {
         else await value.goToSlide(page);
         await value.fitWidth();
         baseScale.current = value.getScale();
-        await value.setScale(baseScale.current * reading.zoom);
+        await value.setScale((reading.fitWidth === false ? 1 : baseScale.current) * reading.zoom);
         if (page !== reading.page) latest.current.update(file.key, { page });
       }
       container.scrollTo(reading.x, reading.y);
       ready.current = true;
+      // The pane opens with an animation: what changed while the file was loading was not applied.
+      if (laidOut.current !== space(container)) layOut.current?.();
       latest.current.ready?.();
       setLoading(false);
       clearTimeout(timeout);
@@ -159,7 +166,13 @@ export default function OfficeViewer(props: ViewerProps) {
         if ("goToPage" in value) {
           if (value.currentPage !== file.reading.page) await value.goToPage(file.reading.page);
         } else if (value.slideIndex !== file.reading.page) await value.goToSlide(file.reading.page);
-        await value.setScale(baseScale.current * file.reading.zoom);
+        if (file.reading.fitWidth !== false) {
+          await value.fitWidth();
+          baseScale.current = value.getScale();
+        }
+        await value.setScale(
+          (file.reading.fitWidth === false ? 1 : baseScale.current) * file.reading.zoom,
+        );
       }
     })()
       .catch(() => {
@@ -171,26 +184,29 @@ export default function OfficeViewer(props: ViewerProps) {
     return () => {
       closed = true;
     };
-  }, [file.reading.page, file.reading.sheet, file.reading.zoom]);
+  }, [file.reading.page, file.reading.sheet, file.reading.zoom, file.reading.fitWidth]);
   useEffect(() => {
     const container = host.current;
     if (!container) return;
     let closed = false;
     let pending = Promise.resolve();
-    const observer = new ResizeObserver(() => {
+    layOut.current = () => {
       const value = viewer.current;
       if (!ready.current || !value) return;
       pending = pending
         .then(async () => {
           if (closed || viewer.current !== value) return;
+          laidOut.current = space(container);
           if ("goToSheet" in value) {
-            const mount = canvasMount(container, canvas.current);
-            if (mount) {
-              mount.style.width = `${container.clientWidth}px`;
-              mount.style.height = `${container.clientHeight}px`;
+            // A relayout takes the canvas's own size and gives it to the frame around it, so sizing
+            // only that frame would be undone at once.
+            if (canvas.current) {
+              canvas.current.style.width = `${container.clientWidth}px`;
+              canvas.current.style.height = `${container.clientHeight}px`;
             }
             await value.relayout();
           } else {
+            if (latest.current.file.reading.fitWidth === false) return;
             await value.fitWidth();
             baseScale.current = value.getScale();
             await value.setScale(baseScale.current * latest.current.file.reading.zoom);
@@ -199,10 +215,12 @@ export default function OfficeViewer(props: ViewerProps) {
         .catch(() => {
           if (!closed) latest.current.fail();
         });
-    });
+    };
+    const observer = new ResizeObserver(() => layOut.current?.());
     observer.observe(container);
     return () => {
       closed = true;
+      layOut.current = undefined;
       observer.disconnect();
     };
   }, []);

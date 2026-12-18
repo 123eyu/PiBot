@@ -81,7 +81,7 @@
 }
 .note {
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   margin: 0;
 }
 .error,
@@ -102,7 +102,7 @@
 }
 .section h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 .confirm {
   padding: 12px 14px;
@@ -151,8 +151,8 @@ fieldset.form {
   border-radius: 14px;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  font-size: 12.5px;
-  animation: noticeIn 260ms var(--ease-out) both;
+  font-size: var(--font-size-secondary);
+  animation: noticeIn var(--dur-base) var(--ease-out) both;
 }
 .memoryNotices .item > * {
   flex-basis: 100%;
@@ -175,14 +175,14 @@ fieldset.form {
 .noticeHead > strong {
   flex: 1 0 auto;
   color: var(--note-ink, var(--text));
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .noticeHead > p {
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
   color: var(--text2);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .noticeMark.noticeMark {
   background: var(--note-c, var(--tile));
@@ -201,7 +201,7 @@ fieldset.form {
 .memoryNotices .item button:not(.memoryLink):not(.memoryFileToggle) {
   min-height: 28px;
   padding: 2px 11px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .noticeLink.noticeLink {
   color: var(--note-ink);
@@ -217,13 +217,32 @@ fieldset.form {
   margin: 0;
   padding-left: 4px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .autoNotice {
-  transition: opacity 180ms ease-out;
+  transition:
+    padding var(--dur-base) var(--ease-out),
+    gap var(--dur-base) var(--ease-out);
 }
-.autoNotice[data-fading] {
-  opacity: 0;
+.autoNotice[data-collapsed] {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+}
+.autoNotice[data-collapsed] .noticeHead {
+  flex: none;
+}
+.autoNotice[data-collapsed] .noticeBody {
+  flex: 1;
+  min-width: 0;
+}
+.autoNotice[data-collapsed] .noticeBody > p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text2);
 }
 @keyframes noticeIn {
   from {
@@ -246,7 +265,7 @@ fieldset.form {
 .memoryWhere.memoryWhere {
   margin: 6px 0 0;
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .memoryCurrent > span {
   color: var(--text2);
@@ -269,7 +288,7 @@ fieldset.form {
   background: none;
   color: var(--chat-ink, var(--accent));
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
 }
 .memoryFileToggle > span {
@@ -287,7 +306,7 @@ fieldset.form {
 .memoryFile p {
   margin: 6px 0 0;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .memoryFile pre {
@@ -297,7 +316,7 @@ fieldset.form {
   background: var(--tert);
   color: var(--text);
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 320px;
@@ -336,5 +355,5 @@ fieldset.form {
   flex-wrap: wrap;
   gap: 4px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }

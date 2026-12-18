@@ -1,6 +1,6 @@
 import { type MethodResults, RpcError, RpcErrorCodes } from "@pibot/protocol";
 import { type Peer, useRpc, useT } from "@pibot/renderer-kit";
-import { Button, StatusDot } from "@pibot/ui";
+import { ActionCard, StatusDot } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import styles from "./sidebar.module.css";
 
@@ -92,26 +92,23 @@ export function AcpConnection() {
   };
   const label = t("workspace.acpConnected", { name: value.client.name });
   return (
-    <div className={styles.acpConnection}>
-      <div className={styles.acpStatus}>
-        <StatusDot state="done" />
-        <span className={styles.statusText} title={label} role="status">
-          {label}
-        </span>
-        <Button
-          variant="ghost"
-          className={styles.acpDisconnect}
-          disabled={visibleAction?.busy}
-          onClick={disconnect}
-        >
-          {t(visibleAction?.busy ? "workspace.acpDisconnecting" : "workspace.acpDisconnect")}
-        </Button>
-      </div>
-      {visibleAction?.error && (
-        <p className={styles.acpError} role="alert">
-          {t(visibleAction.error)}
-        </p>
-      )}
+    <div role="status" title={label}>
+      <ActionCard
+        variant="compact"
+        title={label}
+        icon={<StatusDot state="done" />}
+        dismiss={{
+          label: t(visibleAction?.busy ? "workspace.acpDisconnecting" : "workspace.acpDisconnect"),
+          onClick: disconnect,
+          disabled: visibleAction?.busy,
+        }}
+      >
+        {visibleAction?.error && (
+          <p className={styles.acpError} role="alert">
+            {t(visibleAction.error)}
+          </p>
+        )}
+      </ActionCard>
     </div>
   );
 }

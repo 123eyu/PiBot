@@ -1,21 +1,24 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { PortablePiBotApplicationSchema } from "@pibot/plugin-sdk";
 import {
   type DiscoveredItemKind,
   type DiscoverySourceId,
   implicitPluginConfigKeys,
   isExcludedPluginEntry,
+  looksLikeCredentialValue,
   normalizePluginConfigField,
   PLUGIN_CONFIG_MAX_BYTES,
   requiresPluginSetup,
+  SKILL_BODY_MAX_BYTES,
 } from "@pibot/plugins-contract/full";
+import { type AssetMcpEntry, parseDshMcpPatch, parsePiMcpConfig } from "../../store/asset-mcp.ts";
 import { importWorkingDirectory } from "../import-working-directory.ts";
 import { packageManagerDomains } from "../service/connector-import.ts";
 import { codexMcpServers, parseJsonc, skillFrontMatter } from "./formats.ts";
-import type { McpFormat, SourceLayout } from "./locations.ts";
+import { isAssetSource, type McpFormat, type SourceLayout } from "./locations.ts";
 import {
   entryDescription,
   entrySecrets,
@@ -36,7 +39,13 @@ const MAX_DIR_ENTRIES = 400;
 const MAX_SKILL_DIRS_OPENED = 200;
 
 export type Locator =
-  | { kind: "skill"; source: DiscoverySourceId; folder: string }
+  | {
+      kind: "skill";
+      source: DiscoverySourceId;
+      path: string;
+      root?: string;
+      markdown?: "prompt" | "skill";
+    }
   | {
       kind: "mcp";
       source: DiscoverySourceId;
@@ -55,6 +64,7 @@ export interface ScannedItem {
   secrets: { name: string; kind: "stored" | "needed" }[];
   contains?: { mcp: boolean; skills: boolean };
   needsSetup?: boolean;
+  promptTemplate?: boolean;
   /** Known before bringing it over that it cannot come: shown, never offered. */
   unavailable?: Unavailable;
   workingDirectory?: string;
@@ -76,7 +86,9 @@ export type SkipLog = (source: DiscoverySourceId, label: string, reason: string)
 
 export function itemKey(locator: Locator) {
   const identity =
-    locator.kind === "mcp" ? [locator.file, locator.scope ?? "", locator.entry] : [locator.folder];
+    locator.kind === "mcp"
+      ? [locator.file, locator.scope ?? "", locator.entry]
+      : [locator.kind === "skill" ? locator.path : locator.folder];
   return `${locator.source}:${locator.kind}:${createHash("sha256")
     .update(JSON.stringify(identity))
     .digest("hex")
@@ -145,7 +157,12 @@ async function isDirectory(path: string) {
  * from claude.ai two levels deeper (`synced/<account bucket>/<skill>`). A folder with SKILL.md is
  * a skill and is never entered, so a package's own sub-folders are not mistaken for skills.
  */
-async function skillFolders(root: string, signal: AbortSignal): Promise<string[]> {
+async function skillFolders(
+  root: string,
+  signal: AbortSignal,
+  noFollow = false,
+): Promise<string[]> {
+  if (noFollow && !(await isUnlinkedDirectory(root))) return [];
   const found: string[] = [];
   // Bounds the walk of a root that is not a skills folder at all (a cloned repository).
   let opened = 0;
@@ -153,7 +170,7 @@ async function skillFolders(root: string, signal: AbortSignal): Promise<string[]
     if (++opened > MAX_SKILL_DIRS_OPENED) return;
     for (const name of await children(folder, signal)) {
       const path = join(folder, name);
-      if (!(await isDirectory(path))) continue;
+      if (!(await (noFollow ? isUnlinkedDirectory(path) : isDirectory(path)))) continue;
       if (await exists(join(path, "SKILL.md"))) found.push(path);
       else if (depth < 2) await visit(path, depth + 1);
     }
@@ -174,6 +191,12 @@ export interface McpFileEntry {
   entry: McpEntry | undefined;
   /** Turned off in the tool itself (enabled = false / disabled = true): skipped on purpose. */
   disabled?: boolean;
+  unsupported?: "executable" | "invalid";
+}
+
+interface McpListing {
+  entries: McpFileEntry[];
+  skippedPlugins?: boolean;
 }
 
 /** Every server one config file declares, in file order; an entry Pi Bot cannot read is undefined. */
@@ -183,18 +206,30 @@ export async function readMcpFile(
   format: McpFormat,
   signal: AbortSignal,
 ): Promise<McpFileEntry[] | undefined> {
-  let text: string;
+  return (await readMcpListing(source, path, format, signal))?.entries;
+}
+
+async function readMcpListing(
+  source: DiscoverySourceId,
+  path: string,
+  format: McpFormat,
+  signal: AbortSignal,
+): Promise<McpListing | undefined> {
+  let text: string | undefined;
   try {
-    text = await readBounded(
-      path,
-      MAX_CONFIG_BYTES[format === "claude-json" ? "claude-json" : "other"],
-      true,
-      signal,
-    );
+    text = isAssetSource(source)
+      ? await readPrivateAsset(dirname(path), path, MAX_CONFIG_BYTES.other, signal)
+      : await readBounded(
+          path,
+          MAX_CONFIG_BYTES[format === "claude-json" ? "claude-json" : "other"],
+          true,
+          signal,
+        );
   } catch (error) {
     if (missing(error)) return undefined;
     throw error;
   }
+  if (text === undefined) return undefined;
   text = text.replace(/^\uFEFF/u, "");
   const off = (raw: unknown) =>
     !!raw &&
@@ -210,18 +245,35 @@ export async function readMcpFile(
       return undefined;
     }
   };
-  if (format === "codex-toml")
-    return Object.entries(codexMcpServers(text)).map(([name, raw]) => ({
+  const assetEntry = ({ name, raw, disabled, unsupported }: AssetMcpEntry): McpFileEntry => {
+    const entry = !disabled && !unsupported ? convert(name, raw) : undefined;
+    return {
       scope: null,
       name,
-      entry: raw === undefined ? undefined : convert(name, raw),
-      ...(off(raw) ? { disabled: true } : {}),
-    }));
+      entry,
+      ...(disabled ? { disabled: true } : {}),
+      ...(entry || disabled ? {} : { unsupported: unsupported ?? "invalid" }),
+    };
+  };
+  if (format === "dsh-patch") {
+    const { servers, skippedPlugins } = parseDshMcpPatch(text);
+    return { entries: servers.map(assetEntry), skippedPlugins };
+  }
+  if (format === "codex-toml")
+    return {
+      entries: Object.entries(codexMcpServers(text)).map(([name, raw]) => ({
+        scope: null,
+        name,
+        entry: raw === undefined ? undefined : convert(name, raw),
+        ...(off(raw) ? { disabled: true } : {}),
+      })),
+    };
   // Claude Code writes plain JSON; the others are hand-edited and may carry comments.
   const root = record(format === "claude-json" ? JSON.parse(text) : parseJsonc(text));
   if (!root) throw new Error("discovery_format_unsupported");
   const out: McpFileEntry[] = [];
   const servers = format === "opencode" ? record(root.mcp) : record(root.mcpServers);
+  if (source === "pi") return { entries: parsePiMcpConfig(root).map(assetEntry) };
   for (const [name, raw] of Object.entries(servers ?? {}))
     out.push({
       scope: null,
@@ -239,7 +291,7 @@ export async function readMcpFile(
           entry: convert(name, raw),
           ...(off(raw) ? { disabled: true } : {}),
         });
-  return out;
+  return { entries: out };
 }
 
 /** Plugin folders a tool installed: Claude Code's install record, or Codex's plugin cache. */
@@ -298,6 +350,22 @@ function insideDir(root: string, candidate: string): boolean {
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 }
 
+async function isUnlinkedDirectory(path: string): Promise<boolean> {
+  try {
+    const directory = await lstat(path);
+    return directory.isDirectory() && relative(path, await realpath(path)) === "";
+  } catch (error) {
+    if (missing(error)) return false;
+    throw error;
+  }
+}
+
+async function readPrivateAsset(root: string, path: string, max: number, signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (!(await isUnlinkedDirectory(root))) return undefined;
+  return readPluginFileNoFollow(root, path, max, signal, true);
+}
+
 /**
  * Reads a bounded regular file strictly inside `realRoot` without following any symbolic links
  * along the path or at the leaf, matching the import host's containment checks.
@@ -307,6 +375,7 @@ async function readPluginFileNoFollow(
   filePath: string,
   max: number,
   signal: AbortSignal,
+  singleLink = false,
 ): Promise<string | undefined> {
   signal.throwIfAborted();
   const resolvedPath = resolve(filePath);
@@ -323,7 +392,8 @@ async function readPluginFileNoFollow(
     if (missing(error)) return undefined;
     throw error;
   }
-  if (!initial.isFile() || Number(initial.size) > max) return undefined;
+  if (!initial.isFile() || (singleLink && initial.nlink !== 1n) || Number(initial.size) > max)
+    return undefined;
   if (!insideDir(realRoot, await realpath(resolvedPath))) return undefined;
   const file = await open(
     resolvedPath,
@@ -454,7 +524,16 @@ export async function currentDigest(
   signal: AbortSignal,
 ): Promise<string | undefined> {
   try {
-    if (locator.kind === "skill") return digestOf(await skillHead(locator.folder, signal));
+    if (locator.kind === "skill") {
+      if (!locator.root) return digestOf(await skillHead(locator.path, signal));
+      const head = await readPrivateAsset(
+        locator.root,
+        locator.markdown ? locator.path : join(locator.path, "SKILL.md"),
+        SKILL_BODY_MAX_BYTES + SKILL_HEAD_BYTES,
+        signal,
+      );
+      return head === undefined ? undefined : digestOf(head);
+    }
     if (locator.kind === "plugin") {
       const manifest = await pluginManifest(locator.folder, signal);
       return manifest && digestOf(manifest.text);
@@ -493,12 +572,16 @@ export async function scanSource(
   skip: SkipLog,
   userHome: string,
 ): Promise<ScannedSource> {
-  const installed = await isDirectory(layout.base);
+  const privateAssets = isAssetSource(layout.id);
+  const installed = await (privateAssets
+    ? isUnlinkedDirectory(layout.base)
+    : isDirectory(layout.base));
+  if (privateAssets && !installed) return { layout, installed, items: [] };
   const items: ScannedItem[] = [];
   const push = (item: Omit<ScannedItem, "key">) => {
     if (items.length >= MAX_ITEMS_PER_SOURCE) return;
     const name = clean(item.name, 200);
-    if (!name) return;
+    if (!name || (privateAssets && looksLikeCredentialValue(name))) return;
     items.push({
       ...item,
       name,
@@ -506,54 +589,126 @@ export async function scanSource(
       key: itemKey(item.locator),
     });
   };
-  for (const root of layout.skillRoots) {
-    let folders: string[];
+  const skippedCode = (name: string, path: string) =>
+    push({
+      kind: "plugin",
+      name,
+      description: "",
+      secrets: [],
+      unavailable: "executable",
+      locator: { kind: "plugin", source: layout.id, folder: path },
+      digest: digestOf(path),
+    });
+  const addSkill = async (path: string, markdown?: "prompt" | "skill") => {
     try {
-      folders = await skillFolders(root, signal);
+      const head = privateAssets
+        ? await readPrivateAsset(
+            layout.base,
+            markdown ? path : join(path, "SKILL.md"),
+            SKILL_BODY_MAX_BYTES + SKILL_HEAD_BYTES,
+            signal,
+          )
+        : await skillHead(path, signal);
+      if (head === undefined) return;
+      const real = await realpath(path);
+      if (seen.has(real) || (privateAssets && relative(path, real))) return;
+      seen.add(real);
+      const fallback = basename(path, markdown ? extname(path) : "");
+      const meta = skillFrontMatter(head, fallback);
+      push({
+        kind: "skill",
+        name: markdown === "prompt" ? fallback : meta.name,
+        description:
+          privateAssets && looksLikeCredentialValue(meta.description) ? "" : meta.description,
+        secrets: [],
+        ...(markdown === "prompt" ? { promptTemplate: true } : {}),
+        locator: {
+          kind: "skill",
+          source: layout.id,
+          path: real,
+          ...(privateAssets ? { root: layout.base } : {}),
+          ...(markdown ? { markdown } : {}),
+        },
+        digest: digestOf(head),
+      });
+    } catch {
+      signal.throwIfAborted();
+      skip(layout.id, markdown ? "Markdown" : "SKILL.md", "unreadable");
+    }
+  };
+  const addMarkdown = async (root: string, kind: "prompt" | "skill") => {
+    if (!(await isUnlinkedDirectory(root))) return;
+    for (const name of await children(root, signal)) {
+      if (extname(name).toLowerCase() === ".md") await addSkill(join(root, name), kind);
+    }
+  };
+  for (const root of layout.skillRoots) {
+    try {
+      for (const folder of await skillFolders(root, signal, privateAssets)) await addSkill(folder);
+      if (layout.id === "dsh") await addMarkdown(root, "skill");
     } catch {
       signal.throwIfAborted();
       skip(layout.id, "skills", "unreadable");
-      continue;
     }
-    for (const folder of folders) {
-      try {
-        const real = await realpath(folder);
-        if (seen.has(real)) continue;
-        seen.add(real);
-        const head = await skillHead(folder, signal);
-        const meta = skillFrontMatter(head, basename(folder));
-        push({
-          kind: "skill",
-          name: meta.name,
-          description: meta.description,
-          secrets: [],
-          locator: { kind: "skill", source: layout.id, folder: real },
-          digest: digestOf(head),
-        });
-      } catch {
-        signal.throwIfAborted();
-        skip(layout.id, "SKILL.md", "unreadable");
-      }
+  }
+  if (layout.promptRoot) {
+    try {
+      await addMarkdown(layout.promptRoot, "prompt");
+    } catch {
+      signal.throwIfAborted();
+      skip(layout.id, "prompts", "unreadable");
+    }
+  }
+  if (layout.id === "pi") {
+    const extensions = join(layout.base, "extensions");
+    try {
+      // List names only; the directory's code is never opened.
+      if (await isUnlinkedDirectory(extensions))
+        for (const name of await children(extensions, signal))
+          skippedCode(name, join(extensions, name));
+    } catch {
+      signal.throwIfAborted();
+      skip(layout.id, "extensions", "unreadable");
     }
   }
   for (const file of layout.mcpFiles) {
-    let entries: McpFileEntry[] | undefined;
+    let listing: McpListing | undefined;
     try {
-      entries = await readMcpFile(layout.id, file.path, file.format, signal);
+      listing = await readMcpListing(layout.id, file.path, file.format, signal);
     } catch {
       signal.throwIfAborted();
       skip(layout.id, basename(file.path), "unreadable");
       continue;
     }
+    if (listing?.skippedPlugins) skippedCode("Cordis", file.path);
+    const mcpLocator = (name: string, scope: string | null) => ({
+      kind: "mcp" as const,
+      source: layout.id,
+      file: file.path,
+      format: file.format,
+      scope,
+      entry: name,
+    });
     // The same server added to several projects is one thing to bring over: the user-wide entry,
     // else the one for the home folder (what the tool uses outside any project), else the first.
     // Copies often differ (a key added in one project only), so file order alone picked a copy
     // the person does not use.
     const chosen = new Map<string, McpFileEntry & { entry: McpEntry }>();
-    for (const candidate of entries ?? []) {
+    for (const candidate of listing?.entries ?? []) {
       const previous = chosen.get(candidate.name);
       if (previous && (previous.scope === null || previous.scope === file.homeScope)) continue;
       if (!candidate.entry) {
+        if (!candidate.disabled && candidate.unsupported) {
+          push({
+            kind: "mcp",
+            name: candidate.name,
+            description: "",
+            secrets: [],
+            unavailable: candidate.unsupported,
+            locator: mcpLocator(candidate.name, candidate.scope),
+            digest: digestOf(candidate.name),
+          });
+        }
         // An entry the person turned off in the tool is not a reading failure.
         if (!previous)
           skip(
@@ -584,14 +739,7 @@ export async function scanSource(
           ? { registrySites: packageManagerDomains(entry.command) }
           : {}),
         secrets: entrySecrets(entry),
-        locator: {
-          kind: "mcp",
-          source: layout.id,
-          file: file.path,
-          format: file.format,
-          scope,
-          entry: name,
-        },
+        locator: mcpLocator(name, scope),
         digest: digestOf(entry),
       });
     }

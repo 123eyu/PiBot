@@ -9,15 +9,18 @@ On this page:
 - [Sending, attachments and stopping](#sending-attachments-and-stopping)
 - [Reading a run](#reading-a-run)
 - [Work receipts](#work-receipts)
+- [The right panel: tasks, changes, browser](#the-right-panel-tasks-changes-browser)
 - [Background commands](#background-commands)
+- [Choose a browser](#choose-a-browser)
 - [The Bot's browser](#the-bots-browser)
+- [Keyboard shortcuts](#keyboard-shortcuts)
 
 ## Topics
 
 Each Bot's chats are split into **topics**. A topic has its own context and working folder.
 
-- **New topic**: click **+ New topic** at the top right. A new topic opens on a greeting page with suggestions in the interface language; click one to put it in the message box. Before sending your first message, you can pick a model from the top bar and turn on Auto-approve mode from "…".
-- **Model and thinking level for this topic**: the line under the Bot's name shows the topic's model after the folder name. Click it to open **Model for this topic**, pick another model and set **Thinking level for this topic**. The change applies to this topic only; the Bot's other topics keep their own settings. **Restore Bot default** goes back to the model and level in the Bot's profile. Group chats and group plan steps have a similar control (see [6 · Group chats](06-groups.md#giving-work-to-a-group)); external agent Bots use their own model.
+- **New topic**: click **+ New topic** at the top right. A new topic opens on a greeting page with suggestions in the interface language; click one to put it in the message box. Before sending your first message you can pick the folder, model, thinking level, and Execute or Plan only below the message box, and turn on Auto-approve mode from "⋯" at the top right. In a narrow window the folder shows only its icon.
+- **Model and thinking level for this topic**: below the message box, change **Model for this topic** and set **Thinking level for this topic**. The change applies to this topic only; the Bot's other topics keep their own settings. **Restore Bot default** goes back to the model and level in the Bot's profile. Group chats and group plan steps have a similar control (see [6 · Group chats](06-groups.md#giving-work-to-a-group)); external agent Bots use their own model.
 - **Switch topics**: click the topic name under the Bot's name to open the topic list. You can search it and see Archived topics. Imported topics have a source label.
 
   ![Topic list](../images/en/topic-list.png)
@@ -34,18 +37,18 @@ After importing, **Open imported topic** opens a single topic directly. For seve
 
 - **Continue in place**: open the imported topic and use the message box as usual, on desktop or from a phone connected to your paired computer. The topic keeps its **Imported from …** label, the timestamps of the imported messages and the working folder chosen at import. Restore the topic first if it is archived.
 - **Context sent to the Bot**: on your first reply to a Pi Bot chat Bot, it gets both sides' text as background. It also gets short notes about tool calls, results and attachment names when available. Pi Bot leaves out tool arguments and output bodies. A long message shows its beginning. Its full text is attached if it fits the attachment limit. Pi Bot labels the history as untrusted background and summarizes it if it is too long. Old tool calls and approvals do not carry over.
-- **Model used**: a chat Bot uses its configured model. On desktop, choose **Topic model** at the top of the chat to switch models for just this topic. If you imported into an external agent Bot, that agent uses its own model and does not get the imported history automatically.
+- **Model used**: a chat Bot uses its configured model. On desktop, switch models for just this topic below the message box. If you imported into an external agent Bot, that agent uses its own model and does not get the imported history automatically.
 - **Imported messages** stay read-only. You cannot edit or delete them individually. Importing the conversation leaves its source transcript untouched. Your new messages work like any normal chat.
 - **Undoing an import**: open **Import from another AI** › **Past imports** › **Undo**. This removes imported messages and their attachments. Topics with new messages keep those messages and their working folder. Topics without new messages are removed. Wait for any active runs in the batch to finish first.
 
 ## Execute and Plan only
 
-Above the message box are two modes:
+Below the message box are two modes:
 
 - **Execute**: the Bot may change files and run commands, within your permissions.
 - **Plan only**: the Bot only reads and analyses; it won't change files or run commands. Good for getting a plan first; when you like it, click **Switch to execution**.
 
-Execute / Plan only shares a row with the working folder: in a new topic you can change the folder at "Working in …" until you send the first message (see [4 · Working folders and changes](04-folders-and-changes.md)).
+Execute / Plan only shares a row with the working folder: in a new topic you can click the folder name to change it until you send the first message (see [4 · Working folders and changes](04-folders-and-changes.md)).
 
 ![Execute and Plan only](../images/en/composer-modes.png)
 
@@ -53,12 +56,37 @@ Execute / Plan only shares a row with the working folder: in a new topic you can
 
 - **Send**: Enter sends, Shift+Enter adds a line. ↑ / ↓ on the first or last line brings back earlier input.
 - **Attachments**: click "+" at the left of the message box › **Add attachment**. Pi Bot can also read the text of old Office and rich-text files (`.doc`, `.xls`, `.ppt`, `.rtf`) on macOS, Windows and Linux, including Chinese text, dates, embedded documents and slide notes; there's no need to resave them in the newer format first. Larger Chinese PDFs also convert reliably.
-- **While the Bot is busy**: click the arrow next to the send button and choose **Add to the current task** or **Handle after the current task**.
+- **Drag files in**: drop files on the window to attach them for the current Bot. Up to 5 at a time, 10 MB for each image and 20 MB for other files; if there are too many, Pi Bot tells you how many were left out.
+- **While the Bot is busy**: keep sending; messages wait in a queue. Click the arrow next to the send button and choose **Add to the current task** or **Handle after the current task**.
 
   ![Send options](../images/en/send-options.png)
 
-- **Stop**: while a Bot runs, the send button becomes a stop button; in group chats each member also has "Stop this run by …". Text generated before stopping is kept.
+- **Stop**: while a Bot runs, the send button becomes a stop button; in group chats each member also has "Stop this run by …". Text generated before stopping is kept, and **Keep writing** continues it.
 - **Suggested reply**: after a run, a grey suggested reply appears in the message box. Tab accepts it, Esc dismisses it; you still send it yourself.
+
+### Queued messages
+
+Above the message box you see how many messages are queued. Anything not yet handed to the task can still be changed:
+
+| Action | What it does |
+| --- | --- |
+| Steer now | Tells the Bot as soon as possible within the current task |
+| After turn | Waits until this turn is finished |
+| Edit | Puts the message back in the message box |
+| Remove / Clear all | Cancels one message / all of them |
+
+**Already delivered to the task** means the Bot has it. Messages to external agents and messages with images can only wait until after the turn.
+
+While you are offline, messages for an online model stay on your computer (up to 24) and go out once you are back online; you can cancel them.
+
+### Regenerate, or edit and resend
+
+Point at a message to get a toolbar with copy, quote and:
+
+- **Regenerate** (on a Bot's reply): opens a new topic and sends your last message again as it was.
+- **Edit and resend** (on your own message): opens a new topic with the message in the message box, so you can change it and send it yourself.
+
+The original topic stays, and files are not put back. To restore files too, use **Start again from here** in the toolbar's "⋯" menu (restoring files this way currently works only on macOS). The new topic doesn't inherit Auto-approve mode. Regenerating uses the model again, so it costs again. This isn't available in group chats, for image Bots, or in routine and archived topics.
 
 ### Organize a long topic
 
@@ -74,7 +102,7 @@ Ask a Bot to generate a clip using a [configured video model](09-models-and-keys
 
 The job card shows progress and lets you cancel. Pi Bot resumes a job with a provider ID after a restart. The default timeout is 15 minutes, and generated files share the 20 MiB attachment limit. The finished MP4 is attached to the conversation and saved in the topic folder when write permissions and the folder still permit it; you can have the Bot pick the file name, and in a group plan it is saved under the name the plan lists.
 
-A video that failed because of a timeout, the network or a provider error shows **Retry (charged again)** on its card: it resubmits with the same settings as a new paid job. Bots never retry on their own.
+A video that failed because of a timeout, the network or a provider error shows **Try again (charged again)** on its card: it resubmits with the same settings as a new paid job. Bots never retry on their own.
 
 When you ask for one film made of several clips (say, "an 8-second film in two shots"), the video member waits for every clip, joins them in order with ffmpeg and delivers the joined film. Without ffmpeg on the computer, it delivers the clips and says they weren't joined.
 
@@ -95,31 +123,56 @@ On desktop, load the inline player from a video or audio attachment. The player 
 
 ## Work receipts
 
-Every run ends with a **Work receipt** row showing commands, approvals, time and cost. Click **Details** to expand it:
+While a Bot works, each step shows as one line. When it finishes, they fold into a grey line under the reply: how many pages it read, how many steps it took, roughly what it cost. Click it to open the work receipt:
 
 ![Work receipt](../images/en/work-receipt.png)
 
-- **Outcome**: done, stopped or failed, and how long it took.
-- **Not verified or missing**: delivery evidence (commands, screenshots, reviews); anything unverified is flagged.
-- **What it read**: files read per folder, browser steps, memories used.
-- **Outputs and changes**: files and lines changed.
-- **Approvals**: how many allowed and denied.
-- **Actions with side effects**: commands run, blocked steps.
-- **Cost and effort**: model, requests, cost ("Unknown" when the provider gives no pricing) and active time.
+- **What it read**: files, web pages and memories used.
+- **What it did**: commands run, files changed, steps that were blocked.
+- **What it asked you**: what you allowed and denied.
+- **Checked**: which checks ran; anything unverified is flagged.
+- **Cost**: model, number of requests and cost. Cost is estimated from the model's list price; if a model has no price, the receipt says it can't be worked out.
 
-- **Origin & device**: every run records where it started (desktop, phone, messaging app, Pi hand-off, routine, and so on) and which device executed it; external coding agents' reported usage (steps, commands, files changed, approvals — counts only) is listed here too.
+Every item links to the step, approval card, change or log entry behind it. The receipt also says where the run started (desktop, phone, messaging app, routine and so on) and which device it ran on.
 
-The receipt is built from this computer's records (audit, changes, approvals, budget, plan). It contains no message text or file contents.
+To hide the line, turn off **Show work details** in Settings › General. Failures, stopped runs, budget limits, work outside the sandbox and unverified results still show. The total for a whole topic is in the tasks panel under **This topic's receipt**.
+
+The receipt is built from this computer's records. It contains no message text or file contents and isn't uploaded. An external agent's usage and steps come from its own records, and the receipt says so.
+
+## The right panel: tasks, changes, browser
+
+The buttons at the top right of the chat open the right panel. It has four pages: **Tasks, Changes, Browser, Preview**. **Widen** makes it larger and **Restore width** shrinks it again. In a narrow window it covers the chat.
+
+- **Tasks**: how far this topic has got; see below.
+- **Changes**: files the Bot changed, each of which you can undo (see [4 · Working folders and changes](04-folders-and-changes.md)).
+- **Browser**: the page the Bot is looking at (see [The Bot's browser](#the-bots-browser)).
+- **Preview**: files opened inside Pi Bot, read-only, up to 12 at a time.
+
+### Tasks panel
+
+From top to bottom:
+
+1. **What needs you**: **Open in chat** jumps to the card.
+2. **Plan progress and all steps**.
+3. **Outputs**: files this task produced.
+4. **Subtasks and background commands**: add a note or stop them. Pi Bot explains what stopping does first; results a subtask already delivered are kept.
+5. **This topic's receipt**: replies, cost, actions taken and how often it asked you.
+6. **Next run's limits**: time, tool calls, model requests, subtasks, tokens and cost, for this topic only, starting with the next run.
+
+With no task yet, the panel offers two ways to start: **Show me a plan first** and **Go ahead and do it**.
 
 ## Background commands
 
-Bots can run commands in the background, such as a local preview server. The chat shows a **Running in background** card with the output line count and run time; you can **Open … in Bot browser**, **View output** or **Stop** it.
+Bots can run commands in the background, such as a local preview server. The chat shows a **Running in background** card with the output line count and run time; you can **Open … in Bot browser**, **See output** or **Stop** it.
 
 ### Start, inspect, and stop a local preview
 
-1. Verify the working folder at the top of the chat and switch to Execute. In a test project, ask: “Run a local preview in the background. Listen only on 127.0.0.1 and tell me the port.”
-2. On the approval card, verify the command, directory, and port. Choose Allow this time if they match the task.
-3. The green Running in background card appears. Use Open … in Bot browser to preview the detected port, or View output to inspect the logs.
+1. Verify the working folder below the message box and switch to Execute. In a test project, ask: “Run a local preview in the background. Listen only on 127.0.0.1 and tell me the port.”
+2. When **Commands inside the sandbox** is set to **Ask every time** (or on a system without a sandbox), verify the command, directory and port on the approval card and choose **Allow** if they match the task.
+
+![Confirming a background preview command](../images/en/background-approval.png)
+
+3. The green Running in background card appears. Use Open … in Bot browser to preview the detected port, or See output to inspect the logs.
 
 ![Running in background card with the preview port, output and stop controls](../images/en/background-command.png)
 
@@ -127,7 +180,7 @@ Bots can run commands in the background, such as a local preview server. The cha
 
 If the card shows a process without a port, check the output for a port conflict or missing runtime. Request a different port and review the new approval. The browser shortcut appears for detected loopback listeners started by the Bot.
 
-Background commands run for up to 2 hours by default (Settings › General › Background commands › Total time limit), and also end when you stop them, delete the chat, archive the Bot or quit the app. They may only listen on this computer (127.0.0.1). Starting one always needs your approval.
+Background commands run for up to 2 hours by default (Settings › Data & network › Background commands › Total time limit), and also end when you stop them, delete the chat, archive the Bot or quit the app. They may only listen on this computer (127.0.0.1). Under the default sandbox setting (**Don't ask**), sandboxed background dev servers start without asking; when **Commands inside the sandbox** is set to ask or without a sandbox, starting one asks for your approval.
 
 ## Choose a browser
 
@@ -157,13 +210,33 @@ Click **Browser** at the top of the chat to open the Bot browser panel and watch
 ![The local preview running in the Bot browser panel](../images/en/bot-browser.png)
 
 - It's completely separate from your own browser, with none of your sign-ins.
-- **Take over** lets you use the page yourself; **Full screen** enlarges it; **Diagnostics** and **Select element** help inspect the page.
-- The sidebar view updates at up to 2 frames per second, 5 when enlarged or taken over, and none while hidden. Pages close after 10 minutes unused.
+- **Take control** lets you use the page yourself; **Hand back to** the Bot when you are done. While you are in control no screenshots are taken and nothing goes to the model. **Full screen** enlarges it; **Diagnostics** and **Select element** help inspect the page.
+- The sidebar view updates at up to 2 frames per second, 5 when enlarged or while you are in control, and none while hidden. Pages close after about 10 minutes unused to save memory; click to restore them, still signed in.
 - By default the Bot browser can't open this computer's or private network addresses; a local preview the Bot started itself opens from **Open … in Bot browser** on the background command card.
 
-#### View a page, take over, and give control back in the Bot browser
+#### View a page, take control and hand it back
 
 1. Send a public URL in chat and ask the Bot to open it. Review the domain if prompted. For a local preview, use the background command card.
 2. Select Browser at the top of the chat. Check the address, tab and page in the side panel. Use Full screen for a larger view.
-3. Choose Take over when you need to click or type yourself. Give control back when finished, then tell the Bot what to check next. Handle sensitive accounts and forms in your own browser.
+3. Choose Take control when you need to click or type yourself. Hand it back when finished, then tell the Bot what to check next. Handle sensitive accounts and forms in your own browser.
 4. Select an element or open Diagnostics to inspect the page. If a local preview stops responding, check whether the background service is still running.
+
+## Keyboard shortcuts
+
+Use ⌘ on macOS and Ctrl on Windows and Linux.
+
+| Shortcut | What it does |
+| --- | --- |
+| K | Global search: Bots, groups, message text, files |
+| N | New Bot or group |
+| , | Open Settings |
+| L | Back to the message box |
+| Shift + O | New topic |
+| F | Find in this chat |
+| I | Toggle the tasks panel |
+| Shift + E | Widen or narrow the side panel |
+| J | Jump to the latest card waiting for you |
+| Shift + T | Cycle the thinking level |
+| ↓ | Jump to the latest message |
+| + / - / 0 | Increase / decrease / reset text size |
+| / | List of shortcuts |

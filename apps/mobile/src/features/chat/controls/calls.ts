@@ -115,6 +115,18 @@ export function readYolo(c: Caller, scope: ChatScope, signal?: AbortSignal) {
 export function setYolo(c: Caller, scope: ChatScope, enabled: boolean, signal?: AbortSignal) {
   return c.call("conversations.yolo.set", { conversationId: scope.topicId, enabled }, signal);
 }
+export function readPhones(c: Caller, scope: ChatScope, signal?: AbortSignal) {
+  return c.call("conversations.phones.get", { conversationId: scope.topicId }, signal);
+}
+export function revokePhones(c: Caller, scope: ChatScope, signal?: AbortSignal) {
+  return c.call("conversations.phones.revoke", { conversationId: scope.topicId }, signal);
+}
+export function readCommandConsent(c: Caller, scope: ChatScope, signal?: AbortSignal) {
+  return c.call("conversations.commands.get", { conversationId: scope.topicId }, signal);
+}
+export function revokeCommandConsent(c: Caller, scope: ChatScope, signal?: AbortSignal) {
+  return c.call("conversations.commands.revoke", { conversationId: scope.topicId }, signal);
+}
 export function readChanges(c: Caller, scope: ChatScope, signal?: AbortSignal) {
   return c.call("changes.turn", changesTarget(scope), signal, 30_000);
 }

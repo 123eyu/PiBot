@@ -62,6 +62,7 @@ import {
   approvedUnchanged,
   authorizationSnapshot,
   toolFingerprint as fingerprint,
+  REMEMBERED_DIRECT_RUN,
 } from "../local-prepare.ts";
 import type { LocalRunOperations } from "../local-run.ts";
 import { policyWebsiteGuidance } from "../policy-website-notices.ts";
@@ -91,7 +92,7 @@ function editorTerminalScope(this: LocalRunOperations, prepared: PreparedTool) {
   };
 }
 
-/** Apply the explicit approval boundary of ACP and Windows targets; neither is ever a grant. */
+/** Apply the explicit approval boundary of ACP and Windows targets to a command that still asks. */
 export function applyExplicitUnisolatedTarget(
   this: LocalRunOperations,
   prepared: PreparedTool,
@@ -364,9 +365,11 @@ export async function authorizeStep(
     );
   let isolation: Awaited<ReturnType<ExecutionTarget["isolationStatus"]>>;
   try {
-    isolation = isCommandCall(call.tool)
-      ? await this.owner.target.isolationStatus(signal)
-      : { available: true, reason: "command_isolation_not_applicable" };
+    isolation = prepared.wslBinding
+      ? { available: true, reason: "wsl_isolated" }
+      : isCommandCall(call.tool)
+        ? await this.owner.target.isolationStatus(signal)
+        : { available: true, reason: "command_isolation_not_applicable" };
   } catch (error) {
     const paused = executionPaused(error);
     if (!paused) throw error;
@@ -466,12 +469,16 @@ export async function authorizeStep(
     applyExplicitUnisolatedTarget.call(this, prepared, unisolatedReason);
     if (
       allowedByYolo(prepared.result) ||
-      (prepared.result.decision === "allow" && prepared.result.reason === WINDOWS_READ_ONLY)
+      (prepared.result.decision === "allow" &&
+        (prepared.result.reason === WINDOWS_READ_ONLY ||
+          (isolation.reason === "windows_unisolated" &&
+            REMEMBERED_DIRECT_RUN.has(prepared.result.reason))))
     )
       state.unisolatedApproved = true;
   }
   if (
     readonlyRoots &&
+    !prepared.wslBinding &&
     !editorReadonly &&
     !windowsWorktree &&
     (prepared.docker ||
@@ -679,6 +686,8 @@ export async function authorizeStep(
     let rememberDirectRun = false;
     const directRunPattern =
       original.result.reason === OUTSIDE_SANDBOX_REASON &&
+      // Only where one answer may cover the next command; risky ones ask every time.
+      original.result.conversationCommand &&
       !this.context.routineRunId &&
       !this.context.permissionGroupId &&
       !this.context.groupId &&
@@ -770,7 +779,9 @@ export async function authorizeStep(
         let currentIsolation = isolation;
         if (isCommandCall(call.tool)) {
           try {
-            currentIsolation = await this.owner.target.isolationStatus(signal);
+            currentIsolation = current.wslBinding
+              ? { available: true, reason: "wsl_isolated" }
+              : await this.owner.target.isolationStatus(signal);
           } catch (error) {
             signal.throwIfAborted();
             if (!(error instanceof ExecError)) throw error;

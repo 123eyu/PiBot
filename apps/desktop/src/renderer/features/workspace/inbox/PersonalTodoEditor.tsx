@@ -4,6 +4,12 @@ import { DateField, Overlay, useAction, useRpc, useT } from "@pibot/renderer-kit
 import { Button } from "@pibot/ui";
 import { useState } from "react";
 import styles from "./inbox.module.css";
+import {
+  type PersonalTodoRepeat,
+  PersonalTodoRepeats,
+  readTodoRepeat,
+  writeTodoRepeat,
+} from "./personal-todo-repeat.ts";
 
 export function PersonalTodoEditor({
   todo,
@@ -25,6 +31,9 @@ export function PersonalTodoEditor({
   const [endAt, setEndAt] = useState(todo?.endAt ?? "");
   const [color, setColor] = useState(todo?.color ?? "apricot");
   const [sticker, setSticker] = useState<PersonalTodo["sticker"]>(todo?.sticker ?? null);
+  const [repeat, setRepeat] = useState<PersonalTodoRepeat>(() =>
+    todo ? readTodoRepeat(todo.id) : "none",
+  );
   const invalidEnd = !!endAt && (!date || endAt < date);
   const [requestId] = useState(() => crypto.randomUUID());
   const uncertain = action.error === "workspace.createUncertain";
@@ -63,6 +72,7 @@ export function PersonalTodoEditor({
                   { requestId, ...input },
                   { signal, timeoutMs: 15000 },
                 );
+            writeTodoRepeat(next.id, repeat);
             await saved(next);
             close();
           });
@@ -112,6 +122,22 @@ export function PersonalTodoEditor({
           />
         </label>
         {invalidEnd && <p role="alert">{t("personalTodos.invalidEnd")}</p>}
+        <label>
+          {t("personalTodos.repeat")}
+          <select
+            className={styles.todoStickerSelect}
+            aria-label={t("personalTodos.repeat")}
+            value={repeat}
+            disabled={action.busy || uncertain}
+            onChange={(e) => setRepeat(e.currentTarget.value as PersonalTodoRepeat)}
+          >
+            {PersonalTodoRepeats.map((option) => (
+              <option key={option} value={option}>
+                {t(`personalTodos.repeat.${option}`)}
+              </option>
+            ))}
+          </select>
+        </label>
         <fieldset className={styles.todoFieldset} disabled={action.busy || uncertain}>
           <legend>{t("personalTodos.color")}</legend>
           <div className={styles.todoChoices}>

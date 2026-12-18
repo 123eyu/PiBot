@@ -20,10 +20,10 @@
   background: color-mix(in srgb, var(--avatar-orange) 16%, transparent);
   color: var(--ink-orange);
   box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--avatar-orange) 45%, transparent);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   white-space: nowrap;
-  animation: pop 300ms var(--ease-spring);
+  animation: pop var(--dur-move) var(--ease-spring);
 }
 @keyframes pop {
   from {
@@ -68,7 +68,7 @@
   border-radius: 8px;
   background: var(--card);
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   width: min(360px, calc(100vw - 32px));
   white-space: normal;
   overflow-wrap: anywhere;
@@ -78,7 +78,7 @@
   position: fixed;
   inset: auto;
   margin: 0;
-  width: 260px;
+  width: min(328px, calc(100vw - 16px));
   padding: 6px;
   border: 1px solid var(--b1);
   border-radius: 14px;
@@ -88,8 +88,9 @@
 }
 .menu button {
   width: 100%;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 10px;
   white-space: normal;
   text-align: left;
 }
@@ -101,12 +102,15 @@
   min-width: 0;
 }
 .menu button > span:first-child {
-  align-self: flex-start;
-  margin-top: 2px;
+  flex: none;
+}
+.menuText > strong {
+  font-size: var(--font-size-body);
+  font-weight: 600;
 }
 .menuText > span {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 400;
 }
 .switchOn,
@@ -124,12 +128,12 @@
 .switchOn,
 .switchOff,
 .switchCheck {
-  transition: background-color 250ms ease;
+  transition: background-color var(--dur-base) ease;
 }
 .switchOn::after,
 .switchOff::after,
 .switchCheck::after {
-  transition: left 250ms var(--ease-spring);
+  transition: left var(--dur-base) var(--ease-spring);
 }
 /* The automatic check is an ordinary on/off, not a warning like YOLO. */
 .switchCheck {
@@ -171,7 +175,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -180,7 +184,7 @@
 }
 .confirm h2 {
   margin: 8px 0 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .scopes {
@@ -196,14 +200,14 @@
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--okBg);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .scope[data-tone="danger"] {
   background: var(--dangerBg);
 }
 .confirm .scope h2 {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--ok);
 }
 .confirm .scope[data-tone="danger"] h2 {
@@ -222,7 +226,7 @@
 }
 .details {
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .details summary {
@@ -256,7 +260,7 @@
   flex-basis: 100%;
   margin: 0;
   color: var(--danger);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: end;
 }
 .step {
@@ -265,7 +269,7 @@
   gap: 6px;
   padding: 6px 0;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .stepDanger {
   color: var(--warn);
@@ -288,8 +292,24 @@
 .badgeCompactIcon {
   display: none;
 }
-/* Keep the warning colours and the original one-click off action in the narrowest header. */
+/* Keep the warning colours and the original one-click off action in narrow headers and composers. */
 @container chat-header (max-width: 680px) {
+  .badge {
+    padding: 0;
+  }
+  .badgeLabel,
+  .badgeClose {
+    display: none;
+  }
+  .badgeOff {
+    width: 26px;
+    height: 26px;
+  }
+  .badgeCompactIcon {
+    display: block;
+  }
+}
+@container chat-column (max-width: 680px) {
   .badge {
     padding: 0;
   }

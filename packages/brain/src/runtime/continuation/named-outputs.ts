@@ -47,6 +47,9 @@ const NEW_RESULT = new Set(
     " ",
   ),
 );
+/** Installed packages bring licences and notes of their own; nobody asked for those files. */
+const INSTALLED = new Set(["node_modules", "site-packages", "dist-packages", ".venv", "venv"]);
+const installed = (path: string) => path.split(/[\\/]/u).some((part) => INSTALLED.has(part));
 /** A command's file changes reach the run's record up to about a second after it returns. */
 const COMMAND_SETTLE_MS = 1_200;
 
@@ -114,7 +117,10 @@ export async function attachNamedOutputs(input: {
     !SOURCE.has(extname(path).toLowerCase()) && namedIn(input.reply, path);
   // Only new files qualify this way; checked against the file itself below.
   const unnamedNew = (path: string) =>
-    !output(path) && !named(path) && NEW_RESULT.has(extname(path).toLowerCase());
+    !output(path) &&
+    !named(path) &&
+    NEW_RESULT.has(extname(path).toLowerCase()) &&
+    !installed(path);
   // Declared deliverables and the output folder first, so the limit leaves out the least wanted.
   const candidates = new Set([
     ...(input.declared ?? []),

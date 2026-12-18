@@ -11,7 +11,7 @@ import { rulesGuard, type UserBrowser } from "@pibot/browser/host";
 import { inboxTotal } from "@pibot/client-core";
 import { childNodeRuntime, unpackedPath } from "@pibot/execution";
 import { matchesFileIdentity } from "@pibot/execution/file-identity";
-import { createTranslator, resolveLanguage, toBuiltinLanguage } from "@pibot/i18n";
+import { createTranslator, resolveLanguage, toBuiltinLanguage, toIntlLocale } from "@pibot/i18n";
 import { detectKnowledge, openKnowledgeNote } from "@pibot/plugins/host";
 import {
   BackgroundBrainReplySchema,
@@ -41,6 +41,7 @@ import {
   powerSaveBlocker,
   shell,
 } from "electron";
+import { resolveStallDetectEnabled } from "../../shared/stall-detect.ts";
 import { createUserBrowser } from "../browser-extension/user-browser.ts";
 import { registerHostRpc } from "../host/host-rpc.ts";
 import { trashKnowledgeNote } from "../host/knowledge-trash.ts";
@@ -404,6 +405,7 @@ export function startBrainHost(options: BrainHostOptions) {
       mainPeer.on(event, () => toolbars.notifyAll());
     const owner = ++epoch;
     mainPeer.on("inbox.changed", () => options.onInboxChanged?.());
+    mainPeer.on("approval.resolved", ({ id }) => capabilities.closeApproval(id));
     mainPeer.on("runtime.activeRuns", ({ count, groupWork }) => {
       if (stopped || replacing || owner !== epoch || state === "failed") return;
       activeRunCount = count;
@@ -474,6 +476,18 @@ export function startBrainHost(options: BrainHostOptions) {
         ),
       setLoginItem: loginItem,
       onBusyChange: (busy) => watchdog.setBusy(busy),
+      notificationLanguage: () => language,
+      answerNotification: async (id, decision) => {
+        if (stopped || replacing || owner !== epoch || state !== "ready")
+          throw new RpcError(RpcErrorCodes.closed, "brain_disconnected");
+        await requirePeer().call(
+          "approvals.resolve",
+          { id, decision, remember: false, surface: "notification" },
+          {
+            timeoutMs: 5000,
+          },
+        );
+      },
       attachments,
       officeRender: officeRender.render,
       capabilities,
@@ -718,6 +732,7 @@ export function startBrainHost(options: BrainHostOptions) {
     let transferred = false;
     const bootstrap = () => {
       bootstrappedMono = performance.now();
+      const stallDetect = resolveStallDetectEnabled(options.dev, options.originalEnv);
       processHandle.postMessage(
         {
           dataDir: options.dataDir,
@@ -726,6 +741,7 @@ export function startBrainHost(options: BrainHostOptions) {
           version: app.getVersion(),
           platform: process.platform,
           dev: options.dev,
+          stallDetect,
           independent: options.business !== undefined,
           ...(terminalPath.length ? { terminalPath } : {}),
         },
@@ -872,6 +888,11 @@ export function startBrainHost(options: BrainHostOptions) {
         throw new Error("brain_unavailable");
       await mainPeer.call("routines.resumeAll", undefined);
     },
+    async abortRun(runId: string) {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      await mainPeer.call("chat.abort", { runId });
+    },
     stageProviderImport(intent: import("@pibot/protocol").ProviderImportIntent) {
       return requirePeer().call("providerImport.stage", intent, { timeoutMs: 8_000 });
     },
@@ -885,6 +906,142 @@ export function startBrainHost(options: BrainHostOptions) {
       if (state !== "ready" || stopped || replacing || !mainPeer)
         throw new Error("brain_unavailable");
       return inboxTotal(await mainPeer.call("inbox.counts", undefined, { signal }));
+    },
+    async resolveApproval(id: string, decision: "allow" | "deny") {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      await mainPeer.call("approvals.resolve", {
+        id,
+        decision,
+        remember: false,
+        surface: "island",
+      });
+    },
+    async resolveDraft(approvalId: string, action: "send" | "discard", reviewedDigest?: string) {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      await mainPeer.call("drafts.resolve", {
+        approvalId,
+        action,
+        ...(action === "send" && reviewedDigest ? { reviewedDigest } : {}),
+      });
+    },
+    async resolveHandoff(id: string, action: "continue" | "decline") {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      await mainPeer.call("computer.handoff.resolve", { id, action });
+    },
+    async openComputerSettings(pane: "accessibility" | "screen" | "automation") {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      await mainPeer.call("computer.openSystemSettings", { pane });
+    },
+    async trayInbox(signal: AbortSignal) {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      const [counts, items] = await Promise.all([
+        mainPeer.call("inbox.counts", undefined, { signal }),
+        mainPeer.call("inbox.list", { limit: 8 }, { signal }),
+      ]);
+      const bots = items.length
+        ? await mainPeer.call("bots.list", undefined, { signal }).catch(() => [])
+        : [];
+      const botsById = new Map(bots.map((bot) => [bot.id, bot]));
+      const t = createTranslator(language);
+      const locale = toIntlLocale(language);
+      const formatClock = (iso: string) => {
+        const ms = Date.parse(iso);
+        if (!Number.isFinite(ms)) return undefined;
+        return new Intl.DateTimeFormat(locale, {
+          hour: "numeric",
+          minute: "2-digit",
+          hour12: false,
+        }).format(new Date(ms));
+      };
+      const formatAge = (iso: string) => {
+        const ms = Date.parse(iso);
+        if (!Number.isFinite(ms)) return undefined;
+        const minutes = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
+        if (minutes < 1) return t("tray.justNow");
+        if (minutes < 60) return t("tray.minutesAgo", { count: minutes });
+        if (minutes < 1440) return t("tray.hoursAgo", { count: Math.floor(minutes / 60) });
+        return t("tray.daysAgo", { count: Math.floor(minutes / 1440) });
+      };
+      return {
+        count: inboxTotal(counts),
+        items: items.map((item, index) => {
+          const botId =
+            item.origin?.botId ??
+            (item.kind === "approval" || item.kind === "routine_approval"
+              ? item.approval.botId
+              : null);
+          const bot = botId ? botsById.get(botId) : undefined;
+          const avatar = bot
+            ? {
+                shape: bot.avatarShape,
+                color: bot.avatarColor,
+                eyes: bot.avatarEyes,
+                image: bot.avatarImage ?? null,
+              }
+            : undefined;
+          const label =
+            item.kind === "approval" || item.kind === "routine_approval"
+              ? options.redactor.redact(
+                  item.approval.localized?.[language]?.title ?? item.approval.title,
+                )
+              : item.kind === "personal_todo"
+                ? options.redactor.redact(item.todo.title)
+                : item.kind === "computer_handoff"
+                  ? options.redactor.redact(
+                      t("computerHandoff.titleBot", {
+                        name: item.origin?.botName ?? bot?.name ?? t("app.name"),
+                        app: item.notice.app.name,
+                      }),
+                    )
+                  : item.kind === "user_question"
+                    ? options.redactor.redact(item.pause.question.prompt)
+                    : item.kind === "connector_auth"
+                      ? options.redactor.redact(item.name)
+                      : item.kind === "routine_proposal"
+                        ? options.redactor.redact(
+                            item.proposal.payload.draft.name ??
+                              t("globalNotice.pendingItem", { index: index + 1 }),
+                          )
+                        : item.kind === "routine_trigger_error" ||
+                            item.kind === "routine_check_error"
+                          ? options.redactor.redact(item.routine.name)
+                          : item.kind === "routine_missed"
+                            ? options.redactor.redact(
+                                item.origin?.botName
+                                  ? `${item.origin.botName} · ${t("routines.missed")}`
+                                  : t("routines.missed"),
+                              )
+                            : t("globalNotice.pendingItem", { index: index + 1 });
+          const originLabel = item.origin?.groupName
+            ? options.redactor.redact(item.origin.groupName)
+            : item.origin?.conversationKind === "dm" ||
+                ((item.kind === "approval" || item.kind === "routine_approval") &&
+                  item.conversationKind === "dm")
+              ? t("tray.originDirect")
+              : item.origin?.botName
+                ? options.redactor.redact(item.origin.botName)
+                : undefined;
+          const cursorTime = item.cursor.split("|")[0] ?? "";
+          let timeLabel: string | undefined;
+          if (item.kind === "approval" || item.kind === "routine_approval") {
+            const clock = formatClock(item.approval.expiresAt);
+            if (clock) timeLabel = t("tray.waitSince", { time: clock });
+          }
+          if (!timeLabel) timeLabel = formatAge(cursorTime);
+          const subtitle = [originLabel, timeLabel].filter(Boolean).join(" · ") || undefined;
+          return {
+            cursor: item.cursor,
+            label,
+            ...(subtitle ? { subtitle } : {}),
+            ...(avatar ? { avatar } : {}),
+          };
+        }),
+      };
     },
     loginItem,
     navigate(target: UiNavigation) {

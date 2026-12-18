@@ -244,6 +244,8 @@ export async function generateRun(
   memoryQuery = text,
   userCommand?: string,
 ) {
+  // Non-blocking TLS warm-up before the first turn's preflight or policy checks.
+  deps.local?.judgment?.warm?.();
   // A read-only review child chosen to be reviewed by another Bot thinks with that Bot's
   // model and persona; identity, permissions and scope stay the author's (see review-reviewer.ts).
   const reviewer =
@@ -390,20 +392,18 @@ export async function generateRun(
   let tools: ReturnType<LocalService["run"]> | undefined;
   let delivery: DeliveryRun | undefined;
   let resourceGroupId: string | undefined;
+  const startsWithForeignContent =
+    !!run.externalRequest ||
+    channelUntrustedContext(deps.db, run.runId) ||
+    (!!run.workflow && run.workflow.provenance !== "own" && run.workflow.provenance !== "builtin");
   const toolContext: ToolRunContext = {
     externalRequest: run.externalRequest,
     currentReplyText: () => replies.runContent,
     memoryQuery,
     authorizedPerson,
     untrustedContent: {
-      seen:
-        !!run.externalRequest ||
-        channelUntrustedContext(deps.db, run.runId) ||
-        !!run.backgroundResults ||
-        images.length > 0 ||
-        (!!run.workflow &&
-          run.workflow.provenance !== "own" &&
-          run.workflow.provenance !== "builtin"),
+      seen: startsWithForeignContent || !!run.backgroundResults || images.length > 0,
+      external: startsWithForeignContent,
     },
     ...(run.workflow ? workflowReadRoots(run.workflow) : {}),
     quality: workQualityFacts(),
@@ -455,6 +455,7 @@ export async function generateRun(
   let routineReference: string | undefined;
   let routineReferenceId: string | undefined;
   let workplace: string | undefined;
+  let wslLocalRun = false;
   // Ids of memory notes injected into this run's prompts, listed on its receipt.
   const usedMemoryIds = new Set<string>();
   let runSucceeded = false;
@@ -651,6 +652,7 @@ export async function generateRun(
         }
       }
       if (local.deps.platform === "win32" && place.boundary.location?.target === "local") {
+        wslLocalRun = local.wslIsolation?.isActiveSync() === true;
         const folders = place.displayFolders ?? place.value.folders;
         displayPath = (path) => windowsDisplayPath(path, folders);
       }
@@ -726,6 +728,72 @@ export async function generateRun(
       (await local?.skills?.promptEntries(bot.id, resourceGroupId, deps.language(), run.signal)) ??
       [];
     run.signal.throwIfAborted();
+    const imported =
+      !run.groupId &&
+      !taskSession &&
+      !run.routine &&
+      !!conversations.get(conversationId)?.importSource;
+    const directChatEligible =
+      !run.groupId &&
+      !run.threadId &&
+      !run.routine &&
+      !run.workflow &&
+      !run.executionTaskId &&
+      !run.resume &&
+      !run.worktreeReview &&
+      !run.externalRequest &&
+      !authorizedPerson &&
+      !imported &&
+      !run.backgroundResults &&
+      !userCommand?.startsWith("/");
+    const freshDirectChat =
+      directChatEligible &&
+      !new BotSessionsRepo(deps.db).get(bot.id, conversationId) &&
+      runs.list({ conversationId, botId: bot.id }, { limit: 2 }).every((r) => r.id === run.runId);
+    // Keep 0-tool topics at 0 tools across pure-chat follow-ups (preserving the prompt-cache
+    // prefix), and append tools monotonically the first time a turn needs them.
+    const continueNoTools = Boolean(
+      directChatEligible && local?.preflightNoTools.has(conversationId),
+    );
+    if ((freshDirectChat || continueNoTools) && local?.judgment) {
+      const userText = (userCommand ?? memoryQuery ?? text).trim();
+      let keepNoTools = false;
+      if (userText) {
+        try {
+          const answers = await local.judgment.ask(
+            "preflight.tools",
+            { content: { message: deps.redactor.redact(userText).slice(0, 2000) } },
+            {
+              tools: {
+                type: "noul",
+                instructions:
+                  "Does this message require calling any tool (files, commands, browser, computer, phone, connected apps, or memory) rather than just replying in chat?",
+              },
+            },
+            { signal: run.signal },
+          );
+          const answer = answers.tools;
+          if (answer && answer !== "unknown" && answer.type === "noul" && answer.answer <= 0.25) {
+            keepNoTools = true;
+            toolContext.preflightNoTools = true;
+          }
+        } catch {
+          // Optional preflight judgment failures fall back to normal tool loading.
+        }
+      }
+      if (keepNoTools) {
+        if (local.preflightNoTools.size >= 256) {
+          const oldest = local.preflightNoTools.values().next().value;
+          if (oldest !== undefined) local.preflightNoTools.delete(oldest);
+        }
+        local.preflightNoTools.add(conversationId);
+      } else {
+        local.preflightNoTools.delete(conversationId);
+      }
+    } else if (local?.preflightNoTools.has(conversationId)) {
+      local.preflightNoTools.delete(conversationId);
+    }
+    run.signal.throwIfAborted();
     tools = local?.run(toolContext, userCommand);
     // A picked Pi Bot skill still means "use this skill", the same request the old menu
     // wrote out in the draft. Keep it in this turn's context, after the cached system prefix.
@@ -742,6 +810,29 @@ export async function generateRun(
               );
             })
         : undefined;
+    let modelText = text;
+    if (userCommand && skillCommand?.id && skillCommand.promptArguments) {
+      let args = userCommand.slice(skillCommand.name.length + 1).trimStart();
+      // The group composer can qualify the command with the Bot picked from its slash menu.
+      const mention = `@${storedBot.name}`;
+      if (
+        resourceGroupId &&
+        args.slice(0, mention.length).toLowerCase() === mention.toLowerCase() &&
+        (!args[mention.length] || /^\s/u.test(args[mention.length] ?? ""))
+      )
+        args = args.slice(mention.length);
+      const expansion = await local?.skills?.expandPrompt?.(
+        bot.id,
+        resourceGroupId,
+        skillCommand.id,
+        args,
+        run.signal,
+      );
+      if (expansion !== undefined)
+        modelText = text.includes(userCommand)
+          ? text.replace(userCommand, () => expansion)
+          : `${expansion}\n\n${text}`;
+    }
     const executionPrompt = () =>
       local &&
       [
@@ -780,11 +871,6 @@ export async function generateRun(
         groupId ? { kind: "group", id: groupId } : { kind: "bot", id: bot.id },
       );
     };
-    const imported =
-      !run.groupId &&
-      !taskSession &&
-      !run.routine &&
-      !!conversations.get(conversationId)?.importSource;
     let firstPromptBoundary: { entryId: string; file: string } | undefined;
     let replacementSessionFile: string | undefined;
     let responseStarted = false;
@@ -1033,7 +1119,7 @@ export async function generateRun(
           local?.knowledgeSources(bot.id, resourceGroupId) ?? [],
         );
         const scans = tools?.ports.definitions.some((tool) => tool.name === "run_command")
-          ? commandScanGuidance(deps.language())
+          ? commandScanGuidance(deps.language(), wslLocalRun)
           : "";
         return deps.redactor.redact([system, scans].filter(Boolean).join("\n\n"));
       },
@@ -1414,7 +1500,7 @@ export async function generateRun(
     let result: PromptValue;
     for (;;) {
       try {
-        result = await ask(text, images);
+        result = await ask(modelText, images);
         break;
       } catch (error) {
         // Retry only the first request before anything visible or tool execution. Branch at the

@@ -3,7 +3,7 @@ import {
   botPanelStyles as panelStyles,
   useComboboxText,
   useNavigation,
-  useT,
+  useSettings,
 } from "@pibot/renderer-kit";
 import { Button, Combobox, type ComboboxOption, IconTile } from "@pibot/ui";
 import type { ReactNode } from "react";
@@ -38,7 +38,7 @@ export function ImageModelFields({
   uncertain?: boolean;
   children?: ReactNode;
 }) {
-  const t = useT();
+  const { t, language } = useSettings();
   const text = useComboboxText();
   const { openSettings } = useNavigation();
   const names = new Map(providers.map((provider) => [provider.id, provider.name]));
@@ -48,9 +48,21 @@ export function ImageModelFields({
     label: model.name,
     keywords: [model.id, model.provider],
     group: names.get(model.provider) ?? model.provider,
-    secondary: model.experimental
-      ? t("media.experimental")
-      : model.modes.map((mode) => t(`media.mode.${mode}`)).join(" / "),
+    secondary: [
+      model.experimental
+        ? t("media.experimental")
+        : model.modes.map((mode) => t(`media.mode.${mode}`)).join(" / "),
+      model.generationPrice &&
+        t("media.fromPrice", {
+          price: new Intl.NumberFormat(language, {
+            style: "currency",
+            currency: model.generationPrice.currency,
+            maximumFractionDigits: 4,
+          }).format(model.generationPrice.perImage),
+        }),
+    ]
+      .filter(Boolean)
+      .join(" · "),
   }));
   if (value && selectedLabel && !options.some((option) => option.value === value))
     options.unshift({

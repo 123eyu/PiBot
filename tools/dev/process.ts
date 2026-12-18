@@ -29,14 +29,19 @@ export function run(
   });
 }
 
-export function pnpm(args: string[], cwd = projectRoot, env = process.env): Promise<void> {
+export function pnpmCommand(args: string[]): [string, string[]] {
   // pnpm 12 is a native executable, so only the JS entry of older pnpm versions may go
   // through node; a native entry is spawned directly, which also avoids needing a shell
   // for pnpm.cmd on Windows.
   const entry = process.env.npm_execpath;
-  if (!entry) return run("pnpm", args, cwd, env);
-  if (!/\.[cm]?js$/i.test(entry)) return run(entry, args, cwd, env);
-  return run(process.execPath, [entry, ...args], cwd, env);
+  if (!entry) return ["pnpm", args];
+  if (!/\.[cm]?js$/i.test(entry)) return [entry, args];
+  return [process.execPath, [entry, ...args]];
+}
+
+export function pnpm(args: string[], cwd = projectRoot, env = process.env): Promise<void> {
+  const [command, inputs] = pnpmCommand(args);
+  return run(command, inputs, cwd, env);
 }
 
 export function fail(error: unknown): void {

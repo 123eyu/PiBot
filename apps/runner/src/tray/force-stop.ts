@@ -5,11 +5,13 @@
 // the state file describes; a PID reused by another program is never touched.
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { processAlive, type RunningState } from "../state.ts";
+import { readProcessStart } from "@pibot/execution/process-identity";
+import { processAlive, type RunningState, runnerOwnerAlive } from "../state.ts";
 
 /** The runner writes its state right after start; its process began at most this much earlier. */
 const START_TOLERANCE_MS = 120_000;
 const EXIT_WAIT_MS = 10_000;
+const EXIT_IDENTITY_CHECK_MS = 2_000;
 
 function output(command: string, args: readonly string[]) {
   return new Promise<string | undefined>((resolve) => {
@@ -29,25 +31,10 @@ function output(command: string, args: readonly string[]) {
   });
 }
 
-/** When the process with this PID started (ms since epoch), from the OS. */
-async function processStartedAt(pid: number): Promise<number | undefined> {
-  const text =
-    process.platform === "win32"
-      ? await output("powershell.exe", [
-          "-NoProfile",
-          "-NonInteractive",
-          "-Command",
-          `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().ToString('o')`,
-        ])
-      : await output("/bin/ps", ["-o", "lstart=", "-p", String(pid)]);
-  const value = text ? Date.parse(text) : Number.NaN;
-  return Number.isNaN(value) ? undefined : value;
-}
-
 /** The live process is the runner the state file was written for. */
 export async function isStateRunner(state: RunningState) {
   if (!Number.isSafeInteger(state.pid) || state.pid <= 0 || !processAlive(state.pid)) return false;
-  const started = await processStartedAt(state.pid);
+  const started = await readProcessStart(state.pid);
   const recorded = Date.parse(state.startedAt);
   if (started === undefined || Number.isNaN(recorded)) return false;
   // lstart has one-second resolution; the state is written after the process started.
@@ -55,27 +42,40 @@ export async function isStateRunner(state: RunningState) {
 }
 
 /** Ends the runner and what it started; resolves once it is gone or the wait ran out. */
-export async function endRunnerProcess(pid: number) {
+export async function endRunnerProcess(state: RunningState) {
   if (process.platform === "win32") {
-    await output("taskkill.exe", ["/PID", String(pid), "/T", "/F"]);
+    await output("taskkill.exe", ["/PID", String(state.pid), "/T", "/F"]);
   } else {
     try {
-      process.kill(pid, "SIGTERM");
+      process.kill(state.pid, "SIGTERM");
     } catch {
       // Already gone between the check and here.
     }
     const soft = Date.now() + 5_000;
-    while (processAlive(pid) && Date.now() < soft) await delay(100);
-    if (processAlive(pid))
-      try {
-        process.kill(pid, "SIGKILL");
-      } catch {
-        // Already gone.
+    while (processAlive(state.pid) && Date.now() < soft) await delay(100);
+    if (processAlive(state.pid)) {
+      if (await isStateRunner(state)) {
+        try {
+          process.kill(state.pid, "SIGKILL");
+        } catch {
+          // Already gone.
+        }
+      } else if (!(await runnerOwnerAlive(state))) {
+        return;
       }
+    }
   }
   const deadline = Date.now() + EXIT_WAIT_MS;
-  while (processAlive(pid)) {
-    if (Date.now() >= deadline) throw new Error("runner_stop_timeout");
+  let nextIdentityCheck = Date.now() + EXIT_IDENTITY_CHECK_MS;
+  while (processAlive(state.pid)) {
+    if (Date.now() >= nextIdentityCheck) {
+      if (!(await runnerOwnerAlive(state))) return;
+      nextIdentityCheck = Date.now() + EXIT_IDENTITY_CHECK_MS;
+    }
+    if (Date.now() >= deadline) {
+      if (!(await runnerOwnerAlive(state))) return;
+      throw new Error("runner_stop_timeout");
+    }
     await delay(100);
   }
 }

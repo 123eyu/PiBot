@@ -1,5 +1,6 @@
 .row {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .open {
@@ -11,6 +12,24 @@
   text-align: start;
 }
 
+.folderText {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.folderText > :first-child {
+  flex: 0 0 auto;
+  max-width: 65%;
+}
+.location {
+  direction: rtl;
+  text-align: start;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+
 /* A small quiet action on the row's right, like 移除 in the group panel's folder card. */
 .forget.forget {
   flex: none;
@@ -18,7 +37,7 @@
   padding: 3px 11px;
   border-radius: var(--radius-pill);
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .forget:enabled:hover {
   color: var(--danger);
@@ -29,4 +48,20 @@
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.rowActions {
+  display: flex;
+  padding-inline-start: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sensitiveToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-small);
+  color: var(--text2);
 }

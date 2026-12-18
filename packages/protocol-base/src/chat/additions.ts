@@ -7,8 +7,8 @@ export const ChatAdditionModeSchema = z.enum(["steer", "followUp"]);
 export const ChatAdditionSchema = z.strictObject({
   requestId: IdSchema,
   mode: ChatAdditionModeSchema,
-  /** `unsent`: the run ended before taking it; the model never saw it, so it can go back. */
-  state: z.enum(["queued", "received", "processed", "interrupted", "unsent"]),
+  /** `unsent`: the run ended before taking it; `cancelled`: removed from the queue by the user. */
+  state: z.enum(["queued", "received", "processed", "interrupted", "unsent", "cancelled"]),
 });
 export type ChatAddition = z.infer<typeof ChatAdditionSchema>;
 export type ChatAdditionMode = z.infer<typeof ChatAdditionModeSchema>;
@@ -93,6 +93,11 @@ export const ChatAdditionMethods = {
     params: z.strictObject({ ...target, requestId: IdSchema, mode: ChatAdditionModeSchema }),
     result: receipt,
   },
+  /** Removes a still-queued addition before the run takes it. */
+  "chat.appendCancel": {
+    params: z.strictObject({ ...target, requestId: IdSchema }),
+    result: receipt,
+  },
   /** The member is the one whose run holds the addition; the brain reads it from the run. */
   "groups.appendMode": {
     params: z.strictObject({
@@ -100,6 +105,15 @@ export const ChatAdditionMethods = {
       conversationId: IdSchema,
       requestId: IdSchema,
       mode: ChatAdditionModeSchema,
+    }),
+    result: receipt,
+  },
+  /** Removes a still-queued group addition before the member's run takes it. */
+  "groups.appendCancel": {
+    params: z.strictObject({
+      groupId: IdSchema,
+      conversationId: IdSchema,
+      requestId: IdSchema,
     }),
     result: receipt,
   },

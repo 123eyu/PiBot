@@ -3,7 +3,7 @@ export const yoloZh = {
   "yolo.menu": "更多",
   "yolo.menuItem": "自动批准模式",
   "yolo.menuOn": "已开启 · 点击关闭",
-  "yolo.menuOff": "这个对话里不再逐个询问权限",
+  "yolo.menuOff": "在此对话中自动批准权限",
   "yolo.badge": "自动批准 · 不再询问",
   "yolo.badgeHint":
     "这个对话开着自动批准模式：可自动允许的操作不再询问；危险操作和硬拒绝仍然有效。",
@@ -16,7 +16,7 @@ export const yoloZh = {
     "符合规则的命令可以使用分配给该 Bot 的访问令牌，无需再次询问。操作电脑时，截图可能会发给所选的模型服务。",
   "yolo.skips": "会自动允许",
   "yolo.skipsList":
-    "访问网站、提交网页表单、批准首次使用搜索服务\n操作电脑（含截图点击和前台操作）\n允许自动批准的对外发送（设为每次发送都确认的 Bot 仍会询问）\n使用唯一保存的账号登录网站，或用 Bot 指定且能唯一匹配的账号登录",
+    "访问网站、提交网页表单、批准首次使用搜索服务\n操作电脑（包括要用一下你的鼠标和键盘的时候）\n允许自动批准的对外发送（设为每次发送都确认的 Bot 仍会询问）\n使用唯一保存的账号登录网站，或用 Bot 指定且能唯一匹配的账号登录",
   "yolo.keeps": "仍会确认或拦下",
   "yolo.keepsList":
     "危险操作、以你的身份发送仍需逐次确认\n文件工具和受安全隔离的命令仍限制写入工作文件夹之外的位置，并保护只读参考文件夹\n网页工具和受安全隔离的命令仍限制访问未授权的本机或局域网地址\n付费生成视频仍需逐次确认。付费生成图片仍需确认，除非已允许这个模型免确认\n第一次给另一个 Bot 发消息或读它的聊天仍会询问，除非你已对这两个 Bot 选过「一直允许」\n管理员提权操作、你设为「不允许」的权限和禁用的应用仍会被拦下",
@@ -24,7 +24,7 @@ export const yoloZh = {
     "符合已保存的直接运行授权的命令可能无需询问。这些命令可用电脑上用户的权限读写文件和联网，包括工作文件夹之外的位置。",
   "yolo.detailsSummary": "查看详细规则",
   "yolo.details":
-    "本机 Docker 命令仍需逐次确认。网站有多个已保存账号时，Bot 必须明确指定其中一个，否则登录会被拦下。Pi Bot 仍会拦下提权命令（如 sudo），并在运行前检查能识别的受保护位置。受安全隔离的命令还受文件访问限制。操作电脑时仍会拦下 Pi Bot、钥匙串、密码管理器和终端。缺少系统权限或平台不支持时会直接提示。",
+    "本机 Docker 命令仍需逐次确认。网站有多个已保存账号时，Bot 必须明确指定其中一个，否则登录会被拦下。Pi Bot 仍会拦下提权命令（如 sudo），并在运行前检查能识别的受保护位置。受安全隔离的命令还受文件访问限制。操作电脑时仍会拦下 Pi Bot、系统凭据存储、密码管理器和终端。缺少系统权限或平台不支持时会直接提示。",
   "yolo.keepsSafety": "操作电脑时顶部提示、移动鼠标暂停和全局停止快捷键仍然有效。",
   "yolo.nothingRemembered":
     "自动批准模式不会保存新授权。关掉后会恢复正常询问规则。每个自动允许的操作都会写进操作记录。",
@@ -72,7 +72,7 @@ export const yoloEn = {
   "yolo.menu": "More",
   "yolo.menuItem": "Auto-approve mode",
   "yolo.menuOn": "On · click to turn off",
-  "yolo.menuOff": "Stop asking for permission in this conversation",
+  "yolo.menuOff": "Skip permission prompts in this chat",
   "yolo.badge": "Auto-approve · not asking",
   "yolo.badgeHint":
     "Auto-approve is on in this conversation. Eligible operations run without asking; mandatory confirmations and hard refusals still apply.",
@@ -86,7 +86,7 @@ export const yoloEn = {
     "Eligible commands can use access tokens assigned to the Bot without another prompt. When a Bot operates the computer, screenshots may be sent to the selected model provider.",
   "yolo.skips": "Allowed without asking",
   "yolo.skipsList":
-    "Visiting websites, submitting forms, and approving first use of search\nOperating the computer (including screenshot clicks and foreground actions)\nEligible outgoing Bot messages (Bots set to confirm every send still ask)\nSigning in with the only saved account or when the Bot names an account that matches exactly one saved account",
+    "Visiting websites, submitting forms, and approving first use of search\nOperating the computer (including when it needs your mouse and keyboard)\nEligible outgoing Bot messages (Bots set to confirm every send still ask)\nSigning in with the only saved account or when the Bot names an account that matches exactly one saved account",
   "yolo.keeps": "Still asks or blocks",
   "yolo.keepsList":
     "Dangerous actions and sending as you still ask each time\nFile tools and commands with safety isolation still restrict writes outside working folders and protect read-only reference folders\nWeb tools and commands with safety isolation still restrict access to unauthorized local network addresses\nPaid video generation asks each time. Paid image generation still asks unless you allowed this model without confirmation\nMessaging another Bot or reading its chats still asks, unless you chose Always allow for those two Bots\nAdministrator elevation, permissions set to Never, and blocked apps stay blocked",
@@ -94,7 +94,7 @@ export const yoloEn = {
     "Commands that match a saved direct-run permission may run without asking. They can use the computer user’s access to read and write files, including outside the working folders, and use the network.",
   "yolo.detailsSummary": "View detailed rules",
   "yolo.details":
-    "Local Docker commands still ask each time. If a site has several saved accounts, sign-in is blocked unless the Bot identifies one by name. Pi Bot still blocks elevation commands such as sudo and checks for known protected locations before launch. Commands with safety isolation also have limits on file access. Computer control still blocks Pi Bot, the keychain, password managers and terminals. The app reports missing system permissions and unsupported platforms.",
+    "Local Docker commands still ask each time. If a site has several saved accounts, sign-in is blocked unless the Bot identifies one by name. Pi Bot still blocks elevation commands such as sudo and checks for known protected locations before launch. Commands with safety isolation also have limits on file access. Computer control still blocks Pi Bot, system credential storage, password managers and terminals. The app reports missing system permissions and unsupported platforms.",
   "yolo.keepsSafety":
     "When operating the computer, the top indicator, pause on mouse movement, and the global stop shortcut stay active.",
   "yolo.nothingRemembered":

@@ -30,6 +30,7 @@ const RECEIPT_AUDIT_KINDS = [
   "connector.called",
   "phone.data_read",
   "messages.read",
+  "exec.started",
   "exec.finished",
   "exec.background.started",
   "exec.background.stopped",
@@ -149,6 +150,77 @@ export class RunReceiptRepo {
       .prepare("SELECT status, COUNT(*) AS n FROM approvals WHERE run_id=? GROUP BY status")
       .all(IdSchema.parse(runId))
       .map((row) => ({ status: String(row.status), count: count(row) }));
+  }
+
+  /** Low-risk steps Jev allowed automatically in this run, with deduplicated categories for muting. */
+  jevAutoAllowedSummary(runId: string): { count: number; categories: string[] } {
+    const rows = this.db
+      .prepare(
+        `SELECT json_extract(detail,'$.category') AS category
+        FROM audit_log
+        WHERE run_id=? AND kind='approval.resolved'
+          AND json_extract(detail,'$.reasonCode')='jev_auto_allowed'
+        ORDER BY rowid LIMIT ?`,
+      )
+      .all(IdSchema.parse(runId), AUDIT_ROWS);
+    const categories: string[] = [];
+    const seen = new Set<string>();
+    for (const row of rows) {
+      if (
+        typeof row.category === "string" &&
+        row.category.length > 0 &&
+        row.category.length <= 64 &&
+        !seen.has(row.category)
+      ) {
+        seen.add(row.category);
+        if (categories.length < 8) categories.push(row.category);
+      }
+    }
+    return { count: rows.length, categories };
+  }
+
+  /** Automatic level-1 allow counts recorded in audit for this run (counts only, never content). */
+  automaticApprovalReasons(runId: string): {
+    sandboxContained: number;
+    sandboxContainedCallIds: string[];
+    userReferenced: number;
+    outsideReads: number;
+  } {
+    // Return call IDs for sandbox_contained so the receipt service only counts commands that
+    // actually started and ran inside the sandbox, not calls refused or blocked before start.
+    const rows = this.db
+      .prepare(
+        `SELECT json_extract(detail, '$.reasonCode') AS reasonCode,
+                json_extract(detail, '$.toolCallId') AS toolCallId
+        FROM audit_log
+        WHERE run_id = ?
+          AND kind = 'approval.resolved'
+          AND json_extract(detail, '$.actor') = 'automatic'
+          AND json_extract(detail, '$.reasonCode') IN ('sandbox_contained', 'user_referenced', 'outside_read_offline', 'outside_file_read')
+        LIMIT ?`,
+      )
+      .all(IdSchema.parse(runId), AUDIT_ROWS);
+    let sandboxContained = 0;
+    const sandboxContainedCallIds = new Set<string>();
+    let userReferenced = 0;
+    let outsideReads = 0;
+    for (const row of rows) {
+      if (row.reasonCode === "sandbox_contained") {
+        sandboxContained++;
+        if (typeof row.toolCallId === "string" && row.toolCallId.length > 0)
+          sandboxContainedCallIds.add(row.toolCallId);
+      } else if (row.reasonCode === "user_referenced") {
+        userReferenced++;
+      } else {
+        outsideReads++;
+      }
+    }
+    return {
+      sandboxContained,
+      sandboxContainedCallIds: [...sandboxContainedCallIds],
+      userReferenced,
+      outsideReads,
+    };
   }
 
   /** Tool records of this run's replies, by tool and status; YOLO-allowed steps counted apart. */

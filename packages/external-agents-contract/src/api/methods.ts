@@ -1,6 +1,7 @@
 import { IdSchema } from "@pibot/protocol-base";
 import { z } from "zod";
 import { CustomAgentSchema, ExternalAgentIdSchema } from "../agents/catalog.ts";
+import { AGENT_PRESET_IDS } from "../agents/presets.ts";
 
 /**
  * How this platform runs agents: the outer sandbox, or (Windows) unisolated once the user
@@ -27,16 +28,38 @@ export const DetectedAgentSchema = z.strictObject({
 });
 export type DetectedAgent = z.infer<typeof DetectedAgentSchema>;
 
+/** One external agent found inside a WSL2 distribution on Windows (after user consent). */
+export const WslDetectedAgentSchema = z.strictObject({
+  agentId: ExternalAgentIdSchema,
+  distro: z.string().min(1).max(256),
+  program: path,
+  version: version.nullable(),
+  adapter: z
+    .strictObject({ version, bytes: z.number().int().min(0), installed: z.boolean() })
+    .nullable(),
+  /** True when this distro is Pi Bot's configured WSL2 isolation sandbox. */
+  sandboxed: z.boolean(),
+  confirmedUnisolated: z.boolean(),
+  /** Adapter-based agents (Codex / Claude) need Linux Node.js inside the distro. */
+  nodeAvailable: z.boolean().optional(),
+});
+export type WslDetectedAgent = z.infer<typeof WslDetectedAgentSchema>;
+
 export const AgentBotSummarySchema = z.strictObject({
   botId: IdSchema,
   name: z.string().max(200),
   agentId: ExternalAgentIdSchema,
   custom: CustomAgentSchema.nullable(),
   adapterVersion: version.nullable(),
-  /** Windows: this agent (this exact custom command) is confirmed to run unisolated. */
+  /** The saved confirmation; strict sandbox can temporarily override it. */
   confirmedUnisolated: z.boolean(),
+  runningUnisolated: z.boolean().optional(),
   shareUserMemory: z.boolean().optional(),
   shareScopedMemory: z.boolean().optional(),
+  /** Windows: WSL2 distribution hosting this agent, if installed inside WSL. */
+  wslDistro: z.string().min(1).max(256).nullable().optional(),
+  /** True when this WSL Bot runs inside Pi Bot's WSL2 isolation sandbox. */
+  wslSandboxed: z.boolean().optional(),
 });
 export type AgentBotSummary = z.infer<typeof AgentBotSummarySchema>;
 
@@ -83,6 +106,10 @@ export const AgentSessionOptionsSchema = z.strictObject({
    * own default); shown next to the model picker.
    */
   refusedModel: z.string().max(600).nullable().default(null),
+  /** The configured default before Pi Bot applies a Bot or topic preference. */
+  reportedDefaultModel: z.string().max(600).optional(),
+  /** A model the Codex CLI explicitly reported missing metadata for. */
+  modelMetadataMissing: z.string().max(120).optional(),
   /**
    * The agent's own slash commands and custom prompts (`available_commands_update`): typed as
    * `/name` at the start of a message, the agent runs them itself.
@@ -104,7 +131,18 @@ export type AgentSetting = AgentSessionOptions["settings"][number];
 
 export const AgentDetectionSchema = z.strictObject({
   isolation: AgentIsolationSchema,
-  agents: z.array(DetectedAgentSchema).max(8),
+  agents: z.array(DetectedAgentSchema).max(10),
+  /** Windows: whether WSL2 distros exist and whether the user consented to inspecting them. */
+  wslScan: z
+    .strictObject({
+      available: z.boolean(),
+      consented: z.boolean(),
+      distros: z.array(z.string().min(1).max(256)).max(64),
+      sandboxDistro: z.string().min(1).max(256).nullable(),
+    })
+    .optional(),
+  /** Agents detected inside WSL2 distros (populated only when wslScan.consented is true). */
+  wslAgents: z.array(WslDetectedAgentSchema).max(128).optional(),
 });
 export type AgentDetection = z.infer<typeof AgentDetectionSchema>;
 
@@ -126,6 +164,19 @@ export const ExternalAgentMethods = {
   "externalAgents.detect": {
     params: z.strictObject({ refresh: z.literal(true).optional() }),
     result: AgentDetectionSchema,
+  },
+  /** Windows: grant or revoke read-only inspection inside WSL2 distros for installed agents. */
+  "externalAgents.setWslScan": {
+    params: z.strictObject({ enabled: z.boolean() }),
+    result: AgentDetectionSchema,
+  },
+  /** User-triggered filesystem lookup for a community preset or custom command. No process is started. */
+  "externalAgents.detectPreset": {
+    params: z.union([
+      z.strictObject({ presetId: z.enum(AGENT_PRESET_IDS) }),
+      z.strictObject({ command: path.min(1).max(1024) }),
+    ]),
+    result: z.strictObject({ installed: z.boolean() }),
   },
   "externalAgents.list": {
     params: z.strictObject({}),
@@ -152,13 +203,14 @@ export const ExternalAgentMethods = {
     params: z.strictObject({ agentId: ExternalAgentIdSchema }),
     result: z.strictObject({ removed: z.boolean() }),
   },
-  /** Decision 5: Windows runs an agent unisolated only after this per-agent confirm. */
+  /** Only the local desktop can confirm running without Pi Bot isolation. */
   "externalAgents.confirmUnisolated": {
     params: z.strictObject({
       agentId: ExternalAgentIdSchema,
       /** Required for a custom command: the confirmation covers that Bot's exact command. */
       botId: IdSchema.optional(),
       confirmed: z.literal(true),
+      dangerConfirmed: z.literal(true).optional(),
     }),
     result: z.strictObject({ confirmed: z.boolean() }),
   },
@@ -166,20 +218,38 @@ export const ExternalAgentMethods = {
     params: z.strictObject({ agentId: ExternalAgentIdSchema, botId: IdSchema.optional() }),
     result: z.strictObject({ revoked: z.boolean() }),
   },
+  "externalAgents.restart": {
+    params: z.strictObject({ botId: IdSchema }),
+    result: z.strictObject({ stopped: z.boolean() }),
+  },
   "externalAgents.createBot": {
     params: z.strictObject({
       agentId: ExternalAgentIdSchema,
       name: z.string().trim().min(1).max(60).optional(),
       custom: CustomAgentSchema.optional(),
+      program: path.min(1).max(1024).optional(),
+      wslDistro: z.string().min(1).max(256).optional(),
+      confirmUnisolated: z.literal(true).optional(),
+      dangerConfirmed: z.literal(true).optional(),
     }),
     result: z.strictObject({ botId: IdSchema }),
+  },
+  "externalAgents.chooseProgram": {
+    params: z.strictObject({ botId: IdSchema, program: path.nullable() }),
+    result: z.strictObject({ saved: z.boolean() }),
   },
   "externalAgents.bot": {
     params: z.strictObject({ botId: IdSchema }),
     result: z.strictObject({
       bot: AgentBotSummarySchema,
       isolation: AgentIsolationSchema,
+      strictSandbox: z.boolean().optional(),
+      unisolatedNeedsDangerConfirmation: z.boolean().optional(),
       detected: DetectedAgentSchema.nullable(),
+      installations: z
+        .array(z.strictObject({ program: path, version: version.nullable() }))
+        .optional(),
+      chosenProgram: path.nullable().optional(),
       allowances: z.strictObject({
         readWrite: z.array(path).max(16),
         readOnly: z.array(path).max(8),
@@ -199,6 +269,9 @@ export const ExternalAgentMethods = {
     result: AgentSessionOptionsSchema.extend({
       /** Last ACP initialize capability; null until the agent has initialized. */
       acceptsImages: z.boolean().nullable().optional(),
+      unisolated: z.boolean().optional(),
+      /** True while background default-option discovery is still running for this Bot. */
+      loading: z.boolean().optional(),
       /** What Pi Bot tells the user about this agent here (Codex command approvals). */
       notices: z
         // no_ask_mode_reset: a no-ask mode saved before confirmations existed is not applied.
@@ -226,6 +299,7 @@ export const ExternalAgentMethods = {
          * brain refuses such a mode without it (`agent_mode_needs_confirmation`).
          */
         confirmed: z.literal(true).optional(),
+        dangerConfirmed: z.literal(true).optional(),
       })
       .refine((p) => (p.kind === "config") === !!p.configId, "configId goes with config"),
     result: AgentSessionOptionsSchema,

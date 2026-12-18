@@ -1,5 +1,6 @@
 import { type Port, RpcError, RpcErrorCodes } from "@pibot/protocol";
 import { GUI_RPC_CAPACITY, GUI_RPC_QUEUE_LIMIT, guiRpcReservation } from "../../shared/gui-rpc.ts";
+import { noteRendererRpcActivity } from "./stall-watchdog.ts";
 
 /** Only authenticated GUI ports opt into local scheduling envelopes. */
 export function businessPort(port: MessagePort, scheduled = false): Port {
@@ -62,6 +63,7 @@ export function businessPort(port: MessagePort, scheduled = false): Port {
     },
     onMessage(listener) {
       const receive = (event: MessageEvent) => {
+        noteRendererRpcActivity();
         const value = event.data;
         if (value && typeof value === "object" && "id" in value && typeof value.id === "string") {
           complete(value.id, !("error" in value));

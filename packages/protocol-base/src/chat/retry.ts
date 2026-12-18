@@ -4,6 +4,7 @@ import { AttachmentSchema } from "./attachments.ts";
 import { MAX_GENERATED_IMAGES } from "./media.ts";
 
 const source = { botId: IdSchema, conversationId: IdSchema, messageId: IdSchema };
+const fork = z.enum(["edit", "regenerate"]).optional();
 export const ConversationRetryReceiptSchema = z.strictObject({
   requestId: IdSchema,
   state: z.enum(["pending", "done", "failed"]),
@@ -12,7 +13,7 @@ export const ConversationRetryReceiptSchema = z.strictObject({
 });
 export const ConversationRetryMethods = {
   "chat.retryPreview": {
-    params: z.strictObject(source),
+    params: z.strictObject({ ...source, fork }),
     result: z.strictObject({
       hash: z.string().regex(/^[a-f0-9]{64}$/),
       fileCount: z.number().int().min(0).max(500),
@@ -22,6 +23,7 @@ export const ConversationRetryMethods = {
   "chat.retryFromMessage": {
     params: z.strictObject({
       ...source,
+      fork,
       requestId: IdSchema,
       hash: z.string().regex(/^[a-f0-9]{64}$/),
       confirmed: z.literal(true),

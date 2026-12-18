@@ -42,6 +42,11 @@ export interface ReceiptChip {
 export interface ReceiptRow {
   /** A recorded output lookup key, never inferred from the formatted value. */
   filePath?: string;
+  /**
+   * A recorded output file inside the row's folder: revealing it opens that folder, since the
+   * host only reveals paths the run recorded (never a folder the renderer names).
+   */
+  revealPath?: string;
   /** Stable within its section (labels repeat, e.g. one row per changed file). */
   key: string;
   label: string;
@@ -88,6 +93,26 @@ export function receiptAttention(r: RunReceipt) {
     r.unverified.openTodos +
     delivery +
     (r.uncertain?.total ?? 0)
+  );
+}
+/**
+ * What a receipt always says under its reply, even with "Show work details" off: a reply that
+ * failed or stopped, spending, work outside the sandbox, unchecked results and safety notices.
+ */
+export function receiptMustShow(r: RunReceipt) {
+  const { approvals } = r;
+  return (
+    r.outcome !== "done" ||
+    !!r.budgetRaise ||
+    !!r.actions.outsideSandbox ||
+    !!r.actions.outsideSandboxCommands ||
+    receiptAttention(r) > 0 ||
+    (!!r.delivery && r.delivery.status !== "passed") ||
+    (r.groupExecution?.kind === "plan" && !!r.groupExecution.acceptanceRelaxed) ||
+    !!approvals.sandboxUpgradeNotice ||
+    !!approvals.nonCowWorkspace ||
+    !!approvals.userReferenced ||
+    !!approvals.jevAutoAllowed?.count
   );
 }
 export function formatUsd(value: number) {
@@ -150,7 +175,16 @@ export function receiptSummaryChips(r: RunReceipt, t: T): ReceiptChip[] {
   };
   add("files", r.outputs.filesTotal, "receipt.chip.files");
   add("commands", r.actions.commands, "receipt.chip.commands");
-  if ((r.actions.outsideSandbox ?? 0) > 0)
+  if ((r.actions.outsideSandboxCommands ?? 0) > 0) {
+    const outsideCount = r.actions.outsideSandboxCommands ?? 0;
+    chips.push({
+      id: "outsideSandbox",
+      text: t("receipt.lineOutsideCommands", {
+        count: outsideCount < 1000 ? outsideCount : grouped(outsideCount),
+      }),
+      tone: "warn",
+    });
+  } else if ((r.actions.outsideSandbox ?? 0) > 0)
     chips.push({ id: "outsideSandbox", text: t("receipt.chip.outsideSandbox"), tone: "warn" });
   add("approvals", r.approvals.asked, "receipt.chip.approvals");
   add("delivered", r.outputs.attachments, "receipt.chip.delivered");
@@ -226,7 +260,16 @@ export function receiptChips(r: RunReceipt, t: T): ReceiptChip[] {
   );
   add("files", r.outputs.filesTotal, "receipt.chip.files");
   add("commands", r.actions.commands, "receipt.chip.commands");
-  if ((r.actions.outsideSandbox ?? 0) > 0)
+  if ((r.actions.outsideSandboxCommands ?? 0) > 0) {
+    const outsideCount = r.actions.outsideSandboxCommands ?? 0;
+    chips.push({
+      id: "outsideSandbox",
+      text: t("receipt.lineOutsideCommands", {
+        count: outsideCount < 1000 ? outsideCount : grouped(outsideCount),
+      }),
+      tone: "warn",
+    });
+  } else if ((r.actions.outsideSandbox ?? 0) > 0)
     chips.push({ id: "outsideSandbox", text: t("receipt.chip.outsideSandbox"), tone: "warn" });
   add("approvals", r.approvals.asked, "receipt.chip.approvals");
   add("delivered", r.outputs.attachments, "receipt.chip.delivered");
@@ -301,11 +344,26 @@ function deliveryRows(r: RunReceipt, t: T): Row[] {
   ];
   if (delivery.fixRounds)
     rows.push({
-      label: t("receipt.delivery.fixRounds"),
-      value: `${delivery.fixRounds} / ${delivery.maxFixRounds}`,
+      label: "",
+      value: t("receipt.delivery.fixRounds", {
+        count: delivery.fixRounds,
+        max: delivery.maxFixRounds,
+      }),
     });
-  if (delivery.folder)
-    rows.push({ label: t("receipt.delivery.folder"), value: delivery.folder, code: true });
+  if (delivery.folder) {
+    const folder = delivery.folder.replace(/[\\/]+$/, "");
+    const inside = r.outputs.files.find(
+      (file) =>
+        file.kind !== "delete" &&
+        file.path.replaceAll("\\", "/").startsWith(`${folder.replaceAll("\\", "/")}/`),
+    );
+    rows.push({
+      label: t("receipt.delivery.folderLabel"),
+      value: delivery.folder,
+      code: true,
+      ...(inside ? { revealPath: inside.path } : {}),
+    });
+  }
   for (const item of delivery.items) rows.push(deliveryItemRow(item, t));
   return rows;
 }
@@ -437,6 +495,14 @@ export function receiptSections(
     ...count("receipt.approvals.denied", r.approvals.denied, "danger"),
     ...count("receipt.approvals.unanswered", r.approvals.unanswered, "warn"),
     ...count("receipt.approvals.automatic", r.approvals.automatic),
+    ...(r.approvals.outsideReads
+      ? [
+          {
+            label: "",
+            value: t("receipt.approvals.outsideReads", { count: r.approvals.outsideReads }),
+          },
+        ]
+      : []),
   ];
   const actions: Row[] = [];
   if (r.actions.commands)

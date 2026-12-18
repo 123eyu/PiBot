@@ -10,7 +10,8 @@ import {
   type SessionUpdate,
   sessionNotification,
 } from "@pibot/acp-schemas";
-import { ConnectorStartError } from "@pibot/execution";
+import { auditText } from "@pibot/brain/kit";
+import { ConnectorStartError, wslPath } from "@pibot/execution";
 import type { AgentSessionOptions, ExternalAgentId } from "@pibot/external-agents-contract";
 import type { AgentPreferences } from "../../store/index.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
@@ -61,6 +62,7 @@ export class AgentStartError extends Error {
       | "agent_login_required"
       | "agent_version_incompatible"
       | "agent_failed",
+    readonly failure?: { stderr?: string; notAcp?: true; startReason?: "program" | "arguments" },
   ) {
     super(code);
     this.name = "AgentStartError";
@@ -101,6 +103,7 @@ function launchSignature(input: OpenInput) {
     launch.botId ?? null,
     launch.groupId ?? null,
     launch.offline ?? false,
+    launch.wsl ?? null,
   ]);
 }
 
@@ -151,10 +154,13 @@ export class AgentSessions {
     const signature = launchSignature(input);
     const pending = this.starting.get(key);
     if (pending) await pending.catch(() => undefined);
+    if (input.launch.isolation === "unisolated")
+      this.deps.authorizeUnisolated?.({ ...input.launch, signal: input.signal });
     const current = this.topics.get(key);
     if (
       current &&
       !current.connection.isClosed &&
+      !current.process.retiring &&
       current.process.signature === signature &&
       !current.process.busy
     ) {
@@ -197,7 +203,10 @@ export class AgentSessions {
     session.turn = undefined;
     session.active = false;
     const process = session.process;
-    if (!process.busy) process.touch(() => void this.stopProcess(process));
+    if (!process.busy) {
+      if (process.retiring) void this.stopProcess(process);
+      else process.touch(() => void this.stopProcess(process));
+    }
   }
 
   get(key: TopicKey) {
@@ -209,6 +218,23 @@ export class AgentSessions {
     const session = this.topics.get(name);
     this.topics.delete(name);
     if (session) await this.stopProcess(session.process);
+  }
+
+  hasUnisolated(botId: string, activeOnly = false) {
+    return [...this.processes].some(
+      (process) =>
+        process.botId === botId &&
+        process.isolation === "unisolated" &&
+        (!activeOnly || process.busy),
+    );
+  }
+
+  async retireBot(botId: string) {
+    const processes = [...this.processes].filter((process) => process.botId === botId);
+    for (const process of processes) process.retiring = true;
+    await Promise.all(
+      processes.filter((process) => !process.busy).map((process) => this.stopProcess(process)),
+    );
   }
 
   async stopBot(botId: string) {
@@ -249,6 +275,7 @@ export class AgentSessions {
         process.botId === input.key.botId &&
         process.signature === signature &&
         !process.connection.isClosed &&
+        !process.retiring &&
         !process.busy &&
         process.known.size < MAX_SESSIONS &&
         // A topic that left this process may still be loaded in the agent; never load it twice.
@@ -267,14 +294,16 @@ export class AgentSessions {
     process.sessions.add(session);
     process.hold();
     this.topics.set(key, session);
-    const bridge = this.deps.sessionBridge?.open(input.key);
+    const bridge = input.launch.wsl ? undefined : this.deps.sessionBridge?.open(input.key);
     if (bridge) session.bridgeToken = bridge.token;
+    const sessionCwd = input.launch.wsl ? wslPath(input.launch.cwd) : input.launch.cwd;
     try {
       await openSession(
         session,
         {
           agentId: input.agentId,
           cwd: input.launch.cwd,
+          sessionCwd,
           ...(input.stored ? { stored: input.stored } : {}),
           preferences: input.preferences,
           ...(input.sessionMeta ? { sessionMeta: input.sessionMeta } : {}),
@@ -350,8 +379,18 @@ export class AgentSessions {
         errorName: error instanceof Error ? error.name : typeof error,
         ...(typeof facts.code === "string" ? { reason: facts.code.slice(0, 80) } : {}),
         ...(typeof facts.reason === "string" ? { step: facts.reason.slice(0, 80) } : {}),
-        ...(tail ? { stderr: maskAccount(this.deps.redactor.redact(tail)).slice(-600) } : {}),
+        ...(tail ? { stderr: this.startLogTail(tail) } : {}),
       });
+      if (
+        error instanceof ConnectorStartError &&
+        !error.diagnosis.hostFailed &&
+        (error.diagnosis.exited || error.diagnosis.spawnFailed)
+      ) {
+        const failure = this.initializeFailure(error.diagnosis.stderrFirstLine ?? "", tail);
+        if (error.diagnosis.spawnFailed)
+          throw new AgentStartError("agent_failed", { ...failure, startReason: "program" });
+        if (failure.stderr) throw this.stderrStartError(failure);
+      }
       throw error;
     }
     const connection = new AcpConnection(stream, (entry) =>
@@ -385,7 +424,15 @@ export class AgentSessions {
         input.key.botId,
         info.agentCapabilities?.promptCapabilities?.image === true,
       );
-      const process = new AgentProcess(connection, info, signature, input.key.botId);
+      if (input.launch.isolation === "unisolated")
+        this.deps.authorizeUnisolated?.({ ...input.launch, signal: input.signal });
+      const process = new AgentProcess(
+        connection,
+        info,
+        signature,
+        input.key.botId,
+        input.launch.isolation,
+      );
       // Frames are routed by the session they name; one naming no session of this process (or a
       // session still opening) reaches no topic.
       connection.onNotification("session/update", (params) => {
@@ -452,6 +499,44 @@ export class AgentSessions {
     this.onOptions?.(session.key, options);
   }
 
+  private startLogTail(tail: string) {
+    return tail
+      .split(/\r?\n/)
+      .slice(-8)
+      .map((line) => this.initializeFailure(line).stderr)
+      .filter(Boolean)
+      .join("\n")
+      .slice(-600);
+  }
+
+  private initializeFailure(line: string, tail = line) {
+    // Terminal escapes and common credential arguments must be removed before any display or cap.
+    const text = line
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: remove terminal escape sequences from agent output.
+      .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+      .replace(
+        /(\b(?:api[-_ ]?key|access[-_ ]?token|token|password|secret|authorization)[=: ]+).+$/i,
+        "$1[REDACTED]",
+      );
+    const withoutCodes = text
+      .replace(/(https?:\/\/[^\s?#]+)[?#][^\s]+/gi, "$1")
+      .replace(
+        /(\b(?:device|verification|one[- ]time|security) code(?:[=: ]+| is )).+$/i,
+        "$1[REDACTED]",
+      )
+      .replace(/\b[A-Z0-9]{4}-[A-Z0-9]{4}\b/g, "[REDACTED]");
+    const stderr = auditText(maskAccount(withoutCodes), this.deps.redactor);
+    const argumentsRejected =
+      /(?:unknown|unrecognized|unexpected|invalid) (?:argument|option|flag|subcommand)/i.test(text);
+    const notAcp = /stdin is not a terminal|not a tty|raw mode is not supported/i.test(tail);
+
+    return {
+      ...(stderr ? { stderr } : {}),
+      ...(notAcp ? { notAcp: true as const } : {}),
+      ...(argumentsRejected ? { startReason: "arguments" as const } : {}),
+    };
+  }
+
   /** The error a failed start surfaces, with the facts logged (never agent output or values). */
   private startError(
     error: unknown,
@@ -470,6 +555,7 @@ export class AgentSessions {
         ? (error.issues[0] as { path?: unknown[] } | undefined)?.path?.map(String).join(".")
         : undefined;
     const tail = connection.stderrTail();
+    const failure = this.initializeFailure(connection.stderrFirstLine(), tail);
     this.note({
       event: "agent_start_failed",
       agentId: input.agentId,
@@ -477,8 +563,17 @@ export class AgentSessions {
       reason: startFailure(error),
       errorName: error instanceof Error ? error.name : typeof error,
       ...(issue ? { issuePath: issue.slice(0, 200) } : {}),
-      ...(tail ? { stderr: maskAccount(this.deps.redactor.redact(tail)).slice(-600) } : {}),
+      ...(tail ? { stderr: this.startLogTail(tail) } : {}),
     });
-    return new AgentStartError("agent_failed");
+    return this.stderrStartError(failure);
+  }
+
+  private stderrStartError(failure: NonNullable<AgentStartError["failure"]>) {
+    const signIn =
+      failure.stderr &&
+      /\b(?:not authenticated|sign in required|log[ -]?in required|please (?:log|sign) in)\b/i.test(
+        failure.stderr,
+      );
+    return new AgentStartError(signIn ? "agent_login_required" : "agent_failed", failure);
   }
 }

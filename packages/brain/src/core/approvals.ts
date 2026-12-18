@@ -1,3 +1,5 @@
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import type { LocalToolCall } from "@pibot/agent";
 import { rememberableSystemService } from "@pibot/execution";
 import {
@@ -9,6 +11,7 @@ import {
   LANGUAGE_PACK_CONFIRM,
   OUTSIDE_SANDBOX_REASON,
   type PolicyResult,
+  PROJECT_TRUST_REASON,
   SETTINGS_SECURITY_CONFIRM,
   WINDOWS_FILE_READ_CONFIRMATION,
   yoloMustAsk,
@@ -18,9 +21,13 @@ import {
   type ApprovalFact,
   type ApprovalFinalStatus,
   type ApprovalModelOption,
+  type ApprovalPreflightItem,
+  CONVERSATION_COMMAND,
+  CONVERSATION_PHONE,
   type ComputerApprovalRequest,
   credentialSiteLabel,
   isPiManagerCategory,
+  isSimpleIslandApproval,
   type LoginApprovalRequest,
   type RoutineNonRememberableReason,
   type RoutinePreauthInput,
@@ -43,17 +50,24 @@ import {
   transaction,
 } from "@pibot/storage";
 import { abortable } from "./abort.ts";
-import { approvalDisplay } from "./approval-display.ts";
+import { approvalDisplay, buildApprovalPlainSummary } from "./approval-display.ts";
 import type {
   ApprovalFolderChange,
   PreparedApprovalFolderChange,
 } from "./approval-folder-change.ts";
-import { approvalNotification } from "./approval-notification.ts";
+import {
+  approvalNotification,
+  canAnswerCommandNotification,
+  canShowNotificationActions,
+  notificationReadCommand,
+} from "./approval-notification.ts";
 import { approvalCallHash, approvalFactsHash } from "./approval-pause.ts";
 import { auditLeaf, auditText, auditToolFields } from "./audit-fields.ts";
+import { CommandConsents } from "./command-consent.ts";
 import { isolationView } from "./isolation-view.ts";
 import type { LocalDependencies, ToolRunContext } from "./local-types.ts";
 import { resolvePersonaLanguage } from "./personas/language.ts";
+import { PhoneConsents } from "./phone-consent.ts";
 import { redactValue } from "./privacy.ts";
 import { toolPermissionCategory } from "./tool-category.ts";
 
@@ -77,12 +91,14 @@ interface Waiting {
   approval: Approval;
   context: ToolRunContext;
   evaluate(): Promise<PolicyResult>;
+  notificationCommand?: string;
+  onPreflightApproved?(indexes?: number[]): void;
   finish(
     status: ApprovalFinalStatus,
     remember?: boolean,
     result?: PolicyResult,
     preauthorize?: boolean,
-    by?: ResolvedBy,
+    by?: ResolvedBy | "notification",
     rememberSecrets?: string[],
     connectorConsent?: "once" | "bot" | "all",
     folderChange?: PreparedApprovalFolderChange,
@@ -92,6 +108,8 @@ interface Waiting {
     modelOption?: ApprovalModelOption,
     rememberDirectRun?: boolean,
     allowRun?: boolean,
+    trustProjectFolder?: boolean,
+    preflightApproved?: number[],
   ): void;
 }
 /** The connection tool a card asks about, taken from the resolved call rather than model text. */
@@ -186,12 +204,57 @@ export class ApprovalService {
    * covers reads and leaves commands asking.
    */
   private readonly runDirect = new Set<string>();
+  /** Number of interactive approval cards shown per run (drives the 3rd+ card suggestion). */
+  private readonly runCardCounts = new Map<string, number>();
+  private offersPhone(approval: Approval): boolean {
+    return !!approval.explanation?.some((item) => item.code === CONVERSATION_PHONE);
+  }
+  /**
+   * Takes phone consents back and records it (`stopped`: Stop on the phone or its switch).
+   * Later steps ask again; a step already being judged is checked once more before it runs.
+   */
+  revokePhones(
+    matches: (consent: { conversationId: string; phoneId: string }) => boolean,
+    reason: "taken_back" | "stopped",
+  ) {
+    for (const consent of this.phones.revoke(matches))
+      this.audit.append({
+        botId: consent.botId,
+        kind: "yolo.changed",
+        summary: "Phone steps ask again / 操作手机恢复询问",
+        detail: {
+          actor: "user",
+          reasonCode: `phone_conversation_${reason}`,
+          target: consent.conversationId,
+          botName: auditText(this.bots.get(consent.botId)?.name ?? "Bot", this.deps.redactor),
+        },
+      });
+  }
+  private offersCommand(approval: Approval): boolean {
+    return !!approval.explanation?.some((item) => item.code === CONVERSATION_COMMAND);
+  }
+  /** Takes the conversation's command consents back; a command already being judged is rechecked. */
+  revokeCommands(conversationId: string) {
+    for (const consent of this.commands.revoke(conversationId))
+      this.audit.append({
+        botId: consent.botId,
+        kind: "yolo.changed",
+        summary: "Commands outside the sandbox ask again / 沙箱外的命令恢复询问",
+        detail: {
+          actor: "user",
+          reasonCode: "command_conversation_taken_back",
+          target: consent.conversationId,
+          botName: auditText(this.bots.get(consent.botId)?.name ?? "Bot", this.deps.redactor),
+        },
+      });
+  }
   runAllowsDirect(context: ToolRunContext): boolean {
     return !this.isExternalRequest(context) && this.runDirect.has(context.runId);
   }
   runAllows(context: ToolRunContext, category: string | undefined): boolean {
     return (
       !!category &&
+      !context.delegatedHumanApproval &&
       !this.isExternalRequest(context) &&
       !!this.runCategories.get(context.runId)?.has(category)
     );
@@ -217,6 +280,7 @@ export class ApprovalService {
   ): boolean {
     return (
       plain &&
+      !context.delegatedHumanApproval &&
       !this.isExternalRequest(context) &&
       !context.routineRunId &&
       !context.routineSource &&
@@ -234,8 +298,11 @@ export class ApprovalService {
     );
   }
   clearWebDomains() {
+    this.phones.clear();
+    this.commands.clear();
     this.runCategories.clear();
     this.runDirect.clear();
+    this.runCardCounts.clear();
     this.conversationSites.clear();
     this.taskWebScopes.clear();
     this.editorSessions.clear();
@@ -243,6 +310,10 @@ export class ApprovalService {
   readonly repo: ApprovalsRepo;
   readonly audit: AuditRepo;
   readonly grants: GrantsRepo;
+  /** "Allow in this conversation" for operating a phone. */
+  readonly phones: PhoneConsents;
+  /** "Allow in this conversation" for commands outside the sandbox. */
+  readonly commands: CommandConsents;
   private readonly bots: BotsRepo;
   private readonly settings: SettingsRepo;
   private readonly waiting = new Map<string, Waiting>();
@@ -255,12 +326,15 @@ export class ApprovalService {
     private readonly taskScope: (context: ToolRunContext) => string | undefined = () => undefined,
     /** Display name of a model provider; custom providers are otherwise only a UUID. */
     private readonly providerName: (providerId: string) => string | null = () => null,
+    private readonly canOfferWinNativeSandbox: () => boolean = () => false,
   ) {
     this.repo = new ApprovalsRepo(deps.db);
     this.audit = new AuditRepo(deps.db, deps.redactor, undefined, deps.logger);
     this.grants = new GrantsRepo(deps.db);
     this.bots = new BotsRepo(deps.db);
     this.settings = new SettingsRepo(deps.db);
+    this.phones = new PhoneConsents(deps);
+    this.commands = new CommandConsents(deps);
   }
   recover() {
     for (;;) {
@@ -379,11 +453,17 @@ export class ApprovalService {
         lead?: string;
         facts: ApprovalFact[];
         taskAutoApprove?: true;
+        screenshot?: Approval["screenshot"];
+        step?: string;
+        why?: string;
       };
       modelOptions?: ApprovalModelOption[];
       evaluateModel?: Waiting["evaluateModel"];
       pauseBinding?: string;
       directRunRemember?: Approval["directRunRemember"];
+      /** Declared level-2 needs shown on a single upfront preflight card. */
+      preflightItems?: ApprovalPreflightItem[];
+      onPreflightApproved?(indexes?: number[]): void;
       /** A derived card can be shown under the originating message while another run waits. */
       lifetimeRunId?: string;
     },
@@ -441,6 +521,25 @@ export class ApprovalService {
           tool: auditText(card.connector.tool, deps.redactor, 4096),
         }
       : undefined;
+    const localRead = notificationReadCommand(result);
+    const nativeRead =
+      call.tool === "run_command" &&
+      Object.keys(call.input).every((key) => key === "command") &&
+      localRead &&
+      call.input.command === localRead &&
+      deps.redactor.redact(localRead) === localRead &&
+      isolation.available &&
+      this.cardCategory(call, result) === "run_command" &&
+      !card?.text &&
+      !card?.title &&
+      !card?.directRunRemember &&
+      !device &&
+      !this.isExternalRequest(context) &&
+      !context.groupId &&
+      !context.executionTaskId &&
+      !context.routineRunId
+        ? localRead
+        : undefined;
     // The card is written in both languages so it follows a later language switch;
     // `title` / `facts` keep the language of the moment (audit, notifications, older readers).
     const textFor = (
@@ -556,7 +655,27 @@ export class ApprovalService {
                                   ? zh
                                     ? `这个 Bot ${scope.access === "read" ? "读取" : "联系"}同一个 Bot（${this.bots.get(scope.botId)?.name ?? scope.botId}）；发消息和读聊天分开记住`
                                     : `This Bot ${scope.access === "read" ? "reading" : "messaging"} the same Bot (${this.bots.get(scope.botId)?.name ?? scope.botId}); messaging and reading are remembered separately`
-                                  : scope.root;
+                                  : scope.kind === "project_trust"
+                                    ? zh
+                                      ? `信任此项目文件夹：${scope.root}（可随时在权限里撤销）`
+                                      : `Trust this project folder: ${scope.root} (revocable anytime in Permissions)`
+                                    : scope.kind === "account_cli_read"
+                                      ? zh
+                                        ? `在 ${scope.root} 中用 ${scope.program} 只读查看信息`
+                                        : `Read-only ${scope.program} queries in ${scope.root}`
+                                      : scope.kind === "docker_project"
+                                        ? zh
+                                          ? `在 ${scope.root} 中运行仅限本项目的 Docker 容器（不含宿主挂载或特权模式）`
+                                          : `Project-only Docker containers in ${scope.root} (no host mounts or privileged mode)`
+                                        : scope.kind === "outside_command"
+                                          ? zh
+                                            ? `在 ${scope.root} 中不经沙箱运行这一类命令：${scope.shape}`
+                                            : `Run this kind of command without the sandbox in ${scope.root}: ${scope.shape}`
+                                          : scope.kind === "outside_tls"
+                                            ? zh
+                                              ? `在 ${scope.root} 中允许 ${scope.program} 在 Windows 沙箱外联网运行`
+                                              : `Run ${scope.program} outside the Windows sandbox in ${scope.root}`
+                                            : scope.root;
         display.facts.push({
           kind: "warning",
           value: `${zh ? "记住授权的实际范围" : "Actual scope of remembered permission"}: ${deviceScope ? `${deviceScope} · ` : ""}${description}`,
@@ -567,8 +686,11 @@ export class ApprovalService {
           .filter((f) => f.kind === "read")
           .map((f) => auditLeaf(f.value, deps.redactor))
           .join(zh ? "、" : ", ");
-      const title =
-        result.category === "read_ai_config"
+      const title = nativeRead
+        ? zh
+          ? `隔离环境中的只读命令：${nativeRead}`
+          : `Read-only command in the isolated workspace: ${nativeRead}`
+        : result.category === "read_ai_config"
           ? zh
             ? `${botName} 想读其他 AI 工具的配置`
             : `${botName} wants to read another AI tool's configuration`
@@ -594,6 +716,8 @@ export class ApprovalService {
       };
     };
     const texts = { zh: textFor("zh"), en: textFor("en") };
+    // Display only and the same in both languages; the decision is bound by the call itself.
+    const screenshot = card?.text?.(context.language).screenshot;
     const { title, shown, facts } = texts[context.language];
     const searchDisclosure =
       call.tool === "web_search" && result.reason === "search_disclosure_required"
@@ -621,20 +745,99 @@ export class ApprovalService {
         !card?.login &&
         !card?.connectorNetworkSite &&
         !connector &&
-        !card?.modelOptions?.length,
+        !card?.modelOptions?.length &&
+        !context.delegatedRecoveryCalls?.has(call.id),
       this.cardCategory(call, result),
     );
     // This computer runs Windows and has not agreed to run ordinary commands directly.
     const windowsWithoutConsent =
       deps.platform === "win32" && this.settings.get().yoloUnisolatedCommands !== true;
+    const category = this.cardCategory(call, result);
+    const step = (language: "zh" | "en", part: "step" | "why") => {
+      const value = card?.text?.(language)[part];
+      return value ? auditText(value, deps.redactor, 300) : undefined;
+    };
+    const described = (part: "step" | "why") => {
+      const [zh, en] = [step("zh", part), step("en", part)];
+      return zh && en ? { zh, en } : undefined;
+    };
+    const phoneAllowable = roundAllowable && !!this.phones.scope(context, result);
+    const commandAllowable =
+      !guest && !result.secretUses?.length && !!this.commands.scope(context, result);
+    const plainSummary = buildApprovalPlainSummary(
+      call,
+      result,
+      category as Approval["category"],
+      deps.redactor,
+      {
+        preflightItems: card?.preflightItems,
+        hasLogin: !!card?.login,
+        hasComputer: !!card?.computer,
+        step: described("step"),
+        why: described("why"),
+      },
+    );
+    let repeatSuggestion: Approval["repeatSuggestion"];
+    if (
+      !guest &&
+      !context.routineRunId &&
+      !context.executionTaskId &&
+      !card?.preflightItems?.length
+    ) {
+      const oldest = this.runCardCounts.keys().next().value;
+      if (!this.runCardCounts.has(context.runId) && this.runCardCounts.size >= 512 && oldest)
+        this.runCardCounts.delete(oldest);
+      const nextCount = (this.runCardCounts.get(context.runId) ?? 0) + 1;
+      this.runCardCounts.set(context.runId, nextCount);
+      context.approvalCardCount = nextCount;
+      if (
+        nextCount >= 3 &&
+        result.risk === "normal" &&
+        category !== "send_out" &&
+        category !== "settings_change" &&
+        !card?.computer &&
+        !card?.login
+      ) {
+        const folderPath = result.cwd ?? context.runWorkplace?.cwd;
+        const remoteRun = context.runWorkplace?.boundary.location?.target.startsWith("runner:");
+        // Offering trust that leaves this card asking made people press it again and again.
+        const projectFolder =
+          result.projectTrustHelps === true && !remoteRun && isProjectFolder(folderPath);
+        if (projectFolder || result.canRemember)
+          repeatSuggestion = {
+            count: nextCount,
+            kind: category,
+            projectFolder,
+            ...(folderPath ? { folderPath: folderPath.slice(0, 4096) } : {}),
+          };
+      }
+    }
+    const batchGroupId =
+      !guest &&
+      !context.routineRunId &&
+      result.risk === "normal" &&
+      !card?.computer &&
+      !card?.login &&
+      !card?.preflightItems?.length &&
+      category !== "send_out" &&
+      category !== "settings_change"
+        ? context.runId
+        : undefined;
     const input = {
       botId: context.botId,
       runId: context.runId,
       messageId: context.messageId,
       toolCallId: call.id,
-      category: this.cardCategory(call, result),
+      category,
       risk: result.risk,
       title: shown,
+      plainSummary,
+      ...(result.afterUntrustedSource
+        ? { afterUntrustedSource: result.afterUntrustedSource.slice(0, 200) }
+        : {}),
+      ...(repeatSuggestion ? { repeatSuggestion } : {}),
+      ...(card?.preflightItems?.length ? { preflightItems: card.preflightItems } : {}),
+      ...(batchGroupId ? { batchGroupId } : {}),
       localized: {
         zh: {
           title: texts.zh.shown,
@@ -674,7 +877,14 @@ export class ApprovalService {
       roundAllowable
         ? { windowsConsentOffer: true as const }
         : {}),
+      ...(!guest &&
+      call.tool === "run_command" &&
+      isolation.reason === "windows_unisolated" &&
+      this.canOfferWinNativeSandbox()
+        ? { winNativeSandboxOffer: true as const }
+        : {}),
       ...(card?.computer ? { computer: card.computer } : {}),
+      ...(screenshot ? { screenshot } : {}),
       ...(card?.login ? { login: card.login } : {}),
       ...(card?.connectorNetworkSite ? { connectorNetworkSite: card.connectorNetworkSite } : {}),
       ...(connector
@@ -690,9 +900,20 @@ export class ApprovalService {
       facts,
       ...(result.videoModel ? { videoModel: result.videoModel } : {}),
       ...(card?.modelOptions ? { modelOptions: card.modelOptions } : {}),
-      explanation: roundAllowable
-        ? [...(result.explanation ?? []), { axis: "grant", code: RUN_ALLOWABLE, effect: "info" }]
-        : result.explanation,
+      // A phone card offers the conversation; the round stays on it for older clients, which do
+      // not know the conversation answer and would otherwise have to confirm every single step.
+      explanation: [
+        ...(result.explanation ?? []),
+        ...(phoneAllowable
+          ? [{ axis: "grant" as const, code: CONVERSATION_PHONE, effect: "info" as const }]
+          : []),
+        ...(commandAllowable
+          ? [{ axis: "grant" as const, code: CONVERSATION_COMMAND, effect: "info" as const }]
+          : []),
+        ...(roundAllowable
+          ? [{ axis: "grant" as const, code: RUN_ALLOWABLE, effect: "info" as const }]
+          : []),
+      ],
       ...(!guest && result.canRemember && result.grantScope
         ? { grantScope: result.grantScope }
         : {}),
@@ -751,6 +972,7 @@ export class ApprovalService {
     const approval = transaction(deps.db, () => {
       const value = this.repo.create(
         redactValue(input, deps.redactor) as Parameters<ApprovalsRepo["create"]>[0],
+        card?.waitMs,
       );
       this.audit.append({
         botId: context.botId,
@@ -857,7 +1079,7 @@ export class ApprovalService {
         remember = false,
         current?: PolicyResult,
         preauthorize = false,
-        by: ResolvedBy = "user",
+        answeredBy: ResolvedBy | "notification" = "user",
         rememberSecrets: string[] = [],
         connectorChoice?: "once" | "bot" | "all",
         folderChange?: PreparedApprovalFolderChange,
@@ -867,8 +1089,12 @@ export class ApprovalService {
         modelOption?: ApprovalModelOption,
         rememberDirectRun = false,
         allowRun = false,
+        trustProjectFolder = false,
+        preflightApproved?: number[],
       ) => {
         if (finished) return;
+        const notificationAnswer = answeredBy === "notification";
+        const by: ResolvedBy = answeredBy === "notification" ? "user" : answeredBy;
         const checked = current?.explanation ?? result.explanation;
         const terminal =
           status === "allowed"
@@ -1012,7 +1238,13 @@ export class ApprovalService {
               if (!scope) throw new RpcError(-32602, "Approval cannot be remembered");
               const grant = this.grants.create({
                 botId: context.botId,
-                category: scope.kind === "secret" ? "run_command" : approval.category,
+                // A command card that names one site remembers the site, not the program.
+                category:
+                  scope.kind === "secret"
+                    ? "run_command"
+                    : scope.kind === "domain"
+                      ? "web"
+                      : approval.category,
                 scope,
                 ...((context.permissionGroupId ?? context.groupId)
                   ? { groupId: context.permissionGroupId ?? context.groupId }
@@ -1033,7 +1265,43 @@ export class ApprovalService {
               });
             }
           }
-          if (status === "allowed") onAllowed?.(rememberDirectRun);
+          if (trustProjectFolder) {
+            const folderPath = approval.repeatSuggestion?.folderPath;
+            if (
+              status !== "allowed" ||
+              !approval.repeatSuggestion?.projectFolder ||
+              !folderPath ||
+              approval.risk === "danger"
+            )
+              throw new RpcError(-32602, "Invalid project-folder trust");
+            const locationTarget = context.runWorkplace?.boundary.location?.target ?? "local";
+            const grant = this.grants.create({
+              botId: context.botId,
+              category: "run_command",
+              scope: { kind: "project_trust", root: folderPath, target: locationTarget },
+              ...((context.permissionGroupId ?? context.groupId)
+                ? { groupId: context.permissionGroupId ?? context.groupId }
+                : {}),
+            });
+            this.audit.append({
+              botId: context.botId,
+              runId: context.runId,
+              kind: "grant.created",
+              summary: "Project folder trusted / 已信任此项目文件夹",
+              detail: {
+                ...auditFields,
+                grantId: grant.id,
+                category: grant.category,
+                approvalId: approval.id,
+                actor: "user",
+                reasonCode: PROJECT_TRUST_REASON,
+              },
+            });
+          }
+          if (status === "allowed") {
+            card?.onPreflightApproved?.(preflightApproved);
+            onAllowed?.(rememberDirectRun);
+          }
           if (modelOption && current?.videoModel)
             this.repo.selectModel(approval.id, context.language, modelOption, {
               videoModel: {
@@ -1063,15 +1331,30 @@ export class ApprovalService {
               decision: status === "allowed" ? "allow" : "deny",
               ...(rememberDirectRun ? {} : { remember }),
               ...(rememberDirectRun ? { reasonCode: "sandbox_outside_remember_requested" } : {}),
-              ...(allowConversation ? { reasonCode: "conversation_web_read" } : {}),
+              ...(allowConversation
+                ? {
+                    reasonCode: this.offersPhone(approval)
+                      ? CONVERSATION_PHONE
+                      : this.offersCommand(approval)
+                        ? CONVERSATION_COMMAND
+                        : "conversation_web_read",
+                  }
+                : {}),
               ...(allowSession ? { reasonCode: "editor_session_command" } : {}),
               ...(allowRun ? { reasonCode: RUN_ALLOWABLE } : {}),
+              ...(trustProjectFolder ? { reasonCode: PROJECT_TRUST_REASON } : {}),
               ...(allowTaskWeb || by === "task"
                 ? { reasonCode: "task_web_read", target: taskWebScope, groupId: context.groupId }
                 : {}),
               ...(connectorChoice ? { connectorConsent: connectorChoice } : {}),
               status,
               ...(by === "acp" ? { answeredVia: "acp" as const } : {}),
+              ...(notificationAnswer
+                ? {
+                    answeredVia: "system_notification" as const,
+                    answerDevice: "local" as const,
+                  }
+                : {}),
               actor:
                 current?.decision === "deny"
                   ? "system"
@@ -1112,7 +1395,10 @@ export class ApprovalService {
       };
       timer = setTimeout(pause, Math.max(1, Date.parse(approval.expiresAt) - Date.now()));
       context.signal.addEventListener("abort", abort, { once: true });
+      const notificationCommand =
+        nativeRead && canShowNotificationActions(approval, result) ? nativeRead : undefined;
       this.waiting.set(approval.id, {
+        notificationCommand,
         lifetimeRunId: card?.lifetimeRunId ?? context.runId,
         ...(taskWebScope ? { taskWebScope } : {}),
         ...(editorSessionShape ? { editorSessionShape } : {}),
@@ -1123,6 +1409,7 @@ export class ApprovalService {
         evaluate,
         modelOptions: approval.modelOptions,
         evaluateModel: card?.evaluateModel,
+        onPreflightApproved: card?.onPreflightApproved,
         finish,
         expire: pause,
         detach: () => {
@@ -1152,29 +1439,22 @@ export class ApprovalService {
         void Promise.resolve()
           .then(() => {
             const notification = approvalNotification({
-              botName: this.bots.get(context.botId)?.name,
-              tool: call.tool,
-              result,
+              approval,
+              answerable: !!notificationCommand,
               language: resolvePersonaLanguage(
                 this.settings.get().language,
                 Intl.DateTimeFormat().resolvedOptions().locale,
               ),
-              redactor: deps.redactor,
             });
             return deps.host.notify?.(
               {
                 ...notification,
                 botId: context.botId,
+                approvalId: approval.id,
                 tab: "permissions",
-                ...(context.routineRunId
-                  ? {
-                      title: deps.redactor.redact(`Pi · ${context.routineName ?? "Routine"}`),
-                      body: deps.redactor.redact(approval.title).slice(0, 80),
-                      routineRunId: context.routineRunId,
-                      ...(context.conversationId
-                        ? { conversationId: context.conversationId, messageId: context.messageId }
-                        : {}),
-                    }
+                ...(context.routineRunId ? { routineRunId: context.routineRunId } : {}),
+                ...(context.conversationId && !context.groupId
+                  ? { conversationId: context.conversationId, messageId: context.messageId }
                   : {}),
               },
               AbortSignal.any([context.signal, AbortSignal.timeout(5000)]),
@@ -1223,9 +1503,20 @@ export class ApprovalService {
     rememberDirectRun = false,
     allowRun = false,
     autoApproveTask = false,
+    notification = false,
+    trustProjectFolder = false,
+    preflightApproved?: number[],
+    island = false,
   ): Promise<{ ok: true; superseded?: true }> {
     const waiter = this.waiting.get(id);
+    if (
+      notification &&
+      (!waiter?.notificationCommand || !canAnswerCommandNotification(waiter.approval))
+    )
+      throw new RpcError(-32602, "approval_changed");
     const request = waiter?.approval ?? this.repo.get(id);
+    if (island && decision === "allow" && (!request || !isSimpleIslandApproval(request)))
+      throw new RpcError(-32602, "approval_requires_card");
     if (
       request &&
       (waiter
@@ -1244,10 +1535,56 @@ export class ApprovalService {
         allowSession ||
         rememberDirectRun ||
         allowRun ||
-        autoApproveTask
+        autoApproveTask ||
+        trustProjectFolder ||
+        preflightApproved?.length
       )
         throw new RpcError(-32602, "external_request_owner_only");
     }
+    if (
+      trustProjectFolder &&
+      (!waiter?.approval.repeatSuggestion?.projectFolder ||
+        !waiter.approval.repeatSuggestion.folderPath ||
+        waiter.approval.risk === "danger" ||
+        waiter.context.routineRunId ||
+        by !== "user" ||
+        decision !== "allow" ||
+        remember ||
+        rememberDirectRun ||
+        preauthorize ||
+        rememberSecrets.length ||
+        connectorConsent ||
+        allowConversation ||
+        allowTaskWeb ||
+        allowSession ||
+        modelOptionId ||
+        allowRun ||
+        preflightApproved !== undefined)
+    )
+      throw new RpcError(-32602, "Invalid project-folder trust");
+    if (
+      preflightApproved !== undefined &&
+      (!waiter?.approval.preflightItems?.length ||
+        by !== "user" ||
+        decision !== "allow" ||
+        remember ||
+        rememberDirectRun ||
+        preauthorize ||
+        rememberSecrets.length ||
+        connectorConsent ||
+        allowConversation ||
+        allowTaskWeb ||
+        allowSession ||
+        modelOptionId ||
+        allowRun ||
+        preflightApproved.some(
+          (index) =>
+            !Number.isInteger(index) ||
+            index < 0 ||
+            index >= (waiter.approval.preflightItems?.length ?? 0),
+        ))
+    )
+      throw new RpcError(-32602, "Invalid preflight selection");
     if (autoApproveTask) {
       if (
         !(waiter?.approval ?? this.repo.get(id))?.taskAutoApprove ||
@@ -1312,6 +1649,7 @@ export class ApprovalService {
     )
       throw new RpcError(-32602, "video_approval_changed");
     const storedPause = new ApprovalPausesRepo(this.deps.db).get(id);
+    if (notification && storedPause) throw new RpcError(-32602, "approval_changed");
     if (storedPause && this.pausedResolve) {
       // Persistent/session grants require the new run's current authority, not a stopped waiter.
       if (
@@ -1324,6 +1662,8 @@ export class ApprovalService {
         allowTaskWeb ||
         allowSession ||
         allowRun ||
+        trustProjectFolder ||
+        preflightApproved !== undefined ||
         (by !== "user" && by !== "acp")
       )
         throw new RpcError(-32602, "Paused approval requires a one-time user decision");
@@ -1372,8 +1712,12 @@ export class ApprovalService {
       throw new RpcError(-32602, "Invalid connector consent");
     if (
       allowConversation &&
-      (!waiter?.approval.conversationWebDomain ||
-        !this.webScope(waiter.context) ||
+      (!waiter ||
+        !(
+          this.offersPhone(waiter.approval) ||
+          this.offersCommand(waiter.approval) ||
+          (waiter.approval.conversationWebDomain && this.webScope(waiter.context))
+        ) ||
         (by !== "user" && by !== "acp") ||
         decision !== "allow" ||
         remember ||
@@ -1404,13 +1748,21 @@ export class ApprovalService {
       )
     )
       return { ok: true as const };
-    if (waiter.approval.connectorNetworkSite && by !== "user") return { ok: true as const };
+    if (
+      by !== "user" &&
+      (waiter.approval.connectorNetworkSite ||
+        waiter.approval.preflightItems?.length ||
+        waiter.context.delegatedHumanApproval ||
+        waiter.context.delegatedRecoveryCalls?.has(waiter.approval.toolCallId))
+    )
+      return { ok: true as const };
     waiter.context.signal.throwIfAborted();
     if (preauthorize && (remember || decision !== "allow" || !waiter.approval.canPreauthorize))
       throw new RpcError(-32602, "Invalid routine consent");
     if (Date.now() >= Date.parse(waiter.approval.expiresAt)) {
       waiter.expire();
       if (
+        !notification &&
         !waiter.context.routineRunId &&
         this.pausedResolve &&
         new ApprovalPausesRepo(this.deps.db).get(id)
@@ -1432,7 +1784,7 @@ export class ApprovalService {
       throw new RpcError(-32602, "Approval has expired");
     }
     if (decision === "deny") {
-      waiter.finish("denied");
+      waiter.finish("denied", false, undefined, false, notification ? "notification" : by);
       return { ok: true as const };
     }
     const selection = modelOption && (await waiter.evaluateModel?.(modelOption.id));
@@ -1443,6 +1795,7 @@ export class ApprovalService {
     if (Date.now() >= Date.parse(waiter.approval.expiresAt)) {
       waiter.expire();
       if (
+        !notification &&
         !waiter.context.routineRunId &&
         this.pausedResolve &&
         new ApprovalPausesRepo(this.deps.db).get(id)
@@ -1463,6 +1816,10 @@ export class ApprovalService {
         );
       throw new RpcError(-32602, "Approval has expired");
     }
+    if (notification && !canShowNotificationActions(waiter.approval, result))
+      throw new RpcError(-32602, "approval_changed");
+    if (island && (result.risk === "danger" || result.reason === OUTSIDE_SANDBOX_REASON))
+      throw new RpcError(-32602, "approval_requires_card");
     if (result.decision === "deny") {
       if (modelOption) throw new RpcError(-32602, "video_approval_changed");
       waiter.finish("denied", false, result);
@@ -1471,9 +1828,11 @@ export class ApprovalService {
     if (
       allowConversation &&
       (result.risk !== "normal" ||
-        result.conversationWebDomain !== waiter.approval.conversationWebDomain)
+        result.conversationWebDomain !== waiter.approval.conversationWebDomain ||
+        (this.offersPhone(waiter.approval) && !this.phones.scope(waiter.context, result)) ||
+        (this.offersCommand(waiter.approval) && !this.commands.scope(waiter.context, result)))
     )
-      throw new RpcError(-32602, "Conversation website consent changed");
+      throw new RpcError(-32602, "Conversation consent changed");
     if (
       allowTaskWeb &&
       (!result.taskWebReadAvailable ||
@@ -1509,7 +1868,7 @@ export class ApprovalService {
       rememberDirectRun &&
       (result.decision !== "ask" ||
         result.reason !== OUTSIDE_SANDBOX_REASON ||
-        result.risk !== "danger" ||
+        !result.conversationCommand ||
         result.secretUses?.length)
     )
       throw new RpcError(-32602, "Direct-run consent changed");
@@ -1542,7 +1901,7 @@ export class ApprovalService {
         remember,
         result,
         preauthorize,
-        by,
+        notification ? "notification" : by,
         rememberSecrets,
         connectorConsent,
         undefined,
@@ -1552,6 +1911,8 @@ export class ApprovalService {
         modelOption,
         rememberDirectRun,
         allowRun,
+        trustProjectFolder,
+        preflightApproved,
       );
       selection?.commit();
       if (allowRun) {
@@ -1600,6 +1961,16 @@ export class ApprovalService {
           });
         }
       }
+      const phone =
+        allowConversation && this.offersPhone(waiter.approval)
+          ? this.phones.scope(waiter.context, result)
+          : undefined;
+      if (phone) this.phones.grant(phone);
+      const command =
+        allowConversation && this.offersCommand(waiter.approval)
+          ? this.commands.scope(waiter.context, result)
+          : undefined;
+      if (command) this.commands.grant(command);
       if (allowConversation) {
         const key = this.webScope(waiter.context);
         if (key && result.conversationWebDomain) {
@@ -1635,6 +2006,8 @@ export class ApprovalService {
     return { ok: true as const };
   }
   cancel(runId?: string) {
+    if (runId) this.runCardCounts.delete(runId);
+    else this.runCardCounts.clear();
     for (const waiter of [...this.waiting.values()])
       if (!runId || waiter.lifetimeRunId === runId) waiter.finish("cancelled");
   }
@@ -1697,8 +2070,35 @@ export class ApprovalService {
    * stopped plan whose runs may have ended without settling them.
    */
   cancelRuns(runIds: ReadonlySet<string>) {
+    for (const runId of runIds) this.runCardCounts.delete(runId);
     for (const waiter of [...this.waiting.values()])
       if (runIds.has(waiter.lifetimeRunId) || runIds.has(waiter.context.runId))
         waiter.finish("cancelled");
+  }
+}
+
+const PROJECT_MARKERS = [".git", "package.json", "pyproject.toml", "Cargo.toml", "go.mod"] as const;
+
+/** Detects whether a folder holds common project markers for the repeat-card trust suggestion. */
+function isProjectFolder(dir: string | undefined): boolean {
+  if (!dir) return false;
+  try {
+    for (const marker of PROJECT_MARKERS) {
+      if (existsSync(join(dir, marker))) return true;
+    }
+    const entries = readdirSync(dir);
+    let hasDocs = false;
+    let hasReadme = false;
+    for (const name of entries) {
+      if (name.endsWith(".sln")) return true;
+      const lower = name.toLowerCase();
+      if (lower === "docs") hasDocs = true;
+      if (lower === "readme.md") hasReadme = true;
+      if (hasDocs && hasReadme) return true;
+    }
+    return false;
+  } catch {
+    // Missing or unreadable directories simply do not qualify as project folders.
+    return false;
   }
 }

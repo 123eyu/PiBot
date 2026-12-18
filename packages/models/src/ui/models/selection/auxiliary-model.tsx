@@ -9,7 +9,7 @@ import {
   useRpc,
   useSettings,
 } from "@pibot/renderer-kit";
-import { Combobox } from "@pibot/ui";
+import { Combobox, OneLineText } from "@pibot/ui";
 import { type ComponentProps, useEffect, useRef } from "react";
 import { requirePeer } from "../../setup/operations.ts";
 import type { Task } from "../providers/provider-form.tsx";
@@ -70,12 +70,14 @@ export function AuxiliaryModelSettings({
     });
   };
   return (
-    <SettingsSection title={t("models.auxiliaryModel")}>
+    <SettingsSection>
       <SettingsRow
         icon="star"
         tone="amber"
+        id="settings-auxiliary"
         label={t("models.auxiliaryModel")}
-        note={t("models.auxiliaryNote")}
+        note={<OneLineText>{t("models.auxiliarySummary")}</OneLineText>}
+        info={t("models.auxiliaryNote")}
       >
         <div className={layoutStyles.select}>
           <Combobox

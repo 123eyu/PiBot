@@ -12,6 +12,7 @@ import {
   type DeviceLatency,
   type DeviceView,
   isLegacyPhoneMethod,
+  type PhoneControlStopReason,
   type PhoneDataState,
   phoneCapabilityForMethod,
   RemoteSessionUpdateSchema,
@@ -69,6 +70,13 @@ interface Entry {
   browser?: PhoneBrowser;
   /** What the phone reported in this session; display and phone choice only. */
   phoneData?: PhoneDataState;
+  /** Last observed platform for this paired phone, kept across reconnects for driver listing. */
+  lastPlatform?: "android" | "ios";
+  /** Phone-side accessibility control availability from the phone's capability manifest. */
+  phoneUi?: {
+    availability: "available" | "local_switch_off" | "unsupported";
+    reason?: string;
+  };
   wakeReady?: boolean;
   pushUpdate?: Promise<void>;
   connectingSince?: number;
@@ -146,10 +154,15 @@ function latencyLogFields(value: DeviceLatency | undefined): Record<string, numb
       : {}),
   };
 }
+const AT_COMPUTER_SECONDS = 60;
 export class RemoteConnections {
   readonly runners: RunnerConnections;
   private entries = new Map<string, Entry>();
   private buffers = new Map<string, PhoneEventBuffer>();
+  private phoneControlStopListeners = new Set<
+    (deviceId: string, reason: PhoneControlStopReason) => void
+  >();
+  private phoneControlPauseListeners = new Set<(deviceId: string, paused: boolean) => void>();
   private watchdog?: ReturnType<typeof setInterval>;
   /** Last-24-hour counts for exported diagnostics; phones and runners share it. */
   readonly summary = new LinkSummaryLog();
@@ -163,6 +176,11 @@ export class RemoteConnections {
     private readonly interactive: () => "available" | "quit" = () => "available",
   ) {
     this.runners = new RunnerConnections(r, changed, this.summary);
+  }
+  /** Someone used this computer within the last minute; a host without that signal says no. */
+  private async atComputer(signal: AbortSignal) {
+    const activity = await this.r.ctx.host.memoryDreamActivity?.(signal).catch(() => null);
+    return !!activity && activity.idleSeconds < AT_COMPUTER_SECONDS;
   }
   /** Phone session lifecycle, like the runner-link log: fixed codes and durations only. */
   private log(level: "info" | "warn", event: string, fields: Record<string, string | number> = {}) {
@@ -244,6 +262,27 @@ export class RemoteConnections {
   phoneData(id: string) {
     const e = this.entries.get(id);
     return e?.online ? e.phoneData : undefined;
+  }
+  phonePlatform(id: string) {
+    const e = this.entries.get(id);
+    return (e?.online ? e.phoneData?.platform : undefined) ?? e?.lastPlatform;
+  }
+  phoneUi(id: string) {
+    const e = this.entries.get(id);
+    return e?.online ? e.phoneUi : undefined;
+  }
+  onPhoneControlStopped(listener: (deviceId: string, reason: PhoneControlStopReason) => void) {
+    this.phoneControlStopListeners.add(listener);
+    return () => {
+      this.phoneControlStopListeners.delete(listener);
+    };
+  }
+  /** The person is using a phone a Bot was operating (true), or let the Bot go on (false). */
+  onPhoneControlPaused(listener: (deviceId: string, paused: boolean) => void) {
+    this.phoneControlPauseListeners.add(listener);
+    return () => {
+      this.phoneControlPauseListeners.delete(listener);
+    };
   }
   /** Phones a Bot can reach now (online, with a session), in pairing order. */
   phones() {
@@ -531,7 +570,11 @@ export class RemoteConnections {
                     method: Parameters<RemoteOfflineService["handle"]>[1],
                     input: unknown,
                     requestSignal: AbortSignal,
-                    flags: { extendedThinking: boolean; phoneFallback: boolean },
+                    flags: {
+                      extendedThinking: boolean;
+                      phoneFallback: boolean;
+                      judgmentFallback?: boolean;
+                    },
                   ) =>
                     (this.offline as RemoteOfflineService).handle(
                       id,
@@ -549,9 +592,29 @@ export class RemoteConnections {
             phoneCapabilitySignal: () => admission.signal,
             phoneCapabilityAllowed: (method) =>
               !retired &&
-              (modern
-                ? accepted === revision && enabled.includes(phoneCapabilityForMethod(method))
-                : isLegacyPhoneMethod(method)),
+              (method.startsWith("phoneControl.")
+                ? true
+                : modern
+                  ? accepted === revision && enabled.includes(phoneCapabilityForMethod(method))
+                  : isLegacyPhoneMethod(method)),
+            atComputer: (signal) => this.atComputer(signal),
+            phoneControlPaused: (paused) => {
+              for (const listener of [...this.phoneControlPauseListeners])
+                try {
+                  listener(id, paused);
+                } catch {
+                  this.log("warn", "phone_control_pause_listener_failed");
+                }
+            },
+            phoneControlStopped: (reason) => {
+              // Every listener hears the stop even when another one fails.
+              for (const listener of [...this.phoneControlStopListeners])
+                try {
+                  listener(id, reason);
+                } catch {
+                  this.log("warn", "phone_control_stop_listener_failed");
+                }
+            },
             phoneData: (state) => {
               signal.throwIfAborted();
               if (!state.manifest && state.acceptedRevision === undefined && revision === 0)
@@ -565,6 +628,13 @@ export class RemoteConnections {
                   state.manifest.platform !== state.platform
                 )
                   throw new RpcError(RpcErrorCodes.invalidParams, "phone_manifest_invalid");
+                const ui = state.manifest.capabilities.find((cap) => cap.id === "phone.ui");
+                entry.phoneUi = ui
+                  ? {
+                      availability: ui.availability,
+                      ...(ui.reason ? { reason: ui.reason } : {}),
+                    }
+                  : undefined;
                 registry.receive(id, state.manifest);
                 unsubscribe?.();
                 unsubscribe = registry.subscribe(id, sendEnabled);
@@ -575,12 +645,14 @@ export class RemoteConnections {
                 entry.wakeReady = true;
               }
               if (!modern && state.acceptedRevision === undefined) entry.wakeReady = true;
-              if (state.acceptedRevision === undefined)
+              if (state.acceptedRevision === undefined) {
+                entry.lastPlatform = state.platform;
                 entry.phoneData = {
                   platform: state.platform,
                   media: state.media,
                   smsCode: state.smsCode,
                 };
+              }
               this.r.changed();
               return {
                 ok: true as const,
@@ -677,6 +749,8 @@ export class RemoteConnections {
               : withWake(transportReason(transport), this.lastWake, now);
           const planned = plannedEnd(cause.reason);
           if (!planned) entry.droppedAt = now;
+          // The reopened phone app is already waiting for the answer to its handshake.
+          if (transport === "peer_restarted") immediate = true;
           this.summary.record("phone", "ended", summaryKey(cause));
           this.log(planned ? "info" : "warn", "closed", {
             reason: cause.reason,
@@ -750,6 +824,7 @@ export class RemoteConnections {
       entry.browser = undefined;
       entry.session = undefined;
       entry.phoneData = undefined;
+      entry.phoneUi = undefined;
       entry.pathKind = undefined;
       entry.pathIpv6 = undefined;
       entry.latency = undefined;
@@ -928,6 +1003,14 @@ export class RemoteConnections {
       entry.retryWake = undefined;
       wake.abort();
     }
+  }
+  /** Probes a paired phone's active path after an RPC timeout to detect silent drops faster. */
+  probePhone(id: string, timeoutMs = 3_000) {
+    const entry = this.entries.get(id);
+    if (!entry?.session?.probe || entry.draining || entry.controller.signal.aborted) return;
+    void entry.session.probe(timeoutMs).catch(() => {
+      /* Probe failures retire the dead path inside the transport layer. */
+    });
   }
   /**
    * Host wake or network change: recovers both paired phones and paired runners by probing live

@@ -46,6 +46,8 @@ const logLabel: Record<PhoneDataLogEntry["category"], MobileKey> = {
   sms_code: "phoneDataLogSms",
   calls: "phoneDataLogCalls",
   notifications: "phoneDataLogNotifications",
+  phone_control: "phoneControlLog",
+  phone_shortcut: "phoneShortcutLog",
 };
 
 /** Per computer, what its Bots may read from this phone, and what they did read. */

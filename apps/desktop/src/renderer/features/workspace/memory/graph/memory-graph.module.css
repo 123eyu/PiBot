@@ -17,14 +17,14 @@
 .toolbar button {
   height: 30px;
   padding-inline: 10px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .toolbar button[aria-pressed="false"] {
   opacity: 0.55;
 }
 .scope {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .scope select {
   max-width: 160px;
@@ -92,7 +92,7 @@
 .node text {
   fill: var(--text);
   text-anchor: middle;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .communityLabel {
   fill: var(--text2);
@@ -172,7 +172,7 @@
   color: var(--text);
   box-shadow: var(--shadow);
   overflow-wrap: anywhere;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .detailHeader {
   display: flex;
@@ -185,7 +185,7 @@
   display: flex;
   align-items: baseline;
   gap: 7px;
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
 }
 .detailHeader h2 span {
   align-self: flex-start;
@@ -245,6 +245,6 @@
 }
 .footnote {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   margin: 0;
 }

@@ -1,12 +1,13 @@
 import type { TranslationKey } from "@pibot/i18n";
 import { RpcError } from "@pibot/protocol";
 import { useAction, useNavigation, useRpc, useT } from "@pibot/renderer-kit";
-import { useState } from "react";
-import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
+import { useMemo, useState } from "react";
+import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useTopicReference } from "../../../app/topic-reference.tsx";
 import styles from "../chat.module.css";
 import { ExternalImage } from "./ExternalImage.tsx";
+import { CodeBlock, MessageTable } from "./MarkdownBlocks.tsx";
 import { remarkCjkStrong } from "./markdown-cjk-strong.ts";
 import { remarkMentions } from "./markdown-mentions.tsx";
 
@@ -81,6 +82,34 @@ function referenceUrl(url: string) {
   return obsidianReference(url)?.href ?? defaultUrlTransform(url);
 }
 
+/**
+ * React tells elements apart by these functions. Written inside the component they were new ones on
+ * every render, so each refresh of a reply rebuilt its tables, code blocks and pictures: the line
+ * under a wide table vanished and came back (moving the whole chat each time), a table lost its
+ * sideways position and an expanded code block closed again.
+ */
+const blockComponents: Components = {
+  pre: ({ children, node }) => {
+    const code = node?.children[0];
+    const classNames = code?.type === "element" ? code.properties.className : undefined;
+    const language = Array.isArray(classNames)
+      ? classNames
+          .find((name): name is string => typeof name === "string" && name.startsWith("language-"))
+          ?.slice(9, 49)
+      : undefined;
+    const text =
+      code?.type === "element"
+        ? code.children.flatMap((child) => (child.type === "text" ? [child.value] : [])).join("")
+        : "";
+    return (
+      <CodeBlock language={language} text={text}>
+        {children}
+      </CodeBlock>
+    );
+  },
+  table: ({ children }) => <MessageTable>{children}</MessageTable>,
+};
+
 export function Markdown({
   text,
   mentionNames,
@@ -95,6 +124,66 @@ export function Markdown({
   settled?: boolean;
 }) {
   const t = useT();
+  const components = useMemo<Components>(
+    () => ({
+      ...blockComponents,
+      a: ({ href, children, node, ...props }) => {
+        // Generated footnote anchors stay in this message and keep their localized ARIA labels.
+        if (
+          href?.startsWith("#") &&
+          node &&
+          (Object.hasOwn(node.properties, "dataFootnoteRef") ||
+            Object.hasOwn(node.properties, "dataFootnoteBackref"))
+        ) {
+          return (
+            <a {...props} href={href}>
+              {children}
+            </a>
+          );
+        }
+        const topic = topicReference(href);
+        if (topic) return <TopicReference target={topic}>{children}</TopicReference>;
+        // A note link only works once the reply is stored and settled: the brain proves the
+        // reference against that message, so a streaming or identity-less message has no button.
+        const note = settled && messageId ? obsidianReference(href) : undefined;
+        if (note && messageId)
+          return (
+            <NoteReference href={note.href} messageId={messageId}>
+              {children}
+            </NoteReference>
+          );
+        const url = externalUrl(href);
+        return url ? (
+          <a
+            href={url}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(event) => {
+              event.preventDefault();
+              // main validates http(s) and opens the system browser; renderer gets no host capability.
+              window.open(url, "_blank", "noopener,noreferrer");
+            }}
+          >
+            {children}
+          </a>
+        ) : (
+          <span>{children}</span>
+        );
+      },
+      // Remote Markdown must not initiate background image requests to arbitrary hosts.
+      img: ({ alt, src }) => (
+        <ExternalImage
+          key={String(src)}
+          src={typeof src === "string" ? src : undefined}
+          alt={alt}
+          botId={botId}
+          messageId={messageId}
+          settled={settled}
+        />
+      ),
+    }),
+    [botId, messageId, settled],
+  );
   return (
     <ReactMarkdown
       remarkPlugins={
@@ -111,62 +200,7 @@ export function Markdown({
       }}
       skipHtml
       urlTransform={referenceUrl}
-      components={{
-        a: ({ href, children, node, ...props }) => {
-          // Generated footnote anchors stay in this message and keep their localized ARIA labels.
-          if (
-            href?.startsWith("#") &&
-            node &&
-            (Object.hasOwn(node.properties, "dataFootnoteRef") ||
-              Object.hasOwn(node.properties, "dataFootnoteBackref"))
-          ) {
-            return (
-              <a {...props} href={href}>
-                {children}
-              </a>
-            );
-          }
-          const topic = topicReference(href);
-          if (topic) return <TopicReference target={topic}>{children}</TopicReference>;
-          // A note link only works once the reply is stored and settled: the brain proves the
-          // reference against that message, so a streaming or identity-less message has no button.
-          const note = settled && messageId ? obsidianReference(href) : undefined;
-          if (note && messageId)
-            return (
-              <NoteReference href={note.href} messageId={messageId}>
-                {children}
-              </NoteReference>
-            );
-          const url = externalUrl(href);
-          return url ? (
-            <a
-              href={url}
-              target="_blank"
-              rel="noreferrer"
-              onClick={(event) => {
-                event.preventDefault();
-                // main validates http(s) and opens the system browser; renderer gets no host capability.
-                window.open(url, "_blank", "noopener,noreferrer");
-              }}
-            >
-              {children}
-            </a>
-          ) : (
-            <span>{children}</span>
-          );
-        },
-        // Remote Markdown must not initiate background image requests to arbitrary hosts.
-        img: ({ alt, src }) => (
-          <ExternalImage
-            key={String(src)}
-            src={typeof src === "string" ? src : undefined}
-            alt={alt}
-            botId={botId}
-            messageId={messageId}
-            settled={settled}
-          />
-        ),
-      }}
+      components={components}
     >
       {text}
     </ReactMarkdown>

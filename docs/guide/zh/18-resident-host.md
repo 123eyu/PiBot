@@ -5,14 +5,30 @@
 | 部分 | 运行位置 | 负责什么 |
 |---|---|---|
 | 大脑 | NAS、树莓派或 Linux 服务器 | Bot、模型与密钥、聊天、群、例行任务、审批和数据 |
-| 执行端 Runner | 可选的另一台电脑 | 在它自己的工作文件夹完成经过授权的任务，见[执行端](10-runners.md) |
+| 工作位置 | 可选的另一台电脑或服务器 | 在它自己的工作文件夹完成经过授权的任务，见[工作位置](10-runners.md) |
 | 手机 | Pi Bot App | 聊天、首次设置模型、审批和管理主机 |
 
-执行端不是大脑：服务器上只安装 Runner 并不会建立一个 Bot 团队。常驻大脑也能在本机执行获准的任务。无需开着桌面 App，也不需要公网网页管理端口。
+工作位置不是大脑：服务器上只安装 Pi Bot Runner，不会得到一组 Bot。常驻大脑也能在本机执行获准的任务。无需开着桌面 App，也不需要公网网页管理端口。
+
+## 一条命令部署（Docker）
+
+在 64 位 Linux Docker 主机上，将 `PIBOT_IMAGE` 设为用此版本构建的镜像。镜像发布后，也可以直接使用默认标签。
+
+```sh
+docker run -d --name pibot-brain --init --restart unless-stopped --stop-timeout 120 \
+  --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+  --security-opt systempaths=unconfined --security-opt no-new-privileges --cap-drop ALL \
+  -v brain-data:/data -v brain-secret:/run/secrets/pibot \
+  "${PIBOT_IMAGE:-ghcr.io/pibotspace/pibot:latest}"
+```
+
+也可以使用[大脑 Compose 文件](../../../docker/resident/docker-compose.yml)并运行 `docker compose up -d`。两种方式都无需启用特权模式。`systempaths=unconfined` 让 bubblewrap 在自己的沙箱里挂载新的 `/proc`。如果内核或容器配置仍然阻止命令隔离，启动会停止并给出处理提示。容器内的数据目录是 `/data`。如果绑定宿主机目录，请使用归 UID/GID 10001 所有且权限为 0700 的私有目录。
+
+请在私密终端查看 `docker logs -f pibot-brain` 并扫描配对码。首次初始化成功时，Pi Bot 会显示一次自动生成的加密口令，并将其保存在单独的口令卷里。请立即将口令存入密码管理器，并妥善保管日志。重建容器时请保留两个卷。显式指定的现有口令或口令文件仍优先使用。
 
 ## 在 Linux 与树莓派上安装
 
-需要出站网络、64 位 x86 或 ARM Linux 服务器/NAS，以及持久化存储。树莓派请使用 64 位系统（推荐至少 4 GB 内存），数据放 SSD，不放 SD 卡。Docker 镜像计划在之后的版本提供，目前请按下面的步骤安装。
+需要出站网络、64 位 x86 或 ARM Linux 服务器/NAS，以及持久化存储。树莓派请使用 64 位系统（推荐至少 4 GB 内存），数据放 SSD，不放 SD 卡。
 
 从 [GitHub Releases](https://github.com/pibotspace/PiBot/releases) 下载与 `uname -m` 对应的常驻 Linux 压缩包（`x86_64` 对应 x64，`aarch64` 对应 arm64），使用支持 glibc 的 64 位 Linux 和较新的内核。包自带 Node 和运行依赖，无需另行安装 Node。
 
@@ -33,7 +49,8 @@ mkdir -m 700 -p "$HOME/.local/share/pibot-brain"
 1. 手机打开 Pi Bot，选「连接你的电脑」，扫描终端中的二维码，也可输入配对码。若两端显示确认码，请核对一致。
 2. 配对后进入「设置这台主机」，选择模型服务商、输入 API Key、测试连接、选择默认模型。密钥保存在主机上，详见[模型与密钥](09-models-and-keys.md)。
 3. 如果你更习惯终端，在大脑运行时执行 `pibot brain setup --data <你的数据目录> --lang zh`。交互式向导复用手机设置的主机操作，输入 Key 不回显，可测试连接并选择默认模型，最后打印配对二维码和配对码。非交互终端只会提示从手机设置。
-4. 后续可在手机管理设备、模型设置和审批。配对码及含配对码的日志不要分享。可在运行主机上用 `pibot brain pair` 生成新码、`pibot brain devices` 列出设备、`pibot brain revoke <ID 或名称>` 撤销设备；指定相同的数据目录。
+4. 后续可在手机管理设备、模型设置和审批，也可在「设备 › 这台主机 › 添加工作位置」确认后生成一次性工作位置配对码。配对码及含配对码的日志不要分享。可在运行主机上用 `pibot brain pair` 生成手机配对码、`pibot brain pair --runner` 生成工作位置配对码、`pibot brain devices` 列出设备、`pibot brain revoke <ID 或名称>` 撤销设备；指定相同的数据目录。
+5. 查看运行状态：`pibot brain status --json` 检查就绪状态（已配置模型且配对可用时 `ready: true`，退出码为 0）；`pibot brain status --json --live` 检查存活状态（只要大脑正常响应控制套接字即退出码 0，Docker `HEALTHCHECK` 使用该模式，因此首次启动尚未配置模型时容器仍保持健康）。
 
 ## 命令隔离、网络与能力差异
 
@@ -41,7 +58,7 @@ Linux 通过 bubblewrap 隔离命令，Pi Bot 同时按自身的命令权限策�
 
 大脑只需要出站网络，不需要路由器端口转发；手机通过正常的远程连接访问它（能直连就直连，必要时经中继）。
 
-常驻主机上的 Bot 浏览器以无界面方式运行：首次使用时优先用主机上已安装的 Chromium；没有时会先在手机上征得你同意，再下载固定版本并校验 SHA-256 的 Chromium。常驻主机不支持操作电脑、桌面通知、剪贴板及桌面专属界面能力；需要这些能力时请使用另一台支持相关能力的电脑，Runner 不会把 NAS 本身变成桌面电脑。
+常驻主机上的 Bot 浏览器以无界面方式运行：首次使用时优先用主机上已安装的 Chromium；没有时会先在手机上征得你同意，再下载固定版本并校验 SHA-256 的 Chromium。常驻主机不支持操作电脑、桌面通知、剪贴板及桌面专属界面能力；需要这些能力时请使用另一台支持相关能力的电脑，添加工作位置不会把 NAS 本身变成桌面电脑。
 
 ## 外部 Agent
 

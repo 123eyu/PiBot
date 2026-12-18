@@ -11,6 +11,7 @@ export class GroupConversation {
   more: GroupSession["more"];
   append: GroupSession["append"];
   confirmAppend: GroupSession["confirmAppend"];
+  clearRequestError: GroupSession["clearRequestError"];
   send: GroupSession["send"];
   constructor(
     readonly peer: ChatPeer,
@@ -25,6 +26,7 @@ export class GroupConversation {
     this.more = session.more.bind(session);
     this.append = session.append.bind(session);
     this.confirmAppend = session.confirmAppend.bind(session);
+    this.clearRequestError = session.clearRequestError.bind(session);
     this.send = session.send.bind(session);
   }
 }

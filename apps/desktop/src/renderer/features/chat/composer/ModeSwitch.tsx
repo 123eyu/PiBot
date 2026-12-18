@@ -1,8 +1,8 @@
 import type { ExecutionMode } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
-import { SegmentedControl } from "@pibot/ui";
 import { useExecution } from "../../execution/workspace.tsx";
 import styles from "../chat.module.css";
+import { ComposerChoice } from "./ComposerChoice.tsx";
 
 export interface ModeSources {
   draftMode?: ExecutionMode;
@@ -12,9 +12,8 @@ export interface ModeSources {
 }
 
 /**
- * Maintainers 2026-11-13: 执行 / 只规划 sits above the composer as a segmented switch instead of inside
- * the send-options menu. Same sources as before: the group's shared mode, the new-topic draft,
- * or each topic's own setting (a group without a shared mode lists its topics by name).
+ * A group without a shared mode lists its topics by name. Draft and topic mode keep their
+ * separate owners so composing a new topic does not update the previous one.
  */
 export function ModeSwitch({ draftMode, onDraftMode, botId, modeControl }: ModeSources) {
   const t = useT(),
@@ -46,18 +45,22 @@ export function ModeSwitch({ draftMode, onDraftMode, botId, modeControl }: ModeS
           {entries.length > 1 && entry.name && (
             <span className={styles.modeName}>{entry.name}</span>
           )}
-          <SegmentedControl<ExecutionMode>
+          <ComposerChoice
             label={entry.name || t("agentWork.messageMode")}
+            selectedLabel={t(`execution.${entry.mode ?? "execute"}`)}
+            icon={entry.mode === "plan" ? "audit" : "check"}
             value={entry.mode ?? "execute"}
             disabled={!entry.ready}
             options={(["execute", "plan"] as const).map((mode) => ({
               value: mode,
               label: t(`execution.${mode}`),
-              title: t(
+              detail: t(
                 mode === "plan" ? "agentWork.planDescription" : "agentWork.executeDescription",
               ),
             }))}
-            onValueChange={(mode) => change(entry.botId, mode)}
+            choose={(mode) => {
+              if (mode === "execute" || mode === "plan") change(entry.botId, mode);
+            }}
           />
         </div>
       ))}

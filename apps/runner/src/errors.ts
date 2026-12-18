@@ -28,8 +28,8 @@ export function runnerFailure(error: unknown): RunnerFailure {
     return {
       code: "unsafe_sandbox_environment",
       variables: error.variables,
-      messageZh: `执行端拒绝启动：${reasons.map(({ zh }) => zh).join("；")}。请从启动终端或服务的环境配置中移除 ${names}，再启动执行端。`,
-      messageEn: `Runner refused to start: ${reasons.map(({ en }) => en).join("; ")}. Remove ${names} from the launching shell or service environment, then start the runner again.`,
+      messageZh: `工作位置程序拒绝启动：${reasons.map(({ zh }) => zh).join("；")}。请从启动终端或服务的环境配置中移除 ${names}，再重新启动。`,
+      messageEn: `Pi Bot Runner refused to start: ${reasons.map(({ en }) => en).join("; ")}. Remove ${names} from the launching shell or service environment, then start it again.`,
     };
   }
   if (error instanceof Error && isRunnerMessageCode(error.message)) return message(error.message);

@@ -2,10 +2,12 @@
 export const SETTINGS_SECTIONS = [
   "general",
   "models",
+  "judgment",
   "permissions",
   "computer",
+  "browser",
   "routines",
   "remote",
-  "browser",
+  "dataNetwork",
 ] as const;
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number];

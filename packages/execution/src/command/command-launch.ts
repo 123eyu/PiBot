@@ -58,6 +58,7 @@ async function isolatedBackground(s: Startup) {
       denyWriteRoots: [...denied, ...aliases],
       readonlyReferences: input.rootIdentities?.some((root) => root.role === "readonly"),
       readRoots: input.rootIdentities?.map((root) => root.canonicalPath),
+      personal: { grants: input.readGrants, pathEntries: input.pathEntries },
     },
   );
   s.state.stage = "dispatch";
@@ -83,6 +84,9 @@ async function isolatedBackground(s: Startup) {
           config,
           allowAll: input.network.allowAll,
           privateNetworkHosts: input.privateNetworkHosts ?? [],
+          ...(input.silentDenyDomains?.length
+            ? { silentDenyDomains: [...input.silentDenyDomains] }
+            : {}),
           command: tempCommand(input.command, r.temp),
           commandId: randomUUID(),
           cwd: r.cwd,

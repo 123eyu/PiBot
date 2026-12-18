@@ -11,6 +11,7 @@ import {
   AcpMethods,
   FileDialogFilterSchema,
 } from "../execution/independent-background.ts";
+import { WslIsolationEvents, WslIsolationMethods } from "../execution/wsl-isolation.ts";
 import { SkillDropPathsSchema } from "../skills/skill-drop.ts";
 import {
   AbsolutePathSchema,
@@ -47,6 +48,8 @@ import {
   ChatRecoveryMethods,
   ChatRouteFields,
   ChatTargetSchema,
+  CommandConsentEvents,
+  CommandConsentMethods,
   ConnectorImportHostMethods,
   ContinuationEvents,
   ContinuationMethods,
@@ -100,6 +103,8 @@ import {
   PermissionEvents,
   PermissionMethods,
   PersonalTodoMethods,
+  PhoneConsentEvents,
+  PhoneConsentMethods,
   PreviewMethods,
   ReviewExecutionMethods,
   RunEventMethods,
@@ -152,6 +157,7 @@ export const KernelEvents = {
   ...ApprovalEvents,
   ...ToolCallEvents,
   ...PermissionEvents,
+  ...WslIsolationEvents,
   ...RuntimeEvents,
   ...ChatEvents,
   ...BotEvents,
@@ -164,6 +170,8 @@ export const KernelEvents = {
   ...ChatNoticeEvents,
   ...BackgroundCommandEvents,
   ...YoloEvents,
+  ...PhoneConsentEvents,
+  ...CommandConsentEvents,
   ...AutoCheckEvents,
   ...BotHooksEvents,
   "ui.navigate": UiNavigationSchema,
@@ -230,6 +238,7 @@ export const KernelEventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("chat.tool"),
   eventSchema("chat.activity"),
   eventSchema("permissions.changed"),
+  eventSchema("permissions.wslIsolation.changed"),
   eventSchema("chat.delta"),
   eventSchema("chat.compaction"),
   eventSchema("chat.status"),
@@ -262,6 +271,8 @@ export const KernelEventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("chat.dependencyNotice"),
   eventSchema("backgroundCommands.changed"),
   eventSchema("conversations.yolo.changed"),
+  eventSchema("conversations.phones.changed"),
+  eventSchema("conversations.commands.changed"),
   eventSchema("autoCheck.changed"),
 ]);
 
@@ -298,6 +309,7 @@ export const KernelMethods = {
   ...RunsRetryMethods,
   ...RunsResumeMethods,
   ...RunReceiptMethods,
+  ...WslIsolationMethods,
   ...RunRetentionMethods,
   ...RuntimeMethods,
   ...BotMethods,
@@ -317,6 +329,8 @@ export const KernelMethods = {
   ...ChatNoticeMethods,
   ...BackgroundCommandMethods,
   ...YoloMethods,
+  ...PhoneConsentMethods,
+  ...CommandConsentMethods,
   ...AutoCheckMethods,
   ...BotHooksMethods,
   ...AppProfileMethods,
@@ -334,6 +348,10 @@ export const KernelMethods = {
    * The user pressed retry on a keychain error: the next secret access asks the system again
    * instead of waiting out the background back-off (which stays for automatic access).
    */
+  "app.secretStorageStatus": {
+    params: noParams,
+    result: z.strictObject({ available: z.boolean() }),
+  },
   "app.retryKeychain": { params: noParams, result: z.null() },
   "app.storageInfo": {
     params: noParams,
@@ -543,6 +561,8 @@ export const KernelHostMethods = {
       conversationId: IdSchema.optional(),
       messageId: IdSchema.optional(),
       routineRunId: IdSchema.optional(),
+      approvalId: IdSchema.optional(),
+      answerable: z.literal(true).optional(),
     }),
     result: z.strictObject({
       shown: z.boolean(),

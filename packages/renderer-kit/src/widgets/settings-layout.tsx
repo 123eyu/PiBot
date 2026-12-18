@@ -1,4 +1,4 @@
-import { Icon, type IconName, IconTile, type Tone as TileTone } from "@pibot/ui";
+import { Icon, type IconName, IconTile, OneLineText, type Tone as TileTone } from "@pibot/ui";
 import { type MouseEvent, type ReactNode, useId, useState } from "react";
 import { useT } from "../settings/context.ts";
 import styles from "./settings-layout.module.css";
@@ -21,7 +21,7 @@ export function SettingsSection({
   bare = false,
 }: {
   id?: string;
-  title: string;
+  title?: string;
   /** Right side of the section title (a search box, an add button). */
   action?: ReactNode;
   children: ReactNode;
@@ -30,17 +30,25 @@ export function SettingsSection({
 }) {
   const id = useId();
   return (
-    <section id={sectionId} className={styles.section} aria-labelledby={id}>
-      <div className={styles.title}>
-        <h2 id={id}>{title}</h2>
-        {action}
-      </div>
+    <section
+      id={sectionId}
+      tabIndex={sectionId ? -1 : undefined}
+      className={styles.section}
+      aria-labelledby={title ? id : undefined}
+    >
+      {(title || action) && (
+        <div className={styles.title}>
+          {title && <h2 id={id}>{title}</h2>}
+          {action}
+        </div>
+      )}
       {bare ? children : <div className={styles.card}>{children}</div>}
     </section>
   );
 }
 
 export function SettingsRow({
+  id,
   label,
   note,
   children,
@@ -50,6 +58,7 @@ export function SettingsRow({
   tone,
   info,
 }: {
+  id?: string;
   label: ReactNode;
   note?: ReactNode;
   children?: ReactNode;
@@ -67,12 +76,17 @@ export function SettingsRow({
   const [open, setOpen] = useState(false);
   const infoId = useId();
   return (
-    <div className={styles.row} data-stacked={stacked || undefined}>
+    <div
+      id={id}
+      tabIndex={id ? -1 : undefined}
+      className={styles.row}
+      data-stacked={stacked || undefined}
+    >
       {icon && <IconTile icon={icon} tone={tone ?? "blue"} size="lg" className={styles.rowIcon} />}
       {dot && <i className={styles.dot} data-tone={dot} aria-hidden="true" />}
       <div className={styles.text}>
         <strong>
-          {label}
+          {typeof label === "string" ? <OneLineText>{label}</OneLineText> : label}
           {info && (
             <button
               type="button"
@@ -103,6 +117,7 @@ export function SettingsRow({
 
 /** A row that opens a second-level page (SSH hosts, saved accounts, a device). */
 export function SettingsLinkRow({
+  id,
   label,
   note,
   icon,
@@ -111,6 +126,7 @@ export function SettingsLinkRow({
   onClick,
   disabled,
 }: {
+  id?: string;
   label: ReactNode;
   note?: ReactNode;
   icon?: IconName;
@@ -122,6 +138,7 @@ export function SettingsLinkRow({
 }) {
   return (
     <button
+      id={id}
       type="button"
       className={`${styles.row} ${styles.linkRow}`}
       disabled={disabled}
@@ -129,7 +146,7 @@ export function SettingsLinkRow({
     >
       {icon && <IconTile icon={icon} tone={tone ?? "blue"} size="lg" className={styles.rowIcon} />}
       <span className={styles.text}>
-        <strong>{label}</strong>
+        <strong>{typeof label === "string" ? <OneLineText>{label}</OneLineText> : label}</strong>
         {note && <small>{note}</small>}
       </span>
       {trailing}

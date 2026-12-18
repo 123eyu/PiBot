@@ -16,10 +16,10 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   text-align: left;
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .item:hover:not(:disabled) {
   background: var(--hover);

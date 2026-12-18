@@ -9,6 +9,9 @@ import { OFFICIAL_RELAY_URL, PHONE_DATA_PORT, type PhoneDataPort } from "@pibot/
 import { endpointDevices } from "../devices/endpoints.ts";
 import { createLanRemoteLink } from "../lan/link.ts";
 import { createRemoteLink } from "../link/adapter.ts";
+import { registerPhoneControl } from "../phone-control/index.ts";
+import { registerPairedAppPhoneControl } from "../phone-control/paired-app/index.ts";
+import { registerPhoneShortcuts } from "../phone-control/shortcuts.ts";
 import { phoneDataPort } from "../phone-data/port.ts";
 import { phoneDataTools } from "../phone-data/tools.ts";
 import { runnerWorkplaceTools } from "../runners/tools.ts";
@@ -72,7 +75,7 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
           let after: string | undefined;
           do {
             const page = service.list({ after, limit: 100 });
-            devices.push(...page.items.filter((d) => !d.revokedAt));
+            devices.push(...page.items.filter((d) => !d.revokedAt && !d.workLocation));
             after = page.nextAfter ?? undefined;
           } while (after);
           return devices;
@@ -102,6 +105,36 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
             signal,
           ),
       );
+      const localLocation = (request: {
+        desktopRenderer?: boolean;
+        phone?: unknown;
+        origin?: { origin: string };
+      }) =>
+        service.r.hostKind === "desktop" &&
+        request.desktopRenderer &&
+        !request.phone &&
+        request.origin?.origin === "desktop";
+      const locationRefused = { ok: false, reason: "local_only" } as const;
+      ctx.rpc.handle("remote.locations.discover", async (_, request) =>
+        localLocation(request) ? service.locations.discover(request.signal) : { ssh: [], wsl: [] },
+      );
+      ctx.rpc.handle("remote.locations.add", ({ kind, address, requestId }, request) =>
+        localLocation(request)
+          ? service.locations.add({ kind, address }, request.signal, (stage) => {
+              ctx.peer.emit("remote.locations.progress", { requestId, stage });
+            })
+          : locationRefused,
+      );
+      ctx.rpc.handle("remote.locations.trust", ({ address, fingerprint }, request) =>
+        localLocation(request)
+          ? service.locations.trust(address, fingerprint, request.signal)
+          : locationRefused,
+      );
+      ctx.rpc.handle("remote.locations.act", ({ id, action, removeFiles }, request) =>
+        localLocation(request)
+          ? service.locations.act(id, action, removeFiles === true, request.signal)
+          : locationRefused,
+      );
       ctx.rpc.handle("remote.status", async () => service.state());
       ctx.rpc.handle("devices.pairStart", (params) =>
         service.pairStart(params && "kind" in params ? params.kind : undefined),
@@ -119,6 +152,7 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
       ctx.rpc.handle("devices.rename", ({ id, name }) => service.rename(id, name));
       ctx.rpc.handle("devices.revoke", ({ id, removeAnyway }) => service.revoke(id, removeAnyway));
       // Which models and Bots each phone may use while the computer is unreachable.
+      ctx.rpc.handle("remote.offline.judgmentShares", () => service.offline.judgmentShares());
       ctx.rpc.handle("remote.offline.get", ({ deviceId }) => service.offline.view(deviceId));
       ctx.rpc.handle("remote.offline.set", (params) =>
         service.offline.set(params.deviceId, params),
@@ -130,6 +164,9 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
       const phoneData = phoneDataPort(service.connections);
       ctx.ports.provide<PhoneDataPort>(PHONE_DATA_PORT, phoneData);
       phoneDataTools(ctx, phoneData);
+      const phoneControl = registerPhoneControl(ctx);
+      const pairedAppControl = registerPairedAppPhoneControl(ctx, service);
+      registerPhoneShortcuts(ctx, service);
       runnerWorkplaceTools(ctx, service);
       // Device identity/session updates are installed only on the authenticated phone gateway.
       ctx.sleep.participate({
@@ -137,7 +174,19 @@ export function remoteCapability(options: RemoteOptions = {}): BrainCapability {
         pause: (signal) => service.pause(signal),
         resume: () => service.resume(),
       });
-      return { start: () => service.start(), stop: () => service.stop() };
+      let offJudgment: (() => void) | undefined;
+      return {
+        start: () => {
+          offJudgment = service.offline.onJudgmentChanged();
+          return service.start();
+        },
+        stop: async () => {
+          offJudgment?.();
+          await phoneControl.dispose();
+          pairedAppControl.unregister();
+          await service.stop();
+        },
+      };
     },
   };
 }

@@ -29,6 +29,7 @@ export function CustomProviderForm({
   onDirtyChange,
   addModelIds,
   onConnectionChange,
+  onSaved,
 }: {
   provider: Provider;
   testModelId?: string;
@@ -37,6 +38,7 @@ export function CustomProviderForm({
   refresh(): Promise<void>;
   onDirtyChange?(dirty: boolean): void;
   onConnectionChange?(state: ConnectionState): void;
+  onSaved?(providerId: string): void;
 }) {
   const t = useT();
   const { peer } = useRpc();
@@ -47,6 +49,7 @@ export function CustomProviderForm({
     testModelId,
     addModelIds,
     onConnectionChange,
+    onSaved,
   );
   const { form, saved, setField } = editor;
   const preset = customPresets[provider.id];
@@ -199,6 +202,7 @@ export function CustomProviderForm({
             </p>
           )}
           <Button
+            data-settings-save-draft
             type="submit"
             disabled={
               editor.credentialBlocked ||
@@ -530,6 +534,7 @@ export function CustomProviderForm({
           </p>
         )}
         <Button
+          data-settings-save-draft
           type="submit"
           disabled={
             editor.credentialBlocked ||

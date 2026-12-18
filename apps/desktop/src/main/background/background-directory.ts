@@ -12,6 +12,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { sameFile } from "@pibot/execution/file-identity";
+import { claimOwnerGone } from "@pibot/execution/process-identity";
 import { BackgroundDescriptorSchema } from "@pibot/protocol/background";
 import { readDescriptor } from "@pibot/sdk/node";
 import { reserveLoopback } from "./background-loopback.ts";
@@ -91,6 +92,12 @@ export const readBackgroundDescriptor = (
   signal?: AbortSignal,
 ) => readDescriptor(dataDir, windows?.discovery, signal);
 export { readBackgroundDescriptor as readDescriptor };
+/**
+ * When the owner last published its claim. Both recorded processes were already running then, and
+ * reading it after the descriptor can only return a later time, which rules out fewer processes.
+ */
+export const descriptorPublishedAt = async (dataDir: string) =>
+  (await lstat(join(await realpath(dataDir), "background-runtime", "owner.json"))).mtimeMs;
 export async function reserveDescriptor(
   dataDir: string,
   version: string,
@@ -106,7 +113,7 @@ export async function reserveDescriptor(
   const lock = join(directory, "owner.lock");
   const createFile = (path: string, active?: AbortSignal) =>
     windows ? windows.createPrivateFile(directory, path, active) : open(path, "wx", 0o600);
-  // Never remove a previous owner's lock on PID/mtime heuristics, including after a crash.
+  // Never remove a previous owner's lock because of its age alone, including after a crash.
   const claim = async () => {
     try {
       return await createFile(lock, signal);
@@ -135,18 +142,15 @@ export async function reserveDescriptor(
         claimed.token !== previous.token
       )
         throw error;
-      const dead = (pid: number) => {
-        try {
-          process.kill(pid, 0);
-          return false;
-        } catch (failure) {
-          if ((failure as NodeJS.ErrnoException).code === "ESRCH") return true;
-          throw failure;
-        }
-      };
+      const publishedAt = await descriptorPublishedAt(dataDir);
+      const dead = (pid: number) =>
+        claimOwnerGone(pid, publishedAt, { read: windows?.processStart, signal });
       // Only the canonical Electron owner lock plus two confirmed deaths permits recovery.
       // A null child is safe because its PID is persisted before bootstrap can open SQLite.
-      if (!dead(previous.pid) || (previous.utilityPid !== null && !dead(previous.utilityPid)))
+      if (
+        !(await dead(previous.pid)) ||
+        (previous.utilityPid !== null && !(await dead(previous.utilityPid)))
+      )
         throw error;
       const current = await readBackgroundDescriptor(dataDir, windows, signal);
       const currentClaim = await lstat(lock, { bigint: true });

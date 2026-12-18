@@ -31,10 +31,19 @@ import {
   progressDeadline,
   RpcError,
   RpcErrorCodes,
+  SKILL_IMPORT_FILE_MAX_BYTES,
   SKILL_IMPORT_MAX_BYTES,
   SKILL_IMPORT_MAX_FILES,
+  skillPackagePathSafe,
   withProgressDeadline,
 } from "@pibot/plugins-contract/full";
+import {
+  type AssetMcpEntry,
+  assetMcpServer,
+  parseDshMcpPatch,
+  parsePiMcpConfig,
+} from "../store/asset-mcp.ts";
+import { assetPackage, dshPatchFile, packageDocuments } from "./asset-package.ts";
 import { commandConfirmationDialog } from "./command-confirmation.ts";
 import { rejectSymlink } from "./import-error.ts";
 import { importFileChanges } from "./import-file-changes.ts";
@@ -102,7 +111,13 @@ async function rejectLinkedParent(path: string): Promise<never> {
   }
   return rejectSymlink();
 }
-async function readSafe(root: string, path: string, max: number, signal?: AbortSignal) {
+async function readSafe(
+  root: string,
+  path: string,
+  max: number,
+  signal?: AbortSignal,
+  singleLink = false,
+) {
   signal?.throwIfAborted();
   if (!inside(root, path)) failure("path_outside_plugin");
   let ancestor = path;
@@ -115,7 +130,7 @@ async function readSafe(root: string, path: string, max: number, signal?: AbortS
   // cannot import execution, so the comparison stays inline).
   const stat = await lstat(path, { bigint: true });
   if (Number(stat.size) > max) failure("file_too_large");
-  if (!stat.isFile() || stat.isSymbolicLink()) failure();
+  if (!stat.isFile() || stat.isSymbolicLink() || (singleLink && stat.nlink !== 1n)) failure();
   if (!inside(root, await realpath(path))) failure("path_outside_plugin");
   const file = await open(
     path,
@@ -127,7 +142,8 @@ async function readSafe(root: string, path: string, max: number, signal?: AbortS
       !current.isFile() ||
       Number(current.size) > max ||
       current.dev !== stat.dev ||
-      current.ino !== stat.ino
+      current.ino !== stat.ino ||
+      (singleLink && current.nlink !== 1n)
     )
       failure();
     const bytes = await file.readFile({ signal });
@@ -486,11 +502,24 @@ export function createConnectorImportHost(options: {
         failure();
       }
     };
-    let manifest: Record<string, unknown> = {};
+    const packagePath = join(root, "package.json");
+    let asset: ReturnType<typeof assetPackage>;
+    if (entry.kind === "directory" && (await exists(packagePath))) {
+      const bytes = await readSafe(root, packagePath, PLUGIN_CONFIG_MAX_BYTES, requestSignal, true);
+      try {
+        asset = assetPackage(JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/u, "")));
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        // An unrelated package.json is not the source manifest of legacy plug-ins.
+      }
+    }
+    let manifest: Record<string, unknown> = asset
+      ? { name: asset.pkg.name, version: asset.pkg.version, description: asset.pkg.description }
+      : {};
     let manifestPath: string | undefined;
     if (entry.kind === "file" && extname(entry.path).toLowerCase() === ".json")
       manifestPath = entry.path;
-    else {
+    else if (!asset) {
       for (const candidate of [
         join(root, ".codex-plugin", "plugin.json"),
         join(root, ".claude-plugin", "plugin.json"),
@@ -512,15 +541,16 @@ export function createConnectorImportHost(options: {
     // Installed applications use the same card metadata as shipped apps, with only a portable
     // server entry: declarations cannot grant fixed system services or trusted sandbox escapes.
     const applicationPath = join(root, "pibot.json");
-    const applicationSource = (await exists(applicationPath))
-      ? record(
-          JSON.parse(
-            (
-              await readSafe(root, applicationPath, PLUGIN_CONFIG_MAX_BYTES, requestSignal)
-            ).toString("utf8"),
-          ),
-        )
-      : undefined;
+    const applicationSource =
+      !asset && (await exists(applicationPath))
+        ? record(
+            JSON.parse(
+              (
+                await readSafe(root, applicationPath, PLUGIN_CONFIG_MAX_BYTES, requestSignal)
+              ).toString("utf8"),
+            ),
+          )
+        : undefined;
     // Non-builtin plugins may never opt into outsideSandbox: "always" (ADR-0081).
     const rejectsAlways = (node: unknown): boolean => {
       if (!node || typeof node !== "object") return false;
@@ -576,8 +606,13 @@ export function createConnectorImportHost(options: {
       files.set(rel, content);
       if (files.size > MAX_FILES) failure();
     }
-    async function addSkill(path: string, kind: "skill" | "command", fallback: string) {
-      const content = await readSafe(root, path, PLUGIN_CONFIG_MAX_BYTES, requestSignal);
+    async function addSkill(
+      path: string,
+      kind: "skill" | "command",
+      fallback: string,
+      flat = false,
+    ) {
+      const content = await readSafe(root, path, PLUGIN_CONFIG_MAX_BYTES, requestSignal, !!asset);
       const rel = relative(root, path).split(sep).join("/");
       // A suspected credential refuses only this skill. Failing the whole plugin
       // threw away every other skill because one file mentioned something key-shaped.
@@ -591,52 +626,148 @@ export function createConnectorImportHost(options: {
         });
         return;
       }
-      const id = skillId(fallback);
+      let id = skillId(fallback);
+      if (asset && usedSkillIds.has(id)) {
+        const prefix = id.slice(0, 50);
+        let suffix = 2;
+        while (usedSkillIds.has(`${prefix}-${suffix}`)) suffix++;
+        id = `${prefix}-${suffix}`;
+      }
       if (usedSkillIds.has(id)) failure();
       usedSkillIds.add(id);
       const metadata = skillMetadata(content.toString("utf8"), fallback);
-      skills.push({ id, kind, path: rel, ...metadata });
+      const privatePath = asset
+        ? `assets/${id}/${kind === "skill" ? "SKILL.md" : "prompt.md"}`
+        : rel;
+      skills.push({
+        id,
+        kind,
+        path: privatePath,
+        ...metadata,
+        ...(asset?.kind === "pi" && kind === "command" ? { piPrompt: true as const } : {}),
+      });
       components.push({ kind, name: metadata.name, path: rel, status: "import" });
-      if (kind === "skill") await collect(dirname(path));
+      if (kind === "skill" && !asset) await collect(dirname(path));
       else {
-        files.set(relative(root, path), content);
+        const body = flat
+          ? Buffer.from(
+              `---\nname: ${id}\ndescription: ${JSON.stringify(metadata.description || metadata.name)}\n---\n\n${content.toString("utf8")}`,
+            )
+          : content;
+        files.set(join(...privatePath.split("/")), body);
         entries++;
-        bytes += content.byteLength;
+        bytes += body.byteLength;
+        if (asset && kind === "skill" && !flat) await companions(dirname(path), id);
       }
       if (files.size > MAX_FILES || bytes > MAX_BYTES) failure();
     }
 
-    const skillsRoot = join(root, "skills");
-    if (await exists(skillsRoot)) {
-      if ((await lstat(skillsRoot)).isSymbolicLink()) rejectSymlink("skills");
-      for await (const child of await opendir(skillsRoot)) {
-        if (child.isSymbolicLink()) rejectSymlink(join("skills", child.name));
-        if (!child.isDirectory() || isNeverCopied(child.name)) continue;
-        const path = join(skillsRoot, child.name, "SKILL.md");
-        if (await exists(path)) await addSkill(path, "skill", child.name);
-      }
-    }
-    // A package whose SKILL.md sits at its root is one skill. Reading only skills/*/SKILL.md
-    // reported "0 skills" for it, so the import button imported nothing.
-    if (!skills.some((skill) => skill.kind === "skill")) {
-      const rootSkill = join(root, "SKILL.md");
-      if (await exists(rootSkill)) await addSkill(rootSkill, "skill", basename(root));
-    }
-    const commandsRoot = join(root, "commands");
-    if (await exists(commandsRoot)) {
-      if ((await lstat(commandsRoot)).isSymbolicLink()) rejectSymlink("commands");
-      for await (const child of await opendir(commandsRoot)) {
-        if (child.isSymbolicLink()) rejectSymlink(join("commands", child.name));
-        if (child.isFile() && child.name.toLowerCase().endsWith(".md"))
-          await addSkill(
-            join(commandsRoot, child.name),
-            "command",
-            basename(child.name, extname(child.name)),
-          );
+    async function companions(folder: string, id: string, prefix = "") {
+      for await (const child of await opendir(folder)) {
+        requestSignal.throwIfAborted();
+        activity();
+        if (++entries > 100_000) failure("file_too_large");
+        if (isExcluded(child.name, false) || (!prefix && child.name === "SKILL.md")) continue;
+        const local = `${prefix}${child.name}`;
+        if (!skillPackagePathSafe(local)) continue;
+        const path = join(folder, child.name);
+        const stat = await lstat(path);
+        if (stat.isDirectory()) {
+          await companions(path, id, `${local}/`);
+          continue;
+        }
+        const skipped = (reason: ClaudePluginComponent["reason"]) => {
+          if (components.length < 200)
+            components.push({
+              kind: "extension",
+              name: local,
+              path: relative(root, path).split(sep).join("/"),
+              status: "unsupported",
+              reason,
+            });
+        };
+        if (!stat.isFile() || stat.nlink !== 1 || stat.size > SKILL_IMPORT_FILE_MAX_BYTES) {
+          skipped("not-supported");
+          continue;
+        }
+        if (!/\.(?:md|txt)$/iu.test(child.name)) {
+          skipped("asset-code");
+          continue;
+        }
+        const data = await readSafe(root, path, SKILL_IMPORT_FILE_MAX_BYTES, requestSignal, true);
+        let content: string;
+        try {
+          content = new TextDecoder("utf-8", { fatal: true }).decode(data);
+        } catch {
+          skipped("not-supported");
+          continue;
+        }
+        if (content.includes("\0") || content.startsWith("#!")) {
+          skipped("not-supported");
+          continue;
+        }
+        if (looksLikeCredentialValue(content)) {
+          skipped("secret");
+          continue;
+        }
+        files.set(join("assets", id, ...local.split("/")), data);
+        bytes += data.length;
+        if (files.size > MAX_FILES || bytes > MAX_BYTES) failure("file_too_large");
       }
     }
 
-    const mcpServers: Record<string, unknown> = {};
+    if (asset) {
+      try {
+        for (const document of await packageDocuments(root, asset, requestSignal, activity)) {
+          const fallback =
+            document.kind === "skill"
+              ? basename(dirname(document.path))
+              : basename(document.path, extname(document.path));
+          await addSkill(
+            document.path,
+            document.kind === "command" ? "command" : "skill",
+            fallback,
+            document.kind === "flat",
+          );
+        }
+      } catch (error) {
+        if (error instanceof RangeError && error.message === "asset_package_limit")
+          failure("file_too_large");
+        throw error;
+      }
+    } else {
+      const skillsRoot = join(root, "skills");
+      if (await exists(skillsRoot)) {
+        if ((await lstat(skillsRoot)).isSymbolicLink()) rejectSymlink("skills");
+        for await (const child of await opendir(skillsRoot)) {
+          if (child.isSymbolicLink()) rejectSymlink(join("skills", child.name));
+          if (!child.isDirectory() || isNeverCopied(child.name)) continue;
+          const path = join(skillsRoot, child.name, "SKILL.md");
+          if (await exists(path)) await addSkill(path, "skill", child.name);
+        }
+      }
+      // A package whose SKILL.md sits at its root is one skill. Reading only skills/*/SKILL.md
+      // reported "0 skills" for it, so the import button imported nothing.
+      if (!skills.some((skill) => skill.kind === "skill")) {
+        const rootSkill = join(root, "SKILL.md");
+        if (await exists(rootSkill)) await addSkill(rootSkill, "skill", basename(root));
+      }
+      const commandsRoot = join(root, "commands");
+      if (await exists(commandsRoot)) {
+        if ((await lstat(commandsRoot)).isSymbolicLink()) rejectSymlink("commands");
+        for await (const child of await opendir(commandsRoot)) {
+          if (child.isSymbolicLink()) rejectSymlink(join("commands", child.name));
+          if (child.isFile() && child.name.toLowerCase().endsWith(".md"))
+            await addSkill(
+              join(commandsRoot, child.name),
+              "command",
+              basename(child.name, extname(child.name)),
+            );
+        }
+      }
+    }
+
+    const mcpServers: Record<string, unknown> = Object.create(null);
     const mergeMcp = (value: unknown) => {
       const source = record(value);
       for (const [name, server] of Object.entries(source)) {
@@ -645,6 +776,85 @@ export function createConnectorImportHost(options: {
       }
     };
     const mcpPath = join(root, ".mcp.json");
+    if (asset) {
+      const add = (item: AssetMcpEntry) => {
+        const parsed = assetMcpServer(item);
+        const reason =
+          item.unsupported === "executable" || parsed === "executable"
+            ? "asset-code"
+            : "not-supported";
+        if (item.disabled || !parsed || parsed === "executable") {
+          components.push({ kind: "mcp", name: item.name, status: "unsupported", reason });
+        } else {
+          if (Object.hasOwn(mcpServers, item.name)) failure("mcp_duplicate");
+          mcpServers[item.name] = parsed;
+          components.push({ kind: "mcp", name: item.name, status: "import" });
+        }
+      };
+      const piMcp = join(root, "mcp.json");
+      const file =
+        asset.kind === "pi"
+          ? (await exists(piMcp))
+            ? piMcp
+            : mcpPath
+          : dshPatchFile(root, asset.manifest);
+      if (file && (await exists(file))) {
+        const text = (
+          await readSafe(root, file, PLUGIN_CONFIG_MAX_BYTES, requestSignal, true)
+        ).toString("utf8");
+        if (asset.kind === "pi") {
+          try {
+            for (const item of parsePiMcpConfig(JSON.parse(text.replace(/^\uFEFF/u, ""))))
+              add(item);
+          } catch (error) {
+            if (!(error instanceof SyntaxError)) throw error;
+            components.push({
+              kind: "mcp",
+              name: "mcp.json",
+              status: "unsupported",
+              reason: "not-supported",
+            });
+          }
+        } else {
+          const { servers, skippedPlugins } = parseDshMcpPatch(text);
+          for (const item of servers) add(item);
+          if (skippedPlugins)
+            components.push({
+              kind: "extension",
+              name: "Cordis",
+              status: "unsupported",
+              reason: "asset-code",
+            });
+        }
+      }
+      if (asset.kind === "pi") {
+        if (asset.manifest.extensions !== undefined || (await exists(join(root, "extensions"))))
+          components.push({
+            kind: "extension",
+            name: "extensions",
+            status: "unsupported",
+            reason: "asset-code",
+          });
+        if (asset.manifest.themes !== undefined || (await exists(join(root, "themes"))))
+          components.push({
+            kind: "theme",
+            name: "themes",
+            status: "unsupported",
+            reason: "not-supported",
+          });
+      } else if (
+        !components.some(({ kind }) => kind === "extension") &&
+        (asset.manifest.client !== undefined ||
+          asset.pkg.main !== undefined ||
+          asset.pkg.exports !== undefined)
+      )
+        components.push({
+          kind: "extension",
+          name: "Cordis",
+          status: "unsupported",
+          reason: "asset-code",
+        });
+    }
     if (application)
       mcpServers[application.id] = {
         command: "node",
@@ -652,7 +862,7 @@ export function createConnectorImportHost(options: {
         env: application.server.env,
         networkDomains: application.server.networkDomains,
       };
-    const rootMcp = await exists(mcpPath);
+    const rootMcp = !asset && (await exists(mcpPath));
     if (rootMcp && !application) {
       const source = await config(mcpPath);
       mergeMcp(source.mcpServers ?? source);
@@ -736,13 +946,9 @@ export function createConnectorImportHost(options: {
       !Array.isArray(manifest.experimental)
         ? (manifest.experimental as Record<string, unknown>)
         : undefined;
-    for (const {
-      path,
-      kind,
-      reason,
-      manifestFields,
-      experimentalFields,
-    } of unsupportedClaudePluginComponents) {
+    for (const { path, kind, reason, manifestFields, experimentalFields } of asset
+      ? []
+      : unsupportedClaudePluginComponents) {
       if (
         (path !== "pibot.json" || !application) &&
         ((await exists(join(root, path))) ||
@@ -762,14 +968,15 @@ export function createConnectorImportHost(options: {
           status: "unsupported",
           reason: "not-supported",
         });
-    if (!manifestPath && !rootMcp && !skills.length && !components.length)
+    if (!asset && !manifestPath && !rootMcp && !skills.length && !components.length)
       failure("manifest_not_found");
     const bundle = ClaudePluginBundleSchema.parse({
       pibotClaudePlugin: 1,
+      ...(asset ? { assetSource: asset.kind } : {}),
       name: String(manifest.name ?? entry.fallbackName ?? basename(root)),
       version: String(manifest.version ?? "0.0.0"),
       versionDeclared: manifest.version !== undefined,
-      description: String(manifest.description ?? "Imported Claude Code plugin"),
+      description: String(manifest.description ?? (asset ? "" : "Imported Claude Code plugin")),
       application: manifest.pibotApp === true,
       ...(application ? { applicationId: application.id } : {}),
       ...(application ? { applicationCard: application.card } : {}),
@@ -782,20 +989,23 @@ export function createConnectorImportHost(options: {
       ".pibot-plugin.json",
       Buffer.from(JSON.stringify({ schemaVersion: 1, name: bundle.name, skills: bundle.skills })),
     );
-    const relocated = await connectorSnapshot(
-      { mcpServers: bundle.mcpServers },
-      root,
-      installationId,
-      files,
-      configNames,
-      false,
-      requestSignal,
-      activity,
-    );
-    const text = JSON.stringify({
-      ...bundle,
-      mcpServers: record(JSON.parse(relocated.text)).mcpServers,
-    });
+    let text = JSON.stringify(bundle);
+    if (!asset) {
+      const relocated = await connectorSnapshot(
+        { mcpServers: bundle.mcpServers },
+        root,
+        installationId,
+        files,
+        configNames,
+        false,
+        requestSignal,
+        activity,
+      );
+      text = JSON.stringify({
+        ...bundle,
+        mcpServers: record(JSON.parse(relocated.text)).mcpServers,
+      });
+    }
     if (Buffer.byteLength(text) > PLUGIN_CONFIG_MAX_BYTES) failure("file_too_large");
     const hash = createHash("sha256").update(text);
     for (const [name, content] of [...files].sort(([left], [right]) => left.localeCompare(right))) {

@@ -7,6 +7,7 @@ import { MessageMemoryNotices } from "../../workspace/memory/MemoryNotices.tsx";
 import styles from "../chat.module.css";
 import { AdditionContext } from "../composer/SendOptions.tsx";
 import { ChatMessage } from "../messages/ChatMessage.tsx";
+import { ConversationSearch } from "../messages/ConversationSearch.tsx";
 import { JumpLatest } from "../messages/JumpLatest.tsx";
 import { MessageTime } from "../messages/MessageTime.tsx";
 import { userBubbleStyle } from "../messages/user-bubble.ts";
@@ -62,29 +63,46 @@ function turnPositions(list: readonly HistoryMessage[]) {
   const tools = new Map<string, NonNullable<HistoryMessage["tools"]>>();
   // Maintainers 2026-11-13: a Bot reply retries from the user message that started its run.
   const origins = new Map<string, HistoryMessage>();
+  const parts = new Map<string, HistoryMessage[]>();
   for (const message of list) {
     if (message.role === "user" && message.runId && !origins.has(message.runId))
       origins.set(message.runId, message);
-    if (message.role === "assistant" && message.runId && message.tools?.length)
-      tools.set(message.runId, [...(tools.get(message.runId) ?? []), ...message.tools]);
+    if (message.role === "assistant" && message.runId && message.tools?.length) {
+      const collected = tools.get(message.runId) ?? [];
+      for (const tool of message.tools) collected.push(tool);
+      tools.set(message.runId, collected);
+      const replies = parts.get(message.runId) ?? [];
+      replies.push(message);
+      parts.set(message.runId, replies);
+    }
   }
   // Maintainers 2026-11-13 (layout A): files delivered by one unbroken stretch of replies sit in the
   // end card of that stretch (a stretch, not the run: a message in between starts a new card).
   let files: NonNullable<TurnPosition["attachments"]> = [];
+  // Whether a reply of this stretch has said anything yet: steps before the first words belong
+  // to the receipt under the reply, not to a line above it.
+  let spoken = false;
   list.forEach((message, index) => {
     if (message.role !== "assistant" || !message.runId) return;
-    if (!sameRun(list[index - 1], message)) files = [];
+    if (!sameRun(list[index - 1], message)) {
+      files = [];
+      spoken = false;
+    }
+    const leading = !spoken;
+    if (message.content.trim()) spoken = true;
     if (message.attachments?.length)
       files.push({ messageId: message.id, attachments: message.attachments });
     const last = !sameRun(message, list[index + 1]);
     result.set(message.id, {
       continued: sameRun(list[index - 1], message),
       last,
+      leading,
       origin: origins.get(message.runId),
       receipt: receipts.get(message.id),
       ...(last
         ? {
             tools: tools.get(message.runId) ?? message.tools,
+            parts: parts.get(message.runId),
             ...(files.length ? { attachments: files } : {}),
           }
         : {}),
@@ -127,9 +145,22 @@ export function renderChatHistory(screen: ChatScreenModel) {
     executionReplies,
     captureScroll,
     loadMore,
+    showHistoryEnd,
     memoryNotices,
   } = screen;
   const turns = turnPositions(state.messages);
+  const lastMessage = state.messages.at(-1);
+  const lastFailedRetry =
+    !busy &&
+    !sendingBlocked &&
+    !topic.locked &&
+    lastMessage?.role === "assistant" &&
+    (lastMessage.status === "error" || lastMessage.status === "aborted")
+      ? retries.get(lastMessage.id)
+      : undefined;
+  const onBrowserRetry = lastFailedRetry
+    ? () => void send(lastFailedRetry.text, lastFailedRetry.ids)
+    : undefined;
   const welcome = welcomeKind(screen);
   const agentName = state.bot?.kind === "agent" ? state.bot.name : undefined;
   const agentSteps = agentName
@@ -138,6 +169,7 @@ export function renderChatHistory(screen: ChatScreenModel) {
   const history = (
     <div className={styles.scrollViewport}>
       <JumpLatest {...messageScroll} />
+      <ConversationSearch scroll={scroll} active={screen.visible} />
       <div
         data-sandbox-scope
         ref={scroll}
@@ -189,17 +221,20 @@ export function renderChatHistory(screen: ChatScreenModel) {
             <Button
               variant="ghost"
               className={styles.earlier}
+              data-load-earlier
               loading={state.loadingMore}
               onClick={() => void loadMore()}
             >
               {t("chat.loadEarlier")}
             </Button>
           )}
-          {!state.loading && !state.hasMore && state.messages.length > 0 && (
-            <p className={styles.notice}>{t("chat.noMoreHistory")}</p>
-          )}
+          {showHistoryEnd &&
+            !state.loading &&
+            !state.hasMore &&
+            !state.historyError &&
+            state.messages.length > 0 && <p className={styles.notice}>{t("chat.noMoreHistory")}</p>}
           {!state.loading && !state.historyError && state.messages.length === 0 && (
-            <section className={styles.empty}>
+            <section className={styles.empty} data-chat-empty>
               <BotAvatar bot={state.bot} size={88} label={name} />
               {topic.importSource ? (
                 <p>{t("conversationImport.emptyTopic")}</p>
@@ -313,7 +348,11 @@ export function renderChatHistory(screen: ChatScreenModel) {
                 />
               </div>
             )}
-          <ChatNoticeLines notices={notices.tail} botName={noticeBotName} />
+          <ChatNoticeLines
+            notices={notices.tail}
+            botName={noticeBotName}
+            onBrowserRetry={onBrowserRetry}
+          />
           <BotChatReads conversationId={state.conversationId} />
         </div>
       </div>
@@ -325,6 +364,11 @@ export function renderChatHistory(screen: ChatScreenModel) {
     restore: (message: HistoryMessage) => {
       screen.setText((current) => (current ? `${current}\n${message.content}` : message.content));
       if (message.attachments?.length) screen.retryDraft.add(message.attachments);
+    },
+    ...(state.bot ? { botName: state.bot.name } : {}),
+    prefill: (text: string) => {
+      screen.editText(text);
+      screen.textarea.current?.focus();
     },
   };
   return (

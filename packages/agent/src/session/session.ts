@@ -14,7 +14,7 @@ import { knownRate } from "../runtime/memory-draft.ts";
 import { toolVersion } from "../runtime/tool-identity.ts";
 import { LeakedStateEchoFilter } from "./leaked-state-echo.ts";
 import { LeakedToolMarkupFilter } from "./leaked-tool-markup.ts";
-import { requeue, type SessionAdditions } from "./session-additions.ts";
+import { dequeue, requeue, type SessionAdditions } from "./session-additions.ts";
 import { ThinkingRepeatGuard } from "./thinking-repeat.ts";
 
 type ExtensionRuntime = ReturnType<
@@ -169,6 +169,16 @@ export function wrapSession(
         return false;
       if (item.mode === mode) return true;
       const work = requeue(additions, session as Parameters<typeof requeue>[1], id, mode);
+      additions.pending.add(work);
+      try {
+        return await work;
+      } finally {
+        additions.pending.delete(work);
+      }
+    },
+    async cancelAddition(id) {
+      if (!additions?.queued.has(id) || !canAppend() || !session.clearQueue) return false;
+      const work = dequeue(additions, session as Parameters<typeof dequeue>[1], id);
       additions.pending.add(work);
       try {
         return await work;

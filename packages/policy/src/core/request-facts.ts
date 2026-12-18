@@ -11,13 +11,19 @@ import {
   localServiceTarget,
   type PermissionsSettings,
 } from "@pibot/protocol-base";
-import { dangerousReasons } from "../commands/dangerous.ts";
+import { dangerousReasons, windowsSandboxDangers, wipesWorkFolder } from "../commands/dangerous.ts";
 import { curlFollowsRedirects } from "../commands/options/curl-options.ts";
+import { detectPublishCommand } from "../commands/publish-commands.ts";
 import { type ScriptInputs, type ScriptSource, skillTokenScript } from "../commands/scripts.ts";
 import { windowsUserReadCommand } from "../commands/windows-approval-shape.ts";
+import {
+  analyzeWindowsSandboxedCommand,
+  detectWindowsSystemTlsCommand,
+} from "../commands/windows-tls.ts";
 import { isAiConfigPath } from "../paths/ai-config-paths.ts";
 import { canonicalPath, containsPath, expandHome, pathApi, resolvePath } from "../paths/paths.ts";
 import { protectedPaths } from "../paths/protected-paths.ts";
+import { isSandboxDefaultAllowedHost } from "../targets/network-lists.ts";
 import {
   browserPrivateOrigin,
   isApprovablePrivateIp,
@@ -31,6 +37,7 @@ import {
   privateNetworkOrigin,
 } from "../targets/private-network.ts";
 import { website } from "../targets/web.ts";
+import { isSensitiveWorkplace } from "./command-consent.ts";
 import { commandPathScope, isWritableCommandPath } from "./command-path-risk.ts";
 import {
   WINDOWS_FILE_READ_CONFIRMATION,
@@ -50,9 +57,19 @@ import { prepareGitHooksPathFacts } from "./git-hooks-path-policy.ts";
 import { gitInlineExecutableUse } from "./git-inline-execution.ts";
 import { prepareGitKnownFileFacts } from "./git-known-file-policy.ts";
 import { prepareHostSshPolicy } from "./host-ssh-policy.ts";
+import { effectiveLevel } from "./levels.ts";
+import { openableReads, outsideReadApplies, sharedTempPath } from "./outside-read.ts";
+import { USE_PRIVATE_TEMP_REASON } from "./outside-read-reasons.ts";
 import { judgeOutsideWrites } from "./outside-write.ts";
+import { isVerifiedSandbox } from "./sandbox-level1.ts";
 import { scriptPreauthScope } from "./script-consent.ts";
-import type { CommandAnalysis, EvaluationInput, PathContext, PolicyResult } from "./types.ts";
+import type {
+  CommandAnalysis,
+  EvaluationInput,
+  PathContext,
+  PolicyResult,
+  ResolvedPath,
+} from "./types.ts";
 import { proveWindowsReadOnly } from "./windows-command-approval.ts";
 import { canSubstituteWindowsPwd } from "./windows-command-exceptions.ts";
 import { prepareWindowsCommandScan } from "./windows-command-scan.ts";
@@ -78,6 +95,14 @@ export interface RequestFacts {
   scriptScope?: GrantScope;
   /** Routine accessed a public domain outside the global/routine allowlist; ask & offer routine domain preauth. */
   routineDomainAsk?: boolean;
+  /** Outward publish/push/upload command detected; always asks at level 3 (never YOLO). */
+  publishCommand?: string;
+  /** Windows system-TLS tool that cannot complete HTTPS inside srt-win; asks once outside sandbox. */
+  windowsTlsTool?: string;
+  /** The command names Pi Bot's own data; it may only run inside the sandbox, which hides it. */
+  namesPiBotData?: boolean;
+  /** Target was explicitly shared by the person in this task (read or backed-up edit). */
+  userReferenced?: boolean;
 }
 export async function prepareRequestFacts(
   input: EvaluationInput,
@@ -185,7 +210,7 @@ export async function prepareRequestFacts(
   if (request.category === "web") {
     return webRequestFacts(request, input, context, result, trace);
   }
-  if (request.category === "run_command" && context.platform === "win32") {
+  if (request.category === "run_command" && context.platform === "win32" && !input.wslCommand) {
     context.signal.throwIfAborted();
     const local = (input.boundary?.location?.target ?? "local") === "local";
     const runner = input.boundary?.location?.target.startsWith("runner:") === true;
@@ -234,9 +259,17 @@ export async function prepareRequestFacts(
       writePaths: request.writePaths,
       context: runner && !extra?.length ? undefined : context,
     });
+    const winNativeSandbox = input.isolation === "srt_win" && request.outsideSandbox !== true;
+    const winTlsRetry =
+      input.outsideSandbox?.status === "eligible" &&
+      input.outsideSandbox.windowsTlsBlock === true &&
+      (input.isolation === "srt_win" || request.outsideSandbox === true);
     result.command = request.command;
-    result.facts.push({ kind: "warning", value: "windows_unisolated" });
-    if (scan.fragments.length) {
+    if (cwd) result.cwd = cwd;
+    if (!winNativeSandbox) {
+      result.facts.push({ kind: "warning", value: "windows_unisolated" });
+    }
+    if (scan.fragments.length && !winNativeSandbox) {
       result.risk = "danger";
       if (scan.deleteReason) {
         result.facts.push({ kind: "warning", value: scan.deleteReason, risk: "danger" });
@@ -256,6 +289,27 @@ export async function prepareRequestFacts(
         result: deny(result, "runner_command_protection_unavailable", trace),
         incomplete: true,
       };
+    const publishKind = detectPublishCommand(undefined, request.command, "win32");
+    if (publishKind) return { result, incomplete: true, publishCommand: publishKind };
+    if (winNativeSandbox || winTlsRetry) {
+      const tlsMatch = detectWindowsSystemTlsCommand(request.command);
+      if (tlsMatch || winTlsRetry) {
+        const analysis = analyzeWindowsSandboxedCommand(request.command, false);
+        result.analysis = analysis;
+        const fallbackTool = analysis.commands[0]?.program ?? "windows-tls";
+        const tool = tlsMatch?.tool ?? fallbackTool.split(/[\\/]/).at(-1) ?? "windows-tls";
+        return { result, incomplete: false, windowsTlsTool: tool };
+      }
+      const analysis = analyzeWindowsSandboxedCommand(request.command, false);
+      result.analysis = analysis;
+      for (const code of windowsSandboxDangers(analysis)) {
+        result.risk = "danger";
+        result.facts.push({ kind: "warning", value: code, risk: "danger" });
+        trace.step("danger", code, "info");
+      }
+      result.reason = "permission_ask";
+      return { result, incomplete: false };
+    }
     const readOnly =
       scan.fragments.length || scan.mappedDrive
         ? undefined
@@ -608,6 +662,16 @@ export async function prepareRequestFacts(
   )
     deny(result, "readonly_workplace", trace);
   // An outside write is allowed once and never becomes a reusable folder grant.
+  const referenced =
+    result.decision !== "deny" &&
+    !(request.category === "write_file" && request.trash) &&
+    !!input.userReferencedPaths?.some((ref) => containsPath(ref, path.path, context.platform)) &&
+    (request.category !== "write_file" || input.userReferencedBackedUp === true);
+  if (referenced) {
+    delete result.outsideWrites;
+    delete result.outsideWriteRoots;
+    return { result, incomplete: false, userReferenced: true };
+  }
   if (request.category === "write_file" && !path.root && !knowledgeRoot)
     return { result, incomplete: false, outside: true };
   const scope: GrantScope = knowledgeRoot
@@ -869,6 +933,7 @@ async function commandFacts(
   }
   result.analysis = analysis;
   const facts = result.facts;
+  if (input.wslCommand) facts.push({ kind: "warning", value: "wsl_isolated" });
   facts.push(
     { kind: "cwd", value: context.cwd },
     ...analysis.programs.map((value): ApprovalFact => ({ kind: "program", value })),
@@ -893,8 +958,18 @@ async function commandFacts(
   const writes = await resolveCommandPaths(analysis.writes, context, facts, "write");
   analysis.reads = reads.map((path) => path.path);
   analysis.writes = [...new Set(writes.map((path) => path.path))];
+  const readApplies = outsideReadApplies(input);
+  // Every sandboxed command already has a private temp folder. On Linux it stands in
+  // place of /tmp itself; on macOS the Bot is told its name instead of the person being asked.
+  const sharedTemp = (path: ResolvedPath) =>
+    readApplies && !path.root && sharedTempPath(path.path, context.platform);
+  if (context.platform === "darwin" && writes.some(sharedTemp))
+    return {
+      result: deny(result, USE_PRIVATE_TEMP_REASON, trace),
+      incomplete: analysis.incomplete,
+    };
   const refused = await judgeOutsideWrites(
-    writes.filter((path) => !path.root),
+    writes.filter((path) => !path.root && !sharedTemp(path)),
     "command",
     input,
     context,
@@ -914,7 +989,9 @@ async function commandFacts(
       ({ program, args }) => program === "curl" && curlFollowsRedirects(args),
     ) &&
     !(
-      context.platform !== "win32" &&
+      (context.platform !== "win32" ||
+        input.wslCommand === true ||
+        input.isolation === "srt_win") &&
       request.outsideSandbox !== true &&
       (await input.commandIsolation?.(context.signal)) === true
     )
@@ -931,9 +1008,21 @@ async function commandFacts(
         (value): ApprovalFact => ({ kind: "network", value }),
       ),
     );
+    const verifiedSandbox = isVerifiedSandbox(input.isolation) && request.outsideSandbox !== true;
+    const sensitive = isSensitiveWorkplace(input);
+    const webAllowed = effectiveLevel(settings.levels.web, input.botOverrides?.web) !== "never";
     const commandDomainAllowed = (domain: string) =>
       settings.network.domains.includes(domain) ||
-      (settings.levels.web !== "never" && !!input.routineAllowedDomains?.includes(domain));
+      (verifiedSandbox && !sensitive && webAllowed && isSandboxDefaultAllowedHost(domain)) ||
+      (webAllowed &&
+        !!input.grants?.some(
+          (grant) =>
+            grant.revokedAt === null &&
+            grant.botId === input.botId &&
+            grant.scope.kind === "domain" &&
+            grant.scope.domain === domain,
+        )) ||
+      (webAllowed && !!input.routineAllowedDomains?.includes(domain));
     const allPublicDomains =
       analysis.domains.length > 0 &&
       analysis.domains.every((domain) => {
@@ -950,12 +1039,28 @@ async function commandFacts(
     )
       deny(result, "domain_not_allowed", trace);
   }
-  const dangers = dangerousReasons(analysis, context.roots, context.platform);
+  const rawDangers = dangerousReasons(analysis, context.roots, context.platform);
+  if (
+    !rawDangers.includes("remove_workplace_root") &&
+    wipesWorkFolder(command, analysis, context.roots, context.platform)
+  )
+    rawDangers.push("remove_workplace_root");
+  // Inside a verified sandbox (mode "allow"), piped download-and-execute stays level 1 unless
+  // run outside the sandbox; outside the sandbox it keeps its level-3 danger warning.
+  const sandboxContainedDownloadExec =
+    isVerifiedSandbox(input.isolation) &&
+    request.outsideSandbox !== true &&
+    (input.settings.sandboxCommandMode ?? "allow") === "allow";
+  const dangers = sandboxContainedDownloadExec
+    ? rawDangers.filter((code) => code !== "download_and_execute")
+    : rawDangers;
   if (analysis.warnings.includes("unknown_directory_write")) {
     // Only a current target probe can justify relying on the sandbox. No concrete path means
     // this remains incomplete/nonrememberable even when YOLO may release the ordinary ask.
     const isolated =
-      context.platform !== "win32" &&
+      (context.platform !== "win32" ||
+        input.wslCommand === true ||
+        input.isolation === "srt_win") &&
       request.outsideSandbox !== true &&
       (await input.commandIsolation?.(context.signal)) === true;
     if (isolated) facts.push({ kind: "warning", value: "unknown_command_directory_sandboxed" });
@@ -978,7 +1083,21 @@ async function commandFacts(
   const protectedRoots = outsideRiskPaths.length
     ? await input.protectedWriteRoots?.(context.signal)
     : undefined;
-  if (
+  if (readApplies) {
+    // Protected places are hidden by the sandbox whatever the person answers, so naming one is
+    // not a question; a write there was already refused above.
+    const opened = openableReads(
+      reads.filter(
+        (path) =>
+          !path.root &&
+          !commandReadRoots.some((entry) => containsPath(entry, path.path, context.platform)),
+      ),
+      input,
+      protectedRoots ?? [],
+      context.platform,
+    );
+    if (opened.length) result.outsideReads = opened;
+  } else if (
     outsideRiskPaths.some((path) =>
       protectedRoots?.some((root) => containsPath(root, path, context.platform)),
     )
@@ -1019,7 +1138,16 @@ async function commandFacts(
     incomplete && root && reads.every((path) => path.root)
       ? scriptPreauthScope(analysis, context.cwd)
       : undefined;
-  return { result, scope, incomplete, ...(scriptScope ? { scriptScope } : {}) };
+  const publishCommand = detectPublishCommand(analysis, command, context.platform);
+  const namesPiBotData = await namesOwnData(analysis, input, context);
+  return {
+    result,
+    scope,
+    incomplete,
+    ...(namesPiBotData ? { namesPiBotData } : {}),
+    ...(scriptScope ? { scriptScope } : {}),
+    ...(publishCommand ? { publishCommand } : {}),
+  };
 }
 
 async function pinBoundSkillScript(
@@ -1094,6 +1222,46 @@ async function readScripts(paths: readonly string[], context: PathContext) {
   }
   return scripts;
 }
+/**
+ * A run outside the sandbox has nothing left that hides Pi Bot's keys, database and the other
+ * Bots' files, so a rule the person wrote (`head *`) or a card must not open them either. Every
+ * literal word counts, not only the reads analysis knows: `sqlite3 <db>` names the file too.
+ */
+async function namesOwnData(
+  analysis: CommandAnalysis,
+  input: EvaluationInput,
+  context: PathContext,
+) {
+  const data = input.botData;
+  if (!data?.dataDir || input.outsideSandbox?.status !== "eligible") return false;
+  const api = pathApi(context.platform);
+  const words = analysis.commands.flatMap((entry) =>
+    [entry.program, ...entry.args].map((word) => word.replace(/^--?[\w-]+=/, "")),
+  );
+  const named = [
+    ...new Set([
+      ...analysis.reads,
+      ...analysis.writes,
+      ...words
+        .filter((word) => /[\\/]/.test(word) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(word))
+        .map((word) => api.resolve(context.cwd, expandHome(word, context.home))),
+    ]),
+  ];
+  const canonical = async (paths: readonly string[]) =>
+    (
+      await Promise.all(paths.map(async (path) => (await canonicalPath(path, context)).path))
+    ).filter((path) => path);
+  const roots = [data.dataDir, ...(await canonical([data.dataDir]))];
+  const own = [...data.allowed, ...(await canonical(data.allowed)), ...context.roots];
+  const within = (entries: readonly string[], path: string) =>
+    entries.some((root) => containsPath(root, path, context.platform));
+  for (const path of named) {
+    const real = (await canonicalPath(path, context)).path || path;
+    if ([path, real].some((entry) => within(roots, entry) && !within(own, entry))) return true;
+  }
+  return false;
+}
+
 async function resolveCommandPaths(
   paths: string[],
   context: PathContext,

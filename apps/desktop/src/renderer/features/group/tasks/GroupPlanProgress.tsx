@@ -1,14 +1,18 @@
 import { budgetAmount } from "@pibot/client-core";
-import type { GroupPlanCard, GroupPlanProgress as Progress } from "@pibot/protocol";
-import { BotAvatar, useRpc, useT } from "@pibot/renderer-kit";
-import { Button, type DotState, StatusDot } from "@pibot/ui";
+import { type GroupPlanCard, type GroupPlanProgress as Progress, RpcError } from "@pibot/protocol";
+import { AppSelect, BotAvatar, useRpc, useT } from "@pibot/renderer-kit";
+import { Button, type DotState, Icon, OneLineText, StatusDot } from "@pibot/ui";
 import { useChangesLink } from "@pibot/workspaces/ui";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { PlanSegments, type SegmentState, TaskStatusCard } from "../../execution/PlanSegments.tsx";
+import { TaskLiveActivity } from "../../execution/TaskLiveActivity.tsx";
 import { BudgetRaise } from "../../receipt/RunReceipt.tsx";
 import { useRunReceipt } from "../../receipt/receipt-store.ts";
 import type { GroupSnapshot } from "../data.ts";
 import { GroupPlanChoice } from "./GroupPlanChoice.tsx";
 import { GroupPlanDecisionQueue } from "./GroupPlanDecisionQueue.tsx";
+import { GroupPlanDeliveryCard, isGroupPlanCompleted } from "./GroupPlanDeliveryCard.tsx";
+import { GroupPlanSaveAction } from "./GroupPlanSave.tsx";
 import { GroupStepEvidence } from "./GroupStepEvidence.tsx";
 import styles from "./group-plan.module.css";
 import { PlanOutputFolder } from "./PlanOutputFolder.tsx";
@@ -39,7 +43,10 @@ export function GroupPlanProgressView({
   bots,
   highlighted = false,
   taskPanel = false,
+  controls,
+  coordinatorBotId,
   fillComposer,
+  openTasks,
   onProgress,
 }: {
   card: GroupPlanCard;
@@ -47,8 +54,12 @@ export function GroupPlanProgressView({
   bots?: ReadonlyMap<string, GroupSnapshot["bots"][number]>;
   highlighted?: boolean;
   taskPanel?: boolean;
+  controls?: ReactNode;
+  coordinatorBotId?: string;
   /** 「新开计划」 puts the old plan's request in the group's input (editable, never sent here). */
   fillComposer?(text: string): void;
+  /** Opens the Tasks side pane to inspect full step evidence. */
+  openTasks?(): void;
   /** The card's header badge follows the plan's live state (finished, stopped, waiting). */
   onProgress?(progress: Progress): void;
 }) {
@@ -63,9 +74,17 @@ export function GroupPlanProgressView({
   }, [progress]);
   const [failed, setFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [selectedStep, setSelectedStep] = useState<string>();
   const [stopping, setStopping] = useState(false);
   const [newPlan, setNewPlan] = useState<"done" | "filled">();
   const [revision, setRevision] = useState(0);
+  const [reassigningStep, setReassigningStep] = useState<string>();
+  const [reassignTarget, setReassignTarget] = useState("");
+  const [resolvingStep, setResolvingStep] = useState<string>();
+  const [resolveError, setResolveError] = useState<{
+    stepId: string;
+    key: "group.workflow.decisionError" | "group.workflow.stepActive";
+  }>();
   const stopRequest = useRef<AbortController | undefined>(undefined);
   useEffect(() => {
     if (!peer) return;
@@ -201,11 +220,47 @@ export function GroupPlanProgressView({
     (step.paused || ["running", "blocked", "ready", "waiting"].includes(step.status));
   const facts = taskPanel ? progress.collaboration : undefined;
   const waitingOnUser = new Set(facts?.decisions.map((decision) => decision.stepId));
-  const primaryPath = new Set(facts?.criticalPath);
   const acceptance = new Map(facts?.acceptance.map((item) => [item.stepId, item.attempts]));
   const positions = new Map(progress.steps.map((step, index) => [step.stepId, index + 1]));
   const deliverables = new Map(card.plan.steps.map((step) => [step.id, step.deliverables]));
   const refresh = () => setRevision((n) => n + 1);
+  const resolveStep = async (
+    stepId: string,
+    action: "retry" | "skip" | "reassign",
+    ownerBotId?: string,
+  ) => {
+    if (!peer || resolvingStep || (action === "reassign" && !ownerBotId)) return;
+    setResolvingStep(stepId);
+    setResolveError(undefined);
+    try {
+      await peer.call(
+        "groups.workflow.resolve",
+        {
+          groupId: card.groupId,
+          workflowRunId: progress.workflowRunId,
+          stepId,
+          action,
+          ...(action === "reassign" && ownerBotId ? { ownerBotId } : {}),
+          confirmed: true,
+        },
+        { timeoutMs: 30_000 },
+      );
+      setReassigningStep(undefined);
+      setReassignTarget("");
+      refresh();
+    } catch (cause) {
+      setResolveError({
+        stepId,
+        key:
+          cause instanceof RpcError && cause.message === "group_workflow_step_active"
+            ? "group.workflow.stepActive"
+            : "group.workflow.decisionError",
+      });
+    } finally {
+      setResolvingStep(undefined);
+    }
+  };
+  const assignableBots = bots ? [...bots.values()].filter((bot) => !bot.archivedAt) : [];
   const choiceCard = choice && (
     <GroupPlanChoice
       groupId={card.groupId}
@@ -227,8 +282,117 @@ export function GroupPlanProgressView({
     />
   );
   const inlineChoice = facts?.decisions.some((item) => item.action?.kind === "plan_choice");
+  const stopControl =
+    live(progress) &&
+    !choice &&
+    (confirming ? (
+      <div className={styles.modify}>
+        <p>{t("group.plan.stopConfirm")}</p>
+        <div className={styles.actions}>
+          <Button variant="secondary" disabled={stopping} onClick={() => setConfirming(false)}>
+            {t("common.cancel")}
+          </Button>
+          <Button variant="primary" loading={stopping} onClick={() => void stop()}>
+            {t("group.plan.stopAction")}
+          </Button>
+        </div>
+      </div>
+    ) : (
+      <div className={styles.actions}>
+        <Button variant="secondary" disabled={!peer} onClick={() => setConfirming(true)}>
+          {t("group.plan.stop")}
+        </Button>
+      </div>
+    ));
+  const activeRuns = progress.steps.flatMap((step) =>
+    step.status === "running" && step.executionRunId ? [step.executionRunId] : [],
+  );
+  const spec = card.plan.steps.find((step) => step.id === selectedStep);
+  const selected = progress.steps.find((step) => step.stepId === selectedStep);
+  if (taskPanel && spec && selected) {
+    const previous = spec.dependsOn.map((id) => titles.get(id) ?? id);
+    const next = card.plan.steps.filter((step) => step.dependsOn.includes(spec.id));
+    return (
+      <section className={styles.modify} data-group-step-detail>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setSelectedStep(undefined);
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLElement>(`[data-group-step="${CSS.escape(spec.id)}"]`)
+                ?.focus(),
+            );
+          }}
+        >
+          {t("execution.allSteps")}
+        </Button>
+        <TaskStatusCard>
+          <div className={styles.head}>
+            <b>{titles.get(spec.id) ?? spec.title}</b>
+            <span>{t(`group.plan.step.${selected.status}`)}</span>
+          </div>
+          {selected.executionRunId && selected.status === "running" && (
+            <>
+              <TaskLiveActivity runIds={[selected.executionRunId]} />
+              {controls}
+            </>
+          )}
+        </TaskStatusCard>
+        <h3>{t("group.brief.what")}</h3>
+        <p>{spec.task}</p>
+        <h3>{t("group.brief.pass")}</h3>
+        <ul>
+          {spec.acceptance.map((item) => (
+            <li key={item.id}>{item.text ?? t(`receipt.delivery.check.${item.check}`)}</li>
+          ))}
+        </ul>
+        <h3>{t("group.brief.flow")}</h3>
+        <p>
+          {[
+            ...previous,
+            titles.get(spec.id) ?? spec.title,
+            ...next.map((step) => titles.get(step.id) ?? step.title),
+          ].join(" › ")}
+        </p>
+        {!!spec.inputs.length && (
+          <>
+            <h3>{t("group.brief.uses")}</h3>
+            <ul>
+              {spec.inputs.map((input) => {
+                const file = deliverables
+                  .get(input.stepId)
+                  ?.find((item) => item.id === input.deliverableId);
+                return (
+                  <li key={`${input.stepId}:${input.deliverableId}`}>
+                    {file?.path ?? input.deliverableId}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+        {selected.workspace && (
+          <>
+            <h3>{t("group.brief.where")}</h3>
+            <p>{t(`group.plan.workspace.${selected.workspace}`)}</p>
+            {selected.unisolated && <p>{t("group.plan.workspace.noIsolation")}</p>}
+          </>
+        )}
+        <GroupStepEvidence attempts={acceptance.get(spec.id)} />
+        <details>
+          <summary>{t("execution.fullInstructions")}</summary>
+          <p>{spec.task}</p>
+        </details>
+      </section>
+    );
+  }
   return (
-    <div className={styles.modify} aria-live="polite">
+    <div
+      className={styles.modify}
+      data-group-plan-state={taskPanel ? progress.status : undefined}
+      aria-live="polite"
+    >
       {facts && live(progress) && (
         <GroupPlanDecisionQueue
           decisions={facts.decisions}
@@ -237,145 +401,332 @@ export function GroupPlanProgressView({
           refresh={refresh}
         />
       )}
-      {taskPanel && (
-        <h3 data-tone="teal">{t("group.collaboration.main", { name: card.plan.name })}</h3>
-      )}
-      {taskPanel && card.delivery?.folder && (
-        <PlanOutputFolder
-          groupId={card.groupId}
-          planName={card.plan.name}
-          folder={card.delivery.folder}
-          outputFolder={progress.outputFolder}
-          checked
-        />
+      {taskPanel ? (
+        <TaskStatusCard>
+          <div className={styles.head}>
+            <b>{progress.status === "passed" ? t("execution.planComplete") : state}</b>
+            <span>
+              {t("group.plan.progress", { done: progress.passed, total: progress.total })}
+            </span>
+          </div>
+          <strong>
+            <OneLineText>{card.plan.name}</OneLineText>
+          </strong>
+          <PlanSegments
+            label={t("group.plan.progress", { done: progress.passed, total: progress.total })}
+            states={progress.steps.map((step): SegmentState => {
+              if (
+                waitingOnUser.has(step.stepId) ||
+                step.status === "failed" ||
+                step.verdict?.verdict === "fail"
+              )
+                return "blocked";
+              if (step.status === "passed") return "done";
+              if (step.status === "running") return "running";
+              return stoppedHere(step) ? "stopped" : "pending";
+            })}
+          />
+          <TaskLiveActivity runIds={activeRuns} />
+          {live(progress) && (
+            <div className={styles.actions}>
+              {controls}
+              {stopControl}
+            </div>
+          )}
+          {progress.status === "passed" && coordinatorBotId && (
+            <GroupPlanSaveAction
+              groupId={card.groupId}
+              botId={coordinatorBotId}
+              workflowRunId={progress.workflowRunId}
+            />
+          )}
+          {card.delivery?.folder && (
+            <PlanOutputFolder
+              groupId={card.groupId}
+              planName={card.plan.name}
+              folder={card.delivery.folder}
+              outputFolder={progress.outputFolder}
+              checked
+            />
+          )}
+        </TaskStatusCard>
+      ) : (
+        <>
+          <div className={styles.head}>
+            <b>{state}</b>
+            <span>
+              {t("group.plan.progress", { done: progress.passed, total: progress.total })} · {cost}
+              {!!progress.pendingCostRequests &&
+                ` · ${t("group.plan.costPending", { count: progress.pendingCostRequests })}`}
+            </span>
+          </div>
+          <div className={styles.bar} aria-hidden="true">
+            <i style={{ width: `${share}%` }} />
+          </div>
+        </>
       )}
       {!!facts?.criticalPath.length && (
-        <p className={styles.note}>
-          {t("group.collaboration.criticalPath", {
-            path: facts.criticalPath.map((id) => positions.get(id) ?? id).join(" → "),
-          })}
+        <details className={styles.note}>
+          <summary>
+            {t("group.collaboration.criticalPath", {
+              path: facts.criticalPath.map((id) => positions.get(id) ?? id).join(" → "),
+            })}
+          </summary>
           {facts.round && ` · ${t("group.collaboration.round", { n: facts.round })}`}
-        </p>
+        </details>
       )}
-      <div className={styles.head}>
-        <b>{state}</b>
-        <span>
-          {t("group.plan.progress", { done: progress.passed, total: progress.total })} · {cost}
-          {!!progress.pendingCostRequests &&
-            ` · ${t("group.plan.costPending", { count: progress.pendingCostRequests })}`}
-        </span>
-      </div>
-      <div className={styles.bar} aria-hidden="true">
-        <i style={{ width: `${share}%` }} />
-      </div>
       <ul className={styles.progress}>
-        {progress.steps.map((step, index) => (
-          <li
-            key={step.stepId}
-            data-status={waitingOnUser.has(step.stepId) ? "blocked" : step.status}
-            data-nonpassing={
-              (taskPanel && (step.verdict?.verdict === "fail" || step.status === "failed")) ||
-              undefined
-            }
-          >
-            <StatusDot
-              state={
-                step.verdictResolution?.kind === "repaired"
-                  ? dots.passed
-                  : // A FAIL kept as it is reads like a skip: settled by the user, not passed.
-                    step.verdictResolution?.kind === "skipped" ||
-                      step.verdictResolution?.kind === "accepted"
-                    ? dots.skipped
-                    : step.verdict?.verdict === "fail"
-                      ? "failed"
-                      : stoppedHere(step)
-                        ? "stopped"
-                        : waitingOnUser.has(step.stepId) || step.paused || step.waitingForBackground
-                          ? "waiting"
-                          : dots[step.status]
-              }
-              className={styles.dot}
-            />
-            {bots && (
-              <BotAvatar
-                bot={owner(step.stepId)}
-                unknown={!owner(step.stepId)}
-                label={owner(step.stepId)?.name ?? t("group.member")}
-                size={20}
-              />
-            )}
-            <span className={styles.stepLine}>
-              {taskPanel ? (
-                <strong className={styles.taskStepTitle}>
-                  {index + 1}. {owner(step.stepId)?.name && `${owner(step.stepId)?.name} · `}
-                  {titles.get(step.stepId) ?? t("group.plan.step.untitled")}
-                  {primaryPath.has(step.stepId) && (
-                    <small>{t("group.collaboration.critical")}</small>
-                  )}
-                </strong>
-              ) : (
-                <>{titles.get(step.stepId) ?? t("group.plan.step.untitled")} · </>
-              )}
-              {step.verdictResolution
-                ? t(`group.plan.verdict.${step.verdictResolution.kind}`, {
-                    step:
-                      titles.get(step.verdictResolution.stepId) ?? t("group.plan.step.untitled"),
-                  })
-                : step.verdict
-                  ? t(`group.plan.verdict.${step.verdict.verdict}`, {
-                      count: step.verdict.failures.length,
-                    })
+        {progress.steps.map((step, index) => {
+          const stepDot: DotState =
+            step.verdictResolution?.kind === "repaired"
+              ? dots.passed
+              : // A FAIL kept as it is reads like a skip: settled by the user, not passed.
+                step.verdictResolution?.kind === "skipped" ||
+                  step.verdictResolution?.kind === "accepted"
+                ? dots.skipped
+                : step.verdict?.verdict === "fail"
+                  ? "failed"
                   : stoppedHere(step)
-                    ? t("group.plan.step.stopped")
-                    : waitingOnUser.has(step.stepId)
-                      ? t("group.plan.step.blocked")
-                      : step.paused
-                        ? t("group.plan.step.paused")
-                        : step.waitingForBackground
-                          ? t("group.plan.step.background")
-                          : t(`group.plan.step.${step.status}`)}
-              {step.attempt > 0 &&
-              (taskPanel || (step.status === "running" && !step.waitingForBackground))
-                ? ` · ${t("group.plan.attempt", { n: step.attempt + 1 })}`
-                : ""}
-              {step.workspace && (
-                <span className={styles.workspace} data-state={step.workspace}>
-                  {t(`group.plan.workspace.${step.workspace}`)}
-                  {step.unisolated && ` · ${t("group.plan.workspace.noIsolation")}`}
-                  {!!step.conflictFiles?.length &&
-                    ` · ${t("group.plan.workspace.files", { files: step.conflictFiles.slice(0, 5).join(", ") })}`}
-                  {changes && step.executionRunId && step.workspace !== "shared" && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        changes.open({ scope: "turn", runId: step.executionRunId as string })
-                      }
-                    >
-                      {t("group.plan.workspace.changes")}
-                    </button>
-                  )}
+                    ? "stopped"
+                    : waitingOnUser.has(step.stepId) || step.paused || step.waitingForBackground
+                      ? "waiting"
+                      : dots[step.status];
+          const canResolveInline =
+            taskPanel &&
+            !!peer &&
+            !stoppedHere(step) &&
+            !step.verdictResolution &&
+            !waitingOnUser.has(step.stepId) &&
+            (step.status === "failed" ||
+              step.verdict?.verdict === "fail" ||
+              step.status === "blocked");
+          const currentOwnerId = ownerIds.get(step.stepId);
+          const reassignChoices = assignableBots.filter((bot) => bot.id !== currentOwnerId);
+          const isReassigning = reassigningStep === step.stepId;
+          const isResolving = resolvingStep === step.stepId;
+          return (
+            <li
+              key={step.stepId}
+              data-status={waitingOnUser.has(step.stepId) ? "blocked" : step.status}
+              data-nonpassing={
+                (taskPanel && (step.verdict?.verdict === "fail" || step.status === "failed")) ||
+                undefined
+              }
+            >
+              {bots ? (
+                <span className={styles.stepAvatar}>
+                  <BotAvatar
+                    bot={owner(step.stepId)}
+                    unknown={!owner(step.stepId)}
+                    label={owner(step.stepId)?.name ?? t("group.member")}
+                    size={taskPanel ? 24 : 20}
+                  />
+                  <span className={styles.avatarBadge} data-state={stepDot} aria-hidden="true">
+                    {stepDot === "done" ? (
+                      <Icon name="check" size={9} />
+                    ) : stepDot === "failed" || stepDot === "waiting" ? (
+                      "!"
+                    ) : stepDot === "stopped" ? (
+                      "–"
+                    ) : null}
+                  </span>
                 </span>
+              ) : (
+                <StatusDot state={stepDot} className={styles.dot} />
               )}
-              {peer && (
-                <PlanStepFiles
-                  peer={peer}
-                  groupId={card.groupId}
-                  step={step}
-                  files={deliverables.get(step.stepId) ?? []}
-                  outputFolder={progress.outputFolder}
-                />
-              )}
-              <GroupStepEvidence attempts={acceptance.get(step.stepId)} />
-              {progress.stoppedReason === "cost" && step.executionRunId && (
-                <PlanBudgetRecovery
-                  runId={step.executionRunId}
-                  changed={() => setRevision((n) => n + 1)}
-                />
-              )}
-            </span>
-          </li>
-        ))}
+              <span className={styles.stepLine}>
+                {taskPanel ? (
+                  <button
+                    type="button"
+                    className={styles.taskStepTitle}
+                    data-group-step={step.stepId}
+                    onClick={() => setSelectedStep(step.stepId)}
+                  >
+                    <OneLineText>{`${index + 1}. ${titles.get(step.stepId) ?? t("group.plan.step.untitled")}`}</OneLineText>
+                    {owner(step.stepId)?.name && <small>{owner(step.stepId)?.name}</small>}
+                  </button>
+                ) : (
+                  <>{titles.get(step.stepId) ?? t("group.plan.step.untitled")} · </>
+                )}
+                {step.verdictResolution
+                  ? t(`group.plan.verdict.${step.verdictResolution.kind}`, {
+                      step:
+                        titles.get(step.verdictResolution.stepId) ?? t("group.plan.step.untitled"),
+                    })
+                  : step.verdict
+                    ? t(`group.plan.verdict.${step.verdict.verdict}`, {
+                        count: step.verdict.failures.length,
+                      })
+                    : stoppedHere(step)
+                      ? t("group.plan.step.stopped")
+                      : waitingOnUser.has(step.stepId)
+                        ? t("group.plan.step.blocked")
+                        : step.paused
+                          ? t("group.plan.step.paused")
+                          : step.waitingForBackground
+                            ? t("group.plan.step.background")
+                            : t(`group.plan.step.${step.status}`)}
+                {step.attempt > 0 &&
+                (taskPanel || (step.status === "running" && !step.waitingForBackground))
+                  ? ` · ${t("group.plan.attempt", { n: step.attempt + 1 })}`
+                  : ""}
+                {step.workspace &&
+                  (!taskPanel ||
+                    step.conflictFiles?.length ||
+                    (changes && step.executionRunId)) && (
+                    <span className={styles.workspace} data-state={step.workspace}>
+                      {!taskPanel && t(`group.plan.workspace.${step.workspace}`)}
+                      {!taskPanel &&
+                        step.unisolated &&
+                        ` · ${t("group.plan.workspace.noIsolation")}`}
+                      {!!step.conflictFiles?.length &&
+                        ` · ${t("group.plan.workspace.files", { files: step.conflictFiles.slice(0, 5).join(", ") })}`}
+                      {changes && step.executionRunId && step.workspace !== "shared" && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            changes.open({ scope: "turn", runId: step.executionRunId as string })
+                          }
+                        >
+                          {t("group.plan.workspace.changes")}
+                        </button>
+                      )}
+                    </span>
+                  )}
+                {!taskPanel && peer && (
+                  <PlanStepFiles
+                    peer={peer}
+                    groupId={card.groupId}
+                    step={step}
+                    files={deliverables.get(step.stepId) ?? []}
+                    outputFolder={progress.outputFolder}
+                  />
+                )}
+                <GroupStepEvidence attempts={acceptance.get(step.stepId)} />
+                {canResolveInline && (
+                  <div className={styles.stepResolve}>
+                    <div className={styles.stepResolveActions}>
+                      <Button
+                        variant="secondary"
+                        disabled={!!resolvingStep}
+                        loading={isResolving}
+                        onClick={() => void resolveStep(step.stepId, "retry")}
+                      >
+                        {t("group.workflow.retry")}
+                      </Button>
+                      {reassignChoices.length > 0 && (
+                        <Button
+                          variant="ghost"
+                          disabled={!!resolvingStep}
+                          onClick={() => {
+                            if (isReassigning) {
+                              setReassigningStep(undefined);
+                              setReassignTarget("");
+                            } else {
+                              setReassigningStep(step.stepId);
+                              setReassignTarget(reassignChoices[0]?.id ?? "");
+                            }
+                          }}
+                        >
+                          {t("group.workflow.reassign")}
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        disabled={!!resolvingStep}
+                        onClick={() => void resolveStep(step.stepId, "skip")}
+                      >
+                        {t("group.workflow.skip")}
+                      </Button>
+                    </div>
+                    {isReassigning && reassignChoices.length > 0 && (
+                      <div className={styles.stepReassign}>
+                        <AppSelect
+                          variant="pill"
+                          hideLabel
+                          label={t("group.workflow.chooseOwner")}
+                          value={reassignTarget}
+                          disabled={!!resolvingStep}
+                          change={setReassignTarget}
+                          options={reassignChoices.map((bot) => ({
+                            value: bot.id,
+                            label: bot.name,
+                          }))}
+                        />
+                        <Button
+                          variant="primary"
+                          disabled={!reassignTarget || !!resolvingStep}
+                          loading={isResolving}
+                          onClick={() => void resolveStep(step.stepId, "reassign", reassignTarget)}
+                        >
+                          {reassignTarget
+                            ? t("group.workflow.assignNamed", {
+                                name:
+                                  reassignChoices.find((bot) => bot.id === reassignTarget)?.name ??
+                                  "",
+                              })
+                            : t("group.workflow.confirmChoice")}
+                        </Button>
+                      </div>
+                    )}
+                    {resolveError?.stepId === step.stepId && (
+                      <p role="alert" className={styles.outputFolderError}>
+                        {t(resolveError.key)}
+                      </p>
+                    )}
+                  </div>
+                )}
+                {progress.stoppedReason === "cost" && step.executionRunId && (
+                  <PlanBudgetRecovery
+                    runId={step.executionRunId}
+                    changed={() => setRevision((n) => n + 1)}
+                  />
+                )}
+              </span>
+            </li>
+          );
+        })}
       </ul>
+      {peer && isGroupPlanCompleted(progress) && (
+        <GroupPlanDeliveryCard
+          peer={peer}
+          card={card}
+          progress={progress}
+          bots={bots}
+          openTasks={openTasks}
+          taskPanel={taskPanel}
+        />
+      )}
+      {taskPanel &&
+        peer &&
+        !isGroupPlanCompleted(progress) &&
+        progress.steps.some(
+          (step) =>
+            step.status === "passed" &&
+            (!step.workspace || step.workspace === "merged" || step.workspace === "shared") &&
+            !!deliverables.get(step.stepId)?.length,
+        ) && (
+          <section className={styles.planOutputs}>
+            <h3>{t("execution.planOutputs")}</h3>
+            {progress.steps.flatMap((step) => {
+              const files = deliverables.get(step.stepId);
+              return files?.length
+                ? [
+                    <PlanStepFiles
+                      key={step.stepId}
+                      peer={peer}
+                      groupId={card.groupId}
+                      step={step}
+                      files={files}
+                      outputFolder={progress.outputFolder}
+                      layout="cards"
+                      ownerName={owner(step.stepId)?.name}
+                    />,
+                  ]
+                : [];
+            })}
+          </section>
+        )}
       {!inlineChoice && choiceCard}
       {newPlan && !live(progress) && (
         <p className={styles.note}>
@@ -386,27 +737,7 @@ export function GroupPlanProgressView({
           )}
         </p>
       )}
-      {live(progress) &&
-        !choice &&
-        (confirming ? (
-          <div className={styles.modify}>
-            <p>{t("group.plan.stopConfirm")}</p>
-            <div className={styles.actions}>
-              <Button variant="secondary" disabled={stopping} onClick={() => setConfirming(false)}>
-                {t("common.cancel")}
-              </Button>
-              <Button variant="primary" loading={stopping} onClick={() => void stop()}>
-                {t("group.plan.stopAction")}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className={styles.actions}>
-            <Button variant="secondary" disabled={!peer} onClick={() => setConfirming(true)}>
-              {t("group.plan.stop")}
-            </Button>
-          </div>
-        ))}
+      {!taskPanel && stopControl}
       {failed && (
         <p role="alert" className={styles.note}>
           {t("group.plan.progressFailed")}

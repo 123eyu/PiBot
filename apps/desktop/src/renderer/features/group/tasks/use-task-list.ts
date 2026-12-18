@@ -80,10 +80,9 @@ export function useTaskBatches(peer: ChatPeer, groupId: string, messageIds: stri
   const key = JSON.stringify(messageIds);
   const [revision, setRevision] = useState(0);
   const [value, setValue] = useState<{
-    key: string;
     groupId: string;
     result?: MethodResults["groups.tasks.summary"];
-  }>({ key: "", groupId: "" });
+  }>({ groupId: "" });
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const schedule = () => {
@@ -140,14 +139,16 @@ export function useTaskBatches(peer: ChatPeer, groupId: string, messageIds: stri
     };
     void read()
       .then((result) => {
-        if (!abort.signal.aborted) setValue({ key, groupId, result });
+        if (!abort.signal.aborted) setValue({ groupId, result });
       })
       .catch(() => {
-        if (!abort.signal.aborted) setValue({ key, groupId });
+        if (!abort.signal.aborted) setValue({ groupId });
       });
     return () => abort.abort();
   }, [peer, groupId, key, revision]);
-  const result = value.key === key && value.groupId === groupId ? value.result : undefined;
+  // Rows look their own message up, so the previous answer stays valid while a new message's is on
+  // its way. Dropping it took every task link away for a frame and the chat jumped.
+  const result = value.groupId === groupId ? value.result : undefined;
   const collaborations = new Map<string, NonNullable<typeof result>["collaborations"]>();
   for (const item of result?.collaborations ?? []) {
     const list = collaborations.get(item.messageId) ?? [];

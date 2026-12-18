@@ -1,3 +1,4 @@
+import { hostPlatform } from "@pibot/renderer-kit";
 import { useCallback, useEffect, useState } from "react";
 
 export type SidePaneTab = "changes" | "tasks" | "browser" | "preview";
@@ -42,17 +43,35 @@ export function useSidePane(active: boolean) {
     [],
   );
   useEffect(() => {
-    if (!active || !state.open || state.full) return;
+    if (!active) return;
     const onKey = (event: KeyboardEvent) => {
-      const command = navigator.platform.startsWith("Mac") ? event.metaKey : event.ctrlKey;
-      if (command && event.shiftKey && !event.altKey && event.code === "KeyE") {
+      if (event.defaultPrevented || event.isComposing || event.altKey || event.repeat) return;
+      const command =
+        hostPlatform() === "darwin"
+          ? event.metaKey && !event.ctrlKey
+          : event.ctrlKey && !event.metaKey;
+      if (!command || document.querySelector("dialog[open]")) return;
+      if (!event.shiftKey && event.code === "KeyI") {
+        event.preventDefault();
+        toggle("tasks");
+        return;
+      }
+      if (state.open && !state.full && event.shiftKey && event.code === "KeyE") {
         event.preventDefault();
         toggleWide();
       }
     };
+    const onOpenSidePane = (event: Event) => {
+      const tab = (event as CustomEvent<{ tab?: SidePaneTab }>).detail?.tab;
+      if (tab) show(tab);
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [active, state.open, state.full, toggleWide]);
+    window.addEventListener("pibot:open-side-pane", onOpenSidePane);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pibot:open-side-pane", onOpenSidePane);
+    };
+  }, [active, state.open, state.full, show, toggle, toggleWide]);
   return { ...state, show, toggle, close, toggleWide, toggleFull };
 }
 export type SidePaneControl = ReturnType<typeof useSidePane>;

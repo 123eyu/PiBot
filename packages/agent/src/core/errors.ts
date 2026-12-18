@@ -13,21 +13,33 @@ const SECRETS_UNAVAILABLE_MESSAGES = new Set([
 ]);
 
 export class AgentError extends Error {
+  readonly code: AgentErrorCode;
+  readonly httpStatus?: number;
+  readonly providerDetail?: string;
+  readonly retryAfterMs?: number;
+
   constructor(
-    readonly code: AgentErrorCode,
-    readonly httpStatus?: number,
-    readonly providerDetail?: string,
-    readonly retryAfterMs?: number,
+    code: AgentErrorCode,
+    httpStatus?: number,
+    providerDetail?: string,
+    retryAfterMs?: number,
   ) {
     // Never expose raw SDK diagnostics: they can contain keys, headers or response bodies.
     super(code);
     this.name = "AgentError";
+    this.code = code;
+    this.httpStatus = httpStatus;
+    this.providerDetail = providerDetail;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
 export class MemoryDraftBudgetError extends AgentError {
-  constructor(readonly required: { tokens: number; costUsd: number }) {
+  readonly required: { tokens: number; costUsd: number };
+
+  constructor(required: { tokens: number; costUsd: number }) {
     super("budget_exhausted");
+    this.required = required;
   }
 }
 

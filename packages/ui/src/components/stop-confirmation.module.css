@@ -1,0 +1,8 @@
+.trigger {
+  display: contents;
+}
+.card {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+  color: var(--text);
+}

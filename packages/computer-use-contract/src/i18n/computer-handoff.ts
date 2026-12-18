@@ -3,13 +3,44 @@
 // Settings / the taskbar / virtual desktops, Linux only "open / restore the window".
 export const computerHandoffZh = {
   "computerHandoff.title": "需要你来一下",
+  "computerHandoff.titleBot": "{name} 需要你来一下",
   "computerHandoff.waiting": "{name} 在等你",
-  "computerHandoff.continue": "我弄好了，继续",
+  "computerHandoff.waitingTimer": "等你 · {time}",
+  "computerHandoff.continue": "好了，继续",
+  "computerHandoff.bringContinue": "拉到前面并继续",
   "computerHandoff.decline": "不用了",
-  "computerHandoff.openSettings": "打开系统设置",
-  "computerHandoff.openChat": "去对话",
-  "computerHandoff.expiresMinutes": "{minutes} 分钟内没处理，这一步就算没做成。",
-  "computerHandoff.expiresHours": "{hours} 小时内没处理，这一步就算没做成。",
+  "computerHandoff.openSettings": "打开设置",
+  "computerHandoff.openChat": "打开对话",
+  "computerHandoff.more": "更多",
+  "computerHandoff.expiresMinutes": "{minutes} 分钟内没处理，这一步先跳过。",
+  "computerHandoff.expiresHours": "{hours} 小时内没处理，这一步先跳过。",
+  "computerHandoff.subtitle.accessibility.darwin": "macOS 没给 Pi Bot 辅助功能权限",
+  "computerHandoff.subtitle.accessibility.win32": "Windows 没让 Pi Bot 操作电脑",
+  "computerHandoff.subtitle.accessibility.linux": "系统没让 Pi Bot 使用辅助功能",
+  "computerHandoff.subtitle.screen_recording.darwin": "macOS 没给 Pi Bot 屏幕录制权限",
+  "computerHandoff.subtitle.screen_recording.win32": "Windows 没让 Pi Bot 截取屏幕",
+  "computerHandoff.subtitle.screen_recording.linux": "系统没让 Pi Bot 截取屏幕",
+  "computerHandoff.subtitle.screen_recording_not_effective.darwin": "macOS 屏幕录制权限未生效",
+  "computerHandoff.step.open": "点「打开设置」，会直接打开对应页面",
+  "computerHandoff.step.enable": "把「Pi Bot」打开",
+  "computerHandoff.step.continue": "回来点「好了，继续」",
+  "computerHandoff.islandTitle.window_minimized": "「{app}」被最小化了，{name} 看不到它",
+  "computerHandoff.islandBody.window_minimized":
+    "拉到前面就能继续；不想让它用「{app}」，就点「不用了」。",
+  "computerHandoff.islandTitle.window_other_space": "「{app}」在另一个桌面，{name} 看不到它",
+  "computerHandoff.islandBody.window_other_space":
+    "拉到前面就能继续；不想让它用「{app}」，就点「不用了」。",
+  "computerHandoff.islandTitle.window_covered": "「{app}」被挡住了，{name} 看不到它",
+  "computerHandoff.islandBody.window_covered":
+    "拉到前面就能继续；不想让它用「{app}」，就点「不用了」。",
+  "computerHandoff.islandTitle.open_window": "「{app}」没有打开的窗口",
+  "computerHandoff.islandBody.open_window": "打开一个窗口后点「好了，继续」。",
+  "computerHandoff.islandTitle.window_other": "{name} 找不到「{app}」的窗口",
+  "computerHandoff.islandBody.window_other":
+    "拉到前面或打开窗口后点「好了，继续」；不想继续就点「不用了」。",
+  "computerHandoff.islandTitle.retry_limit": "{name} 在「{app}」里卡住了",
+  "computerHandoff.islandBody.retry_limit": "帮忙看一下屏幕，处理好后点「好了，继续」。",
+  "computerHandoff.notifyTitle": "{name} 需要你来一下",
   "computerHandoff.runWaiting": "等你操作",
   "computerHandoff.inboxTab": "需要你操作",
   "computerHandoff.closed": "这张卡片已经处理过或已失效。",
@@ -58,15 +89,50 @@ export const computerHandoffZh = {
 
 export const computerHandoffEn: Record<keyof typeof computerHandoffZh, string> = {
   "computerHandoff.title": "I need you for a moment",
+  "computerHandoff.titleBot": "{name} needs you for a moment",
   "computerHandoff.waiting": "{name} is waiting for you",
+  "computerHandoff.waitingTimer": "Waiting · {time}",
   "computerHandoff.continue": "Done, continue",
+  "computerHandoff.bringContinue": "Bring to front and continue",
   "computerHandoff.decline": "No thanks",
-  "computerHandoff.openSettings": "Open System Settings",
-  "computerHandoff.openChat": "Go to chat",
+  "computerHandoff.openSettings": "Open settings",
+  "computerHandoff.openChat": "Open chat",
+  "computerHandoff.more": "More",
   "computerHandoff.expiresMinutes":
-    "If this isn't handled within {minutes} minutes, the step counts as not done.",
-  "computerHandoff.expiresHours":
-    "If this isn't handled within {hours} hours, the step counts as not done.",
+    "If unhandled within {minutes} minutes, this step will be skipped.",
+  "computerHandoff.expiresHours": "If unhandled within {hours} hours, this step will be skipped.",
+  "computerHandoff.subtitle.accessibility.darwin":
+    "macOS hasn't granted Pi Bot Accessibility access",
+  "computerHandoff.subtitle.accessibility.win32": "Windows hasn't allowed Pi Bot computer access",
+  "computerHandoff.subtitle.accessibility.linux": "Your system hasn't allowed Accessibility access",
+  "computerHandoff.subtitle.screen_recording.darwin":
+    "macOS hasn't granted Pi Bot Screen Recording access",
+  "computerHandoff.subtitle.screen_recording.win32": "Windows hasn't allowed Pi Bot screen capture",
+  "computerHandoff.subtitle.screen_recording.linux": "Your system hasn't allowed screen capture",
+  "computerHandoff.subtitle.screen_recording_not_effective.darwin":
+    "macOS Screen Recording permission isn't taking effect",
+  "computerHandoff.step.open": "Click “Open settings” to jump to the right page",
+  "computerHandoff.step.enable": "Turn on “Pi Bot”",
+  "computerHandoff.step.continue": "Come back and click “Done, continue”",
+  "computerHandoff.islandTitle.window_minimized": "“{app}” is minimized, so {name} can't see it",
+  "computerHandoff.islandBody.window_minimized":
+    "Bring it to the front to continue, or choose No thanks to skip “{app}”.",
+  "computerHandoff.islandTitle.window_other_space":
+    "“{app}” is on another desktop, so {name} can't see it",
+  "computerHandoff.islandBody.window_other_space":
+    "Bring it to the front to continue, or choose No thanks to skip “{app}”.",
+  "computerHandoff.islandTitle.window_covered": "“{app}” is covered, so {name} can't see it",
+  "computerHandoff.islandBody.window_covered":
+    "Bring it to the front to continue, or choose No thanks to skip “{app}”.",
+  "computerHandoff.islandTitle.open_window": "“{app}” has no open window",
+  "computerHandoff.islandBody.open_window": "Open a window, then choose Done, continue.",
+  "computerHandoff.islandTitle.window_other": "{name} can't find the “{app}” window",
+  "computerHandoff.islandBody.window_other":
+    "Bring it forward or open a window, then choose Done, continue.",
+  "computerHandoff.islandTitle.retry_limit": "{name} is stuck in “{app}”",
+  "computerHandoff.islandBody.retry_limit":
+    "Take a quick look on screen, then choose Done, continue.",
+  "computerHandoff.notifyTitle": "{name} needs you for a moment",
   "computerHandoff.runWaiting": "Waiting for you",
   "computerHandoff.inboxTab": "Action needed",
   "computerHandoff.closed": "This card was already answered or is no longer valid.",

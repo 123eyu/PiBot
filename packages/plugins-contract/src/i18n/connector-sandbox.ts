@@ -7,10 +7,10 @@ export const connectorSandboxZh = {
   "connectors.importReason.manifest_not_found":
     "找不到插件清单、MCP 配置或可导入的技能。请选择插件的根文件夹。",
   "connectors.importReason.mcp_duplicate":
-    "插件里重复声明了同名 MCP。请在来源配置中去掉重复项后重试。",
+    "插件里重复声明了同名 MCP。请在来源配置中去掉重复项后再试一次。",
   "connectors.importReason.path_outside_plugin":
     "插件引用的文件超出了插件文件夹。请修正来源中的相对路径。",
-  "connectors.importReason.file_too_large": "插件文件超过导入大小上限。请缩小文件后重试。",
+  "connectors.importReason.file_too_large": "插件文件超过导入大小上限。请缩小文件后再试一次。",
   "connectors.importReason.layout_unsupported":
     "插件格式或目录结构不受支持，或来源在读取时发生了变化。请检查插件清单后重新选择。",
   "connectors.sourceDetails.before": "改动前",
@@ -44,7 +44,7 @@ export const connectorSandboxZh = {
   "connectors.network.confirmRevoke": "确认撤销",
   "connectors.network.confirmAllow": "确认允许",
   "connectors.network.remoteConsent":
-    "重试连接时，Pi Bot 可以向此网站发送请求和此连接已保存的密钥。",
+    "再次连接时，Pi Bot 可以向此网站发送请求和此连接已保存的密钥。",
   "connectors.network.error": "连接访问 {host} 时被拦下。",
   "connectors.network.errorAction": "可在此连接的设置中点击「允许」。",
   "connectors.network.reason.private": "本机、局域网和云元数据地址不能访问。",
@@ -98,33 +98,34 @@ export const connectorSandboxZh = {
   "connectors.signIn.action.start": "扫码登录",
   "connectors.signIn.action.downloadAndSignIn": "下载并扫码登录",
   "connectors.signIn.action.refreshQr": "刷新二维码",
-  "connectors.signIn.action.retry": "重试",
+  "connectors.signIn.action.retry": "再试一次",
   "connectors.signIn.action.openHelp": "在浏览器中打开官方帮助",
   "connectors.signIn.action.signOut": "退出登录",
   "connectors.signIn.action.removeRuntime": "删除程序",
-  "connectors.signIn.error.douyin_download_failed": "无法下载官方程序，请检查网络后重试。",
+  "connectors.signIn.error.douyin_download_failed": "无法下载官方程序，请检查网络后再试一次。",
   "connectors.signIn.error.douyin_checksum_mismatch":
-    "下载的程序校验不符，已删除且未运行，请稍后重试。",
+    "下载的程序校验不符，已删除且未运行，请稍后再试一次。",
   "connectors.signIn.error.douyin_archive_invalid": "下载的安装包内容异常，已拒绝安装。",
   "connectors.signIn.error.douyin_install_changed":
     "磁盘上的程序在安装后发生过变动，已拒绝运行。请点「删除程序」后重新下载。",
   "connectors.signIn.error.AUTH_DENIED": "你在手机上取消了本次登录。",
   "connectors.signIn.error.AUTH_PENDING_CONFLICT":
-    "已有一次扫码登录正在等待确认，点击重试重新获取二维码。",
-  "connectors.signIn.error.REQUEST_TIMEOUT": "未能及时获取登录结果，请检查网络后重试。",
-  "connectors.signIn.error.REQUEST_FAILED": "无法连接到官方服务，请检查网络后重试。",
+    "已有一次扫码登录正在等待确认，点「再试一次」重新获取二维码。",
+  "connectors.signIn.error.REQUEST_TIMEOUT": "未能及时获取登录结果，请检查网络后再试一次。",
+  "connectors.signIn.error.REQUEST_FAILED": "无法连接到官方服务，请检查网络后再试一次。",
   "connectors.signIn.error.douyin_platform_unsupported":
     "此电脑暂不支持官方抖音程序。请查看官方帮助了解支持的设备。",
-  "connectors.signIn.error.douyin_data_unavailable": "暂时无法访问抖音连接的存储空间，请重试。",
+  "connectors.signIn.error.douyin_data_unavailable": "暂时无法访问抖音连接的存储空间，请再试一次。",
   "connectors.signIn.error.AUTH_DEVICE_UNAVAILABLE":
-    "官方程序无法读取这台电脑的设备信息，无法登录。请重试或查看官方帮助。",
-  "connectors.signIn.error.AUTH_REFRESH_FAILED": "暂时无法续期登录状态，请重试。",
-  "connectors.signIn.error.REQUEST_CANCELED": "已取消这次登录，需要时点「重试」。",
-  "connectors.signIn.error.INVALID_RESPONSE": "官方程序没有返回有效的登录结果，请重试。",
+    "官方程序无法读取这台电脑的设备信息，无法登录。请再试一次或查看官方帮助。",
+  "connectors.signIn.error.AUTH_REFRESH_FAILED": "暂时无法续期登录状态，请再试一次。",
+  "connectors.signIn.error.REQUEST_CANCELED": "已取消这次登录，需要时点「再试一次」。",
+  "connectors.signIn.error.INVALID_RESPONSE": "官方程序没有返回有效的登录结果，请再试一次。",
   "connectors.signIn.error.QR_UNAVAILABLE": "官方程序未提供可显示的二维码，请重新获取二维码。",
-  "connectors.signIn.error.SIGN_IN_UNAVAILABLE": "暂时无法连接抖音登录程序，请重试。",
-  "connectors.signIn.error.runtime_spawn_failed": "无法启动官方程序，请重试或删除程序后重新下载。",
-  "connectors.signIn.error.unknown": "官方程序未能完成登录，请重试或查看官方帮助。",
+  "connectors.signIn.error.SIGN_IN_UNAVAILABLE": "暂时无法连接抖音登录程序，请再试一次。",
+  "connectors.signIn.error.runtime_spawn_failed":
+    "无法启动官方程序，请再试一次或删除程序后重新下载。",
+  "connectors.signIn.error.unknown": "官方程序未能完成登录，请再试一次或查看官方帮助。",
   "connectors.outsideSandbox.title": "沙箱",
   "connectors.outsideSandbox.switch": "在沙箱外运行（以你的身份）",
   "connectors.outsideSandbox.note":
@@ -135,31 +136,31 @@ export const connectorSandboxZh = {
   "connectors.outsideSandbox.suggest.ai_config_path":
     "它的命令在另一个 AI 工具的设置文件夹里（例如 ~/.codex、~/.claude），沙箱看不到那里，在沙箱里多半启动不了。如果你信任它，可以让它在沙箱外运行。",
   "connectors.outsideSandbox.suggest.sandbox_start_failed":
-    "它在沙箱里没能启动。如果它需要你的钥匙串、登录或本机工具，而你信任它，可以让它在沙箱外运行。",
+    "它在沙箱里没能启动。如果它需要系统凭据、登录或本机工具，而你信任它，可以让它在沙箱外运行。",
   "connectors.startFailure.launcher.node":
-    "无法启动 Node.js（node）。这条连接用它运行 JavaScript。安装后请重试。",
+    "无法启动 Node.js（node）。这条连接用它运行 JavaScript。安装后再试一次。",
   "connectors.startFailure.launcher.npx":
-    "无法启动 npx。这条连接用它打开 JavaScript 程序。安装 Node.js 时请一并安装 npm，再重试。",
+    "无法启动 npx。这条连接用它打开 JavaScript 程序。安装 Node.js 时请一并安装 npm，再试一次。",
   "connectors.startFailure.launcher.uvx":
-    "无法启动 uvx。这条连接用它打开 Python 程序。安装包含 uvx 的 uv，再重试。",
+    "无法启动 uvx。这条连接用它打开 Python 程序。安装包含 uvx 的 uv，再试一次。",
   "connectors.startFailure.launcherIssue.windows_wrapper":
     "Pi Bot 在 Windows 上无法直接打开 {program} 的命令脚本。请向连接提供方获取 Windows 可执行程序或在线连接地址，更新配置后再试。",
   "connectors.startFailure.launcherIssue.configured_path":
-    "Pi Bot 无法从连接设置中保存的位置打开 {program}。如果程序已安装，请更新为它现在的位置，或向连接提供方获取更新后的配置，然后重试。",
+    "Pi Bot 无法从连接设置中保存的位置打开 {program}。如果程序已安装，请更新为它现在的位置，或向连接提供方获取更新后的配置，然后再试一次。",
   "connectors.startFailure.installNode": "下载 Node.js 长期支持版",
   "connectors.startFailure.installUv": "查看 uv 安装说明",
   "connectors.startFailure.alreadyInstalled": "已经装过？",
   "connectors.startFailure.setupWindows":
-    "打开「权限 › 命令环境」，添加程序所在的文件夹，然后重试。",
+    "打开「权限 › 命令环境」，添加程序所在的文件夹，然后再试一次。",
   "connectors.startFailure.setupUnix":
-    "打开「权限 › 命令环境」，添加程序所在的文件夹。如果安装在 Homebrew、~/.local/bin 或 nvm 中，可选择「从终端环境导入」，找到它的位置后再重试。",
+    "打开「权限 › 命令环境」，添加程序所在的文件夹。如果安装在 Homebrew、~/.local/bin 或 nvm 中，可选择「从终端环境导入」，找到它的位置后再试一次。",
   "connectors.startFailure.advanced": "高级",
   "connectors.startFailure.title": "没能启动的原因",
   "connectors.startFailure.reason.sandbox_start_failed":
-    "Pi Bot 未能启动打开这条连接所需的系统保护。请在「设置 › 权限」检查后重试。",
+    "Pi Bot 未能启动打开这条连接所需的系统保护。请在「设置 › 权限」检查后再试一次。",
   "connectors.startFailure.reason.sandbox_denied": "沙箱挡住了它需要的东西，它因此没能启动。",
   "connectors.startFailure.reason.command_not_found":
-    "找不到或无法打开这条连接需要的程序。请按连接提供方的说明安装，再重试。",
+    "找不到或无法打开这条连接需要的程序。请按连接提供方的说明安装，再试一次。",
   "connectors.startFailure.reason.password_prompt":
     "这个 MCP 想在终端里要密码，但这里没有终端可以输入。请在「终端」里运行一次它的登录命令，然后重启连接。",
   "connectors.startFailure.reason.login_required":
@@ -177,7 +178,7 @@ export const connectorSandboxZh = {
   "connectors.startFailure.reason.config_invalid":
     "它保存的启动设置不能用（例如环境变量的名字不合规），所以没有启动。改好它的来源配置后重新带过来。",
   "connectors.startFailure.reason.proxy_scheme":
-    "此连接需要 HTTP 或 HTTPS 代理。请在网络代理设置中选择 HTTP 或 HTTPS，再重试。",
+    "此连接需要 HTTP 或 HTTPS 代理。请在网络代理设置中选择 HTTP 或 HTTPS，再试一次。",
   "connectors.startFailure.reason.unknown": "启动失败，原因不明。",
   "connectors.startFailure.loginHint":
     "这类脚本通常有单独的登录命令：把它启动命令里的 run 换成 login（或先看它的 --help），在终端里运行一次。登录信息存好后，再打开这里的连接。",
@@ -189,7 +190,7 @@ export const connectorSandboxZh = {
   "connectors.startFailure.denials": "沙箱拒绝了：",
   "connectors.startFailure.denial.credential_read": "读取登录信息 {target}",
   "connectors.startFailure.denial.protected_read": "读取受保护的位置 {target}",
-  "connectors.startFailure.denial.keychain": "钥匙串",
+  "connectors.startFailure.denial.keychain": "系统凭据存储",
   "connectors.startFailure.denial.system_service": "系统服务 {target}",
   "connectors.startFailure.denial.network": "连接 {target}",
   "connectors.startFailure.denial.other": "{target}",
@@ -306,7 +307,7 @@ export const connectorSandboxEn: Record<keyof typeof connectorSandboxZh, string>
   "connectors.signIn.action.start": "Sign in with QR code",
   "connectors.signIn.action.downloadAndSignIn": "Download and sign in",
   "connectors.signIn.action.refreshQr": "Refresh QR code",
-  "connectors.signIn.action.retry": "Retry",
+  "connectors.signIn.action.retry": "Try again",
   "connectors.signIn.action.openHelp": "Open official help in browser",
   "connectors.signIn.action.signOut": "Sign out",
   "connectors.signIn.action.removeRuntime": "Delete program",
@@ -357,7 +358,7 @@ export const connectorSandboxEn: Record<keyof typeof connectorSandboxZh, string>
   "connectors.outsideSandbox.suggest.ai_config_path":
     "Its command is inside another AI tool's settings folder (such as ~/.codex or ~/.claude), which the sandbox cannot see, so it will most likely not start in the sandbox. If you trust it, you can run it outside the sandbox.",
   "connectors.outsideSandbox.suggest.sandbox_start_failed":
-    "It did not start in the sandbox. If it needs your Keychain, a login or local tools, and you trust it, you can run it outside the sandbox.",
+    "It did not start in the sandbox. If it needs system credentials, a login or local tools, and you trust it, you can run it outside the sandbox.",
   "connectors.startFailure.launcher.node":
     "Couldn’t start Node.js (node). This connection uses it to run JavaScript. Install it and try again.",
   "connectors.startFailure.launcher.npx":
@@ -412,7 +413,7 @@ export const connectorSandboxEn: Record<keyof typeof connectorSandboxZh, string>
   "connectors.startFailure.denials": "The sandbox refused:",
   "connectors.startFailure.denial.credential_read": "Reading login data {target}",
   "connectors.startFailure.denial.protected_read": "Reading a protected location {target}",
-  "connectors.startFailure.denial.keychain": "Keychain",
+  "connectors.startFailure.denial.keychain": "System credential storage",
   "connectors.startFailure.denial.system_service": "System service {target}",
   "connectors.startFailure.denial.network": "Connecting to {target}",
   "connectors.startFailure.denial.other": "{target}",

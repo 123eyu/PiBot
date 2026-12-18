@@ -26,3 +26,11 @@ export const DISPATCH_MODEL_CONFIRM = "dispatch_model_confirmation";
 export const SETTINGS_SECURITY_CONFIRM = "settings_security_confirm";
 /** Importing, removing or creating a language pack always asks on its own card. */
 export const LANGUAGE_PACK_CONFIRM = "language_pack_confirm";
+
+/** A raised Jev review is never answered by a broader remembered consent or YOLO. */
+export const JEV_REVIEW_REASON = "jev_review_recommended";
+/** Optional Jev auto-allow for explicitly whitelisted, low-risk operations. */
+export const JEV_AUTO_ALLOW_REASON = "jev_auto_allowed";
+
+/** Project-scoped Docker invocation (no host mounts, no privileged mode, no docker.sock). */
+export const DOCKER_PROJECT_SAFE_REASON = "docker_project_confirmation";

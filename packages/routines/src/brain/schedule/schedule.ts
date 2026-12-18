@@ -118,7 +118,8 @@ export class RoutineSchedule {
     const updates: { t: RoutineTrigger; next: RoutineTriggerState }[] = [];
     for (const t of r.triggers) {
       signal.throwIfAborted();
-      if (t.config.kind === "once" || t.config.kind === "github") continue;
+      if (t.config.kind === "once" || t.config.kind === "github" || t.config.kind === "webhook")
+        continue;
       // Forgetting what was seen makes the next check run right away as a baseline, so a
       // connection or "new event" trigger never fires for what changed while the task was off.
       // "Before start" keeps its state (what it already fired for): an event whose reminder moment

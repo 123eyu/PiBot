@@ -1,4 +1,5 @@
 // Inject trusted desktop host facts into computer-use drivers.
+import { spawn } from "node:child_process";
 import {
   type ComputerActedTarget,
   type ComputerDriver,
@@ -10,6 +11,7 @@ import {
   type ScreenAccess,
   type SessionState,
   scrubDriverText,
+  waylandSession,
 } from "@pibot/computer";
 import { windowsProgramFiles } from "@pibot/execution";
 import type { Logger } from "@pibot/observability";
@@ -37,6 +39,34 @@ const SETTINGS_PANES = {
   screenRecording: "Privacy_ScreenCapture",
   automation: "Privacy_Automation",
 } as const;
+const WINDOWS_SETTINGS_URIS = {
+  accessibility: ["ms-settings:privacy"],
+  screenRecording: ["ms-settings:privacy-graphicscaptureprogrammatic", "ms-settings:privacy"],
+  automation: ["ms-settings:privacy"],
+} as const;
+
+function launchLinuxSettings(commands: readonly [string, readonly string[]][]): Promise<boolean> {
+  const tryAt = (index: number): Promise<boolean> => {
+    const entry = commands[index];
+    if (!entry) return Promise.resolve(false);
+    const [file, args] = entry;
+    return new Promise((resolve) => {
+      const child = spawn(file, [...args], { detached: true, stdio: "ignore" });
+      let settled = false;
+      const done = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
+      child.once("error", () => done(false));
+      child.once("spawn", () => {
+        child.unref();
+        done(true);
+      });
+    }).then((ok) => (ok ? true : tryAt(index + 1)));
+  };
+  return tryAt(0);
+}
 
 /** Why the mac owner sealed itself; EmbeddedDriverError keeps its text in inner.reason. */
 function ownerFailure(code: string, error: unknown): string {
@@ -189,6 +219,7 @@ export function createComputerHost(options: {
       connect: macOwner?.connect,
       ...(platform === "win32" ? { windowsProgramFiles: windowsProgramFiles(process.env) } : {}),
       ...(winAppList ? { windowsAppList: winAppList } : {}),
+      ...(platform === "linux" ? { wayland: waylandSession(process.env) } : {}),
     });
     platformDriver = driver;
     service = createComputerService({
@@ -276,6 +307,33 @@ export function createComputerHost(options: {
   }
 
   const openSettingsPane = async (kind: keyof typeof SETTINGS_PANES) => {
+    if (platform === "win32") {
+      for (const uri of WINDOWS_SETTINGS_URIS[kind]) {
+        try {
+          await shell.openExternal(uri);
+          return;
+        } catch {
+          // Older Windows builds may lack a specific sub-pane URI; fall through to Privacy root.
+        }
+      }
+      throw new RpcError(RpcErrorCodes.unsupported, "no_system_permissions");
+    }
+    if (platform === "linux") {
+      const desktop = (process.env.XDG_CURRENT_DESKTOP ?? "").toLowerCase();
+      const candidates: [string, readonly string[]][] = desktop.includes("kde")
+        ? [
+            ["systemsettings", []],
+            ["gnome-control-center", ["privacy"]],
+            ["xfce4-settings-manager", []],
+          ]
+        : [
+            ["gnome-control-center", ["privacy"]],
+            ["systemsettings", []],
+            ["xfce4-settings-manager", []],
+          ];
+      if (await launchLinuxSettings(candidates)) return;
+      throw new RpcError(RpcErrorCodes.unsupported, "no_system_permissions");
+    }
     if (platform !== "darwin")
       throw new RpcError(RpcErrorCodes.unsupported, "no_system_permissions");
     // macOS lists an app under Accessibility / Screen Recording only after it has asked once,

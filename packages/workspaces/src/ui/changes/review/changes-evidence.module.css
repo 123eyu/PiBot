@@ -16,12 +16,12 @@
   flex: none;
 }
 .header strong {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .back {
   padding: 4px 6px;
   min-height: 30px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .scope {
   display: flex;
@@ -43,7 +43,7 @@
   min-width: 0;
   flex: 1 1 180px;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .path svg {
   flex: none;
@@ -75,7 +75,7 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   cursor: pointer;
 }
 .entry > span {
@@ -115,7 +115,7 @@
 .entry.entry {
   border-top-color: var(--b1);
   background: color-mix(in srgb, var(--bg) 88%, transparent);
-  transition: background-color 150ms ease;
+  transition: background-color var(--dur-quick) ease;
 }
 .entry.entry:hover {
   background: color-mix(in srgb, var(--avatar-violet) 8%, var(--bg));

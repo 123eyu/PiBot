@@ -3,13 +3,16 @@ import { type BigIntStats, constants } from "node:fs";
 import { type FileHandle, open, realpath } from "node:fs/promises";
 import { win32 } from "node:path";
 import type { Writable } from "node:stream";
+import { withDeadline } from "../core/deadline.ts";
 import { sameFile } from "../core/file-identity.ts";
 import {
   type CommandResult,
   ExecError,
+  IsolationStartError,
   type IsolationStatus,
   type RunCommandOptions,
 } from "../core/types.ts";
+import { windowsSystemTrees } from "../core/windows-environment.ts";
 import { verifyDockerConnection } from "../docker/docker.ts";
 import { BinaryPublicationError } from "../files/binary-files.ts";
 import { prepareGitHookExecution } from "../git/git-hook-execution.ts";
@@ -26,9 +29,15 @@ import {
 } from "../sandbox/loopback-probe.ts";
 import { processInspectionItems } from "../sandbox/process-inspection.ts";
 import { classifySandboxBlock } from "../sandbox/sandbox-block.ts";
+import { SENSITIVE_PATHS } from "../sandbox/sensitive-paths.ts";
 import { verifyCommandAliases, verifyWorkspace } from "../sandbox/workspace.ts";
 import { verifyPreparedHostSsh } from "../ssh/ssh-config.ts";
 import { HostSshError } from "../ssh/ssh-types.ts";
+import { isWindowsTlsHandshakeFailure } from "../win-native/tls-tools.ts";
+import { wslBubblewrapArgs, wslCommandManifest } from "../wsl/command-manifest.ts";
+import { runWslCommand } from "../wsl/command-process.ts";
+import { createWslNetworkProxy, probeWslProxyTransport } from "../wsl/network-proxy.ts";
+import { namedProtectedReads } from "../wsl/protected-reads.ts";
 import {
   type CommandDependencies,
   type CommandResources,
@@ -54,6 +63,7 @@ import {
   ProcessCleanupError,
   type ProcessControl,
 } from "./process.ts";
+import { warmProcessMonitor } from "./process-tree.ts";
 import { createRollingCommandLog } from "./rolling-command-log.ts";
 import { verifyScriptInterpreters } from "./script-interpreters.ts";
 import { verifyScriptPins } from "./script-pins.ts";
@@ -173,6 +183,7 @@ async function phaseConfig(e: Execution, roots: string[], phase?: Phase) {
       denyWriteRoots: [...denied, ...aliases, ...(input.hostSsh ? [input.hostSsh.home] : [])],
       readonlyReferences: input.rootIdentities?.some((r) => r.role === "readonly"),
       readRoots: input.rootIdentities?.map((root) => root.canonicalPath),
+      personal: { grants: input.readGrants, pathEntries: input.pathEntries },
     },
   );
   if (input.hostSsh) {
@@ -192,7 +203,12 @@ async function executePhase(
   phase?: Phase,
   roots = e.input.writeRoots,
   cwd = e.resources.cwd,
-): Promise<Pick<CommandResult, "exitCode" | "truncatedOutput" | "sandboxBlock" | "pinnedFilters">> {
+): Promise<
+  Pick<
+    CommandResult,
+    "exitCode" | "truncatedOutput" | "sandboxBlock" | "pinnedFilters" | "isolationBackend"
+  >
+> {
   const { input, resources: r, signal, deps } = e;
   let file: FileHandle | undefined;
   let log: Writable | undefined;
@@ -243,8 +259,151 @@ async function executePhase(
       executed = await pinSystemFilters(command, outside.filters, r.env.PATH);
       pinnedFilters = outside.filters.length;
     }
+    if (input.wslBinding) {
+      if (phase || e.git || e.output || e.hook) throw new ExecError("isolation_unavailable");
+      const workspace = input.rootIdentities?.find(
+        (root) => root.role === "primary",
+      )?.canonicalPath;
+      if (!workspace || !deps.wsl) throw new ExecError("isolation_unavailable");
+      e.state.stage = "profile";
+      const binding = await deps.wsl(
+        {
+          command: input.command,
+          cwd,
+          workspace,
+          ownedHome: input.botHome,
+          roots: [...roots, ...(input.rootIdentities ?? []).map((root) => root.canonicalPath)],
+        },
+        signal,
+      );
+      if (binding?.binding !== input.wslBinding) throw new ExecError("authorization_changed");
+      const manifest = await wslCommandManifest(
+        { ...input, writeRoots: roots },
+        cwd,
+        {
+          dataDir: input.dataDir,
+          botHome: input.botHome,
+          privateRoots: windowsSystemTrees(deps.options.env),
+          privateReads: [deps.options.systemHome, input.botHome].flatMap((home) =>
+            SENSITIVE_PATHS.win32.map((path) => win32.join(home, path)),
+          ),
+        },
+        signal,
+        deps.options.aliasFileSystem,
+      );
+      const needsProxy = input.network.allowAll || input.network.domains.length > 0;
+      let wslProxy: Awaited<ReturnType<typeof createWslNetworkProxy>> | undefined;
+      let bridge:
+        | { mode: "direct" | "hvsocket"; host: string; port: number; guestPort: number }
+        | undefined;
+      let guestProxyUrl: string | undefined;
+      if (needsProxy) {
+        const probing = performance.now();
+        const transport = await probeWslProxyTransport(
+          binding.host,
+          binding.registration,
+          signal,
+        ).catch((error: unknown) => {
+          // This command's own time limit ran out while WSL was still starting. Nothing ran, which
+          // is not the same as a command that took too long.
+          if (signal.aborted && !input.signal.aborted && !deps.lifetime.signal.aborted)
+            throw new IsolationStartError("wsl_unresponsive", {
+              elapsedMs: Math.round(performance.now() - probing),
+            });
+          throw error;
+        });
+        if (!transport.available) throw new IsolationStartError(transport.reason, transport.facts);
+        const guestPort = 18080;
+        wslProxy = await createWslNetworkProxy({
+          listenHost: transport.host,
+          allowAll: input.network.allowAll,
+          allowedDomains: input.network.domains,
+          privateNetworkHosts: input.privateNetworkHosts,
+          silentDenyDomains: input.silentDenyDomains,
+          parentProxy: deps.options.proxy?.(),
+        });
+        bridge = {
+          mode: transport.mode,
+          host: transport.host,
+          port: wslProxy.port,
+          guestPort,
+        };
+        guestProxyUrl = `http://${wslProxy.user}:${wslProxy.password}@127.0.0.1:${guestPort}`;
+      }
+      try {
+        const args = wslBubblewrapArgs(
+          manifest,
+          cwd,
+          guestProxyUrl ? { url: guestProxyUrl } : undefined,
+        );
+        e.state.stage = "dispatch";
+        await dispatchReady(e);
+        const wslResult = await runWslCommand({
+          ...binding,
+          args,
+          command,
+          cwd,
+          signal,
+          log,
+          timeoutSec: input.timeoutSec ?? 120,
+          redactor: deps.options.redactor,
+          ...(bridge ? { proxy: bridge } : {}),
+          onOutput: input.onOutput,
+          onExit: input.onExit,
+        });
+        const violations = wslProxy?.violations() ?? [];
+        const hidden = signal.aborted
+          ? []
+          : await namedProtectedReads(input.command, deps.options.systemHome);
+        if ((violations.length || hidden.length) && !signal.aborted) {
+          const sandboxBlock = classifySandboxBlock({
+            candidates: [],
+            signals: [],
+            violations,
+            credentials: hidden,
+            processes: [],
+            homes: [deps.options.systemHome, r.commandHome ?? r.home],
+            succeeded: wslResult.exitCode === 0,
+            exitCode: wslResult.exitCode,
+            command: input.command,
+            cwd,
+            profileCwd: cwd,
+            config: {
+              network: {
+                allowedDomains: input.network.domains,
+                deniedDomains: [],
+              },
+              filesystem: {
+                denyRead: [],
+                allowWrite: [],
+                denyWrite: [],
+              },
+            },
+            platform: "linux",
+          });
+          if (sandboxBlock) return { ...wslResult, sandboxBlock };
+        }
+        return wslResult;
+      } finally {
+        await wslProxy?.close();
+      }
+    }
+    const warming = warmProcessMonitor(
+      commandMonitorEnvironment(r.env, input.secretEnv),
+      deps.options.platform,
+      snapshotReporter(deps.options, input.runId),
+    );
+    // Bounded by itself and never rejects; the wait only adds that a stopped command stops at once.
+    const monitorReady = () =>
+      withDeadline(
+        warming,
+        60_000,
+        new ExecError("command_failed", "process_monitor_failed"),
+        signal,
+      );
     if (e.isolation.available && !directDocker && !outside) {
       const config = await phaseConfig(e, roots, phase);
+      await monitorReady();
       // SRT pins the ancestors of the host cwd's literal .git/hooks deny.
       // Anchor the fixed Git phases in scratch so that rule permits the setup mkdir.
       const hostCwd = phase && deps.options.platform === "darwin" ? r.temp : cwd;
@@ -258,7 +417,9 @@ async function executePhase(
         allowAll: input.network.allowAll,
         // A hostname from Permissions is a public website, even on a confirmed command.
         privateNetworkHosts: input.privateNetworkHosts ?? [],
-        command: phase ? command : tempCommand(command, r.temp),
+        ...(input.silentDenyDomains?.length ? { silentDenyDomains: input.silentDenyDomains } : {}),
+        command:
+          phase || deps.options.platform === "win32" ? command : tempCommand(command, r.temp),
         commandId,
         commandText: input.command,
         ...(input.hostSsh
@@ -303,7 +464,27 @@ async function executePhase(
       // The hosted call includes its bounded child-session grace and real tree cleanup; retain
       // commandId attribution throughout, then allow the monitor's normal 10 ms delivery settle.
       const reported = (await tracker?.finish()) ?? [];
-      const { denials, violations: proxied, loginMissing, ...result } = hosted;
+      const {
+        denials,
+        violations: proxied,
+        loginMissing,
+        cleanupUnverified,
+        cleanupRecord: unverifiedRecord,
+        ...result
+      } = hosted;
+      if (cleanupUnverified) {
+        const unverified = new ProcessCleanupError(
+          unverifiedRecord ??
+            (control ? { ...control.record(), spawnedAt: Date.now() } : undefined),
+          "unverified",
+        );
+        deps.failDrain(
+          unverified,
+          undefined,
+          cleanupRecord(unverified) ?? control?.record(),
+          input.runId,
+        );
+      }
       const violations = [...reported, ...(proxied ?? [])];
       // Only a failure or a "no login" message makes a credential tool's run worth naming. The
       // SSH and Docker recipes bring their own identity/config, so their failures are not this.
@@ -354,6 +535,10 @@ async function executePhase(
       // User stop, timeout and app exit all arrive through `signal`. A null exit code without an
       // abort means the process was killed by a signal (SIGTRAP straight from Chromium's
       // mach-register abort, among others), which is still worth classifying.
+      const winTlsFailure =
+        deps.options.platform === "win32" &&
+        !signal.aborted &&
+        isWindowsTlsHandshakeFailure(result.truncatedOutput, result.exitCode);
       const sandboxBlock =
         !signal.aborted &&
         (denials ||
@@ -361,10 +546,24 @@ async function executePhase(
           credentials.length ||
           namespaced.length ||
           processes.length ||
+          winTlsFailure ||
           result.exitCode === 133)
           ? classifySandboxBlock({
               candidates: denials?.paths ?? [],
-              signals: [...(denials?.signals ?? []), ...namespaced],
+              covered: denials?.covered ?? [],
+              signals: [
+                ...(denials?.signals ?? []),
+                ...namespaced,
+                ...(winTlsFailure
+                  ? [
+                      {
+                        kind: "network" as const,
+                        rule: "tls_schannel",
+                        target: "windows-tls",
+                      },
+                    ]
+                  : []),
+              ],
               violations,
               ...(listening ? { listening } : {}),
               credentials,
@@ -379,12 +578,14 @@ async function executePhase(
               platform: deps.options.platform,
             })
           : undefined;
-      if (!sandboxBlock) return result;
+      const backend =
+        deps.options.platform === "win32" ? ({ isolationBackend: "srt_win" } as const) : {};
+      if (!sandboxBlock) return { ...result, ...backend };
       // The scan notice ("rest is complete") would misdescribe a write the sandbox refused.
       const truncatedOutput = result.truncatedOutput.startsWith(PERMISSION_OUTPUT_NOTICE)
         ? result.truncatedOutput.slice(PERMISSION_OUTPUT_NOTICE.length)
         : result.truncatedOutput;
-      return { ...result, truncatedOutput, sandboxBlock };
+      return { ...result, ...backend, truncatedOutput, sandboxBlock };
     }
     if (input.hostSsh) throw new ExecError("isolation_unavailable");
     const readOnly =
@@ -400,6 +601,7 @@ async function executePhase(
       // command-home config can be edited by ordinary commands and is not in that plan.
       r.env.GIT_CONFIG_GLOBAL = win32.join(r.home, ".gitconfig");
     }
+    await monitorReady();
     e.state.stage = "dispatch";
     await dispatchReady(e, phase);
     // Outside the sandbox there is nothing to attribute a denial or a missing login to.

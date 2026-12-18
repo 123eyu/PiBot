@@ -122,9 +122,15 @@ export const SKILL_SOURCE_VERSION_MAX_CHARS = 128;
  * through save, export and built-in copies; the contract is validated separately (an invalid one
  * leaves an ordinary skill with a warning, `SkillContractSchema`).
  */
+const PromptArgumentsSchema = z.strictObject({
+  positions: z.number().int().min(0).max(9),
+  rest: z.boolean(),
+  hint: z.string().min(1).max(160).refine(plainText).optional(),
+});
 export const SkillDocumentSchema = SkillDocumentBaseSchema.extend({
   /** Advisory source field names survive import normalization; never used for permissions. */
   sourceFields: SkillSourceFieldsSchema.optional(),
+  promptArguments: PromptArgumentsSchema.optional(),
   linkOrigin: SkillLinkOriginSchema.optional(),
   version: SkillVersionSchema.optional(),
   /**
@@ -171,6 +177,7 @@ export const SkillSchema = z.strictObject({
   name: SkillNameSchema,
   description: SkillDescriptionSchema,
   source: SkillSourceSchema,
+  promptArguments: PromptArgumentsSchema.optional(),
   /**
    * This own skill is the Bot's copy of a built-in method (role / group pack). Set only
    * by the app's built-in sync, never accepted from a skill document or an import.
@@ -270,8 +277,9 @@ export const SkillImportPreviewSchema = z.strictObject({
     .min(1)
     .max(SKILL_IMPORT_MAX_FILES),
   totalBytes: z.number().int().nonnegative().max(SKILL_IMPORT_MAX_BYTES),
-  /** Files in the archive or folder outside the skill's own folder; they are not imported. */
+  /** Entries excluded by the import rules. */
   skipped: z.number().int().nonnegative().max(100_000),
+  skippedFiles: z.array(SkillPackagePathSchema).max(100).optional(),
   expiresAt: time,
 });
 /**

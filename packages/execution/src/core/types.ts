@@ -28,7 +28,7 @@ export interface ProfileWriteRootDiagnostic {
 
 export interface CommandDiagnostic {
   /** Overrides the host's generic command.failed label for process-monitor diagnostics. */
-  event?: "process.snapshot_failed" | "process.snapshot_recovered";
+  event?: "process.snapshot_failed" | "process.snapshot_recovered" | "wsl.network_unavailable";
   transport?: "helper" | "oneshot";
   elapsedMs?: number;
   /** Fixed recognized probe text only; never raw command output. */
@@ -41,6 +41,10 @@ export interface CommandDiagnostic {
   profileWriteRootIndex?: number;
   profileWriteRootKind?: ProfileWriteRootDiagnostic["kind"];
   reason?: ExecError["reason"];
+  /** Exit status of the isolation's own launcher, never of the person's command. */
+  exitCode?: number;
+  /** A recognized launcher code (`Wsl/Service/…`, `bwrap: Can't bind mount`); never raw output. */
+  hostCode?: string;
 }
 /**
  * Where one foreground command's time went, per stage, with no command data. `afterExitMs` is
@@ -54,6 +58,28 @@ export interface CommandTiming {
   afterExitMs?: number;
 }
 export interface ExecOptions {
+  /** Host-owned paths mounted into a guest; only the trusted execution owner supplies these. */
+  protectedRoots?: readonly string[];
+  /** Per-device WSL configuration, read from this data directory after explicit consent. */
+  wsl?: {
+    dataDir: string;
+    appVersion: string;
+    verifyWorkspace?(
+      choice: import("../wsl/host.ts").WslDistributionChoice,
+      workspace: string,
+      signal: AbortSignal,
+    ): Promise<import("../wsl/self-test.ts").WslSelfTestResult | undefined>;
+  };
+  /** Windows native sandbox fallback readiness check, supplied by brain when enabled. */
+  winNative?: {
+    isEnabledForProbe(signal: AbortSignal): Promise<boolean>;
+    onStageEvent?(event: import("../win-native/stage.ts").SrtWinStageEvent): void;
+    /** Lets the sandbox account reach programs and scripts inside the user's profile. */
+    openFolders(
+      request: import("../win-native/runtime.ts").CommandFolders,
+      signal: AbortSignal,
+    ): Promise<void>;
+  };
   onDiagnostic?(event: CommandDiagnostic): void;
   onTiming?(event: CommandTiming): void;
   /** A foreground command entered a stage (or exited); a loop-stall report then names it. */
@@ -98,6 +124,8 @@ export interface ScriptPin {
 }
 
 export interface RunCommandOptions {
+  /** Binding for the WSL route chosen before policy evaluation, never model input. */
+  wslBinding?: string;
   /** Private in-process exact-output plan; structural or serialized objects are rejected. */
   gitOutput?: import("../git/git-output.ts").GitOutputPlan;
   /** Local single-call hook recipe, supplied only by brain; never a model or remote wire field. */
@@ -119,6 +147,11 @@ export interface RunCommandOptions {
     role?: "primary" | "readonly" | "writable";
   }[];
   denyWriteRoots?: string[];
+  /**
+   * Canonical files or folders outside the work folders that policy opened read-only for this one
+   * call. Local only: never a model argument and never accepted from a runner's wire input.
+   */
+  readGrants?: readonly string[];
   command: string;
   cwd: string;
   dataDir: string;
@@ -174,6 +207,8 @@ export interface RunCommandOptions {
   network: NetworkSettings;
   /** Trusted per-run approvals for private destinations, separate from stored website settings. */
   privateNetworkHosts?: string[];
+  /** Telemetry/update-check domains silently denied by the sandbox proxy without surfacing cards. */
+  silentDenyDomains?: readonly string[];
   pathEntries?: string[];
   /**
    * The sole result-bearing program, from brain's shell analysis (`soleInvokedProgram`).
@@ -271,6 +306,7 @@ export interface SandboxBlock {
 }
 
 export interface CommandResult {
+  isolationBackend?: "wsl" | "srt_win";
   /**
    * A sandboxed command hit a known deny rule: from output hints when it exited non-zero, or from
    * the sandbox's own reports, which also count when it exited 0.
@@ -465,8 +501,17 @@ export class ExecError extends Error {
       /** ACP: the editor did not advertise fs read / write or terminal for this session. */
       | "editor_capability_missing"
       | "isolation_start_failed"
+      /** The WSL distribution did not answer in time (it can be starting from cold). */
+      | "wsl_unresponsive"
+      /** The distribution lacks the helper (socat) that joins a command to Pi Bot's proxy. */
+      | "wsl_network_helper_missing"
+      /** `.git` or another protected place in the work folder is a link, so it cannot be protected. */
+      | "workspace_link"
+      /** The work folder itself overlaps a protected place. */
+      | "workspace_protected"
       | "ripgrep_unavailable"
       | "seccomp_helper_unavailable"
+      | "srt_win_unavailable"
       /** Windows runs commands unisolated; a proxy with credentials cannot reach them safely. */
       | "windows_proxy_credentials",
     readonly profileWriteRoot?: ProfileWriteRootDiagnostic,
@@ -478,6 +523,28 @@ export class ExecError extends Error {
   /** The existing specific reason wins; old callers still identify the coarse check. */
   get check() {
     return this.reason ?? (`execution_${this.code}` as const);
+  }
+}
+
+export interface IsolationStartFacts {
+  elapsedMs?: number;
+  exitCode?: number;
+  hostCode?: string;
+}
+
+export type IsolationStartReason =
+  | "isolation_start_failed"
+  | "wsl_unresponsive"
+  | "wsl_network_helper_missing";
+
+/** The isolation itself did not come up, so the command never ran. Facts are for the log only. */
+export class IsolationStartError extends ExecError {
+  constructor(
+    reason: IsolationStartReason,
+    readonly facts: IsolationStartFacts = {},
+  ) {
+    super("isolation_unavailable", reason);
+    this.name = "IsolationStartError";
   }
 }
 

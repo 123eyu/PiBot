@@ -13,7 +13,6 @@ import {
   RpcError,
 } from "@pibot/protocol";
 import type { z } from "zod";
-import type { DesktopCallHandler } from "../../transport/desktop-calls.ts";
 import type { PhoneDataLogEntry, PhoneDataPrefs } from "./prefs.ts";
 
 /** Photos and videos (expo-media-library in the app, a fixture in the probes). */
@@ -128,7 +127,9 @@ const FIXED_CODE = /^capability_off$|^phone_[a-z_]{2,40}$|^unsupported_platform$
  * is on, the system permission or consent sheet still deciding on top. Every answer, allowed or
  * refused, lands in the phone's "recently read" list (category and count, never content).
  */
-export function phoneDataHandler(deps: PhoneDataDeps): DesktopCallHandler {
+export function phoneDataHandler(
+  deps: PhoneDataDeps,
+): (method: PhoneDataMethod, params: unknown, signal: AbortSignal) => Promise<unknown> {
   let prepared: { id: string; at: number; value: PhoneMediaSlice; data: string } | undefined;
   let waiting = false;
   const note = (category: PhoneDataLogEntry["category"], count: number, outcome: string) =>

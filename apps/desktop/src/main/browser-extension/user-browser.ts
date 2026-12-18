@@ -29,7 +29,41 @@ const NAMES = {
   safari: "Safari",
   other: "",
 } as const;
+const RECOMMEND_ORDER: readonly NativeBrowser[] = [
+  "chrome",
+  "firefox",
+  "edge",
+  "brave",
+  "chromium",
+];
 const DETECT_MS = 60_000;
+
+async function detectInstalledBrowsers(
+  platform: NodeJS.Platform,
+  home: string,
+): Promise<{ id: NativeBrowser; name: string }[]> {
+  const localAppData = process.env.LOCALAPPDATA ?? join(home, "AppData", "Local");
+  const appData = process.env.APPDATA ?? join(home, "AppData", "Roaming");
+  const winRoots: Record<NativeBrowser, string> = {
+    chrome: join(localAppData, "Google", "Chrome", "User Data"),
+    edge: join(localAppData, "Microsoft", "Edge", "User Data"),
+    brave: join(localAppData, "BraveSoftware", "Brave-Browser", "User Data"),
+    chromium: join(localAppData, "Chromium", "User Data"),
+    firefox: join(appData, "Mozilla", "Firefox"),
+  };
+  const found: { id: NativeBrowser; name: string }[] = [];
+  for (const id of RECOMMEND_ORDER) {
+    const dir = platform === "win32" ? winRoots[id] : browserProfileRoot(platform, home, id);
+    if (!dir) continue;
+    try {
+      await access(dir);
+      found.push({ id, name: NAMES[id] });
+    } catch {
+      // Directory absent means the browser has no profile on this machine.
+    }
+  }
+  return found;
+}
 
 /**
  * The desktop's half of "Bots work in the user's own browser": the extension endpoint, the
@@ -367,9 +401,14 @@ export async function createUserBrowser(options: {
       const value = await detect();
       const id = value.kind === "supported" ? value.browser : (value.browser ?? null);
       const active = server?.host?.id as keyof typeof NAMES | undefined;
+      const installedBrowsers =
+        value.kind === "supported"
+          ? undefined
+          : await detectInstalledBrowsers(process.platform, home);
       return {
         defaultBrowser: id ? { id, name: NAMES[id] } : null,
         supported: value.kind === "supported",
+        ...(installedBrowsers?.length ? { installedBrowsers } : {}),
         ...(registration && !server?.host ? { registration } : {}),
         ...(!server?.host && startFailed && versions.awaitingPermission()
           ? { needsApproval: true as const }

@@ -15,7 +15,6 @@ import {
   UserQuestionSchema,
 } from "@pibot/protocol";
 import { z } from "zod";
-import type { DesktopCallHandler } from "../transport/desktop-calls.ts";
 import { cleanJpegBase64 } from "./jpeg.ts";
 
 const UNTRUSTED =
@@ -83,7 +82,7 @@ export interface ToolOutcome {
 }
 export interface OfflineToolDeps {
   /** The phone's own data handler with this computer's switches (`features/phone-data/serve.ts`). */
-  handler: DesktopCallHandler;
+  handler: (method: PhoneDataMethod, params: unknown, signal: AbortSignal) => Promise<unknown>;
   canSeeImages: boolean;
   audit(entry: Omit<OfflineAudit, "clientId" | "at">): void;
   propose(entry: Omit<OfflineMemoryProposal, "clientId" | "messageClientId">): void;

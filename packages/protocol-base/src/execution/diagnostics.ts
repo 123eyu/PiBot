@@ -98,6 +98,14 @@ export const DiagnosticApprovalReasonSchema = z.strictObject({
   yolo: z.boolean(),
   count,
 });
+/** Content-free summary of recent managed-workspace copies (no paths or file contents). */
+export const DiagnosticWorkspaceCopySchema = z.strictObject({
+  operation: z.enum(["sync", "export", "deps"]),
+  mode: z.enum(["clone", "copy"]),
+  files: count,
+  durationMs: count,
+  at: z.iso.datetime(),
+});
 export const DiagnosticsSnapshotSchema = z.strictObject({
   schemaVersion: z.literal(1),
   capturedAt: z.iso.datetime(),
@@ -135,16 +143,22 @@ export const DiagnosticsSnapshotSchema = z.strictObject({
   approvalReasons: z.array(DiagnosticApprovalReasonSchema).max(100).optional(),
   /** How many of the latest approval cards the reason counts were taken from. */
   approvalsCounted: count.optional(),
+  workspaceCopies: z.array(DiagnosticWorkspaceCopySchema).max(50).optional(),
 });
 export type DiagnosticsSnapshot = z.infer<typeof DiagnosticsSnapshotSchema>;
 export type DiagnosticRun = z.infer<typeof DiagnosticRunSchema>;
 export type DiagnosticRemoteLink = z.infer<typeof DiagnosticRemoteLinkSchema>;
 export type DiagnosticRemoteSummary = z.infer<typeof DiagnosticRemoteSummarySchema>;
+export type DiagnosticWorkspaceCopy = z.infer<typeof DiagnosticWorkspaceCopySchema>;
 export const REMOTE_DIAGNOSTICS_PORT = "diagnostics.remote";
 export interface RemoteDiagnosticsPort {
   snapshot(): DiagnosticRemoteLink[];
   /** Last-24-hour counts by reason and average reconnect time; optional for older providers. */
   summary?(): DiagnosticRemoteSummary | undefined;
+}
+export const WORKSPACE_DIAGNOSTICS_PORT = "diagnostics.workspace";
+export interface WorkspaceDiagnosticsPort {
+  copies(): DiagnosticWorkspaceCopy[];
 }
 export const DiagnosticsMethods = {
   "diagnostics.snapshot": {

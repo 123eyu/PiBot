@@ -89,6 +89,7 @@ export const fixtures: readonly Fixture[] = [
 const settings: PermissionsSettings = {
   levels: {
     connector: "ask",
+    phone_control: "ask",
     agent_delegation: "ask",
     bot_contact: "ask",
     bot_management: "ask",

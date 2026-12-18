@@ -5,13 +5,18 @@ import {
   type ConnectorTool,
   connectionConfirmation,
 } from "@pibot/protocol-base";
+import { ACCOUNT_CLI_READ_REASON, ACCOUNT_CLI_WRITE_REASON } from "../commands/cli-account-ops.ts";
+import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
+import { WINDOWS_TLS_OUTSIDE_SANDBOX_REASON } from "../commands/windows-tls.ts";
 import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
   DISPATCH_FOLDER_CONFIRM,
   DISPATCH_MODEL_CONFIRM,
+  DOCKER_PROJECT_SAFE_REASON,
   GIT_CONFIGURATION_CONFIRMATION_REASON,
   GIT_HOOK_CONFIRMATION_REASON,
   GIT_HOOKS_PATH_CONFIRMATION_REASON,
+  JEV_REVIEW_REASON,
   LANGUAGE_PACK_CONFIRM,
   OUTSIDE_WRITE_REASON,
   PRIVATE_NETWORK_REASON,
@@ -25,6 +30,7 @@ import { GIT_ENTRY_CONFIRMATION_REASON } from "./git-entry-policy.ts";
 import { MEMORY_CAPABILITY_AVOIDANCE_REASON, MEMORY_INFERRED_REASON } from "./memory-write.ts";
 import { LISTED_OUTSIDE_SANDBOX_REASON, OUTSIDE_SANDBOX_REASON } from "./outside-sandbox.ts";
 import { ACP_CREATE_CONFIRM } from "./pi-manager.ts";
+import { USER_GLOBAL_REGISTRY_REASON } from "./sandbox-level1.ts";
 import type { PolicyRequest, PolicyResult } from "./types.ts";
 
 // The mode → decision mapping lives in the contract so the renderer can show the same answer;
@@ -59,6 +65,8 @@ export function mustAskNow(
   return (
     result?.decision === "ask" &&
     (result.risk === "danger" ||
+      result.reason === JEV_REVIEW_REASON ||
+      result.reason === "agent_isolated_retry" ||
       result.reason === "browser_sensitive_confirmation" ||
       result.reason === BROWSER_PUBLISH_REASON ||
       result.reason === "browser_secret_confirmation" ||
@@ -67,6 +75,7 @@ export function mustAskNow(
       result.reason === WINDOWS_ORDINARY_COMMAND ||
       result.reason === "windows_unisolated" ||
       result.reason === "command_network_confirmation" ||
+      result.reason === "sandbox_command_confirmation" ||
       result.reason === CONNECTOR_NETWORK_CONFIRMATION ||
       result.reason === "command_install_confirmation" ||
       result.reason === "command_background_confirmation" ||
@@ -96,7 +105,13 @@ export function mustAskNow(
       result.reason === MEMORY_INFERRED_REASON ||
       result.reason === MEMORY_CAPABILITY_AVOIDANCE_REASON ||
       result.reason === OUTSIDE_WRITE_REASON ||
-      result.reason === PRIVATE_NETWORK_REASON)
+      result.reason === PRIVATE_NETWORK_REASON ||
+      result.reason === PUBLISH_COMMAND_REASON ||
+      result.reason === ACCOUNT_CLI_WRITE_REASON ||
+      result.reason === ACCOUNT_CLI_READ_REASON ||
+      result.reason === DOCKER_PROJECT_SAFE_REASON ||
+      result.reason === WINDOWS_TLS_OUTSIDE_SANDBOX_REASON ||
+      result.reason === USER_GLOBAL_REGISTRY_REASON)
   );
 }
 

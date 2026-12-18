@@ -106,9 +106,17 @@ export class Page {
    * `waitForApp: false` is for pages that are not the mounted main window: a fresh profile's
    * welcome screen (tools/e2e initializes through it) or a Bot browser tab.
    */
-  async start({ waitForApp = true }: { waitForApp?: boolean } = {}) {
+  async start({
+    waitForApp = true,
+    focus = false,
+  }: {
+    waitForApp?: boolean;
+    focus?: boolean;
+  } = {}) {
     await this.cdp.send("Runtime.enable");
     await this.cdp.send("Page.enable");
+    // Keep the disposable audit target focused when another window becomes active on the host.
+    if (focus) await this.cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await mkdir(this.outDir, { recursive: true });
     await this.eval(helper);
     if (waitForApp) await this.waitForApp();
@@ -128,10 +136,16 @@ export class Page {
   }
 
   /** Both languages: tests pass whichever language the app currently shows. */
-  texts(key: TranslationKey | string, vars?: Record<string, string | number>): string[] {
+  // Always at least one entry, so `texts(key)[0]` is the Chinese text.
+  texts(
+    key: TranslationKey | string,
+    vars?: Record<string, string | number>,
+  ): [string, ...string[]] {
     if (!key.includes(".") || key.includes(" ")) return [key];
     const k = key as TranslationKey;
-    return [...new Set([t(k, vars, "zh"), t(k, vars, "en")])];
+    const zh = t(k, vars, "zh");
+    const en = t(k, vars, "en");
+    return zh === en ? [zh] : [zh, en];
   }
 
   async eval<T = unknown>(expression: string): Promise<T> {
@@ -179,15 +193,40 @@ export class Page {
     return picked as string;
   }
 
-  async key(key: "Escape" | "Enter" | "Tab") {
-    const codes = { Escape: 27, Enter: 13, Tab: 9 };
-    for (const type of ["keyDown", "keyUp"] as const)
-      await this.cdp.send("Input.dispatchKeyEvent", {
-        type,
-        key,
-        code: key,
-        windowsVirtualKeyCode: codes[key],
-      });
+  async pointer(selector: string, button: "left" | "right" = "left") {
+    const point = await this.eval<{ x: number; y: number } | null>(`(() => {
+      const el = [...document.querySelectorAll(${JSON.stringify(selector)})]
+        .find(e => e.getClientRects().length && !e.matches(":disabled"));
+      if (!el) return null;
+      el.scrollIntoView({block:"nearest", inline:"nearest"});
+      const rect = el.getBoundingClientRect();
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+      return el.contains(document.elementFromPoint(x, y)) ? {x, y} : null;
+    })()`);
+    if (!point) throw new Error(`pointer target unavailable: ${selector}`);
+    await this.cdp.send("Input.dispatchMouseEvent", { ...point, type: "mouseMoved" });
+    for (const type of ["mousePressed", "mouseReleased"] as const)
+      await this.cdp.send("Input.dispatchMouseEvent", { ...point, type, button, clickCount: 1 });
+    await this.settle();
+  }
+
+  async key(key: "Escape" | "Enter" | "Tab" | "F10" | "ArrowDown" | "Space", shift = false) {
+    const codes = { Escape: 27, Enter: 13, Tab: 9, F10: 121, ArrowDown: 40, Space: 32 };
+    const value = key === "Space" ? " " : key;
+    const text = key === "Enter" ? "\r" : key === "Space" ? " " : undefined;
+    const physical = {
+      key: value,
+      code: key,
+      modifiers: shift ? 8 : 0,
+      windowsVirtualKeyCode: codes[key],
+    };
+    await this.cdp.send(
+      "Input.dispatchKeyEvent",
+      text
+        ? { ...physical, type: "keyDown", text, unmodifiedText: text }
+        : { ...physical, type: "rawKeyDown" },
+    );
+    await this.cdp.send("Input.dispatchKeyEvent", { ...physical, type: "keyUp" });
     await this.settle();
   }
 

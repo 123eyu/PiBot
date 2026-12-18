@@ -28,7 +28,7 @@
   margin: 0;
 }
 .dialog h2 {
-  font-size: 16px;
+  font-size: var(--font-size-card-title);
 }
 .fields,
 .group,
@@ -43,7 +43,7 @@
   padding-top: 4px;
 }
 .group h3 {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .field {
@@ -51,7 +51,7 @@
   flex-direction: column;
   gap: 5px;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .field > span,
 .field > label {
@@ -65,20 +65,20 @@
   border-radius: var(--radius-pill);
   background: var(--okBg);
   color: var(--ok);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   white-space: nowrap;
 }
 .field em {
   color: var(--warn);
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   font-style: normal;
   font-weight: 500;
 }
 .field small,
 .note {
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .field input,
 .field select,
@@ -112,7 +112,7 @@
 }
 .switchRow {
   justify-content: space-between;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .previous {
@@ -122,7 +122,7 @@
   padding: 9px 10px;
   border-radius: 10px;
   background: var(--tert);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .previous span {
   color: var(--text2);
@@ -133,14 +133,14 @@
 .error {
   margin: 0;
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .blocked {
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--dangerBg);
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .blocked ul {
   margin: 6px 0 0;
@@ -188,7 +188,7 @@
 .sectionTitle button {
   min-height: 26px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .editorRow {
   display: grid;
@@ -209,7 +209,7 @@
   background: var(--tert);
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .editorRow > button {
   width: 30px;
@@ -241,7 +241,7 @@
   border-radius: 10px;
   background: var(--tert);
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .stepGraph span {
   padding: 3px 7px;
@@ -282,7 +282,7 @@
 .dialog.dialog {
   border-radius: 20px;
   box-shadow: var(--shadow-soft);
-  animation: rise 260ms var(--ease-out);
+  animation: rise var(--dur-base) var(--ease-out);
 }
 .title {
   display: flex;
@@ -301,7 +301,7 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .sectionTitle h3::before {

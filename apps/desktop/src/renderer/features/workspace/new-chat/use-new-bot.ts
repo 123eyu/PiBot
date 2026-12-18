@@ -41,18 +41,48 @@ function rollAppearance(bots: readonly Bot[], previous?: (typeof appearances)[nu
   );
 }
 
+/** Picks a short, non-colliding starting name from a user description (editable before creating). */
+function suggestBotName(description: string, bots: readonly Bot[], language: string): string {
+  const taken = new Set(bots.map((bot) => bot.name.trim().toLocaleLowerCase()));
+  const text = description.trim();
+  let candidate = "";
+  if (language === "zh") {
+    const cleaned = text.replace(/^(?:帮我|请帮我|帮着|负责|用来|一个|做|写|运营)/, "").trim();
+    const firstCjk = cleaned.match(/[\u4e00-\u9fff]/)?.[0];
+    candidate = firstCjk ? `小${firstCjk}` : "小助";
+  } else {
+    const word = text
+      .split(/\s+/)
+      .map((w) => w.replace(/[^A-Za-z]/g, ""))
+      .find(
+        (w) =>
+          w.length >= 3 &&
+          !["help", "with", "that", "this", "for", "and", "the"].includes(w.toLocaleLowerCase()),
+      );
+    candidate = word ? `${word[0]?.toUpperCase() ?? ""}${word.slice(1).toLowerCase()}` : "Helper";
+  }
+  if (!taken.has(candidate.toLocaleLowerCase())) return candidate;
+  for (let i = 2; i < 50; i += 1) {
+    const numbered = `${candidate} ${i}`;
+    if (!taken.has(numbered.toLocaleLowerCase())) return numbered;
+  }
+  return "";
+}
+
 /** "New Bot": a built-in role, or a described custom (text or image) Bot. */
-export function useNewBot() {
+export function useNewBot(onCreated?: (bot: Bot) => void) {
   const { peer } = useRpc();
   const { navigate } = useNavigation();
+  const { language, settings } = useSettings();
   const data = useWorkspace();
   const catalog = useCatalog();
   const [category, setCategory] = useState<BotCategory>("chat");
   const images = useImageCatalog(undefined, category === "image");
   const [imageChoice, setImageChoice] = useState("");
-  const defaults = useSettings().settings?.defaultModel;
+  const defaults = settings?.defaultModel;
   const task = useAction();
   const [role, setRoleState] = useState<BuiltinRoleView | "custom">();
+  const [suggestedRole, setSuggestedRole] = useState<BuiltinRoleView>();
   const videos = useVideoCatalog(role === "custom");
   const [videoChoice, setVideoChoice] = useState<ModelPreference>();
   const [description, setDescription] = useState("");
@@ -63,12 +93,21 @@ export function useNewBot() {
   const [choice, setChoice] = useState<string>();
   const [thinkingChoice, setThinking] = useState<Bot["thinkingLevel"]>();
   const [longWait, setLongWait] = useState(false);
+
   useEffect(() => {
     setLongWait(false);
     if (!task.busy) return;
     const timer = window.setTimeout(() => setLongWait(true), 5_000);
     return () => window.clearTimeout(timer);
   }, [task.busy]);
+
+  // Auto-select the first available image model when the user turns on "It mainly generates images".
+  useEffect(() => {
+    if (category === "image" && !imageChoice && images.models[0]) {
+      setImageChoice(JSON.stringify([images.models[0].provider, images.models[0].id]));
+    }
+  }, [category, imageChoice, images.models]);
+
   const preference =
     thinkingChoice ??
     (defaults?.thinkingPreference === undefined
@@ -84,11 +123,25 @@ export function useNewBot() {
     (model) => JSON.stringify([model.provider, model.id]) === imageChoice,
   );
   const uncertain = task.error === "workspace.createUncertain";
+
   const setRole = (next: BuiltinRoleView | "custom" | undefined) => {
     if (task.busy) return;
     if (!uncertain) task.setError(undefined);
     setRoleState(next);
   };
+
+  const enterCustom = (initialDescription?: string, matchedRole?: BuiltinRoleView) => {
+    if (task.busy) return;
+    if (!uncertain) task.setError(undefined);
+    const desc = (initialDescription ?? description).trim();
+    if (initialDescription !== undefined) setDescription(initialDescription);
+    setSuggestedRole(matchedRole);
+    if (!name.trim() && desc) {
+      setName(suggestBotName(desc, data.bots, language));
+    }
+    setRoleState("custom");
+  };
+
   const createBot = () => {
     const model = category === "image" ? selectedImageModel : selectedModel;
     if (!peer || !model || !description.trim() || uncertain) return;
@@ -117,10 +170,12 @@ export function useNewBot() {
       )
       .then((bot) => {
         if (!bot) return;
-        navigate({ name: "chat", botId: bot.id });
+        if (onCreated) onCreated(bot);
+        else navigate({ name: "chat", botId: bot.id });
         void data.refresh();
       });
   };
+
   return {
     data,
     catalog,
@@ -138,6 +193,8 @@ export function useNewBot() {
     task,
     role,
     setRole,
+    suggestedRole,
+    enterCustom,
     description,
     setDescription,
     name,

@@ -554,7 +554,8 @@ describe("renderer", () => {
       );
       // The Windows/Linux brand moved into the window title strip (main.tsx), out of the sidebar.
       expect(html).not.toContain("Pi Bot</strong>");
-      expect(html).toContain("去设置");
+      expect(html).toContain("还没配模型，Bot 暂时不能回复");
+      expect(html).toContain("去配置");
     },
   );
   it("renders a streaming cursor/stop button, then an auth error with Check Key and retry", async () => {
@@ -593,7 +594,7 @@ describe("renderer", () => {
       </ComposerDraftProvider>,
     );
     expect(html).toContain("检查 Key");
-    expect(html).toContain("重试");
+    expect(html).not.toContain("再试一次");
     expect(html).not.toContain("raw diagnostic");
   });
   it("renders GFM tables/lists/code and safe external links; blocks HTML, scripts and remote images", () => {

@@ -37,7 +37,9 @@ export function queryRoutines(
                 ? { kind: t.kind, event: t.event, minutesBefore: t.minutesBefore }
                 : t.kind === "github"
                   ? { kind: t.kind, retired: true as const }
-                  : { kind: t.kind, pathPreview: preview(t.path) },
+                  : t.kind === "webhook"
+                    ? { kind: t.kind, ...(t.label ? { label: preview(t.label, 80) } : {}) }
+                    : { kind: t.kind, pathPreview: preview(t.path) },
       ),
     })),
   });

@@ -1,65 +1,160 @@
-import { type Bot, type BuiltinRoleView, RpcError, RpcErrorCodes } from "@pibot/protocol";
-import { hostPlatform, useAction, useRpc, useSettings, useT } from "@pibot/renderer-kit";
-import { Button, Chip, Icon } from "@pibot/ui";
-import { useEffect, useId, useState } from "react";
+import {
+  type Bot,
+  type BuiltinRoleView,
+  type ModelInfo,
+  RpcError,
+  RpcErrorCodes,
+} from "@pibot/protocol";
+import {
+  hostPlatform,
+  modelDisplayName,
+  useAction,
+  useComboboxText,
+  useModelOptions,
+  useRpc,
+  useSettings,
+  useT,
+} from "@pibot/renderer-kit";
+import { Button, Combobox, Icon, IconTile, OneLineText } from "@pibot/ui";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import styles from "./builtin.module.css";
 import {
-  builtinError,
-  permissionItems,
-  RoleAvatar,
-  roleTone,
-  useBuiltinCatalog,
-} from "./shared.tsx";
+  parseNormLines,
+  plainPermissionSummary,
+  RoleNormsSubPage,
+  RolePermissionsSubPage,
+  RoleSkillsSubPage,
+} from "./RoleSubPages.tsx";
+import { builtinError, RoleAvatar, roleTone, useBuiltinCatalog } from "./shared.tsx";
+
+type SubPage = "main" | "permissions" | "skills" | "norms";
 
 /**
- * The second step of "New Bot": name and an optional extra description for the picked role, with what
- * the Bot comes with (norms, skills, tightened permissions, starters) shown before creating.
+ * Second step of "New Bot": role confirmation with editable name, selectable starter prompts,
+ * model switcher, and drill-down sub-pages for permissions, skills, and norms inside the same dialog.
  */
 export function RoleCreate({
   role: picked,
   onBack,
   onCreated,
+  onEditPermissions,
 }: {
   role: BuiltinRoleView;
   onBack(): void;
-  onCreated(bot: Bot): void;
+  onCreated(bot: Bot, starterPrompt?: string): void;
+  onEditPermissions?(): void;
 }) {
   const t = useT();
   const id = useId();
   const { peer } = useRpc();
-  // The picked role is a snapshot taken when it was clicked; the catalog reloads on a language
-  // change, so the page reads the current wording and keeps the snapshot only until it arrives.
+  const comboboxText = useComboboxText();
   const { catalog } = useBuiltinCatalog();
   const role = catalog?.roles.find((item) => item.id === picked.id) ?? picked;
-  const defaults = useSettings().settings?.defaultModel;
-  const [modelName, setModelName] = useState<string>();
+  const { settings, language } = useSettings();
+  const defaults = settings?.defaultModel;
+
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [pickedModel, setPickedModel] = useState<string>("");
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+
   useEffect(() => {
-    setModelName(undefined);
-    if (!peer || !defaults) return;
+    if (!peer) return;
     const abort = new AbortController();
     void peer
-      .call("models.list", { availableOnly: true }, { signal: abort.signal, timeoutMs: 10000 })
+      .call("models.list", { availableOnly: true }, { signal: abort.signal, timeoutMs: 10_000 })
       .then(
-        (models) => {
-          if (!abort.signal.aborted)
-            setModelName(
-              models.find(
-                (model) => model.provider === defaults.provider && model.id === defaults.id,
-              )?.name,
-            );
+        (list) => {
+          if (!abort.signal.aborted) {
+            setModels(list.filter((entry) => entry.input.includes("text")));
+          }
         },
         () => {
-          /* The role remains creatable; no raw provider model id is used as a display name. */
+          // Role stays creatable using the brain's default model if catalog read fails.
         },
       );
     return () => abort.abort();
-  }, [peer, defaults]);
+  }, [peer]);
+
+  const defaultValue = defaults ? JSON.stringify([defaults.provider, defaults.id]) : "";
+  const effectiveModelValue = pickedModel || defaultValue;
+  const activeModel = models.find(
+    (entry) => JSON.stringify([entry.provider, entry.id]) === effectiveModelValue,
+  );
+  const modelOptions = useModelOptions(models, [], false);
+
   const task = useAction();
   const [name, setName] = useState(picked.defaultBotName);
-  const [extra, setExtra] = useState("");
-  /** A typed name another Bot already has; shown under the field, the form stays. */
   const [nameError, setNameError] = useState<string>();
-  const permissions = permissionItems(role, t);
+  const [selectedStarter, setSelectedStarter] = useState<string>();
+  const [subPage, setSubPage] = useState<SubPage>("main");
+
+  const permRowRef = useRef<HTMLButtonElement>(null);
+  const skillsRowRef = useRef<HTMLButtonElement>(null);
+  const normsRowRef = useRef<HTMLButtonElement>(null);
+  const returnToRef = useRef<SubPage | undefined>(undefined);
+
+  const goBackFromSub = useCallback(() => {
+    const origin = returnToRef.current;
+    setSubPage("main");
+    requestAnimationFrame(() => {
+      if (origin === "permissions") permRowRef.current?.focus();
+      else if (origin === "skills") skillsRowRef.current?.focus();
+      else if (origin === "norms") normsRowRef.current?.focus();
+    });
+  }, []);
+
+  // Sub-pages intercept Escape and ⌘[/Ctrl+[ so they step back one level instead of closing the dialog.
+  useEffect(() => {
+    if (subPage === "main") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" || ((event.metaKey || event.ctrlKey) && event.key === "[")) {
+        event.preventDefault();
+        event.stopPropagation();
+        goBackFromSub();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [subPage, goBackFromSub]);
+
+  const openSubPage = (next: Exclude<SubPage, "main">) => {
+    returnToRef.current = next;
+    setSubPage(next);
+  };
+
+  if (subPage === "permissions") {
+    return (
+      <RolePermissionsSubPage
+        target={role}
+        backLabel={role.name}
+        onBack={goBackFromSub}
+        onEditPermissions={onEditPermissions}
+      />
+    );
+  }
+  if (subPage === "skills") {
+    return <RoleSkillsSubPage role={role} backLabel={role.name} onBack={goBackFromSub} />;
+  }
+  if (subPage === "norms") {
+    return <RoleNormsSubPage role={role} backLabel={role.name} onBack={goBackFromSub} />;
+  }
+
+  const normLines = parseNormLines(role.norms);
+  const permSummary = plainPermissionSummary(role, t, hostPlatform());
+  const skillsSummary = role.skills.length
+    ? role.skills.map((skill) => skill.name).join(language === "zh" ? "、" : ", ")
+    : t("builtin.role.noSkills");
+  const modelLabel =
+    role.botCategory === "image"
+      ? t("builtin.role.imageModel")
+      : activeModel
+        ? effectiveModelValue === defaultValue
+          ? t("builtin.role.modelDefaultTag", { model: modelDisplayName(activeModel.name) })
+          : modelDisplayName(activeModel.name)
+        : defaults
+          ? t("builtin.role.modelDefaultTag", { model: t("builtin.role.defaultLabel") })
+          : t("builtin.role.noModel");
+
   const create = () => {
     if (!peer || role.unavailable) return;
     const typed = name.trim();
@@ -67,16 +162,31 @@ export function RoleCreate({
     void task
       .run(async () => {
         try {
-          return await peer.call(
+          const created = await peer.call(
             "builtin.createBot",
             {
               roleId: role.id,
-              // The role's own name is numbered by the brain when taken; a typed one is refused.
               ...(typed && typed !== role.defaultBotName ? { name: typed } : {}),
-              ...(extra.trim() ? { description: extra.trim() } : {}),
             },
             { timeoutMs: 120_000 },
           );
+          if (
+            role.botCategory !== "image" &&
+            pickedModel &&
+            pickedModel !== defaultValue &&
+            activeModel
+          ) {
+            await peer
+              .call("bots.update", {
+                botId: created.bot.id,
+                modelProvider: activeModel.provider,
+                modelId: activeModel.id,
+              })
+              .catch(() => {
+                // Bot is already created; model can still be switched in profile.
+              });
+          }
+          return created;
         } catch (error) {
           if (error instanceof RpcError && error.code === RpcErrorCodes.botNameTaken) {
             setNameError(t("workspace.nameTaken", { name: typed }));
@@ -86,14 +196,13 @@ export function RoleCreate({
         }
       }, builtinError)
       .then((result) => {
-        // The Bot is committed even if a skill copy failed (rare; the brain log names it), so
-        // the window moves on to it; a missing skill can be added from the profile later.
-        if (result) onCreated(result.bot);
+        if (result) onCreated(result.bot, selectedStarter);
       });
   };
+
   return (
     <form
-      className={`${styles.stack} ${styles.roleForm}`}
+      className={`${styles.stack} ${styles.confirmForm}`}
       style={roleTone(role)}
       aria-labelledby={`${id}-title`}
       onSubmit={(event) => {
@@ -101,130 +210,179 @@ export function RoleCreate({
         create();
       }}
     >
-      <div>
-        <Button variant="pill" className={styles.back} disabled={task.busy} onClick={onBack}>
-          <Icon name="chevronRight" size={14} className={styles.backIcon} />
-          {t("builtin.role.back")}
-        </Button>
+      <div className={styles.subHeader}>
+        <button type="button" className={styles.backLink} disabled={task.busy} onClick={onBack}>
+          <Icon name="back" size={14} />
+          <OneLineText>{t("builtin.role.back")}</OneLineText>
+        </button>
+        <h2 id={`${id}-title`} className={styles.subTitle}>
+          {role.name}
+        </h2>
+        <span className={styles.subSpacer} aria-hidden="true" />
       </div>
-      <div className={`${styles.summary} ${styles.hero}`}>
-        <div className={styles.row}>
-          <RoleAvatar role={role} size={56} />
-          <div className={styles.rowText}>
-            <h1 id={`${id}-title`} className={styles.heading}>
-              {role.name}
-            </h1>
-            <p className={styles.note}>{role.summary}</p>
+
+      <div className={styles.confirmHero}>
+        <RoleAvatar role={role} size={52} />
+        <div className={styles.nameFieldWrap}>
+          <label htmlFor={`${id}-name`} className={styles.smallLabel}>
+            {t("builtin.role.name")}
+          </label>
+          <div className={styles.nameInputBox} data-invalid={Boolean(nameError) || undefined}>
+            <input
+              id={`${id}-name`}
+              className={styles.nameInput}
+              required
+              maxLength={200}
+              value={name}
+              disabled={task.busy}
+              aria-invalid={!!nameError || undefined}
+              aria-describedby={nameError ? `${id}-name-error` : undefined}
+              onChange={(event) => {
+                setName(event.currentTarget.value);
+                setNameError(undefined);
+              }}
+            />
+            <span className={styles.nameHint}>{t("builtin.role.renameHint")}</span>
           </div>
         </div>
       </div>
-      <label className={styles.field}>
-        {t("builtin.role.name")}
-        <input
-          className={styles.input}
-          required
-          maxLength={200}
-          value={name}
-          disabled={task.busy}
-          aria-invalid={!!nameError || undefined}
-          aria-describedby={nameError ? `${id}-name-error` : undefined}
-          onChange={(event) => {
-            setName(event.currentTarget.value);
-            setNameError(undefined);
-          }}
-        />
-      </label>
+
       {nameError && (
         <p id={`${id}-name-error`} role="alert" className={styles.error}>
           {nameError}
         </p>
       )}
-      <label className={styles.field}>
-        {t("builtin.role.extra")}
-        <textarea
-          className={styles.textarea}
-          rows={2}
-          maxLength={4000}
-          value={extra}
-          disabled={task.busy}
-          placeholder={t("builtin.role.extraHint")}
-          onChange={(event) => setExtra(event.currentTarget.value)}
-        />
-      </label>
-      <section className={styles.card}>
-        <p className={styles.note}>
-          {role.botCategory === "image"
-            ? t("builtin.role.imageModel")
-            : defaults
-              ? t("builtin.role.model", { model: modelName ?? t("builtin.role.defaultLabel") })
-              : t("builtin.role.noModel")}
-        </p>
-        {role.visionWarning && <p className={styles.warn}>{t("builtin.role.visionWarning")}</p>}
-        <h2 className={styles.subheading}>{t("builtin.role.permissions")}</h2>
-        {permissions.length ? (
-          <div className={styles.chips}>
-            {permissions.map((item) => (
-              <Chip key={item.line} tone={item.tone}>
-                {item.line}
-              </Chip>
-            ))}
+
+      <p className={styles.note}>{role.summary}</p>
+
+      {role.quickPrompts.length > 0 && (
+        <div className={styles.starterSection}>
+          <h3 className={styles.permSectionTitle}>{t("builtin.role.quickPrompts")}</h3>
+          <div className={styles.starterList}>
+            {role.quickPrompts.map((prompt) => {
+              const active = selectedStarter === prompt;
+              return (
+                <button
+                  key={prompt}
+                  type="button"
+                  className={styles.starterRow}
+                  aria-pressed={active}
+                  disabled={task.busy}
+                  onClick={() => setSelectedStarter(active ? undefined : prompt)}
+                >
+                  <Icon name="message" size={14} className={styles.starterRowIcon} />
+                  <span>{prompt}</span>
+                </button>
+              );
+            })}
           </div>
-        ) : (
-          <p className={styles.note}>{t("builtin.role.noPermissions")}</p>
-        )}
-        <p className={styles.note}>
-          {t(
-            hostPlatform() === "win32"
-              ? "builtin.role.permissionsNote.win32"
-              : "builtin.role.permissionsNote",
+        </div>
+      )}
+
+      <div className={styles.groupedCard}>
+        <div className={styles.settingRow}>
+          <IconTile icon="key" tone="blue" size="sm" />
+          <span className={styles.settingRowText}>
+            <strong>{t("builtin.role.modelRowLabel")}</strong>
+            <span>{modelLabel}</span>
+          </span>
+          {role.botCategory !== "image" && modelOptions.length > 0 && (
+            <Button
+              variant="secondary"
+              className={styles.rowActionBtn}
+              disabled={task.busy}
+              aria-expanded={modelPickerOpen}
+              onClick={() => setModelPickerOpen((v) => !v)}
+            >
+              <OneLineText>{t("builtin.role.modelChange")}</OneLineText>
+              <Icon name="chevron" size={12} />
+            </Button>
           )}
-        </p>
-        <h2 className={styles.subheading}>
-          {role.skills.length
-            ? t("builtin.role.skills", { count: role.skills.length })
-            : t("builtin.role.noSkills")}
-        </h2>
-        {!!role.skills.length && (
-          <div className={styles.chips}>
-            {role.skills.map((skill) => (
-              <Chip key={skill.id} tone="neutral">
-                {skill.name}
-                {skill.scripts > 0 && ` · ${t("builtin.role.scripts", { count: skill.scripts })}`}
-              </Chip>
-            ))}
+        </div>
+        {modelPickerOpen && modelOptions.length > 0 && (
+          <div className={styles.inlineModelPicker}>
+            <Combobox
+              {...comboboxText}
+              label={t("builtin.role.modelRowLabel")}
+              placeholder={t("setup.chooseModel")}
+              options={modelOptions}
+              value={effectiveModelValue}
+              disabled={task.busy}
+              onValueChange={(next) => {
+                setPickedModel(next);
+                setModelPickerOpen(false);
+              }}
+            />
           </div>
         )}
-        <h2 className={styles.subheading}>{t("builtin.role.norms")}</h2>
-        <div className={styles.pre}>{role.norms}</div>
-        {!!role.quickPrompts.length && (
-          <>
-            <h2 className={styles.subheading}>{t("builtin.role.quickPrompts")}</h2>
-            <div className={styles.chips}>
-              {role.quickPrompts.map((prompt) => (
-                <span key={prompt} className={styles.prompt}>
-                  {prompt}
-                </span>
-              ))}
-            </div>
-          </>
-        )}
-      </section>
+
+        <button
+          ref={permRowRef}
+          type="button"
+          className={styles.settingLinkRow}
+          disabled={task.busy}
+          onClick={() => openSubPage("permissions")}
+        >
+          <IconTile icon="shield" tone="teal" size="sm" />
+          <span className={styles.settingRowText}>
+            <strong>{t("builtin.role.permissions")}</strong>
+            <span>{permSummary}</span>
+          </span>
+          <Icon name="chevronRight" size={15} className={styles.rowChevron} />
+        </button>
+
+        <button
+          ref={skillsRowRef}
+          type="button"
+          className={styles.settingLinkRow}
+          disabled={task.busy}
+          onClick={() => openSubPage("skills")}
+        >
+          <IconTile icon="star" tone="violet" size="sm" />
+          <span className={styles.settingRowText}>
+            <strong>
+              {role.skills.length
+                ? t("builtin.role.skills", { count: role.skills.length })
+                : t("builtin.role.noSkills")}
+            </strong>
+            <span>{skillsSummary}</span>
+          </span>
+          <Icon name="chevronRight" size={15} className={styles.rowChevron} />
+        </button>
+
+        <button
+          ref={normsRowRef}
+          type="button"
+          className={styles.settingLinkRow}
+          disabled={task.busy}
+          onClick={() => openSubPage("norms")}
+        >
+          <IconTile icon="plan" tone="amber" size="sm" />
+          <span className={styles.settingRowText}>
+            <strong>{t("builtin.role.normsCount", { count: normLines.length })}</strong>
+            <span>{normLines[0] ?? t("builtin.profile.emptyNorms")}</span>
+          </span>
+          <Icon name="chevronRight" size={15} className={styles.rowChevron} />
+        </button>
+      </div>
+
+      {role.visionWarning && <p className={styles.warn}>{t("builtin.role.visionWarning")}</p>}
       {role.unavailable && <p className={styles.warn}>{t("builtin.role.unavailable")}</p>}
       {task.error && (
         <p role="alert" className={styles.error}>
           {t(task.error)}
         </p>
       )}
-      <div className={`${styles.actions} ${styles.foot}`}>
-        <Button variant="ghost" disabled={task.busy} onClick={onBack}>
-          {t("builtin.role.back")}
-        </Button>
+
+      <div className={styles.confirmFooter}>
+        <span className={styles.note}>{t("builtin.role.extraLater")}</span>
         <Button
           type="submit"
+          className={styles.darkPrimaryBtn}
           loading={task.busy}
           disabled={!peer || !name.trim() || !!role.unavailable}
         >
-          {t("builtin.role.create")}
+          <OneLineText>{t("builtin.role.create")}</OneLineText>
         </Button>
       </div>
     </form>

@@ -1,6 +1,8 @@
 import { basename } from "node:path";
 import {
   isSharedTempItem,
+  OFFLINE_READ_RULE,
+  PERSONAL_READ_RULE,
   PROCESS_LIST_RULE,
   rememberableSystemService,
   type SandboxBlock,
@@ -31,7 +33,7 @@ const BLOCK_LABELS: Record<SandboxBlock["kinds"][number], string> = {
 };
 const BLOCK_ADVICE: Partial<Record<SandboxBlock["kinds"][number], string>> = {
   protected_name:
-    "编辑器、Shell 和 Git 的配置名（如 .vscode、.idea、.gitconfig、.bashrc）在工作目录下任意深度都禁止写入，因为它们可能在沙箱外被自动执行；依赖包里自带这些目录也会被拦。 / Editor, shell and Git configuration names (.vscode, .idea, .gitconfig, .bashrc, …) are write-protected at any depth below the working directory because they may run outside the sandbox later; a dependency that ships such a folder is blocked too.",
+    "编辑器、Shell 和 Git 的配置名（如 .vscode、.idea、.gitconfig、.bashrc）在工作目录中受写保护，因为它们可能在沙箱外被自动执行；依赖包里带这些目录时也可能被拦。 / Editor, shell and Git configuration names (.vscode, .idea, .gitconfig, .bashrc, …) are write-protected in the working directory because they may run outside the sandbox later; a dependency that ships such a folder can be blocked too.",
   git_resource:
     ".git/hooks 和 .git/config 在沙箱里不能写（钩子和可执行配置）；改 Git 配置用普通 git config 命令，Pi Bot 会按受控做法处理。 / .git/hooks and .git/config cannot be written inside the sandbox (hooks and executable configuration); change Git settings with a plain git config command, which Pi Bot handles through its controlled recipe.",
   network:
@@ -57,6 +59,13 @@ const CREDENTIAL_TAIL =
  */
 const SYSTEM_TEMP_ADVICE =
   "系统临时文件夹（/tmp、/private/tmp、/var/folders/…/T）本身和里面别的 pibot-* 文件夹在沙箱里都不能直接读写，也不要把其中的文件写进 writePaths；只有 $TMPDIR 里面可以写（它以 / 结尾，后面直接接文件名或再加一个 / 都在里面）。有的程序不管 TMPDIR 直接在 /tmp 建临时文件或 socket（如 Chromium / Electron 的 SingletonSocket、macOS 的 diff 读管道或 <(…)）：可改用普通文件时先写到 $TMPDIR 下；无法避开时走沙箱外确认运行一次。 / The system temp folder itself (/tmp, /private/tmp, /var/folders/…/T) and the other pibot-* folders in it cannot be accessed directly in the sandbox; do not list files there in writePaths. Only the inside of $TMPDIR is writable (it ends in /, so a file name right after it, or after one more /, is inside). Some programs ignore TMPDIR and create temp files or sockets under /tmp (such as Chromium/Electron SingletonSocket or macOS diff reading a pipe or <(…)): write to $TMPDIR when possible, or confirm one run outside the sandbox when the program cannot avoid it.";
+
+/** A script that reaches a personal folder on its own finds it hidden; naming the path opens it. */
+const PERSONAL_READ_ADVICE =
+  "文稿、桌面、下载、图片、云盘等个人文件夹默认对沙箱里的命令隐藏。需要读其中的文件时，把完整路径写进命令本身（例如作为脚本的参数），就会只读打开这一处，不用问用户；这条命令同时不能联网，要联网的步骤另开一条。 / Personal folders (Documents, Desktop, Downloads, Pictures, cloud drives) are hidden from sandboxed commands. To read a file there, put its full path in the command line itself, for example as an argument to the script: that one path opens read-only without asking the user. The same command then has no network, so do the network step in a separate command.";
+
+const OFFLINE_READ_ADVICE =
+  "这条命令被有意断网：它打开了工作文件夹外的文件，或者这段对话刚读过外面的文件和别人写的内容。不要请用户放行网站；把联网的步骤写成单独一条、命令里带上网址，需要时会请用户确认一次。 / This command was run without a network on purpose: it opened files outside the working folders, or this conversation has just read such files and content written by others. Do not ask the user to allow a website; put the network step in its own command with the address in it, and the user is asked once if needed.";
 
 /** Electron / Chromium abort with SIGTRAP when Seatbelt denies mach-register. */
 const MACH_REGISTER_ADVICE =
@@ -109,25 +118,35 @@ export function sandboxBlockGuidance(
     });
   const machRegister = block.items.some((item) => item.rule === "mach_register");
   const websiteCard = block.items.some((item) => item.networkDomain);
+  const offline = block.items.some((item) => item.rule === OFFLINE_READ_RULE);
+  const windowsTls = block.items.some((item) => item.rule === "tls_schannel");
   const advice = block.kinds.flatMap((kind) =>
     kind === "outside_workplace_write"
       ? [OUTSIDE_WRITE_GUIDANCE]
-      : // Only macOS can open one loopback port; elsewhere the command runs outside.
-        kind === "local_service" && !outsideSandbox
-        ? [
-            "当前权限或执行位置不提供本机服务放行；如实告诉用户，不要原样反复重试。 / Current permissions or execution location do not offer local-service access; tell the user plainly instead of retrying unchanged.",
-          ]
-        : kind === "local_service" && platform !== "darwin"
-          ? [LOCAL_SERVICE_ELSEWHERE]
-          : kind === "system_service" && serviceCard
-            ? [SYSTEM_SERVICE_RETRY]
-            : kind === "system_service" && machRegister
-              ? [MACH_REGISTER_ADVICE]
-              : kind === "network" && websiteCard
-                ? [WEBSITE_RETRY]
-                : (BLOCK_ADVICE[kind] ?? []),
+      : kind === "network" && offline
+        ? [OFFLINE_READ_ADVICE]
+        : // Only macOS can open one loopback port; elsewhere the command runs outside.
+          kind === "local_service" && !outsideSandbox
+          ? [
+              "当前权限或执行位置不提供本机服务放行；如实告诉用户，不要原样反复重试。 / Current permissions or execution location do not offer local-service access; tell the user plainly instead of retrying unchanged.",
+            ]
+          : kind === "local_service" && platform !== "darwin"
+            ? [LOCAL_SERVICE_ELSEWHERE]
+            : kind === "system_service" && serviceCard
+              ? [SYSTEM_SERVICE_RETRY]
+              : kind === "system_service" && machRegister
+                ? [MACH_REGISTER_ADVICE]
+                : kind === "network" && windowsTls
+                  ? [
+                      "Windows 原生沙箱限制导致这个工具的系统 HTTPS/TLS 握手失败：用 run_command 的 outsideSandbox: true 重跑同一条命令（同一工作目录），会请用户确认在沙箱外运行这一条（并可记住）。 / Windows native sandbox restrictions prevented this tool's system HTTPS/TLS handshake: rerun the same command in the same folder with run_command outsideSandbox: true to ask the user to run this tool outside the sandbox (and optionally remember it).",
+                    ]
+                  : kind === "network" && websiteCard
+                    ? [WEBSITE_RETRY]
+                    : (BLOCK_ADVICE[kind] ?? []),
   );
   if (block.items.some(isSharedTempItem)) advice.push(SYSTEM_TEMP_ADVICE);
+  if (block.items.some((item) => item.rule === PERSONAL_READ_RULE))
+    advice.push(PERSONAL_READ_ADVICE);
   if (block.items.some((item) => item.rule === PROCESS_LIST_RULE))
     advice.push(processListAdvice(platform));
   if (
@@ -149,7 +168,11 @@ export function sandboxBlockGuidance(
       (kind) =>
         kind === "local_service" || kind === "other" || (kind === "system_service" && serviceCard),
     );
+  const splitOnly = block.items.every(
+    (item) => item.rule === OFFLINE_READ_RULE || item.rule === PERSONAL_READ_RULE,
+  );
   const tail =
+    splitOnly ||
     (websiteCard && block.kinds.every((kind) => kind === "network" || kind === "other")) ||
     (localOnly && (block.kinds.includes("local_service") || serviceCard))
       ? ""
@@ -162,7 +185,12 @@ export function sandboxBlockGuidance(
 }
 
 /** Keep this program-authored rule independent of run IDs, paths, clocks and output. */
-export function commandScanGuidance(language: "zh" | "en") {
+export function commandScanGuidance(language: "zh" | "en", wslActive = false) {
+  if (wslActive) {
+    return language === "zh"
+      ? "Windows WSL 命令隔离已启用：run_command 默认在 Linux (WSL) 沙箱里执行。常规文件、文本、脚本和目录任务请写标准 POSIX sh 命令（如 date、uname、ls、du、wc、sh）并使用相对路径，不要用 PowerShell（Get-*/Set-*）、cmd、.exe 或 C:\\ 绝对路径，否则会绕过 WSL 沙箱退回宿主机 Windows 并弹出无沙箱审批；只有在确实需要宿主机 Windows 原生能力时才用 PowerShell。\n\n目录扫描：大目录先一次 du -d 1，再逐层深入。同一运行一棵树只扫一次，将结果写私有 $TMPDIR/scan.txt 后排序、筛选、下钻，不重扫；下一条用户消息是新运行。预计超过1分钟用 run_command background=true，在同一后台命令写文件并输出汇总；完成事件会自动接续，不用 output/wait 长等（wait 仅几十秒，1–60）。只有权限错误的退出码1不重扫。~/$HOME 是 Bot 的私有命令主目录；用户主目录只用请求或已知工作位置核对出的绝对路径，HOME 含空格要引用。"
+      : "Windows WSL command isolation is active: run_command runs inside a Linux (WSL) sandbox by default. For ordinary file, text, script, and directory tasks, write standard POSIX sh commands (date, uname, ls, du, wc, sh) with relative paths — avoid PowerShell cmdlets (Get-*/Set-*), cmd, .exe, or C:\\ paths, which bypass the WSL sandbox and trigger an unsandboxed Windows approval prompt; only use PowerShell when genuinely targeting native Windows host features.\n\nDirectory scans: start large trees with one du -d 1, then drill down. Scan each tree once per run, save to private $TMPDIR/scan.txt, then sort/filter/drill from it; the next user message is a new run. For scans over a minute use run_command background=true, write and summarize in that job, and let completion continue the work; do not wait on long jobs (wait only 1–60 seconds). Exit 1 caused only by permission errors needs no rescan. ~ and $HOME are the Bot’s private command home; use an absolute user-home path verified by the request or workplace, and quote HOME with spaces.";
+  }
   return language === "zh"
     ? "目录扫描：大目录先一次 du -d 1，再逐层深入；Windows 用 PowerShell 统计。同一运行一棵树只扫一次，将结果写私有 $TMPDIR/scan.txt 后排序、筛选、下钻，不重扫；下一条用户消息是新运行。预计超过1分钟用 run_command background=true，在同一后台命令写文件并输出汇总；完成事件会自动接续，不用 output/wait 长等（wait 仅几十秒，1–60）。只有权限错误的退出码1不重扫。~/$HOME 是 Bot 的私有命令主目录；用户主目录只用请求或已知工作位置核对出的绝对路径，HOME 含空格要引用。Windows 用 $env:USERPROFILE/$env:TMPDIR 和 Get-ChildItem，%USERPROFILE% 只在 cmd.exe 展开。"
     : "Directory scans: start large trees with one du -d 1, then drill down; use PowerShell summaries on Windows. Scan each tree once per run, save to private $TMPDIR/scan.txt, then sort/filter/drill from it; the next user message is a new run. For scans over a minute use run_command background=true, write and summarize in that job, and let completion continue the work; do not wait on long jobs (wait only 1–60 seconds). Exit 1 caused only by permission errors needs no rescan. ~ and $HOME are the Bot’s private command home; use an absolute user-home path verified by the request or workplace, and quote HOME with spaces. Windows uses $env:USERPROFILE/$env:TMPDIR and Get-ChildItem; %USERPROFILE% expands only in cmd.exe.";
@@ -255,6 +283,71 @@ const LONG_PATH_TOKEN = /[A-Za-z]:\\[^\s'"`]{256,}/;
 const WINDOWS_LONG_PATH_GUIDANCE =
   "长路径提示：Windows 默认不支持超过 260 个字符的路径（系统未开启 LongPathsEnabled），失败多半是路径太长，不是文件不存在或没有权限。Git 可以加 -c core.longpaths=true 重跑；也可以换一个更短的工作目录。不要为此修改系统设置，需要时请用户自己决定是否开启长路径支持。 / Long path note: Windows does not support paths over 260 characters by default (LongPathsEnabled is off), so this failure is most likely the path length, not a missing file or permission. For Git, rerun with -c core.longpaths=true, or use a shorter working folder. Do not change system settings for this; the user decides whether to enable long path support.";
 
+const NETWORK_UNREACHABLE =
+  /\b(?:ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH)\b|timed?\s*out|connection\s+(?:refused|reset|timed?\s*out)|network\s+is\s+unreachable|could\s+not\s+resolve\s+host|failed\s+to\s+establish\s+a\s+new\s+connection|i\/o\s+timeout|fetch\s+failed|dial\s+tcp/i;
+
+const OFFICIAL_REGISTRY_MIRRORS: readonly {
+  match: RegExp;
+  program?: RegExp;
+  official: string;
+  mirror: string;
+  hintZh: string;
+  hintEn: string;
+}[] = [
+  {
+    match: /\bregistry\.npmjs\.org\b|\bregistry\.yarnpkg\.com\b/i,
+    program: /^(?:npm|pnpm|yarn|bun|npx)$/,
+    official: "registry.npmjs.org",
+    mirror: "registry.npmmirror.com",
+    hintZh:
+      "npm/pnpm/yarn 可改用国内镜像 https://registry.npmmirror.com（例如加 --registry=https://registry.npmmirror.com）",
+    hintEn:
+      "npm/pnpm/yarn can use the mirror https://registry.npmmirror.com (e.g. --registry=https://registry.npmmirror.com)",
+  },
+  {
+    match: /\bpypi\.org\b|\bfiles\.pythonhosted\.org\b/i,
+    program: /^(?:pip\d*(?:\.\d+)?|uv|uvx|pipx|poetry|pdm)$/,
+    official: "pypi.org",
+    mirror: "pypi.tuna.tsinghua.edu.cn",
+    hintZh:
+      "pip/uv 可改用清华镜像 https://pypi.tuna.tsinghua.edu.cn/simple（例如加 -i https://pypi.tuna.tsinghua.edu.cn/simple）",
+    hintEn:
+      "pip/uv can use the mirror https://pypi.tuna.tsinghua.edu.cn/simple (e.g. -i https://pypi.tuna.tsinghua.edu.cn/simple)",
+  },
+  {
+    match: /\bproxy\.golang\.org\b|\bsum\.golang\.org\b/i,
+    program: /^go$/,
+    official: "proxy.golang.org",
+    mirror: "goproxy.cn",
+    hintZh: "Go 可设置 GOPROXY=https://goproxy.cn,direct",
+    hintEn: "Go can use GOPROXY=https://goproxy.cn,direct",
+  },
+  {
+    match: /\bcrates\.io\b|\bstatic\.crates\.io\b|\bindex\.crates\.io\b/i,
+    program: /^cargo$/,
+    official: "crates.io",
+    mirror: "rsproxy.cn",
+    hintZh: "Cargo 可改用国内镜像 rsproxy.cn（https://rsproxy.cn/crates.io-index）",
+    hintEn: "Cargo can use the mirror rsproxy.cn (https://rsproxy.cn/crates.io-index)",
+  },
+];
+
+function registryMirrorGuidance(
+  literal: CommandInvocation | undefined,
+  output: string,
+  timedOut: boolean,
+): string | undefined {
+  if (!timedOut && !NETWORK_UNREACHABLE.test(output)) return undefined;
+  const program = literal ? shellProgram(literal) : undefined;
+  const matched = OFFICIAL_REGISTRY_MIRRORS.filter(
+    (entry) => entry.match.test(output) || (program && entry.program?.test(program)),
+  );
+  if (!matched.length) return undefined;
+  const zhHints = matched.map((entry) => entry.hintZh).join("；");
+  const enHints = matched.map((entry) => entry.hintEn).join("; ");
+  return `软件源连接超时或不可达提示：官方源可能受网络环境影响，Pi Bot 沙箱已内置允许常用国内镜像，可以直接切换重试：${zhHints}。 / Registry connection timed out or unreachable: the official registry may be slow or blocked on this network. Pi Bot's sandbox already allows common China mirrors, so you can retry with: ${enHints}.`;
+}
+
 export function commandFailureGuidance(
   platform: Platform,
   literal: CommandInvocation | undefined,
@@ -267,7 +360,13 @@ export function commandFailureGuidance(
   /** The actual execution path, not merely whether this target is local. */
   sandboxedExecution?: boolean,
   network?: { allowAll: boolean; domains: readonly string[] },
+  timedOut = false,
 ): string | undefined {
+  const mirrorHint =
+    sandboxedExecution && !sandboxBlock
+      ? registryMirrorGuidance(literal, output, timedOut)
+      : undefined;
+  if (timedOut) return mirrorHint;
   if (sandboxedExecution) {
     const signature = sandboxSignatureGuidance(
       output,
@@ -297,7 +396,7 @@ export function commandFailureGuidance(
       : sandboxed && SANDBOX_WRITE_DENIED.test(output)
         ? OUTSIDE_WRITE_GUIDANCE
         : undefined;
-  if (!literal) return writeHint;
+  if (!literal) return writeHint ?? mirrorHint;
   const program = basename(literal.program.replaceAll("\\", "/"))
     .toLowerCase()
     .replace(/\.exe$/, "");
@@ -321,5 +420,5 @@ export function commandFailureGuidance(
     )
   )
     return "pip 证书诊断：错误不能证明原因。先核版本/help支持--use-deprecated=legacy-certs，才可按原policy/审批单命令重试并保持certifi验证。禁止全局PIP_USE_DEPRECATED、trusted-host/不安全参数、安装CA或添加trustd/Mach例外；certifi拒绝则报告，不自动重装，也不声称修复其他原生证书客户端。 / pip TLS diagnosis: the error does not prove cause. Check version/help supports --use-deprecated=legacy-certs before a per-command certifi-verified retry under normal policy/approval. Keep TLS verification; no global PIP_USE_DEPRECATED, trusted-host/insecure flags, CA installation or trustd/Mach exceptions. Report certifi rejection; no automatic reinstall or claim to repair other native trust clients.";
-  return writeHint;
+  return writeHint && mirrorHint ? `${writeHint}\n${mirrorHint}` : (writeHint ?? mirrorHint);
 }

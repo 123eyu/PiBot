@@ -28,12 +28,12 @@
   gap: 8px;
 }
 .top strong {
-  font-size: 14.5px;
+  font-size: var(--font-size-body);
 }
 .pill {
   padding: 1px 9px;
   border-radius: var(--radius-pill);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 600;
   white-space: nowrap;
   color: var(--warn);
@@ -43,22 +43,67 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .say {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
 .say.compact {
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
 }
 .meta {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
+}
+.heading {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.subtitle {
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--font-size-secondary);
+  line-height: 1.45;
+  color: var(--text);
+}
+.stepNum {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--warnBg);
+  color: var(--warn);
+  font-size: var(--font-size-small);
+  font-weight: 700;
+}
+.actionsWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .actions {
   display: flex;
@@ -66,12 +111,27 @@
   align-items: center;
   gap: 8px;
 }
+.actionsRight {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.moreMenu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--tert);
+}
 /* Nested so the compact size wins over the shared button size whatever the stylesheet order. */
 .actions .button {
   min-height: 32px;
   padding: 5px 14px;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -85,7 +145,7 @@
   gap: 8px;
   margin: 0;
   padding: 2px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .dot {
@@ -100,7 +160,7 @@
 }
 .error {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--danger);
 }
 .inboxCard {
@@ -116,12 +176,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   min-width: 0;
 }
 .who small {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
   white-space: nowrap;
   overflow: hidden;
@@ -137,31 +197,32 @@
 .card.card {
   gap: 10px;
   padding: 0 0 14px;
-  border: 0;
-  border-left: 4px solid var(--chat-c, var(--avatar-pink));
+  border: 1px solid color-mix(in srgb, var(--warn) 26%, var(--b2));
+  border-left: 4px solid var(--warn);
   border-radius: 16px;
   box-shadow: var(--shadow-soft);
   overflow: hidden;
-  animation: rise 350ms var(--ease-out) both;
+  animation: rise var(--dur-move) var(--ease-out) both;
 }
 .card.card > * {
   margin-inline: 14px;
 }
 .card.card > .top {
   margin: 0;
-  padding: 10px 14px;
-  background: color-mix(in srgb, var(--chat-c, var(--avatar-pink)) 12%, transparent);
+  padding: 11px 14px;
+  background: color-mix(in srgb, var(--warnBg) 72%, var(--card));
 }
 .chatTile.chatTile.chatTile {
-  --tile: var(--chat-c, var(--avatar-pink));
+  --tile: var(--warn);
 }
 .top strong {
   flex: 1;
   min-width: 0;
 }
 .pill.pill {
-  color: var(--chat-ink, var(--ink-pink));
-  background: color-mix(in srgb, var(--chat-c, var(--avatar-pink)) 14%, transparent);
+  color: var(--warn);
+  background: var(--warnBg);
+  font-variant-numeric: tabular-nums;
 }
 .app.app {
   align-self: flex-start;
@@ -171,7 +232,7 @@
 }
 .actions .go:enabled {
   color: var(--on-tone);
-  background: var(--chat-c, var(--avatar-pink));
+  background: var(--accent);
 }
 .result.result {
   align-self: flex-start;

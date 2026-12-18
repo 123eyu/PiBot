@@ -22,14 +22,14 @@ export function PathImport({ data, disabled, save }: PermissionEditorProps) {
       epoch.current++;
     };
   }, [peer]);
-  const discover = async (source: "process" | "terminal") => {
+  const discover = async () => {
     if (!peer || disabled || busy) return;
     const token = ++epoch.current;
     setConfirm(false);
     setBusy(true);
     setFailed(false);
     try {
-      const result = await peer.call("permissions.paths.discover", { source });
+      const result = await peer.call("permissions.paths.discover", { source: "terminal" });
       if (epoch.current === token) setPreview(result);
     } catch {
       if (epoch.current === token) setFailed(true);
@@ -41,14 +41,6 @@ export function PathImport({ data, disabled, save }: PermissionEditorProps) {
   return (
     <>
       <div className={layoutStyles.labelled}>
-        <Button
-          variant="secondary"
-          className={layoutStyles.small}
-          disabled={disabled || busy}
-          onClick={() => void discover("process")}
-        >
-          {t("paths.process")}
-        </Button>
         {window.pibot.platform !== "win32" && (
           <Button
             variant="secondary"
@@ -69,7 +61,7 @@ export function PathImport({ data, disabled, save }: PermissionEditorProps) {
           <Button
             className={layoutStyles.small}
             disabled={disabled || busy}
-            onClick={() => void discover("terminal")}
+            onClick={() => void discover()}
           >
             {t("paths.read")}
           </Button>
@@ -91,7 +83,7 @@ export function PathImport({ data, disabled, save }: PermissionEditorProps) {
       {preview && (
         <div className={layoutStyles.inset}>
           <p className={layoutStyles.note}>
-            {t(preview.source === "terminal" ? "paths.sourceTerminal" : "paths.sourceProcess", {
+            {t("paths.sourceTerminal", {
               shell: preview.shell ?? "",
             })}
           </p>
@@ -128,5 +120,45 @@ export function PathImport({ data, disabled, save }: PermissionEditorProps) {
         </div>
       )}
     </>
+  );
+}
+
+export function LaunchPaths() {
+  const { peer } = useRpc();
+  const t = useT();
+  const [paths, setPaths] = useState<string[]>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setPaths(undefined);
+    setFailed(false);
+    if (!peer) return;
+    const controller = new AbortController();
+    void peer
+      .call("permissions.paths.discover", { source: "process" }, { signal: controller.signal })
+      .then(
+        (result) => {
+          if (!controller.signal.aborted) setPaths(result.paths);
+        },
+        () => {
+          if (!controller.signal.aborted) setFailed(true);
+        },
+      );
+    return () => controller.abort();
+  }, [peer]);
+  if (!paths) return <p role="status">{t(failed || !peer ? "paths.error" : "paths.loading")}</p>;
+  return (
+    <details className={layoutStyles.inset}>
+      <summary>
+        {t(paths.length === 1 ? "paths.automatic.one" : "paths.automatic", {
+          count: paths.length,
+        })}
+        {paths.length > 0 && <> · {t("paths.view")}</>}
+      </summary>
+      <ul className={layoutStyles.pathList}>
+        {paths.map((path) => (
+          <li key={path}>{path}</li>
+        ))}
+      </ul>
+    </details>
   );
 }

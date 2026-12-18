@@ -41,9 +41,13 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "models.magpie.port": "Magpie port",
   "models.magpie.portHint": "Connects to 127.0.0.1. The default port is 3425.",
   "models.magpie.saved": "Saved {count} Magpie models",
+  "models.magpie.saved.one": "Saved {count} Magpie model",
   "models.magpie.savedWithMedia": "Saved {count} Magpie models (including {media})",
-  "models.magpie.imageCount": "{count} image",
-  "models.magpie.videoCount": "{count} video",
+  "models.magpie.savedWithMedia.one": "Saved {count} Magpie model (including {media})",
+  "models.magpie.imageCount": "{count} image models",
+  "models.magpie.imageCount.one": "{count} image model",
+  "models.magpie.videoCount": "{count} video models",
+  "models.magpie.videoCount.one": "{count} video model",
   "models.magpie.modelsUnavailable":
     "Could not get Magpie models. Check the port and make sure the gateway has models available.",
   "models.health.unavailable": "This model is unavailable now: {reason}",
@@ -215,7 +219,7 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
     "Discard unsaved configuration and leave? Accepted saves cannot be withdrawn this way.",
   "setup.useLocal": "Configure this local model",
   "setup.onboardingProviderNote": "Configure a provider, then choose the text model Pi will use.",
-  "setup.retryModelConfirmation": "Retry Pi model confirmation",
+  "setup.retryModelConfirmation": "Try confirming Pi’s model again",
   "setup.installHint": "Open these installation instructions in your system browser:",
   "setup.custom.editNote": "Empty key and header inputs preserve saved credentials.",
   "setup.keyUnchanged": "Saved; leave empty to keep unchanged",
@@ -313,7 +317,7 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "models.keyInvalid":
     "The key must not be empty, contain line breaks or surrounding whitespace, or start with !.",
   "models.secretStoreTimeout":
-    "Your system may be asking you to set a keyring password or unlock it. Once done, click Retry.",
+    "Your system may be asking you to set a keyring password or unlock it. Once done, click Try again.",
   "models.secretStoreTemporary":
     "The system key store is temporarily unavailable. Try again shortly.",
   "models.noSecretStore":
@@ -360,6 +364,7 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "models.defaultModel": "Default model",
   "models.auxiliaryModel": "Auxiliary model",
   "models.auxiliaryFollow": "Follow main model",
+  "models.auxiliarySummary": "For context, translation, and drafts. Follows the main model.",
   "models.auxiliaryNote":
     "Used for context compaction, handoffs, translation, personas, drafts and web page extraction. Defaults to the current Bot’s main model, which is also used if the selected model is unavailable; web page extraction only uses a selected auxiliary model, and without one pages go to the main model as full text. These operations send the relevant conversation content (for page extraction, the page text and the Bot's question) to the selected model's provider.",
   "models.auxiliaryUnavailable":

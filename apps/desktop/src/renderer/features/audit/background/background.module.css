@@ -1,7 +1,7 @@
 /* Records · Background services; same rhythm as the audit rows (audit.module.css). */
 .note {
   margin: 8px 0 0;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .count {
@@ -50,7 +50,7 @@
 .bot {
   flex: none;
   max-width: 140px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -70,7 +70,7 @@
   border-radius: 8px;
   background: var(--code);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -80,7 +80,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .meta[data-tone="warn"] {
@@ -124,11 +124,11 @@
   height: 28px;
   min-height: 28px;
   padding: 0 10px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .error {
   margin: 4px 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--danger);
 }
 .empty {
@@ -140,7 +140,7 @@
   border-radius: 16px;
   background: var(--card);
   box-shadow: var(--shadow-soft);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .views {

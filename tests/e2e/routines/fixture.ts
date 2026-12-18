@@ -238,7 +238,9 @@ export async function m3Fixture(temporaryRoot: string, reuse?: { root: string; p
       apiKey: "synthetic-routines-key-only",
       models: ["coordinator", "researcher", "writer"].map((id) => ({
         id,
-        contextWindow: 32768,
+        // Match the chat acceptance fixture so the fixed system prompt and tool catalog do not
+        // trip compaction before scripted multi-turn proposal replies run.
+        contextWindow: 65536,
         maxTokens: 2048,
       })),
     });

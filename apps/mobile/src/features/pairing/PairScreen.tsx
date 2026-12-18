@@ -106,7 +106,13 @@ export function PairScreen() {
     textAlign: "center" as const,
     marginTop: 6,
   };
-  const body = { fontSize: 14, color: colors.text2, textAlign: "center" as const, maxWidth: 300 };
+  const body = {
+    fontSize: 14,
+    color: colors.text2,
+    textAlign: "center" as const,
+    alignSelf: "center" as const,
+    maxWidth: 300,
+  };
   const save = async () => {
     const name = await pair.save();
     if (name) toast(t("connectedToast", { name }));

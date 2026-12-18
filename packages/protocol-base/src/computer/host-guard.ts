@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AvatarImageSchema } from "../bots/app-profile.ts";
+import { UiNavigationSchema } from "../bots/navigation.ts";
 import { IdSchema } from "../core/ids.ts";
 import { ComputerAppIdSchema, MAX_COMPUTER_APPS, plainText } from "./apps.ts";
 
@@ -8,11 +9,18 @@ import { ComputerAppIdSchema, MAX_COMPUTER_APPS, plainText } from "./apps.ts";
 // consent warm-up and the user-editable blocklist mirror. The host never decides anything
 // here: it shows what brain says and reports the user's clicks back through `actions`.
 
+import { ComputerStopKeySchema } from "./computer.ts";
 import { ComputerWindowVisibilitySchema } from "./host.ts";
 
 const label = (max: number) => z.string().trim().min(1).max(max).refine(plainText);
 
-export const ComputerGuardModeSchema = z.enum(["background", "foreground", "paused", "waiting"]);
+export const ComputerGuardModeSchema = z.enum([
+  "background",
+  "foreground",
+  "paused",
+  "waiting",
+  "done",
+]);
 /** One row of the indicator: one Bot's run that currently holds an operation grant. */
 export const ComputerGuardEntrySchema = z.strictObject({
   botId: IdSchema,
@@ -35,15 +43,24 @@ export const ComputerGuardEntrySchema = z.strictObject({
   apps: z.array(label(200)).min(1).max(MAX_COMPUTER_APPS),
   mode: ComputerGuardModeSchema,
   pausedBy: z.enum(["user", "activity", "locked"]).nullable(),
+  /** Epoch timestamp when the current pause started, for the "paused 0:42" timer. */
+  pausedAt: z.number().int().nonnegative().optional(),
   /** Short description of the current or pending foreground step; never typed text. */
   step: label(200).nullable(),
+  /** Completed step count shown on the brief green "done" pill. */
+  stepCount: z.number().int().nonnegative().optional(),
+  /** Conversation to open when the user clicks the control bar. */
+  target: UiNavigationSchema.optional(),
   /** A foreground step waiting for "Allow / Skip" (foregroundAsk). */
   confirm: z
     .strictObject({
       requestId: IdSchema,
       action: label(200),
+      appName: label(200).optional(),
       windowApp: label(200).optional(),
       visibilityReason: ComputerWindowVisibilitySchema.optional(),
+      expiresAt: z.iso.datetime().optional(),
+      canSkipFutureAsk: z.boolean().optional(),
     })
     .nullable(),
 });
@@ -51,7 +68,12 @@ export const ComputerGuardActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.enum(["pause", "resume", "stop"]), botId: IdSchema }),
   // The global shortcut stops every run that holds a grant.
   z.strictObject({ kind: z.literal("stopAll") }),
-  z.strictObject({ kind: z.literal("foreground"), requestId: IdSchema, allow: z.boolean() }),
+  z.strictObject({
+    kind: z.literal("foreground"),
+    requestId: IdSchema,
+    allow: z.boolean(),
+    skipFutureAsk: z.boolean().optional(),
+  }),
 ]);
 
 export const HostComputerGuardMethods = {
@@ -60,8 +82,13 @@ export const HostComputerGuardMethods = {
     params: z.strictObject({
       language: z.enum(["zh", "en"]),
       entries: z.array(ComputerGuardEntrySchema).max(20),
+      stopKey: ComputerStopKeySchema.optional(),
     }),
     result: z.null(),
+  },
+  "host.computerGuard.testStopKey": {
+    params: z.strictObject({ key: ComputerStopKeySchema }),
+    result: z.boolean(),
   },
   /** Long poll for indicator clicks and the stop shortcut; returns early when anything arrives. */
   "host.computerGuard.actions": {

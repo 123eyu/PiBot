@@ -1,6 +1,8 @@
+import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
 import { isSea } from "node:sea";
 import { fileURLToPath } from "node:url";
+import { requireContainerVolume } from "@pibot/execution/container-volume";
 import { parseArguments, usage } from "./args.ts";
 import { prepareRunnerDataDir, runnerDataDir } from "./data-dir.ts";
 import { runnerAppContents } from "./entry-paths.ts";
@@ -13,7 +15,7 @@ import { OFFICIAL_RUNNER_RELAY, validateRunnerRelay } from "./network.ts";
 import { forgetPairedDesktop } from "./paired-desktop.ts";
 import { takeEnvironmentPassphrase } from "./passphrase.ts";
 import { createRunnerRedactor } from "./redactor.ts";
-import { acquireRunnerLock, processAlive, readRunnerState, requestRunner } from "./state.ts";
+import { acquireRunnerLock, readRunnerState, requestRunner, runnerOwnerAlive } from "./state.ts";
 
 declare const __PIBOT_RUNNER_VERSION__: string;
 
@@ -54,6 +56,31 @@ async function main(): Promise<number> {
     return 0;
   }
   const dataDir = args.dataDir ? resolve(args.dataDir) : runnerDataDir();
+  if (args.kind === "stdio") {
+    await prepareRunnerDataDir(dataDir);
+    const { runRunner } = await import("./runtime.ts");
+    const { createRunnerStdioPort } = await import("@pibot/runner/stdio");
+    const port = createRunnerStdioPort(process.stdin, process.stdout);
+    const stop = new AbortController();
+    port.onClose?.(() => stop.abort());
+    const redactor = createRunnerRedactor();
+    logger = createRunnerLogger(join(dataDir, "logs"), redactor, "stderr", "info");
+    installFatalHandlers(logger, lifecycle);
+    try {
+      await runRunner({
+        dataDir,
+        redactor,
+        logger,
+        lifecycle,
+        stopSignal: stop.signal,
+        protectedRoots: [...args.protection, runnerDataDir()],
+        stdio: { port, deviceId: createHash("sha256").update(args.id).digest("hex") },
+      });
+    } finally {
+      port.dispose?.();
+    }
+    return 0;
+  }
   if (args.relay) validateRunnerRelay(args.relay);
   if (args.proxy) {
     const { flagProxy } = await import("./proxy/route.ts");
@@ -124,7 +151,8 @@ async function main(): Promise<number> {
     }
     return 0;
   }
-  await prepareRunnerDataDir(dataDir);
+  if (args.container) await requireContainerVolume(dataDir);
+  else await prepareRunnerDataDir(dataDir);
   const redactor = createRunnerRedactor();
   const environmentPassphrase = takeEnvironmentPassphrase(redactor);
   logger = createRunnerLogger(
@@ -175,7 +203,7 @@ async function main(): Promise<number> {
   const state = await readRunnerState(dataDir);
   // A state file whose process is gone describes a crash, not a running owner: report and act on the
   // process that exists instead of a record that outlived it.
-  if (!state || !processAlive(state.pid)) {
+  if (!state || !(await runnerOwnerAlive(state))) {
     if (args.json) process.stdout.write(`${JSON.stringify({ running: false })}\n`);
     if (state) logger.write("warn", `runner.${args.command}`, { running: false, staleState: true });
     if (args.command === "revoke") {
@@ -232,7 +260,9 @@ async function main(): Promise<number> {
 /** A socket or child handle that outlived its owner must not keep the runner alive: `status` and
  * the state file would then disagree with the actual process. Flush the console first. */
 function finish(code: number) {
-  process.stdout.write("", () => process.stderr.write("", () => process.exit(code)));
+  const exit = () => process.stderr.write("", () => process.exit(code));
+  if (process.stdout.writableEnded) exit();
+  else process.stdout.write("", exit);
 }
 
 main()

@@ -24,8 +24,14 @@
   border-radius: 15px;
   background: var(--lc);
   color: var(--on-tone);
-  font-size: 18px;
+  font-size: var(--font-size-page-title);
   font-weight: 700;
+}
+.tile[data-size="sm"] {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  font-size: var(--font-size-card-title);
 }
 .tile[data-tone="teal"] {
   --lc: var(--avatar-teal);
@@ -57,7 +63,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 17px;
+  font-size: var(--font-size-card-title);
   font-weight: 700;
   overflow-wrap: anywhere;
 }
@@ -69,7 +75,7 @@
 }
 .heroNote {
   color: var(--text2);
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -93,7 +99,7 @@
 }
 .tabs[role="tablist"] > button {
   padding: 0 4px;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .prep {
   display: flex;
@@ -107,7 +113,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
@@ -141,13 +147,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13.5px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 .fieldLabel small {
   color: var(--text2);
   font-weight: 400;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .inputBox {
   display: flex;
@@ -180,7 +186,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 .eye {
   flex: none;
@@ -204,18 +210,18 @@
 }
 .fieldNote {
   color: var(--text2);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
 .fieldError {
   color: var(--danger);
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   line-height: 1.5;
 }
 .mono {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   overflow-wrap: anywhere;
 }
 .more {
@@ -226,7 +232,7 @@
   background: none;
   color: var(--accent);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
   text-align: start;
   cursor: pointer;
@@ -260,7 +266,7 @@
 }
 .footHint {
   margin-inline-end: auto;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   color: var(--text2);
 }
 .pathValue {
@@ -269,7 +275,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 14px;
+  font-size: var(--font-size-body);
   color: var(--text);
 }
 .pathValue[data-empty] {
@@ -281,7 +287,7 @@
   background: none;
   color: var(--text2);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
   padding: 2px 6px;
   border-radius: 6px;
   cursor: pointer;
@@ -294,7 +300,7 @@
   flex: none;
   min-height: 28px;
   padding: 4px 10px;
-  font-size: 12.5px;
+  font-size: var(--font-size-secondary);
 }
 .inlineNotice {
   display: flex;
@@ -308,7 +314,7 @@
 }
 .techCode {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .techCode summary {
@@ -352,9 +358,557 @@
 .danger {
   color: var(--danger);
 }
+/* Sticky underline tabs for connection details (Overview · Who can use · Tools · Advanced). */
+.underlineTabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  border-bottom: 1px solid var(--b1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.underlineTabs::-webkit-scrollbar {
+  display: none;
+}
+.underlineTab {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 2px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--text2);
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--dur-quick) var(--ease-out);
+}
+.underlineTab:hover {
+  color: var(--text);
+}
+.underlineTab[data-active] {
+  color: var(--text);
+  font-weight: 600;
+}
+.underlineTab[data-active]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.underlineTab:focus-visible {
+  outline: 2px solid var(--prim);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+.tabCount {
+  flex: none;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  color: var(--text2);
+}
+/* Single prioritized "Now" card below header. */
+.nowCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--radius-row);
+  border: 1px solid var(--b2);
+  background: var(--card);
+}
+.nowCard[data-tone="ok"] {
+  border-color: color-mix(in srgb, var(--ok) 28%, var(--b2));
+  background: color-mix(in srgb, var(--okBg) 55%, var(--card));
+}
+.nowCard[data-tone="warn"] {
+  border-color: color-mix(in srgb, var(--warn) 30%, var(--b2));
+  background: color-mix(in srgb, var(--warnBg) 60%, var(--card));
+}
+.nowCard[data-tone="danger"] {
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--b2));
+  background: color-mix(in srgb, var(--dangerBg) 55%, var(--card));
+}
+.nowCard[data-tone="info"] {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--b2));
+  background: color-mix(in srgb, var(--accentBg) 55%, var(--card));
+}
+.nowCard[data-glow] {
+  animation: nowSuccessGlow var(--dur-success) var(--ease-out);
+}
+@keyframes nowSuccessGlow {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 45%, transparent);
+    transform: scale(0.99);
+  }
+  45% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--ok) 18%, transparent);
+    transform: scale(1);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+.nowHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.nowText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.nowTitle {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.4;
+}
+.nowNote {
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.nowBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.nowActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-inline-start: 34px;
+}
+.nowLink {
+  padding-inline-start: 34px;
+}
+.inlineLinkButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  font-weight: 500;
+  cursor: pointer;
+}
+.inlineLinkButton:hover {
+  text-decoration: underline;
+}
+.inlineLinkButton:focus-visible {
+  outline: 2px solid var(--prim);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+/* Tab fade-in and pushed sub-page slide-in transitions. */
+.tabStage {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  animation: tabFadeIn var(--dur-base) var(--ease-out);
+}
+.pushStage {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  animation: pushSlideIn var(--dur-move) var(--ease-out);
+}
+@keyframes tabFadeIn {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pushSlideIn {
+  from {
+    transform: translateX(var(--move-page));
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nowCard[data-glow] {
+    animation: none;
+  }
+  .tabStage,
+  .pushStage {
+    animation: tabFadeIn var(--dur-reduced-motion) ease-out;
+  }
+}
+/* Pre-connect "Three things to know" card + verbatim full description fold. */
+.threeList {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+}
+.threeItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.threeItemText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.threeItemText strong {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--text);
+}
+.threeItemText small {
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+  line-height: 1.5;
+}
+.fullDescToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  font-weight: 500;
+  cursor: pointer;
+}
+.fullDescToggle:hover {
+  text-decoration: underline;
+}
+.fullDescBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--b1);
+  background: var(--tert);
+  font-size: var(--font-size-secondary);
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.fullDescBox p {
+  margin: 0;
+}
+/* Persistent top-of-details warning notice for built-in plugins that run outside the sandbox. */
+.alwaysOutsideBanner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-row);
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--b2));
+  background: color-mix(in srgb, var(--warnBg) 70%, var(--card));
+  font-size: var(--font-size-secondary);
+  line-height: 1.55;
+  color: var(--text);
+}
+.alwaysOutsideHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--warn);
+}
+.alwaysOutsideBanner p {
+  margin: 0;
+}
+/* Confirmation radio options in Tools tab. */
+.confirmOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+}
+.confirmOption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color var(--dur-quick) var(--ease-out);
+}
+.confirmOption:hover {
+  background: var(--hover);
+}
+.confirmOption[data-selected] {
+  background: var(--accentBg);
+}
+.confirmOption input {
+  margin-top: 2px;
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--accent);
+}
+.confirmOptionText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.confirmOptionText strong {
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  color: var(--text);
+}
+.confirmOptionText small {
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+/* Inline grant revoke link inside a tool row note. */
+.toolNoteLine {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.inlineRevoke {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  cursor: pointer;
+}
+.inlineRevoke:hover:not(:disabled) {
+  text-decoration: underline;
+}
+.toolMenuItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-secondary);
+  text-align: start;
+  cursor: pointer;
+}
+.toolMenuItem:hover:not(:disabled) {
+  background: var(--hover);
+}
+.toolMenuItem:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.toolMenuItemDanger {
+  color: var(--danger);
+}
+/* Danger card always at the bottom of Advanced / Skill / Library. */
+.dangerCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--b2);
+  background: var(--card);
+}
+.dangerCardText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dangerCardText strong {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--danger);
+}
+.dangerCardText small {
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}
+/* QR sign-in layout inside the Now card. */
+.qrCard {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px;
+  border-radius: var(--radius-row);
+  background: var(--card);
+  border: 1px solid var(--b1);
+}
+.qrMeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.qrMetaTitle {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--text);
+}
+.qrStatusRow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+.qrScannedPop {
+  animation: scannedPop var(--dur-small) var(--ease-spring);
+}
+@keyframes scannedPop {
+  0% {
+    transform: scale(0.92);
+  }
+  60% {
+    transform: scale(var(--scale-complete));
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qrScannedPop {
+    animation: none;
+  }
+}
+/* Add MCP smart paste box & detected card. */
+.pasteBox {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 92px;
+  padding: 12px 14px;
+  border: 1.5px dashed var(--b3);
+  border-radius: var(--radius-row);
+  background: var(--card);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-secondary);
+  line-height: 1.55;
+  resize: vertical;
+  transition: border-color var(--dur-quick) var(--ease-out);
+}
+.pasteBox:focus {
+  outline: none;
+  border-color: var(--accent);
+  border-style: solid;
+}
+.pasteDetected {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-row);
+  border: 1px solid color-mix(in srgb, var(--ok) 30%, var(--b2));
+  background: color-mix(in srgb, var(--okBg) 55%, var(--card));
+  animation: tabFadeIn var(--dur-base) var(--ease-out);
+}
+.pasteDetectedText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pasteDetectedText strong {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--text);
+}
+.pasteDetectedText small {
+  font-size: var(--font-size-secondary);
+  color: var(--text2);
+}
+/* One-time subtle moved-location tip. */
+.movedHint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accentBg);
+  color: var(--text);
+  font-size: var(--font-size-secondary);
+}
+/* Technical details copyable block. */
+.techBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.techPre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--tert);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 200px;
+  overflow: auto;
+}
+.footerLink {
+  margin-inline-end: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-size: var(--font-size-secondary);
+  font-weight: 500;
+  text-decoration: none;
+}
+.footerLink:hover {
+  text-decoration: underline;
+}
 @media (max-width: 520px) {
   .more,
   .pickerRow {
     padding-inline-start: 16px;
+  }
+  .qrCard {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .nowActions,
+  .nowLink {
+    padding-inline-start: 0;
   }
 }

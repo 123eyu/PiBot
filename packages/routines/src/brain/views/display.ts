@@ -5,6 +5,7 @@ import { isIndefinitePause, RpcError } from "@pibot/protocol";
 import { nextCron } from "@pibot/scheduler";
 import { BotsRepo } from "@pibot/storage";
 import { RoutineCheckStateRepo, RoutineDisplayRepo } from "../../store/index.ts";
+import { estimateWeeklySavingsUsd, loadModelsByKey } from "../checks/savings.ts";
 import { safeErrorDetails } from "../safe-error.ts";
 import { dateWindow } from "../schedule/date.ts";
 import type { RoutineService } from "../service.ts";
@@ -175,18 +176,50 @@ export async function routineRows(
     checkSummaries = new RoutineCheckStateRepo(s.deps.db).summariesForRoutines(ids);
   const probes: WorkspaceProbes = new Map(),
     rows: MethodResults["routines.rows"]["rows"] = [];
+  let modelsCache: Map<string, import("@pibot/agent").ModelInfo> | undefined;
   for (const id of ids) {
     await step();
     const routine = s.require(id);
     const workspaceUnavailable = await taskWorkspaceUnavailable(s, routine, signal, probes); // An indefinite pause has no "after the pause" point; asking cron past year 9999 would fail.
-    const checkSummary = routine.check ? (checkSummaries.get(id) ?? null) : null;
-    let next =
-      eligible(s, routine) && !isIndefinitePause(pausedUntil)
-        ? await nextAt(routine, Math.max(now, Date.parse(pausedUntil ?? "") || now), step, true)
-        : null;
-    if (eligible(s, routine) && !isIndefinitePause(pausedUntil) && checkSummary?.nextCheckAt) {
+    const baseCheckSummary = routine.check ? (checkSummaries.get(id) ?? null) : null;
+    let checkSummary = baseCheckSummary;
+    if (baseCheckSummary?.week && baseCheckSummary.week.checks > baseCheckSummary.week.wakes) {
+      if (!modelsCache) modelsCache = await loadModelsByKey(s.deps.agent);
+      const estimatedSavedUsd = await estimateWeeklySavingsUsd(
+        s.deps.db,
+        s.deps.agent,
+        routine,
+        baseCheckSummary,
+        modelsCache,
+      );
+      checkSummary = { ...baseCheckSummary, estimatedSavedUsd };
+    }
+    const scheduled = eligible(s, routine) && !isIndefinitePause(pausedUntil);
+    let next = scheduled
+      ? await nextAt(routine, Math.max(now, Date.parse(pausedUntil ?? "") || now), step, true)
+      : null;
+    if (scheduled && checkSummary?.nextCheckAt) {
       const checkMs = Date.parse(checkSummary.nextCheckAt);
       if (Number.isFinite(checkMs) && (next === null || checkMs < next)) next = checkMs;
+    }
+    let referenceSchedule: number | null = null;
+    const trigger =
+      !routine.check && routine.triggers.length === 1 ? routine.triggers[0] : undefined;
+    if (next === null && trigger?.config.kind === "cron") {
+      await step();
+      try {
+        referenceSchedule = nextCron(trigger.config.expr, trigger.config.timezone, now);
+      } catch (error) {
+        // An old disabled schedule can still be edited even when it has no valid clock reference.
+        s.deps.local.deps.logger.warn(
+          JSON.stringify({
+            module: "routines",
+            event: "routine_reference_schedule_failed",
+            routineId: id,
+            ...safeErrorDetails(error),
+          }),
+        );
+      }
     }
     const state = repo.state(id);
     if (state.lastResult?.summary)
@@ -196,6 +229,9 @@ export async function routineRows(
     rows.push({
       routineId: id,
       nextAt: next === null ? null : new Date(next).toISOString(),
+      ...(referenceSchedule === null
+        ? {}
+        : { referenceScheduleAt: new Date(referenceSchedule).toISOString() }),
       ...state,
       ...(checkSummary ? { checkSummary } : {}),
       ...(workspaceUnavailable?.kind ? { workspaceUnavailable: workspaceUnavailable.kind } : {}),

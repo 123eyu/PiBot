@@ -23,7 +23,7 @@
 }
 .subtitle {
   color: var(--text2);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   line-height: 21px;
 }
 .providerSection {
@@ -41,7 +41,7 @@
   gap: 7px;
   margin: 0;
   color: var(--text2);
-  font-size: 12px;
+  font-size: var(--font-size-small);
   font-weight: 700;
   letter-spacing: 0.03em;
   line-height: 21px;
@@ -65,7 +65,7 @@
   flex: 1;
 }
 .sectionHeading > span {
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .providerSearch {
   width: 200px;
@@ -78,7 +78,7 @@
   background: var(--card);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 .providerSearch::placeholder {
   color: var(--text2);
@@ -104,7 +104,7 @@
   background: var(--hover);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   line-height: 18px;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -121,11 +121,13 @@
 .providers,
 .configuredProviders {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
   gap: 8px;
 }
+.providers {
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+}
 .configuredProviders {
-  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
+  grid-template-columns: minmax(0, 1fr);
 }
 .tile {
   display: flex;
@@ -142,8 +144,8 @@
   text-align: left;
   cursor: pointer;
   transition:
-    transform 160ms var(--ease-out),
-    border-color 160ms ease;
+    transform var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) ease;
 }
 .tile:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--page-c, var(--text)) 35%, transparent);
@@ -177,7 +179,7 @@
   min-width: 0;
 }
 .tileText strong {
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
 }
 .tileText strong,
@@ -187,11 +189,11 @@
   white-space: nowrap;
 }
 .tileNote {
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
   color: var(--text2);
 }
 .configuredTile .tileNote {
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }
 .sponsorBadge {
   margin-inline-start: 6px;
@@ -207,7 +209,7 @@
   border-radius: 10px;
   background: var(--text2);
   color: var(--on-tone);
-  font-size: 11px;
+  font-size: var(--font-size-small);
   font-weight: 700;
 }
 /* A coloured letter tile per provider family (settings-gaps.html#g-models). */
@@ -236,7 +238,7 @@
   width: 32px;
   height: 32px;
   border-radius: 9px;
-  font-size: 11.5px;
+  font-size: var(--font-size-small);
 }
 .configuredDot {
   flex: none;
@@ -269,7 +271,7 @@
   gap: 4px;
   margin: 0;
   padding: 0 4px 0 12px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
   color: var(--accent);
 }
 .newModels span {
@@ -280,5 +282,5 @@
 .newModels button {
   min-height: 0;
   padding: 2px 6px;
-  font-size: 12px;
+  font-size: var(--font-size-small);
 }

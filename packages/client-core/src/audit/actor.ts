@@ -17,6 +17,14 @@ const botSubjectKinds = new Set<string>([
   "collaboration.queued",
 ]);
 
+/** Setting up and checking command isolation on Windows, recorded as if it were a command. */
+export function isIsolationSetupAudit(entry: Pick<AuditEntry, "detail">): boolean {
+  return /^(?:wsl|win_sandbox)\./.test(entry.detail.toolName ?? "");
+}
+
+/** Pi Bot starts these on its own; they are stored with the person as actor. */
+const automaticWslTools = new Set(["wsl.self_test", "wsl.initialize"]);
+
 /**
  * Who acted, as recorded. Program-install rows written before they stored an actor: the
  * confirmation, refusal and removal are clicks on the person's own card (ACP is refused), the
@@ -24,6 +32,7 @@ const botSubjectKinds = new Set<string>([
  */
 export function auditActor(entry: Row): AuditDetail["actor"] {
   const detail = entry.detail;
+  if (automaticWslTools.has(detail.toolName ?? "")) return "system";
   if (detail.actor || entry.kind !== "skill.tool.installed") return detail.actor;
   const result = detail.skillTool?.result;
   return result === "approved" || result === "declined" || result === "removed" ? "user" : "system";
@@ -35,8 +44,9 @@ export function isSystemAudit(entry: Row): boolean {
     return entry.detail.reasonCode === "interactive_drain_failed";
   // Pi Bot's own skill work (built-in sync, a program install it ran), not the Bot's.
   return (
-    (entry.kind === "skill.changed" || entry.kind === "skill.tool.installed") &&
-    auditActor(entry) === "system"
+    automaticWslTools.has(entry.detail.toolName ?? "") ||
+    ((entry.kind === "skill.changed" || entry.kind === "skill.tool.installed") &&
+      auditActor(entry) === "system")
   );
 }
 
@@ -56,6 +66,7 @@ export function isUserAudit(entry: Row): boolean {
  */
 export function auditOwnerHidden(entry: Row): boolean {
   return (
+    !isIsolationSetupAudit(entry) &&
     entry.kind !== "git.install" &&
     entry.kind !== "runtime.drain_failed" &&
     (isUserAudit(entry) || isSystemAudit(entry))

@@ -29,15 +29,51 @@
   /* Linux has none of the first five, so without its own Latin faces the CJK font drew English
      too, with full-width curly quotes ("I’ m"). Latin faces go before the CJK fallback. */
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans",
-    Ubuntu, Cantarell, "DejaVu Sans", "Noto Sans CJK SC", sans-serif;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei UI",
+    "Microsoft YaHei", "Noto Sans", Ubuntu, Cantarell, "DejaVu Sans", "Noto Sans CJK SC", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-size-small: 0.75rem;
+  --font-size-secondary: 0.8125rem;
+  --font-size-body: 0.875rem;
+  --font-size-card-title: 1rem;
+  --font-size-page-title: 1.25rem;
+  --font-size-display: 1.625rem;
   --radius-row: 12px;
   --radius-card: 16px;
   --radius-pill: 999px;
-  /* Motion: a slight overshoot for toggles, a quick settle for sliding selections. */
+  /* Transition curves for entry, exit, and completion. */
   --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.8, 0, 0.8, 0.2);
+  --dur-quick: 160ms;
+  --dur-small: 200ms;
+  --dur-base: 260ms;
+  --dur-move: 320ms;
+  --dur-scene: 420ms;
+  --motion-exit-scale: 0.7;
+  --dur-move-out: 220ms;
+  --dur-scene-out: 300ms;
+  --dur-reduced-motion: var(--dur-quick);
+  --move-panel: 60px;
+  --move-card: 10px;
+  --move-page: 36px;
+  --move-menu: 6px;
+  --scale-complete: 1.06;
+  --dur-breathe: 2.6s;
+  --dur-pulse: 1.2s;
+  --dur-success: 1.2s;
+  --dur-loading: 1.6s;
+  --dur-upgrade: 700ms;
+  --dur-stagger-min: 15ms;
+  --dur-stagger-max: 60ms;
+  --motion-stagger-limit: 6;
+  --action-card-bg: var(--card);
+  --action-card-header-bg: var(--tert);
+  --action-card-border: var(--b2);
+  --action-card-shadow: var(--shadow-soft);
+  --action-card-danger: var(--danger);
+  --action-card-decision: var(--warn);
+  --action-card-proposal: var(--ink-violet);
   /* Icons and text on a filled tone (icon tiles, coloured buttons) stay white in both themes. */
   --on-tone: #ffffff;
   /*
@@ -126,6 +162,9 @@
   --glass-on: #ffffffe6;
   --wash-pill: #fcfcfcb3;
   --shadow-soft: 0 6px 20px -8px #1414142e, 0 1px 2px #1414140f;
+  /* The Live Island's window ends 14px below its content and covers what is under it: a shadow that
+     reaches further is cut to a straight line, and a larger window would swallow more clicks. */
+  --shadow-island: 0 3px 12px -4px #1414142e, 0 1px 2px #1414140f;
   --shadow-bubble: 0 1px 6px #0000001a;
   /* Text and marks in a Bot's or tab's colour on the page; deepened where white text fails. */
   --ink-orange: var(--userBubble-orange);
@@ -140,6 +179,11 @@
   --ink-gray: var(--userBubble-gray);
   --agent-glow: #1084fe;
   --agent-glow-paused: #e08a00;
+  /* Welcome stage: soft brand wash with subtle dot grid and soft elevation shadow. */
+  --welcome-stage-bg: #f4f1ff;
+  --welcome-stage-glow: #9159fe24;
+  --welcome-stage-dot: #9159fe1c;
+  --welcome-stage-shadow: #1414141c;
 }
 
 [data-theme="dark"] {
@@ -203,6 +247,7 @@
   --glass-on: #ffffff24;
   --wash-pill: #1b1b1bb3;
   --shadow-soft: 0 8px 24px -10px #000000b0, 0 1px 2px #00000080;
+  --shadow-island: 0 3px 12px -4px #000000b0, 0 1px 2px #00000080;
   --shadow-bubble: 0 1px 6px #00000066;
   /* The bright fills read on the dark page; the deepened ones would not. */
   --ink-orange: #ff8a3d;
@@ -217,4 +262,8 @@
   --ink-gray: var(--avatar-gray);
   --agent-glow: #5aa9ff;
   --agent-glow-paused: #ffb54d;
+  --welcome-stage-bg: #181623;
+  --welcome-stage-glow: #9159fe2e;
+  --welcome-stage-dot: #ffffff12;
+  --welcome-stage-shadow: #00000066;
 }

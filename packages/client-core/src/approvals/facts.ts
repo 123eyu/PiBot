@@ -133,6 +133,17 @@ export function isWindowsRunDisclosureFact(
 }
 
 const warnings: Record<string, TranslationKey> = {
+  jev_review_recommended: "facts.value.jev_review_recommended",
+  jev_auto_allowed: "policy.reason.jev_auto_allowed",
+  jev_risk_review: "facts.value.jev_risk_review",
+  jev_risk_refuse: "facts.value.jev_risk_refuse",
+  jev_risk_delete: "facts.value.jev_risk_delete",
+  jev_risk_overwrite: "facts.value.jev_risk_overwrite",
+  jev_risk_send: "facts.value.jev_risk_send",
+  jev_risk_credentials: "facts.value.jev_risk_credentials",
+  jev_risk_money: "facts.value.jev_risk_money",
+  jev_risk_system: "facts.value.jev_risk_system",
+  jev_risk_install: "facts.value.jev_risk_install",
   command_network_confirmation: "policy.reason.command_network_confirmation",
   command_install_confirmation: "policy.reason.command_install_confirmation",
   command_background_confirmation: "policy.reason.command_background_confirmation",
@@ -146,6 +157,9 @@ const warnings: Record<string, TranslationKey> = {
   topic_writable_scope: "facts.value.topic_writable_scope",
   incomplete_analysis: "facts.value.incomplete_analysis",
   windows_unisolated: "facts.value.windows_unisolated",
+  wsl_isolated: "facts.value.wsl_isolated",
+  wsl_native_background: "policy.reason.wsl_native_background",
+  wsl_native_network: "policy.reason.wsl_native_network",
   windows_opaque_variables: "facts.value.windows_opaque_variables",
   windows_delete_variable: "facts.value.windows_delete_variable",
   windows_delete_wildcard: "facts.value.windows_delete_wildcard",
@@ -157,6 +171,7 @@ const warnings: Record<string, TranslationKey> = {
   windows_delete_unparsed: "facts.value.windows_delete_unparsed",
   outside_sandbox: "facts.value.outside_sandbox",
   outside_sandbox_login: "facts.value.outside_sandbox_login",
+  outside_sandbox_tls: "facts.value.outside_sandbox_tls",
   system_service: "facts.value.system_service",
   local_service: "facts.value.local_service",
   sandbox_outside_auto: "permissions.sandboxRememberedOutside",
@@ -183,6 +198,25 @@ const warnings: Record<string, TranslationKey> = {
   docker_unisolated: "facts.value.docker_unisolated",
   background_command: "facts.value.background_command",
   background_stdin: "facts.value.background_stdin",
+  sandbox_contained: "policy.reason.sandbox_contained",
+  outside_read_offline: "policy.reason.outside_read_offline",
+  outside_file_read: "policy.reason.outside_file_read",
+  outside_read_network_confirmation: "policy.reason.outside_read_network_confirmation",
+  outside_share_confirmation: "policy.reason.outside_share_confirmation",
+  use_private_temp: "policy.reason.use_private_temp",
+  publish_command_confirmation: "policy.reason.publish_command_confirmation",
+  account_cli_read_confirmation: "policy.reason.account_cli_read_confirmation",
+  account_cli_write_confirmation: "policy.reason.account_cli_write_confirmation",
+  docker_project_confirmation: "policy.reason.docker_project_confirmation",
+  user_global_registry_confirmation: "policy.reason.user_global_registry_confirmation",
+  user_referenced: "policy.reason.user_referenced",
+  task_preflight_granted: "policy.reason.task_preflight_granted",
+  project_folder_trusted: "policy.reason.project_folder_trusted",
+  conversation_command: "policy.reason.conversation_command",
+  conversation_command_allowed: "policy.reason.conversation_command_allowed",
+  outside_look_only: "policy.reason.outside_look_only",
+  workplace_artifact_open: "policy.reason.workplace_artifact_open",
+  after_untrusted_content: "policy.reason.after_untrusted_content",
 };
 
 export function approvalFactText(fact: ApprovalFact, t: ReturnType<typeof createTranslator>) {
@@ -218,7 +252,7 @@ export function approvalFactText(fact: ApprovalFact, t: ReturnType<typeof create
     const key = Object.hasOwn(warnings, fact.value) ? warnings[fact.value] : undefined;
     if (key) return t(key);
     // Preserve already translated prose; a future internal warning must not appear as code.
-    if (/^[a-z]+(?:_[a-z]+)+$/.test(fact.value)) return t("facts.value.unknownWarning");
+    if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(fact.value)) return t("facts.value.unknownWarning");
   }
   return fact.value;
 }

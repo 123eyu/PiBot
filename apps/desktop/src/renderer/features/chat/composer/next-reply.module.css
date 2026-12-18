@@ -31,7 +31,7 @@
   background: transparent;
   color: var(--text2);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--font-size-body);
   line-height: 22px;
   text-align: left;
 }
@@ -54,7 +54,7 @@
 .suggestion kbd {
   flex: none;
   font: inherit;
-  font-size: 11px;
+  font-size: var(--font-size-small);
 }
 .label {
   white-space: nowrap;

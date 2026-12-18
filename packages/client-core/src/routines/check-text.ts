@@ -1,9 +1,10 @@
-import type { createTranslator } from "@pibot/i18n";
+import type { createTranslator, TranslationKey } from "@pibot/i18n";
 import type { RoutineCheck, RoutineCheckSummary } from "@pibot/protocol";
+import { formatUsd } from "../receipt/presentation.ts";
 
 type Translator = ReturnType<typeof createTranslator>;
 
-const KNOWN_CHECK_ERROR_KEYS = {
+export const KNOWN_CHECK_ERROR_KEYS = {
   dns_failed: "routines.checkFirst.error.dns_failed",
   tls_failed: "routines.checkFirst.error.tls_failed",
   connection_failed: "routines.checkFirst.error.connection_failed",
@@ -29,6 +30,46 @@ const KNOWN_CHECK_ERROR_KEYS = {
   pibot_local_service_denied: "routines.checkFirst.error.pibot_local_service_denied",
   local_network_denied: "routines.checkFirst.error.local_network_denied",
 } as const;
+
+export type RoutineCheckErrorCode = keyof typeof KNOWN_CHECK_ERROR_KEYS;
+export type RoutineCheckErrorAction = "allow_access" | "retry" | "check_settings";
+
+export const ROUTINE_CHECK_ERROR_ACTION_LABELS: Readonly<
+  Record<RoutineCheckErrorAction, TranslationKey>
+> = {
+  allow_access: "errors.action.allowRoutineAccess",
+  retry: "errors.action.retry",
+  check_settings: "errors.action.checkRoutine",
+};
+
+export const ROUTINE_CHECK_ERROR_ACTIONS: Readonly<
+  Record<RoutineCheckErrorCode, RoutineCheckErrorAction>
+> = {
+  dns_failed: "retry",
+  tls_failed: "retry",
+  connection_failed: "retry",
+  timeout: "retry",
+  cancelled: "retry",
+  http_status: "retry",
+  response_too_large: "check_settings",
+  redirect_limit: "check_settings",
+  unsupported_url: "check_settings",
+  private_address: "allow_access",
+  domain_denied: "check_settings",
+  unsupported_content_type: "check_settings",
+  web_blocked: "check_settings",
+  html_failed: "retry",
+  check_feed_invalid: "check_settings",
+  check_command_sandbox_unavailable: "check_settings",
+  permission_never: "check_settings",
+  permission_ask: "check_settings",
+  check_failed: "retry",
+  local_address_changed: "retry",
+  check_access_required: "allow_access",
+  cloud_metadata_denied: "check_settings",
+  pibot_local_service_denied: "check_settings",
+  local_network_denied: "check_settings",
+};
 
 /** Failure codes the check's access card can answer (offered as "Allow reading…"). */
 export function routineCheckAccessFixable(errorCode: string | null | undefined): boolean {
@@ -124,4 +165,27 @@ export function routineCheckTotalsLine(summary: RoutineCheckSummary, t: Translat
       count: Math.max(0, total.checks - total.wakes),
     }),
   });
+}
+
+/**
+ * Rolling 7-day check-first savings line. Shows the estimated USD amount only when the backend
+ * derived it from known model pricing; omits the amount cleanly when pricing is unknown.
+ */
+export function routineCheckWeeklySavingsLine(
+  summary: RoutineCheckSummary,
+  t: Translator,
+): string | null {
+  const week = summary.week;
+  if (!week || week.checks < 1) return null;
+  const checks = t("routines.checkFirst.week.checks", { count: week.checks });
+  const wakes = t("routines.checkFirst.week.wakes", { count: week.wakes });
+  const saved = summary.estimatedSavedUsd;
+  if (typeof saved === "number" && Number.isFinite(saved) && saved > 0) {
+    return t("routines.checkFirst.weekStatsWithSavings", {
+      checks,
+      wakes,
+      amount: formatUsd(saved),
+    });
+  }
+  return t("routines.checkFirst.weekStats", { checks, wakes });
 }

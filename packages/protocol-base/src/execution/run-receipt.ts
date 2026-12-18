@@ -217,6 +217,25 @@ export const RunReceiptSchema = z.strictObject({
     unanswered: count,
     /** Steps the conversation's YOLO switch allowed without a card. */
     automatic: count,
+    /** Steps Jev judged low-risk and allowed automatically, with categories for one-click mute. */
+    jevAutoAllowed: z
+      .strictObject({
+        count,
+        categories: z.array(z.string().min(1).max(64)).max(8),
+      })
+      .optional(),
+    /** Commands allowed automatically inside a verified sandbox that actually ran (undoable). */
+    sandboxContained: count.optional(),
+    /** Steps that read outside the working folders without a card (read-only, commands offline). */
+    outsideReads: count.optional(),
+    /** Present when sandbox-contained commands in this run executed inside the Windows native sandbox. */
+    windowsSandbox: z.literal(true).optional(),
+    /** Shown once after upgrading when sandboxed commands first run without asking. */
+    sandboxUpgradeNotice: z.literal(true).optional(),
+    /** Present when the working folder sits on a volume without copy-on-write rollback. */
+    nonCowWorkspace: z.literal(true).optional(),
+    /** User-referenced files read or backed up and edited automatically in this task. */
+    userReferenced: count.optional(),
   }),
   actions: z.strictObject({
     commands: count,
@@ -225,6 +244,8 @@ export const RunReceiptSchema = z.strictObject({
     sandboxScanBlocked: count.optional(),
     /** Commands or connector calls executed outside the sandbox. */
     outsideSandbox: count.optional(),
+    /** Commands that actually ran outside the sandbox (not isolated, not undoable). */
+    outsideSandboxCommands: count.optional(),
     /** Connector drafts actually sent out. */
     sentDrafts: count,
     /** Tasks handed to other Bots in a group. */
@@ -319,7 +340,24 @@ export type DeliveryItem = z.infer<typeof DeliveryItemSchema>;
 export type ReceiptBudgetRaise = NonNullable<RunReceipt["budgetRaise"]>;
 export type ReceiptUncertainCall = z.infer<typeof ReceiptUncertainCallSchema>;
 export type ReceiptBuckets = z.infer<typeof ReceiptBucketsSchema>;
+export const TOPIC_RECEIPT_PAGE = 16;
+export const TopicReceiptEntrySchema = RunReceiptSchema.pick({
+  runId: true,
+  inputs: true,
+  outputs: true,
+  approvals: true,
+  cost: true,
+}).extend({ budgetRootId: IdSchema });
+
+export type TopicReceiptEntry = z.infer<typeof TopicReceiptEntrySchema>;
 export const RunReceiptMethods = {
+  "runs.topicReceipts": {
+    params: z.strictObject({ conversationId: IdSchema, before: IdSchema.optional() }),
+    result: z.strictObject({
+      entries: z.array(TopicReceiptEntrySchema).max(TOPIC_RECEIPT_PAGE),
+      nextBefore: IdSchema.optional(),
+    }),
+  },
   "runs.receipt": {
     params: z.strictObject({ runId: IdSchema }),
     result: RunReceiptSchema,

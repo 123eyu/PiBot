@@ -125,7 +125,6 @@ function ScopeFiles({ model }: { model: ChangesPaneModel }) {
           <Button variant="secondary" onClick={() => model.setScope("history")}>
             {t("changes.empty.history")}
           </Button>
-          <span className={styles.footNote}>{t("changes.empty.pillNote")}</span>
         </Empty>
       );
     if (scope === "turn")
@@ -222,12 +221,6 @@ export function Notices({ model }: { model: ChangesPaneModel }) {
           <span>{t("changes.repo.subdirectory", { path: git.subdirectory })}</span>
         </Notice>,
       );
-    else if (status.root.role === "readonly")
-      items.push(
-        <Notice key="readonly" tone="info">
-          <span>{t("changes.readonly.root")}</span>
-        </Notice>,
-      );
     if (status.overflow)
       items.push(
         <Notice key="overflow" tone="warn">
@@ -271,7 +264,7 @@ export function Notices({ model }: { model: ChangesPaneModel }) {
         </span>
       </Notice>,
     );
-  return <>{items.length ? <div className={styles.notices}>{items}</div> : null}</>;
+  return <>{items.length ? <div className={styles.notices}>{items[0]}</div> : null}</>;
 }
 
 export function Footer({ model }: { model: ChangesPaneModel }) {
@@ -291,17 +284,12 @@ export function Footer({ model }: { model: ChangesPaneModel }) {
       />
     );
   const notice = model.notice && (
-    <>
-      <p
-        className={model.notice.error ? styles.errorText : styles.okText}
-        role={model.notice.error ? "alert" : "status"}
-      >
-        {t(model.notice.key, { name: model.botName })}
-      </p>
-      {model.notice.key === "changes.error.changes_git_unavailable" && (
-        <GitInstallCard context="changes" onInstalled={() => model.source?.refresh()} />
-      )}
-    </>
+    <p
+      className={model.notice.error ? styles.errorText : styles.okText}
+      role={model.notice.error ? "alert" : "status"}
+    >
+      {t(model.notice.key, { name: model.botName })}
+    </p>
   );
   const toast = model.committed && scope === "uncommitted" && (
     <div className={styles.toast} role="status">
@@ -330,7 +318,6 @@ export function Footer({ model }: { model: ChangesPaneModel }) {
         <CommitBox
           botName={model.botName}
           selected={model.files.length - model.excluded.size}
-          total={model.files.length}
           authorMissing={!status.author}
           writesIsolated={git.writesIsolated}
           draft={model.draft}

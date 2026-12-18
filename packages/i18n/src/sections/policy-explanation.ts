@@ -1,19 +1,19 @@
 export const policyExplanationZh = {
   "policy.reason.execution_check_failed": "执行检查失败",
-  "policy.reason.execution_busy": "执行端正忙",
-  "policy.reason.unsupported_platform": "当前执行目标不支持此操作",
-  "policy.reason.cleanup_unconfirmed": "执行端仍在确认上一条命令的清理结果",
-  "policy.reason.authorization_changed": "执行端授权或路径状态已变化",
+  "policy.reason.execution_busy": "工作位置正忙",
+  "policy.reason.unsupported_platform": "当前工作位置不支持此操作",
+  "policy.reason.cleanup_unconfirmed": "工作位置仍在确认上一条命令的清理结果",
+  "policy.reason.authorization_changed": "工作位置授权或路径状态已变化",
   "policy.reason.script_changed": "要运行的脚本在检查之后被改动了，命令没有执行",
   "policy.reason.interpreter_untrusted": "解释器指向可写文件夹或版本管理器替身程序，命令没有执行",
-  "policy.reason.process_monitor_failed": "执行端监控失败，操作可能已部分执行",
-  "policy.reason.path_canonicalization_failed": "执行端无法安全解析路径",
+  "policy.reason.process_monitor_failed": "工作位置监控失败，操作可能已部分执行",
+  "policy.reason.path_canonicalization_failed": "工作位置无法安全解析路径",
   "policy.reason.write_path_alias": "写入路径指向别名，未通过写入检查",
   "policy.reason.write_path_protected": "写入目标在受保护范围内",
   "policy.reason.write_path_hardlink": "写入目标还有其他硬链接",
   "policy.reason.write_path_outside_root": "写入目标不在获准的可写文件夹内",
   "policy.reason.workspace_root_alias": "工作文件夹的路径指向别名",
-  "policy.reason.workspace_identity_missing": "执行端没有可核验的工作文件夹标识",
+  "policy.reason.workspace_identity_missing": "工作位置没有可核验的工作文件夹标识",
   "policy.reason.workspace_identity_changed": "工作文件夹已改变或不是可核验的文件夹",
   "policy.reason.tool_not_loaded": "当前未加载此工具",
   "policy.reason.background_input_unavailable": "当前运行没有可写入的后台进程",
@@ -21,18 +21,26 @@ export const policyExplanationZh = {
   "policy.reason.cleanup_failed": "后台命令的清理尚未确认，已暂停新命令",
   "policy.reason.path_resolution_failed": "无法安全解析文件路径",
   "policy.reason.url_resolution_failed": "网址无效或不受支持",
-  "policy.reason.target_realpath_unavailable": "执行目标没有提供安全的路径解析能力",
+  "policy.reason.target_realpath_unavailable": "工作位置没有提供安全的路径解析能力",
   "policy.reason.authorization_execution_check_failed":
-    "授权所需的执行端检查未完成；本次工具调用未获授权",
+    "授权所需的工作位置检查未完成；本次工具调用未获授权",
   "policy.reason.execution_command_failed": "命令未完成；没有确认具体失败项",
-  "policy.reason.execution_outside_workplace": "执行端的工作文件夹或路径边界检查未通过",
-  "policy.reason.execution_file_sensitive": "执行端拒绝访问受保护的文件",
-  "policy.reason.execution_file_access_denied": "执行端文件权限检查未通过",
-  "policy.reason.execution_file_not_found": "执行端找不到检查所需的文件或目录",
-  "policy.reason.execution_isolation_unavailable": "执行端无法确认所需的命令隔离",
-  "policy.reason.execution_isolation_scan_limit": "执行端只读保护扫描达到上限",
-  "policy.reason.execution_authorization_changed": "执行端授权或路径状态已变化",
-  "policy.reason.execution_timeout": "执行端检查超时",
+  "policy.reason.execution_outside_workplace": "工作位置的工作文件夹或路径边界检查未通过",
+  "policy.reason.execution_file_sensitive": "工作位置拒绝访问受保护的文件",
+  "policy.reason.execution_file_access_denied": "工作位置文件权限检查未通过",
+  "policy.reason.execution_file_not_found": "工作位置找不到检查所需的文件或目录",
+  "policy.reason.execution_isolation_unavailable": "工作位置无法确认所需的命令隔离",
+  "policy.reason.isolation_start_failed": "系统保护未能启动，命令没有运行，可以再试一次",
+  "policy.reason.wsl_unresponsive": "WSL 还在启动或暂时没有响应，命令没有运行，等一会儿再试",
+  "policy.reason.wsl_network_helper_missing":
+    "WSL 里缺少联网组件 socat，命令没有运行。请在「设置 › 权限」重新设置 WSL 隔离；用自己的发行版时，请先在里面安装 socat",
+  "policy.reason.workspace_link":
+    "工作文件夹里的 .git（或其他受保护的位置）是一个链接，WSL 隔离没法保护它指向的内容，命令没有运行",
+  "policy.reason.workspace_protected":
+    "这个工作文件夹和受保护的位置（系统文件、登录信息或 Pi Bot 数据）重叠，命令没有运行。请换一个文件夹",
+  "policy.reason.execution_isolation_scan_limit": "工作位置只读保护扫描达到上限",
+  "policy.reason.execution_authorization_changed": "工作位置授权或路径状态已变化",
+  "policy.reason.execution_timeout": "工作位置检查超时",
   "policy.reason.process_snapshot_timeout": "读取进程快照超时",
   "policy.reason.process_snapshot_failed": "读取进程快照失败",
   "policy.reason.process_snapshot_limit": "进程快照超出扫描上限",
@@ -83,6 +91,9 @@ export const policyExplanationZh = {
   "policy.reason.external_request_approval": "这是受授权联系人发起的操作，需要你确认这一次。",
   "policy.reason.external_request_owner_only": "只有主人可以执行此操作。请让主人在 Pi Bot 中操作。",
   "policy.reason.yolo_not_covered": "自动批准不管这一类，仍要你确认",
+  "policy.reason.conversation_command": "可以在这个对话里一次放行这类命令",
+  "policy.reason.conversation_command_allowed": "你已允许这个对话里在沙箱外运行这类命令",
+  "policy.reason.conversation_phone": "可以在这个对话里一次放行这台手机的普通操作",
   "policy.reason.run_allowable": "这一类可以在这一轮里一次放行",
   "policy.reason.permission_always": "此类操作设为总是允许",
   "policy.reason.group_output_write":
@@ -109,6 +120,12 @@ export const policyExplanationZh = {
   "policy.reason.invalid_workplace": "当前工作文件夹不可用",
   "policy.reason.path_or_url_unresolved": "无法安全确认目标位置",
   "policy.reason.domain_not_allowed": "目标网站不在允许范围内",
+  "policy.reason.wsl_background_unsupported": "这条 WSL 命令需要在前台运行",
+  "policy.reason.wsl_network_unsupported": "这条命令需要联网，WSL 隔离目前只支持离线运行",
+  "policy.reason.wsl_native_background":
+    "WSL 隔离暂不支持后台命令。这条命令在 Windows 中运行，没有命令沙箱。",
+  "policy.reason.wsl_native_network":
+    "WSL 隔离里的网络代理暂时无法连通（可能是发行版缺少 socat 或连接被拦）。这条命令将改在 Windows 中直接运行，没有命令沙箱。",
   "policy.reason.local_network_denied": "不能访问未授权的本机或内网地址",
   "policy.reason.cloud_metadata_denied":
     "出于安全限制，云主机元数据与链路本地地址（如 169.254.169.254、100.100.100.200、IPv6 元数据地址等）始终禁止访问，不能放行",
@@ -130,7 +147,34 @@ export const policyExplanationZh = {
     "命令将访问常用软件源以外的网络或未知目标，需要本次确认",
   "policy.reason.command_install_confirmation": "命令将安装或更新软件依赖，需要本次确认",
   "policy.reason.command_background_confirmation": "命令将在后台持续运行，需要本次确认",
+  "policy.reason.sandbox_command_confirmation": "你设置了在沙箱里运行这类命令前先问你",
   "policy.reason.sandboxed_command": "命令在安全隔离环境内运行，仅开放常用软件源网络和已有写入范围",
+  "policy.reason.sandbox_contained": "命令在安全隔离沙箱内运行，改动可撤回，无需逐条确认",
+  "policy.reason.outside_read_offline":
+    "只读查看了命令里写明的工作文件夹外的文件，这条命令不能联网",
+  "policy.reason.outside_file_read": "只读查看了工作文件夹外的文件，没有改动",
+  "policy.reason.outside_read_network_confirmation":
+    "这条命令既要看你的个人文件夹，又要联网，可能把里面的内容发出去",
+  "policy.reason.outside_share_confirmation":
+    "这段对话看过工作文件夹外的文件，也看过网页或别人写的内容。这一步要联网，可能把这些文件的内容带出去；同意后，这段对话里这几个文件夹不再问",
+  "policy.reason.use_private_temp": "沙箱里不能写公用的临时文件夹，Bot 会改用自己的临时文件夹",
+  "policy.reason.publish_command_confirmation":
+    "这是一条对外发布、推送或上传命令，无法撤回，每次都需要你确认",
+  "policy.reason.account_cli_read_confirmation":
+    "用你本机登录的命令行账号只读查看信息，可按此文件夹记住",
+  "policy.reason.account_cli_write_confirmation":
+    "用你本机登录的命令行账号执行修改或对外操作，每次都需要你确认",
+  "policy.reason.docker_project_confirmation":
+    "只在当前项目文件夹内运行容器，不挂载宿主系统目录，可按此项目记住",
+  "policy.reason.user_global_registry_confirmation":
+    "检测到你的全局配置使用了私有软件源，首次使用需要你确认",
+  "policy.reason.user_referenced": "这是你在本次对话里直接提供的文件（修改前已自动备份）",
+  "policy.reason.task_preflight_granted": "已在本任务开始前的汇总卡片中批准（仅本次任务有效）",
+  "policy.reason.outside_look_only": "只查看，没有改动，在沙箱外运行",
+  "policy.reason.project_folder_trusted":
+    "你已允许这个 Bot 在该项目文件夹内自由工作（对外、付费和系统操作仍会问）",
+  "policy.reason.workplace_artifact_open": "打开本次任务在工作文件夹里生成的产物文件",
+  "policy.reason.after_untrusted_content": "本次运行刚读取了外部网页或邮件内容，已暂停批量自动放行",
   "policy.reason.privilege_escalation_denied": "不能提升系统权限",
   "policy.reason.incomplete_analysis": "命令无法完整分析，需要逐次确认",
   "policy.reason.windows_requires_approval": "无法确认这条 Windows 命令的影响范围，需要逐次确认",
@@ -142,6 +186,8 @@ export const policyExplanationZh = {
   "policy.reason.command_home_unavailable": "无法确认目标终端的主目录，请使用绝对路径",
   "policy.reason.windows_unisolated": "命令没有系统隔离，需要单独确认",
   "policy.reason.outside_sandbox_once": "直接运行不受安全隔离限制，需要你确认。",
+  "policy.reason.outside_sandbox_tls":
+    "这个工具在沙箱里联不上网（Windows 的限制），要在沙箱外运行这一条吗？",
   "policy.reason.outside_sandbox_strict": "已开启严格安全隔离，不能绕过安全隔离运行命令",
   "policy.reason.sandbox_outside_command":
     "这条命令在你设置的「固定直接运行（不经安全隔离）」清单里，每次运行都需要你确认",
@@ -153,7 +199,7 @@ export const policyExplanationZh = {
   "policy.reason.outside_sandbox_unsupported":
     "这里不支持绕过安全隔离运行（远端、Docker、后台命令、只读参考文件夹或受控配方）",
   "policy.reason.runner_command_protection_unavailable":
-    "无法读取远端设备的命令保护信息，请确认连接并更新执行端后重试",
+    "无法读取这个工作位置的命令保护信息，请确认连接并更新它后重试",
   "policy.reason.acp_editor_terminal_unisolated":
     "命令由编辑器终端直接执行，Pi Bot 无法证明其系统隔离，需要单独确认",
   "policy.reason.isolation_unavailable": "系统隔离不可用，不能执行命令",
@@ -200,6 +246,8 @@ export const policyExplanationZh = {
   "policy.reason.computer_grant_required": "操作电脑需要选择应用和本次授权范围",
   "policy.reason.computer_permission_missing":
     "操作电脑还没授权：请到「设置 › 操作电脑」，按提示在系统设置里打开「辅助功能」和「屏幕录制」；如果系统设置里 Pi Bot 已经是打开的（更新后系统可能还记着旧版的授权），请在列表里选中它点「−」移除，再点「+」加回来",
+  "policy.reason.computer_wayland_session":
+    "当前桌面会话是 Wayland，Pi Bot 在这里看不到也操作不了其他应用。注销后在登录界面选 X11 会话（Ubuntu 上叫「Ubuntu on Xorg」）就可以使用",
   "policy.reason.computer_browser_extension_first":
     "这个浏览器装了 Pi Bot 插件，先改用插件操作网页，不用操作电脑",
   "policy.reason.routine_preauth": "这次操作匹配当前任务的预授权",
@@ -300,6 +348,11 @@ export const policyExplanationZh = {
   "policy.axis.category": "确认操作类别",
   "policy.axis.boundary": "核验安全边界",
   "policy.reason.external_agent_request": "这是外部 Agent 请求的操作，需要你确认后才能继续。",
+  "policy.reason.agent_protected_data": "外部 Agent 无权访问 Pi Bot 的内部数据或密钥。",
+  "policy.reason.external_agent_unisolated": "这个 Agent 在 Pi Bot 沙箱外运行，命令需要单独确认。",
+  "policy.reason.agent_isolation_required": "这项操作无法在安全隔离中完成。",
+  "policy.reason.agent_isolated_retry":
+    "外部 Agent 遇到了限制。允许后，Pi Bot 会在隔离环境中完成这一步。",
   "policy.reason.external_agent_explicit_always_required":
     "此外部 Agent 对此操作只提供永久授权。若要继续，请在该 Agent 中明确选择「以后都允许」。",
   "policy.axis.grant": "核验授权范围",
@@ -313,18 +366,18 @@ export const policyExplanationZh = {
 
 export const policyExplanationEn: Record<keyof typeof policyExplanationZh, string> = {
   "policy.reason.execution_check_failed": "An execution check failed",
-  "policy.reason.execution_busy": "The execution target is busy",
-  "policy.reason.unsupported_platform": "The execution target does not support this operation",
+  "policy.reason.execution_busy": "The work location is busy",
+  "policy.reason.unsupported_platform": "The work location does not support this operation",
   "policy.reason.cleanup_unconfirmed":
-    "The execution target is still confirming cleanup of the previous command",
-  "policy.reason.authorization_changed": "The execution target authorization or path state changed",
+    "The work location is still confirming cleanup of the previous command",
+  "policy.reason.authorization_changed": "The work location authorization or path state changed",
   "policy.reason.script_changed": "The script changed after it was checked; nothing ran",
   "policy.reason.interpreter_untrusted":
     "The interpreter resolves to a writable folder or a version-manager shim; nothing ran",
   "policy.reason.process_monitor_failed":
     "Monitoring failed on the execution target; the operation may have partially run",
   "policy.reason.path_canonicalization_failed":
-    "The execution target could not safely resolve the path",
+    "The work location could not safely resolve the path",
   "policy.reason.write_path_alias": "The write path is an alias and did not pass the write check",
   "policy.reason.write_path_protected": "The write target is in a protected location",
   "policy.reason.write_path_hardlink": "The write target has other hard links",
@@ -332,7 +385,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "The write target is outside the approved writable roots",
   "policy.reason.workspace_root_alias": "The workplace root path is an alias",
   "policy.reason.workspace_identity_missing":
-    "The execution target has no workplace identity to verify",
+    "The work location has no workplace identity to verify",
   "policy.reason.workspace_identity_changed":
     "The workplace changed or is not a verifiable directory",
   "policy.reason.tool_not_loaded": "This tool is not loaded",
@@ -343,25 +396,34 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "Background command cleanup is unconfirmed; new commands are paused",
   "policy.reason.path_resolution_failed": "The file path could not be safely resolved",
   "policy.reason.url_resolution_failed": "The website address is invalid or unsupported",
-  "policy.reason.target_realpath_unavailable": "The execution target cannot safely resolve paths",
+  "policy.reason.target_realpath_unavailable": "The work location cannot safely resolve paths",
   "policy.reason.authorization_execution_check_failed":
     "An execution check needed for authorization did not complete; this tool call was not authorized",
   "policy.reason.execution_command_failed":
     "The command did not complete; the exact cause was not confirmed",
   "policy.reason.execution_outside_workplace":
-    "The execution target rejected the workspace or path boundary",
-  "policy.reason.execution_file_sensitive":
-    "The execution target refused access to a protected file",
-  "policy.reason.execution_file_access_denied": "The execution target refused filesystem access",
+    "The work location rejected the workspace or path boundary",
+  "policy.reason.execution_file_sensitive": "The work location refused access to a protected file",
+  "policy.reason.execution_file_access_denied": "The work location refused filesystem access",
   "policy.reason.execution_file_not_found":
-    "The execution target could not find the file or directory needed for the check",
+    "The work location could not find the file or directory needed for the check",
   "policy.reason.execution_isolation_unavailable":
-    "The execution target could not confirm the required command isolation",
+    "The work location could not confirm the required command isolation",
+  "policy.reason.isolation_start_failed":
+    "System protection could not start, so the command did not run; try again",
+  "policy.reason.wsl_unresponsive":
+    "WSL is still starting or is not responding, so the command did not run; try again in a moment",
+  "policy.reason.wsl_network_helper_missing":
+    "WSL lacks the network helper socat, so the command did not run. Set up WSL isolation again in Settings › Permissions; in your own distribution, install socat first",
+  "policy.reason.workspace_link":
+    "The .git folder (or another protected place) in this work folder is a link, and WSL isolation cannot protect what it points to, so the command did not run",
+  "policy.reason.workspace_protected":
+    "This work folder overlaps a protected place (system files, sign-in data or Pi Bot's data), so the command did not run. Choose another folder",
   "policy.reason.execution_isolation_scan_limit":
-    "The execution target reached the read-only protection scan limit",
+    "The work location reached the read-only protection scan limit",
   "policy.reason.execution_authorization_changed":
-    "The execution target authorization or path state changed",
-  "policy.reason.execution_timeout": "The execution target check timed out",
+    "The work location authorization or path state changed",
+  "policy.reason.execution_timeout": "The work location check timed out",
   "policy.reason.process_snapshot_timeout": "Reading the process snapshot timed out",
   "policy.reason.process_snapshot_failed": "Reading the process snapshot failed",
   "policy.reason.process_snapshot_limit": "The process snapshot exceeded its scan limit",
@@ -440,6 +502,12 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.external_request_owner_only":
     "Only the owner can take this action. Ask the owner to do it in Pi Bot.",
   "policy.reason.yolo_not_covered": "Auto-approve does not cover this kind; it still needs you",
+  "policy.reason.conversation_command":
+    "Commands like this can be allowed for the rest of this conversation",
+  "policy.reason.conversation_command_allowed":
+    "You allowed commands like this outside the sandbox in this conversation",
+  "policy.reason.conversation_phone":
+    "Ordinary steps on this phone can be allowed for this conversation",
   "policy.reason.run_allowable": "This kind can be allowed for the rest of this round",
   "policy.reason.permission_always": "This operation is set to Always allow",
   "policy.reason.group_output_write":
@@ -472,6 +540,13 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.invalid_workplace": "The current working folders are unavailable",
   "policy.reason.path_or_url_unresolved": "The target could not be safely resolved",
   "policy.reason.domain_not_allowed": "The website is outside the allowed scope",
+  "policy.reason.wsl_background_unsupported": "This WSL command needs to run in the foreground",
+  "policy.reason.wsl_network_unsupported":
+    "This command needs network access, and WSL isolation currently runs offline",
+  "policy.reason.wsl_native_background":
+    "WSL isolation does not yet support background jobs. This command runs in Windows without a command sandbox.",
+  "policy.reason.wsl_native_network":
+    "The WSL sandbox network proxy could not be reached (the distribution may lack socat or the bridge was blocked). This command will run directly in Windows without a sandbox.",
   "policy.reason.local_network_denied": "Unapproved local or private network access is prohibited",
   "policy.reason.cloud_metadata_denied":
     "For security, cloud metadata and link-local addresses (such as 169.254.169.254, 100.100.100.200, and IPv6 metadata endpoints) are always blocked and cannot be allowed",
@@ -498,8 +573,42 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "Installing or updating software dependencies needs approval for this call",
   "policy.reason.command_background_confirmation":
     "Starting a command that keeps running in the background needs approval for this call",
+  "policy.reason.sandbox_command_confirmation":
+    "Your sandbox command settings require confirmation for this command",
   "policy.reason.sandboxed_command":
     "The command runs in isolation with package-repository access and existing write boundaries",
+  "policy.reason.sandbox_contained":
+    "Command runs inside the safety sandbox with undoable changes; no confirmation needed",
+  "policy.reason.outside_read_offline":
+    "Reads a file outside the working folders that the command names; this command has no network",
+  "policy.reason.outside_file_read": "Reads a file outside the working folders without changing it",
+  "policy.reason.outside_read_network_confirmation":
+    "This command reads a personal folder and also uses the network, so its contents could be sent out",
+  "policy.reason.outside_share_confirmation":
+    "This conversation has read files outside the working folders and also content written by others. This step uses the network and could carry those files out; once allowed, it won't ask again for these folders in this conversation",
+  "policy.reason.use_private_temp":
+    "The shared temp folder is closed in the sandbox; the Bot will use its own temp folder",
+  "policy.reason.publish_command_confirmation":
+    "This command publishes, pushes, or uploads externally and cannot be undone; always asks",
+  "policy.reason.account_cli_read_confirmation":
+    "Reads information using your signed-in CLI account; can be remembered for this folder",
+  "policy.reason.account_cli_write_confirmation":
+    "Acts or makes changes using your signed-in CLI account; always asks",
+  "policy.reason.docker_project_confirmation":
+    "Runs a container limited to this project folder without host mounts; can be remembered",
+  "policy.reason.user_global_registry_confirmation":
+    "Uses a private package registry from your global config; asks once before remembering",
+  "policy.reason.user_referenced":
+    "File you directly shared in this task (automatically backed up before edits)",
+  "policy.reason.task_preflight_granted":
+    "Approved on this task’s upfront summary card (valid for this task only)",
+  "policy.reason.outside_look_only": "Only looked, changed nothing; ran outside the sandbox",
+  "policy.reason.project_folder_trusted":
+    "You trusted this Bot to work freely in this project folder (outward, paid, and system actions still ask)",
+  "policy.reason.workplace_artifact_open":
+    "Opens an output file generated inside the working folder",
+  "policy.reason.after_untrusted_content":
+    "Requested after reading external web or email content; batch auto-allow is paused",
   "policy.reason.privilege_escalation_denied": "System privilege escalation is prohibited",
   "policy.reason.incomplete_analysis": "The command cannot be fully analyzed and needs approval",
   "policy.reason.windows_requires_approval":
@@ -517,6 +626,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.windows_unisolated": "The command is not isolated and needs separate consent",
   "policy.reason.outside_sandbox_once":
     "Running this command directly skips safety isolation and requires your confirmation.",
+  "policy.reason.outside_sandbox_tls":
+    "This tool can’t connect to the internet inside the sandbox (a Windows limit). Run this one outside the sandbox?",
   "policy.reason.outside_sandbox_strict":
     "Strict sandbox is on; commands cannot run outside the sandbox",
   "policy.reason.sandbox_outside_command":
@@ -530,7 +641,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.outside_sandbox_unsupported":
     "Running outside the sandbox is unavailable here (remote, Docker, background, read-only reference folders or a controlled recipe)",
   "policy.reason.runner_command_protection_unavailable":
-    "Command protection information is unavailable; check the connection and update the runner before retrying",
+    "Command protection information is unavailable; check the connection and update the work location before retrying",
   "policy.reason.acp_editor_terminal_unisolated":
     "The command runs directly in the editor terminal; Pi Bot cannot verify its system isolation, so separate consent is required",
   "policy.reason.isolation_unavailable": "Command isolation is unavailable; execution is refused",
@@ -587,6 +698,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.computer_grant_required": "Computer use requires choosing apps and the run scope",
   "policy.reason.computer_permission_missing":
     "Computer use is not permitted yet: open Settings › Computer use and turn on Accessibility and Screen Recording in System Settings as prompted; if Pi Bot is already on there (after an update, macOS may still remember the old version's permission), select it in the list, click − to remove it, then click + to add it back",
+  "policy.reason.computer_wayland_session":
+    "This desktop session is Wayland, where Pi Bot can't see or operate other apps. Log out and choose an X11 session on the login screen (“Ubuntu on Xorg” on Ubuntu) to use it",
   "policy.reason.computer_browser_extension_first":
     "This browser has the Pi Bot extension, so the page is handled through the extension first instead of computer use",
   "policy.reason.routine_preauth": "This operation matches the routine's preauthorization",
@@ -717,6 +830,13 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.effect.deny": "Refused",
   "policy.axis.category": "Check the operation category",
   "policy.axis.boundary": "Check safety boundaries",
+  "policy.reason.agent_protected_data":
+    "External agents cannot access Pi Bot’s internal data or keys.",
+  "policy.reason.external_agent_unisolated":
+    "This agent runs outside the Pi Bot sandbox. Confirm its command separately.",
+  "policy.reason.agent_isolation_required": "This action cannot run with isolation.",
+  "policy.reason.agent_isolated_retry":
+    "The external agent hit a restriction. Pi Bot can complete this step in isolation if you allow it.",
   "policy.reason.external_agent_request":
     "The external agent needs your approval before performing this action.",
   "policy.reason.external_agent_explicit_always_required":

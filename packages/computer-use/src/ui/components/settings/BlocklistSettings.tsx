@@ -12,12 +12,13 @@ import {
   useRpc,
   useT,
 } from "@pibot/renderer-kit";
-import { Button, Icon, IconTile, SegmentedControl } from "@pibot/ui";
+import { Button, Icon, IconTile, SegmentedControl, useAnchoredPopupPosition } from "@pibot/ui";
 import {
   type KeyboardEvent,
   useDeferredValue,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -66,6 +67,7 @@ function LockIcon() {
 }
 
 const MATCH_LIMIT = 50;
+const VISIBLE_APPS = 6;
 
 /** Search this computer's apps and pick one, instead of a checklist of every app. */
 function AddAppPopover({
@@ -83,12 +85,19 @@ function AddAppPopover({
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const popup = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const position = useAnchoredPopupPosition(open, trigger, 300);
   // The installed-app scan takes seconds on macOS, so it only runs once the popover opens.
   const installed = useInstalledApps(open);
+  useLayoutEffect(() => {
+    if (!open) return;
+    popup.current?.showPopover();
+    input.current?.focus({ preventScroll: true });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
-    input.current?.focus();
     const outside = (event: PointerEvent) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
     };
@@ -115,11 +124,13 @@ function AddAppPopover({
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
+      trigger.current?.focus({ preventScroll: true });
     }
   };
   return (
     <div ref={root} className={styles.addApp}>
       <Button
+        ref={trigger}
         variant="pill"
         disabled={disabled}
         aria-expanded={open}
@@ -131,7 +142,14 @@ function AddAppPopover({
       </Button>
       {open && (
         // biome-ignore lint/a11y/noStaticElementInteractions: Escape handling for the popover's own controls.
-        <div id={id} className={styles.addPopover} onKeyDown={keyDown}>
+        <div
+          ref={popup}
+          id={id}
+          className={styles.addPopover}
+          popover="manual"
+          style={position}
+          onKeyDown={keyDown}
+        >
           <label className={styles.search}>
             <Icon name="search" size={14} />
             <input
@@ -206,6 +224,8 @@ export function BlocklistSettings() {
   const { peer } = useRpc();
   const list = useBlocklist();
   const [busy, setBusy] = useState(false);
+  const [fixedExpanded, setFixedExpanded] = useState(false);
+  const [mineExpanded, setMineExpanded] = useState(false);
   const [error, setError] = useState<ReturnType<typeof computerErrorKey>>();
   const locked = useRef(false);
   const platform = hostPlatform();
@@ -272,6 +292,7 @@ export function BlocklistSettings() {
   return (
     <SettingsSection title={t("computerUse.blocklist.title")}>
       <SettingsRow
+        id="settings-blocklist"
         icon="hide"
         tone="red"
         stacked
@@ -279,11 +300,22 @@ export function BlocklistSettings() {
         note={t("computerUse.blocklist.alwaysNote")}
       >
         <div className={styles.chips} data-flush>
-          {fixed.map((item) => (
+          {(fixedExpanded ? fixed : fixed.slice(0, VISIBLE_APPS)).map((item) => (
             <span key={item.name} className={styles.chip} data-locked>
               <LockIcon /> {item.name}
             </span>
           ))}
+          {fixed.length > VISIBLE_APPS && (
+            <Button
+              variant="pill"
+              aria-expanded={fixedExpanded}
+              onClick={() => setFixedExpanded(!fixedExpanded)}
+            >
+              {fixedExpanded
+                ? t("settings.apps.less")
+                : t("settings.apps.more", { count: fixed.length - VISIBLE_APPS })}
+            </Button>
+          )}
           {list.loading && !list.data && <span role="status">{t("common.loading")}</span>}
         </div>
       </SettingsRow>
@@ -296,7 +328,7 @@ export function BlocklistSettings() {
       >
         {mine.length > 0 && (
           <div className={styles.chips} data-flush>
-            {mine.map((item) => (
+            {(mineExpanded ? mine : mine.slice(0, VISIBLE_APPS)).map((item) => (
               <span key={item.name} className={styles.chip}>
                 {item.name}
                 <button
@@ -309,6 +341,17 @@ export function BlocklistSettings() {
                 </button>
               </span>
             ))}
+            {mine.length > VISIBLE_APPS && (
+              <Button
+                variant="pill"
+                aria-expanded={mineExpanded}
+                onClick={() => setMineExpanded(!mineExpanded)}
+              >
+                {mineExpanded
+                  ? t("settings.apps.less")
+                  : t("settings.apps.more", { count: mine.length - VISIBLE_APPS })}
+              </Button>
+            )}
           </div>
         )}
         {list.data && <AddAppPopover blocked={blocked} disabled={busy || !peer} add={add} />}
@@ -378,6 +421,7 @@ export function ScreenshotRetention() {
   return (
     <SettingsSection title={t("computerUse.retention.title")}>
       <SettingsRow
+        id="settings-screenshot-retention"
         icon="camera"
         tone="violet"
         label={t("computerUse.retention.label")}

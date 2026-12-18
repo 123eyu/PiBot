@@ -1,11 +1,20 @@
 import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef } from "react";
 
+export function contextMenuPoint(opener: HTMLElement, x = 0, y = 0) {
+  if (x !== 0 || y !== 0) return { x, y };
+  // Some platforms also emit contextmenu for keyboard and accessibility actions.
+  const rect = opener.getBoundingClientRect();
+  return { x: rect.left, y: rect.bottom };
+}
+
 export function useMenuPopover(
   menu: RefObject<HTMLDivElement | null>,
   opener: HTMLElement,
   x: number,
   y: number,
   close: () => void,
+  placement: "point" | "above" = "point",
+  focusVisible?: boolean,
 ) {
   const closeRef = useRef(close);
   closeRef.current = close;
@@ -15,15 +24,20 @@ export function useMenuPopover(
     let restoreFocus = true;
     element.showPopover();
     const position = () => {
+      const anchor = opener.getBoundingClientRect();
+      const bottom = anchor.top - 6;
+      if (placement === "above") element.style.maxHeight = `${Math.max(0, bottom - 24)}px`;
       const rect = element.getBoundingClientRect();
-      element.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
-      element.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
+      const left = placement === "above" ? anchor.left : x;
+      element.style.left = `${Math.max(8, Math.min(left, window.innerWidth - rect.width - 8))}px`;
+      element.style.top = `${placement === "above" ? Math.max(24, bottom - rect.height) : Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
     };
     position();
     // An inline failure/retry row can grow the open menu near a window edge.
     const observer = new ResizeObserver(position);
     observer.observe(element);
-    element.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    const focusOptions: FocusOptions & { focusVisible?: boolean } = { focusVisible };
+    element.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus(focusOptions);
     const dismiss = () => closeRef.current();
     const pointer = (event: PointerEvent) => {
       if (
@@ -59,6 +73,7 @@ export function useMenuPopover(
     document.addEventListener("focusin", focus);
     document.addEventListener("keydown", key, true);
     window.addEventListener("blur", blur);
+    window.addEventListener("resize", position);
     window.addEventListener("scroll", scroll, true);
     return () => {
       observer.disconnect();
@@ -66,11 +81,12 @@ export function useMenuPopover(
       document.removeEventListener("focusin", focus);
       document.removeEventListener("keydown", key, true);
       window.removeEventListener("blur", blur);
+      window.removeEventListener("resize", position);
       window.removeEventListener("scroll", scroll, true);
       element.hidePopover();
       if (restoreFocus && opener.isConnected) opener.focus({ preventScroll: true });
     };
-  }, [menu, opener, x, y]);
+  }, [menu, opener, x, y, placement, focusVisible]);
 }
 
 export function menuKeys(event: KeyboardEvent<HTMLDivElement>, close: () => void) {
@@ -79,8 +95,11 @@ export function menuKeys(event: KeyboardEvent<HTMLDivElement>, close: () => void
     return;
   }
   const buttons = [
-    ...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'),
+    ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+      ':is([role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]):not(:disabled)',
+    ),
   ];
+  if (!buttons.length) return;
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
   const next =
     event.key === "Home"

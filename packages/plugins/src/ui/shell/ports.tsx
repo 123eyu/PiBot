@@ -22,6 +22,8 @@ export interface ConnectorsUiPorts {
   }>;
   /** Offers to remove programs Pi Bot installed once no saved skill uses them. */
   UnusedProgramsNotice?: ComponentType;
+  /** Opens a terminal prefilled with a vetted login command; returns false if unavailable. */
+  openTerminal?(command: string): Promise<boolean>;
 }
 
 const Context = createContext<ConnectorsUiPorts>({});

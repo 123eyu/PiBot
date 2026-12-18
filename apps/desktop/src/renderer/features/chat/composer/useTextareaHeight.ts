@@ -2,6 +2,12 @@ import { useSettings } from "@pibot/renderer-kit";
 import { type RefObject, useLayoutEffect } from "react";
 
 function resize(input: HTMLTextAreaElement) {
+  // Empty drafts use CSS min-height directly so clearing after send does not flash height: 0px
+  // while Windows IME queries the focused textarea's caret bounds.
+  if (!input.value) {
+    input.style.height = "";
+    return;
+  }
   // Reset before measuring so deleting text can shrink the field. CSS caps the visible height.
   input.style.height = "0px";
   input.style.height = `${input.scrollHeight}px`;

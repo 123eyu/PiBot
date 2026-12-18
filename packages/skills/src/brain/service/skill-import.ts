@@ -26,6 +26,7 @@ import {
   type SkillImportDetails,
   SkillImportDetailsSchema,
 } from "@pibot/skills-contract/full";
+import { piPromptArguments } from "./pi-prompt.ts";
 import { declaredSkillBins, isInstallationTemplate, previewCliPrograms } from "./skill-cli.ts";
 import {
   allowedToolValues,
@@ -100,13 +101,15 @@ export async function readImportSource(
   signal: AbortSignal,
   activity?: () => void,
   allowTemplate = false,
+  asset?: { markdown?: "prompt" | "skill" },
 ): Promise<Source> {
-  const extension = extname(path).toLowerCase();
-  const kind = from === "folder" ? "folder" : extension === ".zip" ? "zip" : "file";
-  if (kind === "file" && !TEXT.has(extension)) throw invalid("skill_import_unsupported");
+  const extension = extname(path);
+  const kind = from === "folder" ? "folder" : extension.toLowerCase() === ".zip" ? "zip" : "file";
+  if (kind === "file" && !TEXT.has(extension.toLowerCase()))
+    throw invalid("skill_import_unsupported");
   let pack: ScannedSkillPackage;
   try {
-    pack = await scanSkillPackage(path, kind, signal, activity);
+    pack = await scanSkillPackage(path, kind, signal, activity, !!asset);
   } catch (error) {
     importError(error);
   }
@@ -116,7 +119,21 @@ export async function readImportSource(
   let sourceFields: Source["sourceFields"];
   try {
     const parsed = parseSkillFile(pack.skillText);
-    document = importedDocument(parsed, pack.folder || basename(path, extension));
+    const markdown = asset?.markdown;
+    const argumentHint = parsed.fields["argument-hint"];
+    const fallback = markdown
+      ? basename(path, extension)
+      : pack.folder || basename(path, extension);
+    if (markdown === "prompt") {
+      // Only the template text and description carry over to the skill library.
+      parsed.fields = { description: parsed.fields.description || fallback };
+      parsed.metadata = {};
+      parsed.sourceFields = [];
+    } else if (markdown === "skill" && !parsed.fields.description)
+      parsed.fields.description = parsed.fields.whenToUse || fallback;
+    document = importedDocument(parsed, fallback);
+    if (markdown === "prompt")
+      document.promptArguments = piPromptArguments(document.body, argumentHint);
     sourceFields = document.sourceFields ?? parsed.sourceFields ?? [];
   } catch {
     throw invalid("skill_import_invalid");
@@ -151,6 +168,7 @@ async function referencedDocuments(
 }
 
 interface PreviewOptions {
+  asset?: { markdown?: "prompt" | "skill" };
   installCommands?: Readonly<Record<string, string>>;
   linkOrigin?: SkillDocument["linkOrigin"];
   rename?: (name: string) => string;
@@ -227,7 +245,7 @@ export class SkillImports {
     const deadline = work.signal;
     let source: Source;
     try {
-      source = await readImportSource(path, from, deadline, work.touch, true);
+      source = await readImportSource(path, from, deadline, work.touch, true, options?.asset);
     } catch (error) {
       this.throwIfStopped(deadline, signal);
       if (error instanceof RpcError) throw error;
@@ -241,15 +259,18 @@ export class SkillImports {
       parseSkillFile(source.pack.skillText).fields["allowed-tools"],
     );
     const documents = await referencedDocuments(source.pack, source.document.body, deadline);
-    const cliPrograms = await previewCliPrograms(
-      source.document.body,
-      [...documents, ...(source.pack.installationDocuments ?? [])],
-      options?.installCommands,
-      this.skills.deps.local?.deps,
-      deadline,
-      declaredSkillBins(source.pack.skillText),
-      this.skills.deps.tools,
-    );
+    const cliPrograms =
+      options?.asset?.markdown === "prompt"
+        ? undefined
+        : await previewCliPrograms(
+            source.document.body,
+            [...documents, ...(source.pack.installationDocuments ?? [])],
+            options?.installCommands,
+            this.skills.deps.local?.deps,
+            deadline,
+            declaredSkillBins(source.pack.skillText),
+            this.skills.deps.tools,
+          );
     const document = SkillDocumentSchema.parse(
       redactValue(source.document, this.skills.deps.redactor),
     );
@@ -276,8 +297,11 @@ export class SkillImports {
           ],
           totalBytes: pack.totalBytes,
           skipped: pack.skipped,
+          ...(pack.skippedFiles ? { skippedFiles: pack.skippedFiles } : {}),
           summary: pack.summary,
-          ...(isInstallationTemplate(pack.skillText) ? { installationTemplate: true } : {}),
+          ...(options?.asset?.markdown !== "prompt" && isInstallationTemplate(pack.skillText)
+            ? { installationTemplate: true }
+            : {}),
           ...(cliPrograms?.length ? { cliPrograms } : {}),
           compatibility: skillCompatibility({
             frontmatter: compatibilityFrontmatter(source.sourceFields),
@@ -394,7 +418,10 @@ export class SkillImports {
     const entry = this.previews.get(previewId);
     if (!entry) return Promise.reject(invalid("skill_preview_expired"));
     if (entry.running) return entry.running;
-    if (isInstallationTemplate(entry.source.pack.skillText))
+    if (
+      entry.options?.asset?.markdown !== "prompt" &&
+      isInstallationTemplate(entry.source.pack.skillText)
+    )
       return Promise.reject(invalid("skill_installation_template"));
     const variables = entry.source.pack.summary.bindableEnvironmentVariables ?? [];
     if (bindings?.length)

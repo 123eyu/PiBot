@@ -43,6 +43,19 @@ export {
 } from "./security-lock.ts";
 export { type TranslationKey, type TranslationTable, zh } from "./zh.ts";
 
+export function credentialStoreKey(platform: string | undefined): TranslationKey {
+  switch (platform) {
+    case "darwin":
+      return "credentialStore.darwin";
+    case "win32":
+      return "credentialStore.win32";
+    case "linux":
+      return "credentialStore.linux";
+    default:
+      return "credentialStore.other";
+  }
+}
+
 /** Nighttime receipts get a morning-friendly label; manual/daytime and older receipts do not
  * pretend they ran last night. */
 export function memoryDreamTitleKey(

@@ -37,6 +37,7 @@ import {
   RoutineSchema,
   RoutineSettingsPatchSchema,
   RoutineSettingsSchema,
+  RoutineWebhookDeliverySchema,
   TimezoneSchema,
 } from "../definitions/entities.ts";
 import { OnceTimeInputSchema, OnceTimeResultSchema } from "../definitions/once.ts";
@@ -299,6 +300,22 @@ export const RoutineMethods = {
   "routines.checkAccess.grant": { params: id, result: RoutineSchema },
   /** Dismiss the active consecutive-failure notice for a routine's check without pausing it. */
   "routines.dismissCheckFailure": { params: id, result: ok },
+  /** Resolve the active noise-line suggestion for a routine's web check (ignore or keep watching). */
+  "routines.checkNoise.resolve": {
+    params: z.strictObject({
+      id: IdSchema,
+      action: z.enum(["ignore", "keep"]),
+    }),
+    result: ok,
+  },
+  /** Stop ignoring one noise rule on a routine's web check so future changes to it wake again. */
+  "routines.checkNoise.restore": {
+    params: z.strictObject({
+      id: IdSchema,
+      ruleId: z.string().min(1).max(64),
+    }),
+    result: ok,
+  },
   "routines.trialRun": { params: RoutineDraftSchema, result: runId },
   "routines.trialResult": { params: runId, result: RoutineRunViewSchema },
   // Id is the routine_runs ID; the result holds facts only (paths, sizes, hashes, states).
@@ -432,6 +449,30 @@ export const RoutineMethods = {
       }),
       z.strictObject({ source: z.literal("runs"), runs: z.array(RoutineRunViewSchema).max(200) }),
     ]),
+  },
+  /** Local inbound webhook listener status (loopback-only URL base). */
+  "routines.webhook.info": {
+    params: noParams,
+    result: z.strictObject({
+      listening: z.boolean(),
+      port: z.number().int().min(1).max(65535).nullable(),
+      baseUrl: z.string().max(120).nullable(),
+    }),
+  },
+  /** Send a redacted test payload to an outbound routine webhook destination. */
+  "routines.webhookDelivery.test": {
+    params: z.strictObject({
+      delivery: RoutineWebhookDeliverySchema,
+      routineName: z.string().trim().max(40).optional(),
+      /** The Bot the routine belongs to; the test send is audited under it. */
+      botId: IdSchema,
+    }),
+    result: z.strictObject({
+      ok: z.boolean(),
+      httpStatus: z.number().int().min(100).max(599).nullable(),
+      errorCode: z.string().max(100).nullable(),
+      durationMs: z.number().int().nonnegative().safe(),
+    }),
   },
 } as const;
 export const RoutineEvents = {

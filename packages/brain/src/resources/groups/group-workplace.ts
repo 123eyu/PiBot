@@ -1,5 +1,5 @@
 import { type Group, type ResolvedWorkplace, RpcError } from "@pibot/protocol-base";
-import { ManagedWorktreesRepo } from "@pibot/storage";
+import { GroupFoldersRepo, GroupsRepo, ManagedWorktreesRepo } from "@pibot/storage";
 import type { LocalService } from "../../local-service.ts";
 import { runnerWorkplace } from "../workplaces/runner-workplace.ts";
 import { workspaceBoundary } from "../workplaces/workspace-boundary.ts";
@@ -11,6 +11,16 @@ export async function groupWorkplace(
   signal: AbortSignal,
 ): Promise<ResolvedWorkplace> {
   try {
+    const registry = new GroupFoldersRepo(local.deps.db);
+    const settingsGroup = new GroupsRepo(local.deps.db).channelSourceGroup(group.id) ?? group.id;
+    const sensitiveFolder = group.folders?.some(
+      (folder) =>
+        registry.isSensitive(settingsGroup, folder.path, folder.location) ||
+        (settingsGroup !== group.id &&
+          registry.isSensitive(group.id, folder.path, folder.location)),
+    )
+      ? (true as const)
+      : undefined;
     const primary = group.folders?.find((folder) => folder.id === group.primaryFolderId);
     const remote = await runnerWorkplace(
       {
@@ -28,7 +38,7 @@ export async function groupWorkplace(
       local.executionTargets,
       signal,
     );
-    if (remote) return remote;
+    if (remote) return { ...remote, sensitiveFolder };
     const home = await local.workplaces.botHome(botId, signal);
     const cwd = primary?.path ?? (await local.workplaces.groupHome(group.id, signal));
     const boundary = await workspaceBoundary(
@@ -46,6 +56,7 @@ export async function groupWorkplace(
       new ManagedWorktreesRepo(local.deps.db).byPath(cwd),
     );
     return {
+      sensitiveFolder,
       value: {
         home: cwd,
         currentId: "home" as const,

@@ -113,13 +113,13 @@ describe("welcome and settings static rendering", () => {
       const t = createTranslator(language);
       const html = render(<SettingsScreen section="general" onClose={() => {}} />);
       const nav = html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
-      expect(nav.match(/<button/g)).toHaveLength(7);
+      expect(nav.match(/<button/g)).toHaveLength(9);
       expect(nav).toContain(t("settings.browser"));
       expect(nav).toContain(t("settings.general"));
       expect(nav).toContain(t("settings.models").replaceAll("&", "&amp;"));
-      expect(html).toContain(t("setup.close"));
-      // 登录这台电脑时 is a segmented choice; the live island, tray and proxy switches remain.
-      expect(html.match(/role="switch"/g)).toHaveLength(3);
+      expect(html).toContain(t("settings.back.chat"));
+      // The proxy switch now lives in Data & Network.
+      expect(html.match(/role="switch"/g)).toHaveLength(4);
     },
   );
   it.each(["zh", "en"] as const)("renders long thinking lists as a picker in %s", (language) => {

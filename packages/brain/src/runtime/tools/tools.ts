@@ -24,6 +24,7 @@ import {
   MemoryTypeSchema,
   normalizeComputerInput,
   normalizeOfficeInput,
+  normalizePhoneInput,
   normalizeTodoPauseInput,
   optionalPageOffset,
   PersonalTodoToolDeclarationSchema,
@@ -90,6 +91,11 @@ function jsonObjectText(value: unknown) {
 /** Model-facing argument schemas where the parse schema has a preprocess step. */
 const declaredSchemas: Readonly<Record<string, z.ZodType>> = {
   group_plan: z.strictObject({ plan: GroupPlanToolDeclarationSchema }),
+  // Model-facing schema of every search service except Keenable: no objective.
+  web_search: z.strictObject({
+    query: z.string().trim().min(1).max(2000),
+    count: z.number().int().min(1).max(10).optional(),
+  }),
   todo_pause: TodoPauseToolDeclarationSchema,
   personal_todo: PersonalTodoToolDeclarationSchema,
   // Gemini rejects recursive JSON schemas; the execution parser and connector validator retain
@@ -98,6 +104,17 @@ const declaredSchemas: Readonly<Record<string, z.ZodType>> = {
     args: z.record(z.string(), z.unknown()),
   }),
 };
+/** The Keenable search service takes an optional objective; see createToolDefinitions. */
+const searchObjectiveDeclaration = z.strictObject({
+  query: z.string().trim().min(1).max(2000),
+  count: z.number().int().min(1).max(10).optional(),
+  objective: z
+    .string()
+    .optional()
+    .describe(
+      "Optional. One or two self-contained sentences of public, task-relevant context the query lacks (key facts, dates, wanted sources); no personal, confidential or sensitive details; omit if unsure. At most 1,000 characters.",
+    ),
+});
 const jsonTextArguments: Readonly<Record<string, readonly string[]>> = { group_plan: ["plan"] };
 const schemas = {
   project_notes: projectNotesInput,
@@ -200,6 +217,18 @@ const schemas = {
   todo_update: TodoUpdateSchema,
   todo_pause: TodoPauseSchema,
   ask_user: AskUserToolSchema,
+  declare_needs: z.strictObject({
+    items: z
+      .array(
+        z.strictObject({
+          kind: z.enum(["domain", "folder", "outside_program"]),
+          target: z.string().trim().min(1).max(512),
+          why: z.string().trim().min(1).max(400),
+        }),
+      )
+      .min(1)
+      .max(16),
+  }),
   find_files: z.strictObject({
     pattern: z.string().trim().min(1).max(500),
     path: path.optional(),
@@ -310,6 +339,8 @@ const schemas = {
   web_search: z.strictObject({
     query: z.string().trim().min(1).max(2000),
     count: z.number().int().min(1).max(10).optional(),
+    // Only offered to the model, and only sent, when the Keenable service is configured.
+    objective: z.string().max(100_000).optional(),
   }),
   review_finding: z.strictObject({
     path,
@@ -367,6 +398,8 @@ const descriptions = {
     "Only for work with three or more distinct steps or that must continue across runs; a one- or two-step request (write one file, answer, run one command) needs no plan, just do it. Pass expectedVersion from the runtime state’s plan data (or todo_list); reread on conflict, never overwrite. Keep existing step IDs; new IDs are distinct short strings or UUIDs. Complete only from observed results. No cross-topic writes or mode/permission changes.",
   ask_user:
     "Ask the user for a genuinely blocking new decision with a visible choice card. Provide prompt, 2–4 distinct options (stable id, label, effects description), recommendedId. Free-text answers supported. No TODO plan required; ask one blocking decision at a time. After success wait for the answer, never guess or execute dependent work. Do not re-ask authorized choices; this grants no operation permission. In a group set groupDecision to scope, security, permission, or irreversible. Keep sequencing, retries, and format choices within the group. Actual approvals always use the requested tool's own policy card. Not available to internal children or routines; report blockers to the parent instead. Write or update your assigned deliverable files inside the task folder without asking; the program will request any needed permission.",
+  declare_needs:
+    "Before starting a multi-step task that will need extra websites (kind='domain'), extra folders outside the workspace (kind='folder'), or read-only/project outside-sandbox tools such as gh/aws/gcloud/kubectl/docker (kind='outside_program'), call declare_needs once upfront so the user can approve all needed items on a single card for this task only (in memory, expires when the task ends). Never pass protected/system/credential paths, private hosts, or publishing/admin commands; unavailable after reading untrusted web or email content.",
   todo_pause:
     'Pause follow-through with only reason and a short summary. reason must be blocked/review/checkpoint/waiting_tasks/awaiting_reply (you asked the user an open question and wait for the reply); do not include question or use needs_user. Call once, then end the reply. Example: {reason:"checkpoint",summary:"Requested work delivered; remaining work retained."}. Use ask_user for a genuinely new user decision; never invent a question to pause, re-ask authorized choices or use questions for permission approval. Children/routines report blockers to parents. waiting_tasks requires active independent children, a queued ask_bot reply or active assigned member work: yield until they finish; never compete for their folder lock. Do not use blocked when a member already owns a choice card; yield with waiting_tasks instead. blocked/review/checkpoint stop; ordinary waiting or multi-package work is not review. Cancels neither tools nor children. Plan updates enable bounded follow-through for this run; reading an old plan does not.',
   image_result:
@@ -464,12 +497,18 @@ function definitions(
   entries: Readonly<Record<string, z.ZodType>>,
   descriptions: Readonly<Record<string, string>>,
   registry: CapabilityToolRegistry,
+  searchObjective = false,
 ): LocalToolDefinition[] {
   return Object.entries(entries).map(([name, schema]) => {
     const description = descriptions[name];
     if (!description) throw new Error(`Missing tool description: ${name}`);
     // The dialect URL is repeated in every tool and is not an argument constraint.
-    const declared = z.toJSONSchema(declaredSchemas[name] ?? schema, { io: "input" });
+    const declared = z.toJSONSchema(
+      name === "web_search" && searchObjective
+        ? searchObjectiveDeclaration
+        : (declaredSchemas[name] ?? registry.specs[name]?.declaredSchema ?? schema),
+      { io: "input" },
+    );
     const parameters: Record<string, unknown> = Object.hasOwn(officeToolSchemas, name)
       ? compactOfficeSchema(declared, name === "office_edit", name === "office_create")
       : declared;
@@ -509,7 +548,14 @@ function kernelSchema(tool: string, registry: CapabilityToolRegistry): z.ZodType
   if (tool === "tool_discover") return discoverSchema(registry);
   return isKernelToolName(tool) ? schemas[tool] : undefined;
 }
-export function createToolDefinitions(registry: CapabilityToolRegistry): LocalToolDefinition[] {
+/**
+ * `searchObjective` adds the optional web_search objective for the Keenable service only; every
+ * other service keeps the previous model-facing schema, byte for byte.
+ */
+export function createToolDefinitions(
+  registry: CapabilityToolRegistry,
+  searchObjective = false,
+): LocalToolDefinition[] {
   const capabilitySchemas = Object.fromEntries(
     Object.entries(registry.specs).map(([name, spec]) => [name, spec.schema]),
   );
@@ -524,6 +570,7 @@ export function createToolDefinitions(registry: CapabilityToolRegistry): LocalTo
     { ...kernelSchemas, tool_discover: discoverSchema(registry), ...capabilitySchemas },
     { ...descriptions, ...capabilityDescriptions },
     registry,
+    searchObjective,
   );
 }
 type KernelToolInput = {
@@ -547,7 +594,11 @@ export function isBrowserInput(input: ToolInput): input is BrowserInput {
 export function parseTool(call: LocalToolCall, registry: CapabilityToolRegistry): ToolInput {
   const capability = registry.specs[call.tool];
   if (capability)
-    return { capability: true, tool: call.tool, args: capability.schema.parse(call.input) };
+    return {
+      capability: true,
+      tool: call.tool,
+      args: capability.schema.parse(normalizePhoneInput(call.tool, call.input)),
+    };
   if (!Object.hasOwn(schemas, call.tool)) throw new Error("Unknown tool");
   if (
     (call.tool === "office_create" || call.tool === "office_edit") &&
@@ -614,7 +665,10 @@ export function toolInputFailure(
     : schema.safeParse(
         tool === "todo_pause"
           ? normalizeTodoPauseInput(input)
-          : normalizeOfficeInput(tool, normalizeComputerInput(tool, input)),
+          : normalizeOfficeInput(
+              tool,
+              normalizeComputerInput(tool, normalizePhoneInput(tool, input)),
+            ),
       );
   if (parsed.success) return undefined;
   // Arguments that arrive as {} for a tool with required fields usually mean the reply hit the
@@ -841,6 +895,7 @@ export function policyRequest(
     input.tool === "task_cancel"
   )
     return { category: "planning" };
+  if (input.tool === "declare_needs") return { category: "planning", ownerOnly: true };
   if (input.tool === "review_finding") return { category: "review" };
   if (input.tool === "skill_propose") return { category: "skill_proposal" };
   if (input.tool === "check_command_propose") return { category: "check_proposal" };
@@ -1006,6 +1061,10 @@ export function blockedReason(reason: string, category?: PolicyRequest["category
   };
   if (Object.hasOwn(dockerReasons, reason)) return dockerReasons[reason] as string;
   const reasons: Record<string, string> = {
+    wsl_background_unsupported:
+      "这条 WSL 命令需要在前台运行 / This WSL command needs to run in the foreground.",
+    wsl_network_unsupported:
+      "这条命令需要联网，WSL 隔离目前只支持离线运行 / This command needs network access, and WSL isolation currently runs offline.",
     command_home_unavailable:
       "无法确认这个远端或编辑器终端实际的 HOME / USERPROFILE；请用目标设备上的绝对路径，不要用 ~ 或主目录环境变量。项目根不是终端主目录 / This runner or editor terminal has no verified HOME / USERPROFILE. Use an absolute path on the target device, not ~ or home environment variables; the project root is not the terminal home",
     message_scope_unavailable:
@@ -1034,6 +1093,8 @@ export function blockedReason(reason: string, category?: PolicyRequest["category
       "这里不能写工作位置之外（远端设备或编辑器终端）；请用户自己执行或关联文件夹 / Writes outside the workplace are unavailable here (remote device or editor terminal); ask the user to perform this action or associate the folder",
     sensitive_path:
       "这个位置不能读取：它是受保护的凭据或 AI 配置位置（密钥、浏览器配置、命令历史等）。要连接主机请运行 ssh 别名，其他情况请用户自己处理 / This location cannot be read: it is a protected credential or AI-configuration location (keys, browser profiles, shell history). To reach a host, run the ssh alias; otherwise ask the user to handle it",
+    use_private_temp:
+      '沙箱里公用的临时文件夹（/tmp、/var/tmp）不能写，命令没有运行，也不需要问用户。把临时文件改写到 $TMPDIR 下（例如 "$TMPDIR/log.txt"），重新运行即可 / The shared temp folder (/tmp, /var/tmp) is closed in the sandbox. The command did not run and nobody needs to be asked: write temporary files under $TMPDIR instead (for example "$TMPDIR/log.txt") and run it again',
     protected_path:
       "受保护的位置不能写：根目录、主目录本身、系统目录、Pi Bot 数据目录和凭据位置（如 ~/.ssh）始终拒绝，审批也不能放开。请缩小到具体的子文件夹，或请用户自己处理 / Protected location: the filesystem root, the home folder itself, system folders, Pi Bot's data folder and credential stores (such as ~/.ssh) are always refused, even with approval. Narrow it to a specific subfolder or ask the user to do it",
     git_entry_compound:
@@ -1050,7 +1111,8 @@ export function blockedReason(reason: string, category?: PolicyRequest["category
       "这条 Git 命令可能运行项目钩子或可执行配置，每次都要用户当场确认；例行任务、后台、Docker、在沙箱外运行、Windows 或无法检查的执行端（如旧版执行端）下不能确认，未执行 / This Git command may run project hooks or executable config, which the user must confirm each time; that is not possible in routines, background, Docker, outside-sandbox runs, on Windows or on an execution device that cannot check them (such as an older runner), so it did not run",
     readonly_workplace:
       "只读参考文件夹不能写入。cwd 可以是只读目录；writePaths 是写入声明，不是执行目录。仅当实际是只读查询时，省略不必要的 writePaths 或传 [] 后重走完整校验；保留真实写入目标，不把未知或写入命令伪装为只读 / Reference folders are read-only. cwd may be a read-only folder; writePaths declares writes, not the execution directory. Only for an actual read-only query, omit unnecessary writePaths or use [] and retry through all checks. Keep real write targets; never disguise unknown or mutating commands as read-only",
-    privilege_escalation_denied: "不允许提权命令 / Privilege escalation is not allowed",
+    privilege_escalation_denied:
+      "这条命令需要管理员权限（如 sudo / su / runas），Pi Bot 不会自动提权运行。请用通俗的话向用户说明为什么需要管理员权限，并把用户可以直接复制运行的命令展示给用户，由用户自己在终端中执行；不要改用其他提权方式重试。 / This command requires administrator privileges (such as sudo, su, or runas), which Pi Bot does not run automatically. Explain plainly to the user why administrator privileges are needed and show a copyable command for them to run in their own terminal; do not retry with another elevation method.",
     outside_sandbox_strict:
       "用户开启了严格沙箱，不能在沙箱外运行；如实告诉用户被拦的原因，不要换命令绕过 / The user turned on strict sandbox, so commands cannot run outside it; tell the user what was blocked and why, and do not work around it",
     outside_sandbox_no_block:

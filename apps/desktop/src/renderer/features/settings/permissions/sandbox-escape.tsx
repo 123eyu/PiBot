@@ -3,14 +3,19 @@ import { OutsideCommandPatternSchema } from "@pibot/protocol";
 import { layoutStyles, SettingsRow, useSettings } from "@pibot/renderer-kit";
 import { Button, Switch } from "@pibot/ui";
 import { useEffect, useId, useState } from "react";
+import { useWslIsolation } from "../../wsl-isolation/use-wsl-isolation.tsx";
 
-/** Covers the macOS / Linux sandbox; Windows commands are unisolated already. */
-const sandboxed = () => window.pibot.platform !== "win32";
+function useHasSandbox() {
+  const wsl = useWslIsolation();
+  if (window.pibot.platform !== "win32") return true;
+  return wsl?.status?.active === true || wsl?.status?.nativeSandbox?.active === true;
+}
 
 /** Strict sandbox: a blocked command is never offered a run outside it, and the list is ignored. */
 export function StrictSandboxRow({ disabled }: { disabled: boolean }) {
   const { t, settings, update } = useSettings();
-  if (!sandboxed() || !settings) return null;
+  const hasSandbox = useHasSandbox();
+  if (!hasSandbox || !settings) return null;
   return (
     <SettingsRow
       icon="shield"
@@ -49,13 +54,14 @@ export function SandboxOutsideCommandsRow({
   initiallyOpen?: boolean;
 }) {
   const { t, language, settings, update } = useSettings();
+  const hasSandbox = useHasSandbox();
   const key = settings?.sandboxOutsideCommands?.join("\n") ?? "";
   const [text, setText] = useState(key);
   const [invalid, setInvalid] = useState(false);
   const [open, setOpen] = useState(initiallyOpen);
   const editorId = useId();
   useEffect(() => setText(key), [key]);
-  if (!sandboxed() || !settings) return null;
+  if (!hasSandbox || !settings) return null;
   const count =
     (settings.sandboxOutsideCommands?.length ?? 0) +
     (settings.sandboxAutoOutsideCommands?.length ?? 0);

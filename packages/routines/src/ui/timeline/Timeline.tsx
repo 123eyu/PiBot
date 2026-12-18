@@ -95,10 +95,10 @@ export function Timeline() {
       ? runs.rows.find((r) => r.id === selected.id)
       : undefined;
   return (
-    <section className={styles.card}>
-      <h2>
-        {t("routines.today")} · {date} · {timezone}
-      </h2>
+    <section
+      className={styles.timelineSection}
+      aria-label={`${t("routines.today")} · ${date} · ${timezone}`}
+    >
       <div className={styles.timeline}>
         <TimelineTrack
           points={window ? points : []}
@@ -141,22 +141,12 @@ export function Timeline() {
             at.setHours(hour);
             return (
               <span key={hour} style={{ left: `${position(at)}%` }}>
-                {String(hour).padStart(2, "0")}:00
+                {hour}:00
               </span>
             );
           })}
         </div>
       </div>
-      <p className={styles.note}>{t("routines.timelineNote")}</p>
-      {(!complete || segments.some((s) => s.state === "unknown")) && (
-        <p className={styles.note}>
-          {t(power.more ? "routines.powerIncomplete" : "routines.powerUncertain")}
-        </p>
-      )}
-      {planned.more && <p className={styles.note}>{t("routines.plannedMore")}</p>}
-      {!planned.loading && !planned.error && !planned.batch?.items.length && (
-        <p className={styles.note}>{t("routines.timelineNoPlan")}</p>
-      )}
       {metadata.unavailable && (
         <p className={styles.note} role="status">
           {t("routines.timelineMetadataUnavailable")}{" "}
@@ -170,9 +160,10 @@ export function Timeline() {
           {t(action.error)}
         </p>
       )}
-      {current && <RunRow run={current} />}
-      {(power.loading || runs.loading || planned.loading) && (
-        <p role="status">{t("common.loading")}</p>
+      {current && (
+        <div className={styles.card}>
+          <RunRow run={current} />
+        </div>
       )}
       {(power.error || runs.error || planned.error) && (
         <p role="alert" className={styles.error}>
@@ -180,27 +171,29 @@ export function Timeline() {
           <Button onClick={refresh}>{t("common.retry")}</Button>
         </p>
       )}
-      <div className={styles.row}>
-        {planned.more && (
-          <Button
-            variant="secondary"
-            disabled={planned.loading}
-            onClick={() => void planned.next()}
-          >
-            {t("routines.morePlanned")}
-          </Button>
-        )}
-        {power.more && (
-          <Button variant="secondary" disabled={power.loading} onClick={() => void power.next()}>
-            {t("routines.morePower")}
-          </Button>
-        )}
-        {runs.more && (
-          <Button variant="secondary" disabled={runs.loading} onClick={() => void runs.next()}>
-            {t("routines.more")}
-          </Button>
-        )}
-      </div>
+      {(planned.more || power.more || runs.more) && (
+        <div className={styles.row}>
+          {planned.more && (
+            <Button
+              variant="secondary"
+              disabled={planned.loading}
+              onClick={() => void planned.next()}
+            >
+              {t("routines.morePlanned")}
+            </Button>
+          )}
+          {power.more && (
+            <Button variant="secondary" disabled={power.loading} onClick={() => void power.next()}>
+              {t("routines.morePower")}
+            </Button>
+          )}
+          {runs.more && (
+            <Button variant="secondary" disabled={runs.loading} onClick={() => void runs.next()}>
+              {t("routines.more")}
+            </Button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

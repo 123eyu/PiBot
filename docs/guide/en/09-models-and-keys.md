@@ -11,6 +11,7 @@ On this page:
 - [Local models and custom gateways](#local-models-and-custom-gateways)
 - [Video generation models](#video-generation-models)
 - [Web search](#web-search)
+- [Judgment model](#judgment-model)
 - [A different model per Bot](#a-different-model-per-bot)
 - [Troubleshoot a model connection](#troubleshoot-a-model-connection)
 
@@ -24,11 +25,11 @@ On this page:
 
 ## Add a provider and an API key
 
-Pi Bot has dozens of built-in providers, grouped into Popular, Gateways, Cloud, Fast, Local, Other and All, with a search box.
+Pi Bot has dozens of built-in providers, grouped into Popular, China, Gateways, Cloud, Fast, Local, Other and All, with a search box.
 
 1. Under **Add a provider**, click a provider, for example OpenAI.
 2. Paste the key into **API key**.
-3. Click **Save & test**. Once the test passes, pick one of its models as the default model, or open its model list. Models the provider has retired are not listed; if the default pick has been retired (for example when testing a Google key), the test moves on to the next available model.
+3. Click **Save & test**. Once the test passes, pick one of its models as the default model, or open its model list. Models the provider has retired are not listed; if the default pick has been retired (for example when testing a Google key), the test moves on to the next available model. For a model the provider already offers that isn't listed yet, use **Add a model by id**.
 
 ![OpenAI](../images/en/provider-openai.png)
 
@@ -89,7 +90,7 @@ The **Local** group:
 - **Custom (gateway / proxy)**: any service with an OpenAI-compatible or other common interface (for example SiliconFlow, AMD or InternLM endpoints). Enter a name, the address and a key (local models can leave it empty), choose the interface type, click **Fetch models** or **Add model manually** (model ID, context window, maximum output tokens, image and reasoning support), then save. The system prompt goes out with the standard system role and tool parameters avoid a syntax some gateways reject, so most compatible endpoints can chat directly.
 - **Qwen API · Pay as you go**, **Z.ai API · Pay as you go**: pay-per-use endpoints.
 
-If your network needs a proxy, set it in Settings › General › Network proxy (or in the welcome flow). Every model provider uses this proxy; only model servers on this computer (localhost, 127.0.0.1) connect directly. Pi Bot uses only the proxy entered here and never uses the system proxy on its own; if this computer is already using a proxy, its address is filled in for you and takes effect once you turn on **Use proxy**.
+If your network needs a proxy, set it in Settings › Data & network › Network proxy (or in the welcome flow). Every model provider uses this proxy; only model servers on this computer (localhost, 127.0.0.1) connect directly. Pi Bot uses only the proxy entered here and never uses the system proxy on its own; if this computer is already using a proxy, its address is filled in for you and takes effect once you turn on **Use proxy**.
 
 ## Video generation models
 
@@ -107,9 +108,13 @@ In Settings › Models & API keys, click **Web search** below the default and au
 
 - **No API key (automatic)**: tries DuckDuckGo first, then Bing if it can't connect. Keyless services also ask in chat on the first search.
 - **DuckDuckGo**, **Bing**: no account needed; may be rate-limited.
-- **Brave Search API**, **Tavily**, **Keenable**: enter an API key. These are optional; nothing changes unless you pick one.
+- **Brave Search API**, **Tavily**, **Keenable**: enter an API key. These are optional; nothing changes unless you pick one. With Keenable, the Bot may add a sentence or two about what it is looking for, so results fit better; it is sent to Keenable together with the search terms.
 - **You.com**: no API key needed (about 100 free searches a day). An optional key raises the limit. You can clear a saved key and stay on You.com. See [You.com's privacy policy](https://you.com/privacy).
 - **Self-hosted SearXNG**: enter your service address; only that address is allowed.
+
+## Judgment model
+
+**Judgment model (Jev)** is a separate, optional small model used only for an extra check or to ask you less often, not for chatting. It is off by default and has its own settings page and API key; see [5 · Approvals and permissions](05-approvals-and-permissions.md#judgment-model-jev).
 
 ## A different model per Bot
 
