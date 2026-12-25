@@ -41,15 +41,15 @@ One API key, every model.
 
 ## Yenilikler
 
-**v0.2.1**
-- **Arayüz dil paketleri:** 中文 ve English dışındaki diller için Settings › General › Language packs bölümünden İngilizce metni dışa aktarın, çevirip geri içe aktarın; telefon da aynı dili gösterir. Pi'den dil değiştirmesini, paket içe aktarmasını, kaldırmasını ya da yeni bir paket hazırlamasını da isteyebilirsiniz. Onaylar, izinler ve anahtarlarla ilgili metinler her zaman İngilizce kalır.
-- **Önce kendi tarayıcınız:** Chrome, Edge veya Firefox dediğinizde Bot, Pi Bot uzantısı üzerinden oturumlarınız açık olarak kendi tarayıcınızda çalışır (yazma, kısayol tuşları, dosya yükleme, isteklerin bitmesini bekleme, sitenin kendi çizdiği düğmelere tıklama). Yalnızca uzantının yapamadığı adımlar bilgisayar kullanımına geçer ve bu karar herhangi bir onay kartından önce verilir.
-- **Modeller:** OpenRouter'a anahtar kopyalamadan tek tıkla bağlanın (ücretsiz hesaplar ücretsiz bir modelle başlar); düşünme düzeyini konu veya grup görevi başına, modelin hemen yanında ayarlayın; DeepSeek Harness'ı harici ajan Bot olarak ekleyin (önizleme), komutları Pi Bot'un onaylarından geçer.
-- **Daha güvenli dosyalar, daha akıcı çalışmalar:** Botların sildiği dosyalar sistem Çöp Kutusu'na / Geri Dönüşüm Kutusu'na taşınır, böylece geri alabilirsiniz; rutinler izin verdiğiniz erişim belirteçlerini yeniden kullanır; uzun sohbetler hangi bölümün düzenlendiğini gösterir; grup planında biten her adım teslim ettiği dosyaları listeler.
-- **Daha fazlası:** eski Office dosyaları (`.doc`/`.xls`/`.ppt`/`.rtf`) Windows dahil üç platformda da okunur; Windows'ta güncelleme sırasında "Updating Pi Bot…" penceresi görünür; Bot sormadan hemen önce gelen SMS kodları artık kaçmaz; web sitesindeki Mac yükleyicileri Apple tarafından onaylanmıştır (notarized); Windows yolları, OpenCode, zamanlamalar ve klasör izleme için topluluk düzeltmeleri.
+**v0.3.0**
+- **Daha az kart, aynı güvenlik:** Korumalı alanda (Windows'ta WSL2 veya Windows Sandbox) geri alınabilen komutlar ve ağ erişimi olmadan çalışma klasörü dışındaki dosyaları yalnızca okuyan komutlar artık tek tek onay istemez. Korumalı alan dışında kartlar işlemin neden onay gerektirdiğini açıkça anlatır (#77) — kurulumlara ve testlere kalıcı izin verebilirsiniz, ancak dışarıya veri gönderme, ödeme ve kalıcı silme işlemleri her seferinde onay gerektirir.
+- **Yenilenen arayüz:** Klasör, model ve düşünme düzeyi mesaj kutusunun altına taşındı, sizi bekleyen işler tek yerde toplandı, Settings artık arama yapabileceğiniz tam sayfa bir görünümde ve avatar renginizi seçebilirsiniz. Herhangi bir uygulamada Option + Space (Windows ve Linux'ta Alt + Space) ile Quick ask'ı açın, @ yazarak Bot değiştirin veya menü çubuğundan ya da sistem tepsisinden ilerlemeyi izleyip rutinleri duraklatın.
+- **Sohbetler ve gruplar:** Yanıtı yeniden oluşturabilir, mesajınızı düzenleyip tekrar gönderebilir ve sıradaki mesajları değiştirebilirsiniz — her yanıtın altında Bot'un ne okuduğunu, ne yaptığını ve maliyeti gösteren tek satırlık bir döküm yer alır. Grubu üç şablondan biriyle başlatın, bir adım başarısız olursa tek karttan nasıl devam edeceğinizi seçin ve sonunda adımların, üyelerin ve dosyaların özetini görün.
+- **Daha fazla yerde çalışın:** GitHub Copilot, Kimi Code, Qwen Code, Cline ve Windows'ta WSL içinde kurulu ajanları model anahtarı olmadan kullanabilir, Bot'unuzu bir SSH sunucusunda veya WSL içinde çalıştırabilirsiniz. Yenilenen telefon uygulamasında beş sekme ve rutinleri açıp kapatma seçenekleri var, web sitesinden indirilen Android sürümünde Bot'un telefonunuzu kullanmasına da izin verebilirsiniz (varsayılan olarak kapalı).
+- **Daha fazlası:** Rutinler için webhook desteği, ön kontrollerde daha az yanlış alarm, yenilenen To-dos, Routines ve Records sayfaları, isteğe bağlı değerlendirme modeli Jev (varsayılan olarak kapalı) ve daha sade karşılama ve Connections sayfaları. Bu sürüm ayrıca Live Island üzerinden yüksek riskli işlemleri onaylama ve geri alınan değişiklikleri kısa süre içinde geri yükleme seçeneklerini, kararlılık iyileştirmelerini ve Electron 44.9.1 ile gelen güvenlik düzeltmelerini içerir.
 
-[Tüm sürümler](https://github.com/pibotspace/PiBot/releases) ·
-[Web sitesindeki sürüm notları (İngilizce)](https://pibot.space/en/releases/)
+Önceki sürümler: [Web sitesindeki sürüm notları (İngilizce)](https://pibot.space/en/releases/) ·
+[Tüm sürümler](https://github.com/pibotspace/PiBot/releases)
 
 ## Neler yapar
 

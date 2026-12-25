@@ -51,72 +51,30 @@ One API key, every model.
 
 ## What's new
 
-**v0.2.1**
-- **Interface language packs:** beyond 中文 and English, export the English text in Settings ›
-  General › Language packs, translate it and import it back (the phone follows), or ask Pi to
-  switch, import, remove or make a pack; approval, permission and key wording stays in English.
-- **Your own browser first:** name Chrome, Edge or Firefox and the Bot works there through the
-  Pi Bot extension with your sign-ins (typing, shortcuts, uploads, waiting for requests, controls a
-  site draws itself); only what the extension can't do falls back to computer use, decided before
-  any card.
-- **Models:** connect OpenRouter in one click with no key to copy (free accounts start on a free
-  model), set the thinking level per topic or group task right beside the model, and add DeepSeek
-  Harness as an external agent Bot (preview) behind Pi Bot's approvals.
-- **Safer files, smoother runs:** Bots move deleted files to the Trash / Recycle Bin so you can
-  restore them; routines reuse the access tokens you allowed for them; long chats show which part
-  is being organized; finished group plan steps list the files they delivered.
-- **More:** old Office files (`.doc`/`.xls`/`.ppt`/`.rtf`) on all three platforms, Windows
-  included; an "Updating Pi Bot…" window on Windows; SMS codes that arrive just before the Bot
-  asks are no longer missed; notarized Mac installers; community fixes for Windows paths,
-  OpenCode, schedules and folder watching.
+**v0.3.0**
+- **Fewer cards, same safety:** Undoable commands in the sandbox (WSL2 or Windows Sandbox on
+  Windows) and read-only checks outside the work folder without network access no longer prompt you
+  each time. Outside the sandbox, Pi Bot checks the action and clearer cards explain why it asks
+  (#77) — you can always allow installs and tests, but sending, spending and permanent deletion
+  still need approval every time.
+- **A reworked interface:** Folder, model and thinking level sit below the message box, things that need
+  you are in one place, Settings has a full page with search, and you can choose avatar colours. Use Quick
+  ask in any app with Option + Space (Alt + Space on Windows and Linux), type @ to switch Bots, or
+  check progress and pause routines from the menu bar or tray.
+- **Chats and groups:** Regenerate replies, edit and resend messages or edit queued ones — a receipt
+  under each reply shows what the Bot read, did and spent. Groups start with a choice of three
+  templates, show one card if a step fails and finish with a summary of steps, members and files.
+- **Work in more places:** Use GitHub Copilot, Kimi Code, Qwen Code, Cline or agents installed in
+  WSL without a model key, and let Bots work on an SSH host or in WSL. The redesigned phone app has
+  five tabs and routine switches, and the Android version from the website lets a Bot operate your
+  phone (off by default).
+- **More:** Routine webhooks, fewer false alarms from routines that check first, redesigned To-dos,
+  Routines and Records pages, the optional Jev judgment model (off by default) and simpler welcome
+  and Connections pages. This release also adds high-risk approvals on the Live Island, a chance to
+  restore changes just after undoing them, reliability fixes and security fixes in Electron 44.9.1.
 
-**v0.2.0**
-- **Messaging apps:** connect Telegram, Feishu/Lark, WeCom, DingTalk, Slack and Discord in Settings ›
-  Remote access to chat with Bots, switch with `/`, tap approvals and send images or files directly
-  from your computer (no Pi Bot server in between).
-- **Phone approvals & iOS:** approve computer use, sign-in accounts, outgoing drafts and routines
-  from your phone; the iOS app is in public beta on [TestFlight](https://testflight.apple.com/join/uUHRmfsu).
-- **Routines ask less:** approvals default to "Always allow for this routine" with a plain-word
-  permission list you can revoke one by one, per-routine Auto-approve, single-app computer use
-  (such as Calendar only), first-run trial promotion and one-click rerun for a blocked step.
-- **Coding agents, Pi & memory:** every Codex command goes through Pi Bot's approval cards (with
-  outside-sandbox fallback and usage receipts); Pi builds Bots from a sentence, image or video with
-  built-in image generation; local memory adds a memory graph, plain "Will remember" cards and
-  reference-layer spillover; Live Island adds Pause/Stop and `Esc` stop during computer use;
-  groups keep going and post finished files directly in the chat.
-- **More:** built-in read-only Douyin connection, old Office files (`.doc`/`.xls`/`.ppt`) on macOS
-  and Linux, optional You.com web search, macOS Developer ID signing & notarization, and Windows /
-  Ubuntu 24.04 fixes.
-
-**v0.1.3**
-- External agents (Claude Code, Codex, Antigravity, Cursor) get the same Pi Bot tools as other
-  Bots, under the same permissions and audit log.
-- Approval cards say why they ask and add "Allow for this round"; Pi's dispatch card can
-  auto-approve actions in one task.
-- Group plans can run writer → pictures → video: pictures in the requested ratio, video settings
-  fitted to the model, clips joined into one film, and one-click retry for a failed video.
-- Phone and Runner links show direct or relay, why, and the measured latency, and recover after
-  sleep. The iOS app is adapted and documented: [build it yourself](apps/mobile/docs/ios-build.md).
-
-**v0.1.2**
-- The Live Island can be dragged anywhere on screen and remembers where you put it; set its
-  opacity in Settings.
-- Groups are no longer capped at six members, on desktop and Android.
-- Third-party MCP tools with richer parameter schemas (such as email servers) work, and group
-  plans recover and report more reliably.
-
-**v0.1.1**
-- Local Magpie gateways can serve image and video models; Keenable is available as a web search
-  provider.
-- Larger skill imports, an "All Bots" switch for skills and fixes for the Live Island and the
-  browser extension on Windows.
-
-**v0.1.0**, the first public beta: import ChatGPT, Claude and Gemini exports or Claude Code,
-Codex, Cursor, OpenCode and Antigravity sessions; Pi assigns work to Bots and groups; the Live
-Island and the Pi Bot Browser extension; images, video and the Media Desk.
-
-[All releases](https://github.com/pibotspace/PiBot/releases) ·
-[Release notes on the website](https://pibot.space/en/releases/)
+Earlier versions: [release notes on the website](https://pibot.space/en/releases/) ·
+[all releases on GitHub](https://github.com/pibotspace/PiBot/releases)
 
 ## What it does
 
