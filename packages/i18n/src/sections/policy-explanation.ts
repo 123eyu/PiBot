@@ -74,7 +74,7 @@ export const policyExplanationZh = {
     "读取「桌面」「文稿」「下载」这类个人文件夹里你没提到的文件，或到主目录的其他文件夹里运行命令，要先问你，可以记住那个文件夹",
   "policy.reason.person_value_confirmation": "改动你自己填写的内容每次都要确认",
   "policy.reason.outward_step_confirmation":
-    "不是你本人发起的任务要发送、提交、购买或删除时，每次都要确认",
+    "别人发起的任务里，认出有你没要求过的发送、提交、购买或删除时，会先问你",
   "policy.reason.repeat_press_confirmation": "把已经发出过的内容再发一次，每次都要确认",
   "policy.reason.project_notes_reviewed": "已在导入预览中确认这份项目说明的差异",
   "policy.reason.project_notes_review_changed": "项目说明的目标或内容已变化，需要重新查看差异",
@@ -490,7 +490,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.person_value_confirmation":
     "Replacing what you typed into a field yourself asks every time",
   "policy.reason.outward_step_confirmation":
-    "Sending, submitting, buying or deleting in a task you did not start yourself asks every time",
+    "In a task you did not start yourself, Pi Bot asks before a step it recognizes as sending, submitting, buying or deleting, unless you asked for it",
   "policy.reason.repeat_press_confirmation":
     "Sending once more what already went out asks every time",
   "policy.reason.project_notes_reviewed":
