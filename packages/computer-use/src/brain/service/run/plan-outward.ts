@@ -87,14 +87,25 @@ const LOCAL_APPS = new Set([
 
 export const isLocalApp = (appId: string) => LOCAL_APPS.has(appId.toLowerCase());
 
+/** After one of the words below: a page about it, not the deed ("Upgrade notes", "充值记录"). */
+const ABOUT_EN = "(?! +(?:notes?|guides?|history|details?|records?|logs?|rules|faqs?)\\b)";
+const ABOUT_ZH =
+  "(?!记录|紀錄|記錄|明细|明細|历史|歷史|详情|詳情|说明|說明|规则|規則|协议|協議|日志|日誌|指南|教程|提醒)";
+// Paying by another name. In Chinese some of these also turn up across two other words: 手续费,
+// 后续费用, 后续订单, 补充值班, 填充值, 存储值, 列出价格, 导出价目表.
+const PAYS_EN = `(?:bid|renew|top[ -]?up|recharge)${ABOUT_EN}`;
+const PAYS_ZH = `(?:抢购|搶購|秒杀|秒殺|(?<![补補填扩擴])充值|(?<!存)[储儲]值|(?<![手后後连連])(?:续费|續費)(?!用)|(?<![后後连連])(?:续订|續訂)|缴费|繳費|出[价價](?![格值位目])|竞拍|競拍|打赏|打賞)${ABOUT_ZH}`;
+// An upgrade may cost money or be a free update, and the button says the same for both.
+const UPGRADE_EN = `upgrade${ABOUT_EN}`;
+const UPGRADE_ZH = `(?:升级|升級)(?!包(?![月年季周週]))${ABOUT_ZH}`;
 // Command words. The Chinese ones include what macOS itself shows, read from the localized names
 // of Finder, Mail, Notes, Calendar, Photos, Disk Utility and Messages: Mail says 轉寄 and 傳送 in
 // Traditional Chinese, and "Erase" is 抹掉, 清除 or 擦除 depending on the app.
-const WORDS_EN =
-  "send|submit|post|publish|share|unshare|reply|forward|redirect|buy|purchase|order|pay|check ?out|subscribe|donate|transfer|confirm|approve|reject|decline|accept|agree|sign|book|reserve|apply|register|sign ?up|invite|join|call|delete|remove|trash|bin|erase|empty|clear|discard|don['’]?t save|replace|overwrite|merge|archive|junk|spam|restore|revert|reset|revoke|partition|burn|cancel (?:order|subscription|plan)|stop sharing|log ?out|sign ?out|unsubscribe|install|uninstall|save and|done|ok|yes|continue|proceed|next|finish";
+const WORDS_EN = `${PAYS_EN}|${UPGRADE_EN}|send|submit|post|publish|share|unshare|reply|forward|redirect|buy|purchase|order|pay|check ?out|subscribe|donate|transfer|confirm|approve|reject|decline|accept|agree|sign|book|reserve|apply|register|sign ?up|invite|join|call|delete|remove|trash|bin|erase|empty|clear|discard|don['’]?t save|replace|overwrite|merge|archive|junk|spam|restore|revert|reset|revoke|partition|burn|cancel (?:order|subscription|plan)|stop sharing|log ?out|sign ?out|unsubscribe|install|uninstall|save and|done|ok|yes|continue|proceed|next|finish`;
 const OUTWARD_EN = new RegExp(`\\b(?:${WORDS_EN})\\b`, "i");
-const OUTWARD_ZH =
-  /发送|傳送|送出|寄出|发出|發送|发布|發佈|發布|发表|發表|提交|遞交|分享|共享|回复|回覆|回應|转发|轉發|转寄|轉寄|代转|代轉|购买|購買|买单|下单|下單|订购|訂購|付款|支付|结算|結帳|结账|訂閱|订阅|捐|转账|轉帳|确认|確認|确定|確定|批准|核准|同意|拒绝|拒絕|接受|签署|簽署|预订|預訂|预约|預約|申请|申請|注册|註冊|报名|報名|邀请|邀請|加入|呼叫|拨打|撥打|删除|刪除|移除|废纸篓|廢紙簍|垃圾桶|回收站|資源回收筒|垃圾邮件|垃圾郵件|抹掉|擦除|清除|清空|清倒|丢弃|丟棄|捨棄|放弃更改|不保存|不儲存|替换|取代|替換|覆盖|覆蓋|合并|合併|归档|封存|恢复|回復|还原|還原|复原|分区|分割|刻录|燒錄|重置|重設|撤销|撤銷|退订|取消订阅|取消訂閱|停止共享|注销|登出|退出登录|安装|安裝|卸载|解除安裝|完成|继续|繼續|下一步|是$/;
+const OUTWARD_ZH = new RegExp(
+  `${PAYS_ZH}|${UPGRADE_ZH}|发送|傳送|送出|寄出|发出|發送|发布|發佈|發布|发表|發表|提交|遞交|分享|共享|回复|回覆|回應|转发|轉發|转寄|轉寄|代转|代轉|购买|購買|买单|下单|下單|订购|訂購|付款|支付|结算|結帳|结账|訂閱|订阅|捐|转账|轉帳|确认|確認|确定|確定|批准|核准|同意|拒绝|拒絕|接受|签署|簽署|预订|預訂|预约|預約|申请|申請|注册|註冊|报名|報名|邀请|邀請|加入|呼叫|拨打|撥打|删除|刪除|移除|废纸篓|廢紙簍|垃圾桶|回收站|資源回收筒|垃圾邮件|垃圾郵件|抹掉|擦除|清除|清空|清倒|丢弃|丟棄|捨棄|放弃更改|不保存|不儲存|替换|取代|替換|覆盖|覆蓋|合并|合併|归档|封存|恢复|回復|还原|還原|复原|分区|分割|刻录|燒錄|重置|重設|撤销|撤銷|退订|取消订阅|取消訂閱|停止共享|注销|登出|退出登录|安装|安裝|卸载|解除安裝|完成|继续|繼續|下一步|是$`,
+);
 /** Something that is nothing but a command, for elements that usually show the person's own text. */
 const COMMAND_ONLY = new RegExp(
   `^(?:${WORDS_EN})(?: (?:now|all|it|message|order|mail|email|event|note|item|items|file|files))?$`,
@@ -272,7 +283,7 @@ const ACKNOWLEDGES =
   /^(?:ok|okay|got it|dismiss|close|好|好的|知道了|我知道了|确定|確定|关闭|關閉)$/i;
 /** Beginnings of words: what a message says was or will be done stands in any form. */
 const TELLS_EN =
-  /\b(?:sen[dt]|submi|post(?:s|ed|ing)?\b|publish|shar|repl|forward|buy|bought|purchas|order|pa(?:y|id)|charg|subscri|donat|transfer|approv|accept|agree|delet|remov|trash|eras|empt|clear|discard|los[et]|overwr|merg|archiv|restor|revert|reset|revok|burn|format|install|uninstall|log(?:ged)? ?out|sign(?:ed)? ?out|shut|restart|reboot|quit)/i;
+  /\b(?:sen[dt]|submi|post(?:s|ed|ing)?\b|publish|shar|repl|forward|buy|bought|purchas|order|pa(?:y|id)|charg|bids?\b|renew(?:s|ed|al)?\b|recharg|top(?:ped)?[ -]?up\b|upgrad|subscri|donat|transfer|approv|accept|agree|delet|remov|trash|eras|empt|clear|discard|los[et]|overwr|merg|archiv|restor|revert|reset|revok|burn|format|install|uninstall|log(?:ged)? ?out|sign(?:ed)? ?out|shut|restart|reboot|quit)/i;
 /** These only close a message in Chinese as well: "the operation could not be completed". */
 const PLAIN_ZH = /完成|继续|繼續|下一步|确定|確定|是$/g;
 const TITLE_BAR = /title ?bar/i;
@@ -312,12 +323,16 @@ export function onlyTells(
   );
 }
 
-type Kind = "send" | "buy" | "delete" | "agree" | "lose";
+type Kind = "send" | "buy" | "pay" | "upgrade" | "delete" | "agree" | "lose";
 const KINDS: readonly (readonly [Kind, RegExp])[] = [
   [
     "buy",
     /\b(?:buy|purchase|order|pay|check ?out|subscribe|donate|transfer|book|reserve)\b|购买|購買|买(?!家)|買|下单|下單|订购|訂購|付款|支付|结算|結帳|结账|订阅|訂閱|捐|转账|轉帳|预订|預訂|预约|預約/i,
   ],
+  // Kinds of their own, for a button with the same word only: "stop the auto-renewal", "look at the
+  // last bid" or "upgrade the app" must never allow Buy, Pay or Continue.
+  ["pay", new RegExp(`\\b${PAYS_EN}\\b|${PAYS_ZH}`, "i")],
+  ["upgrade", new RegExp(`\\b${UPGRADE_EN}\\b|${UPGRADE_ZH}`, "i")],
   [
     "delete",
     /\b(?:delete|remove|trash|erase|empty|clear|discard|uninstall|revoke|unsubscribe|archive|junk|reset)\b|删除|刪除|删掉|刪掉|移除|废纸篓|廢紙簍|抹掉|擦除|清除|清空|丢弃|丟棄|卸载|退订|归档|封存|重置|重設/i,
@@ -327,6 +342,13 @@ const KINDS: readonly (readonly [Kind, RegExp])[] = [
     /\b(?:send|submit|post|publish|share|reply|forward|invite|call|apply|register|sign ?up|hand in)\b|发送|發送|傳送|送出|寄出|寄给|寄給|发出|發出|发给|發給|发一|發一|发个|發個|发布|發布|發佈|发表|發表|提交|递交|遞交|分享|共享|回复|回覆|转发|轉發|转寄|轉寄|邀请|邀請|拨打|撥打|申请|申請|注册|註冊|报名|報名/i,
   ],
 ];
+const OWN_WORD: ReadonlySet<Kind> = new Set(["pay", "upgrade"]);
+/** An upgrade that says what is paid for needs a wish to buy. */
+const PAID =
+  /[¥￥$€£]|\d ?元|\d[.,]\d\d|\/ ?mo|会员|會員|套餐|订阅|訂閱|开通|開通|专业版|專業版|高级版|高級版|企业版|企業版|旗舰版|旗艦版|\b(?:plan|pro|plus|premium|business|team|enterprise|vip|subscription|membership|monthly?|year(?:ly)?)\b/i;
+/** Beside one of those words: they stop it, or only want to know. */
+const NOT_DOING =
+  /取消|关|關|停|不|看|查|比较|比較|多少|\b(?:turn(?:ed|ing)? off|disable|cancel|stop|how|what|when|which|who|compare|look|check|read|show|find|list|tell|explain)\b/i;
 const kindsOf = (text: string) =>
   KINDS.filter(([, words]) => words.test(text)).map(([kind]) => kind);
 
@@ -390,9 +412,12 @@ export function askedFor(
   if (loses && !said.has("lose") && (!said.has("delete") || saves())) return false;
   if (wanted.length)
     return wanted.every(
-      (kind) => said.has(kind) || (loses && kind === "delete" && said.has("lose")),
+      (kind) =>
+        (said.has(kind) && !(kind === "upgrade" && PAID.test(spaced(label)))) ||
+        (OWN_WORD.has(kind) && said.has("buy")) ||
+        (loses && kind === "delete" && said.has("lose")),
     );
-  return loses || [...said].some((kind) => kind !== "lose");
+  return loses || [...said].some((kind) => kind !== "lose" && !OWN_WORD.has(kind));
 }
 const plainly = (text: string) => text.normalize("NFKC").replace(QUOTED, " ");
 
@@ -432,13 +457,21 @@ function asks(words: string): Set<Kind> {
     .split(/[.;!?\n。；！？]/)
     .filter((sentence) => !CONDITION.test(sentence))
     .join("\n")
-    .split(/[.,;:!?\n，。；：！？]|\b(?:but|and then|then)\b|但是?|然后|然後|再/i);
+    .split(
+      /[.,;:!?\n，。；：！？]|\b(?:but|and then|then)\b|但是?|然后|然後|(?<!不要|不用|不能|[别別不勿])再/i,
+    );
   for (const clause of clauses) {
     const kinds = kindsOf(clause.replace(AS_THING, " "));
     if (!NEGATED.test(clause)) {
-      for (const kind of kinds) said.add(kind);
+      for (const kind of kinds) if (!OWN_WORD.has(kind) || !NOT_DOING.test(clause)) said.add(kind);
       if (LOSS_WORDS.test(clause)) said.add("lose");
-    } else if (ONLY_NO.test(clause)) said.clear();
+    }
+    // "不要再发了" is a plain "don't" as well, whatever the words after it name.
+    else if (
+      ONLY_NO.test(clause) ||
+      (clause.includes("再") && ONLY_NO.test(clause.split("再")[0] ?? ""))
+    )
+      said.clear();
     // "Send the draft. No, don't send it": in one message too, the later words count.
     else if (FORBIDS.test(clause)) {
       for (const kind of kinds) said.delete(kind);
