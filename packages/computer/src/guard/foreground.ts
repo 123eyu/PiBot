@@ -98,15 +98,33 @@ const NON_TEXT_SHORTCUTS: Readonly<Record<Platform, readonly string[]>> = {
 /** Unknown combinations, extra modifiers, Option letters, AltGr and paste retain the guard. */
 export function isNonTextShortcut(platform: Platform, combo: readonly string[] | undefined) {
   const keys = normalizedKeys(combo ?? []);
-  return NON_TEXT_SHORTCUTS[platform].includes(keys.sort().join("+"));
+  return (
+    NON_TEXT_SHORTCUTS[platform].includes(keys.sort().join("+")) || commandOnly(platform, keys)
+  );
+}
+
+const MODIFIERS = new Set(["cmd", "shift", "alt", "ctrl", "fn"]);
+
+/**
+ * A Command shortcut on macOS other than paste. AppKit sends Command keys to menu key
+ * equivalents and its text system inserts nothing for them, so no character can land in a
+ * password field; Control (which AppKit binds to text edits) and paste keep the guard. Finder's
+ * Cmd+Shift+G, Cmd+Up and Cmd+Delete were refused in windows whose password scan could not
+ * finish, and each refusal cost the model a turn and a detour through menus (F4).
+ */
+function commandOnly(platform: Platform, keys: string[]) {
+  if (platform !== "darwin" || !keys.includes("cmd") || keys.includes("ctrl")) return false;
+  const main = keys.filter((key) => !MODIFIERS.has(key));
+  return main.length === 1 && main[0] !== "v";
 }
 
 /** Extra modifiers must not turn a system shortcut into an allowed one. */
 export function assertAppShortcut(platform: Platform, combo: readonly string[] | undefined) {
   const keys = new Set(normalizedKeys(combo ?? []));
+  if (platform !== "darwin" && keys.has("cmd"))
+    throw new ComputerError("unsupported", "no_cmd_key_here_use_ctrl");
   if (
     keys.has("super") ||
-    (platform !== "darwin" && keys.has("cmd")) ||
     keys.has("printscreen") ||
     keys.has("prtsc") ||
     (platform === "linux" &&

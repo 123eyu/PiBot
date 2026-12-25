@@ -431,6 +431,10 @@ export class PluginsRepo {
     originPath?: string;
     /** Brain-owned knowledge connections are usable by nobody until a source assigns them. */
     accessMode?: "all" | "selected";
+    /** With accessMode "selected": the Bots that may use it from the start. */
+    accessBots?: readonly string[];
+    /** Tools that stay off until the person turns them on; set before the first start. */
+    startOff?: readonly string[];
     confirmationMode?: "always_ask";
     /**
      * The brain owns this install. `source_kind` cannot say so (a person's imported
@@ -504,7 +508,7 @@ export class PluginsRepo {
         );
       this.db
         .prepare(
-          "INSERT INTO plugin_access(installation_id,mode,bots_json,groups_json) VALUES(?,?,'[]','[]')",
+          "INSERT INTO plugin_access(installation_id,mode,bots_json,groups_json) VALUES(?,?,?,'[]')",
         )
         // Something brought over from another AI tool is given to nobody in this same
         // transaction, so it is never briefly usable by every Bot. The same rule applies to
@@ -512,6 +516,7 @@ export class PluginsRepo {
         .run(
           installation.id,
           input.accessMode ?? (origin ? "selected" : newConnectionDefaults.accessMode),
+          JSON.stringify(input.accessBots ?? []),
         );
       if (origin)
         this.db
@@ -555,6 +560,12 @@ export class PluginsRepo {
         );
         const denied = input.networkDenials?.get(server.id);
         if (denied?.size) writeNetworkDenials(this.db, id, denied);
+        for (const tool of input.startOff ?? [])
+          this.db
+            .prepare(
+              "INSERT INTO connector_tool_denials(connector_id,tool_name) VALUES(?,?) ON CONFLICT DO NOTHING",
+            )
+            .run(id, tool);
         this.db
           .prepare(
             "INSERT INTO connector_access(connector_id,mode,bots_json) VALUES(?,'ask_first','[]')",
@@ -625,6 +636,9 @@ export class PluginsRepo {
           )
           .all(name);
     const applications = rows.filter((row) => this.isApplication(String(row.id)));
+    // Trying again never helps here, so the person has to hear that one copy must go first.
+    if (applications.length > 1 && applicationId)
+      throw new RpcError(RpcErrorCodes.connectorStale, "connector_application_duplicated");
     if (applications.length > 1) connectorConflict();
     return applications[0] ? this.get(String(applications[0].id)) : undefined;
   }
@@ -647,6 +661,10 @@ export class PluginsRepo {
     digest: string;
     actorBotId: string;
     commitSecrets?: () => void;
+    /** Tools that stay off in a connection this update adds. */
+    startOff?: readonly string[];
+    /** Written in the same transaction, so a failed update leaves nothing of it behind. */
+    alongside?: () => void;
     changed: {
       commands: number;
       arguments: number;
@@ -660,6 +678,7 @@ export class PluginsRepo {
       if (current?.status !== "installed") connectorMissing();
       if (current.revision !== input.expectedRevision) connectorConflict();
       input.commitSecrets?.();
+      input.alongside?.();
       const now = new Date().toISOString();
       const old = new Map(
         this.db
@@ -706,6 +725,12 @@ export class PluginsRepo {
                 "INSERT INTO connector_access(connector_id,mode,bots_json) VALUES(?,'ask_first','[]')",
               )
               .run(id);
+            for (const tool of input.startOff ?? [])
+              this.db
+                .prepare(
+                  "INSERT INTO connector_tool_denials(connector_id,tool_name) VALUES(?,?) ON CONFLICT DO NOTHING",
+                )
+                .run(id, tool);
           }
       }
       const previous = new Map(

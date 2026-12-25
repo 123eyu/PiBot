@@ -53,7 +53,7 @@ export class ModelSettings {
           }),
         };
       }
-      const models = await agent.resolveCustomModels(config.models);
+      const models = await agent.resolveCustomModels(config.models, config.id);
       signal?.throwIfAborted();
       const capabilities = new Map(models.map((model) => [model.id, model.capabilities]));
       return providers.upsert(config, (providerId) => {

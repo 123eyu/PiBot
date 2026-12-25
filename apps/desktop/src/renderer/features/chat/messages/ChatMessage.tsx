@@ -26,6 +26,7 @@ import {
   messageBotContact,
   messageDispatch,
   messageFailureCode,
+  messageFastRouteFailed,
   PI_DISPATCH_TOOLS,
   PI_HEALTH_CHECK_TOOL,
   RunStopCauseSchema,
@@ -34,6 +35,7 @@ import {
   BotAvatar,
   botAvatarLook,
   keychainShortKey,
+  ModelErrorText,
   useNavigation,
   useRpc,
   useSettings,
@@ -122,6 +124,7 @@ interface ChatMessageProps {
   mentionNames?: readonly string[];
   highlighted?: boolean;
   focusToolCallId?: string;
+  instant?: boolean;
   /**
    * Where this message sits in its run's split replies. `continued`
    * hides the repeated avatar; only the `last` one carries the turn's changed-files card, built
@@ -175,12 +178,13 @@ export const ChatMessage = memo(function ChatMessage({
   mentionNames,
   highlighted,
   focusToolCallId,
+  instant,
   turn,
 }: ChatMessageProps) {
   const t = useT();
   const { peer } = useRpc();
   const navigation = useNavigation();
-  const replyMenu = useMessageReplyMenu(message, name, preview, turn?.origin);
+  const replyMenu = useMessageReplyMenu(message, name, preview, turn?.origin, instant);
   const messageActions = useMessageActions();
   const [receiptOwnsSteps, setReceiptOwnsSteps] = useState(false);
   // Steps a run took before its first words: once the turn's receipt is out (under a later reply,
@@ -387,7 +391,7 @@ export const ChatMessage = memo(function ChatMessage({
           />
           {userFooter}
           {!preview && <MessageTranslation message={message} />}
-          {!preview && <MessageToolbar message={message} name={name ?? ""} />}
+          {!preview && <MessageToolbar message={message} name={name ?? ""} instant={instant} />}
         </article>
       </>
     );
@@ -405,6 +409,9 @@ export const ChatMessage = memo(function ChatMessage({
   const permissionFailure = failureCode === "permission_denied";
   const providerFailure = failureCode && providerFailureText(message, t);
   const failed = !!failureCode;
+  const fastRouteFailed = failed && messageFastRouteFailed(message);
+  // Switching "Faster" off is what makes another try worthwhile, whatever the code says.
+  const retryable = !failureCode || fastRouteFailed || !NON_RETRYABLE_ERROR_CODES.has(failureCode);
   // An agent whose model provider has no key saved in the agent: what to set up, and where.
   const agentProviderKey = failed ? agentProviderKeyText(agentTurnFacts(message.usage)) : undefined;
   const interrupted = interruptedMessage(message);
@@ -662,7 +669,15 @@ export const ChatMessage = memo(function ChatMessage({
             failed ||
             !turn ||
             turn.last) && (
-            <MessageToolbar message={message} name={name ?? ""} retryFrom={turn?.origin} />
+            <MessageToolbar
+              message={message}
+              name={name ?? ""}
+              retryFrom={turn?.origin}
+              instant={instant}
+              sendAgain={
+                busy || retry === undefined ? undefined : () => onRetry(retry, retryAttachments)
+              }
+            />
           )}
         {background.pending && (
           <p className={styles.notice} role="status">
@@ -672,21 +687,28 @@ export const ChatMessage = memo(function ChatMessage({
         {failed && !background.pending && (
           <Card className={styles.error} role="alert">
             <p>
-              {codexModelRejected
-                ? t("externalAgents.errors.codexModelRejected", { model: codexModelRejected })
-                : permissionFailure
-                  ? chatPermissionFailureText(message.usage, !!agentFacts, t)
-                  : agentProviderKey
-                    ? t(agentProviderKey.key, agentProviderKey.values)
-                    : failureCode === "secrets_unavailable"
-                      ? t(keychainShortKey())
-                      : failureCode === "image_unsupported" && (agentFacts || bot?.kind === "agent")
-                        ? t("errors.agentImageUnsupported", {
-                            agent: agentFacts?.name ?? bot?.name ?? "",
-                          })
-                        : imageFailure
-                          ? t("media.modelFailure", { reason: t(errorTextKey(failureCode)) })
-                          : t(errorTextKey(failureCode))}
+              {codexModelRejected ? (
+                t("externalAgents.errors.codexModelRejected", { model: codexModelRejected })
+              ) : permissionFailure ? (
+                chatPermissionFailureText(message.usage, !!agentFacts, t)
+              ) : agentProviderKey ? (
+                t(agentProviderKey.key, agentProviderKey.values)
+              ) : failureCode === "secrets_unavailable" ? (
+                t(keychainShortKey())
+              ) : failureCode === "image_unsupported" && (agentFacts || bot?.kind === "agent") ? (
+                t("errors.agentImageUnsupported", {
+                  agent: agentFacts?.name ?? bot?.name ?? "",
+                })
+              ) : imageFailure ? (
+                t("media.modelFailure", { reason: t(errorTextKey(failureCode)) })
+              ) : fastRouteFailed ? (
+                t("errors.fast_route")
+              ) : (
+                <ModelErrorText
+                  textKey={errorTextKey(failureCode)}
+                  botId={message.botId ?? botId}
+                />
+              )}
             </p>
             {agentFacts?.startReason && (
               <p>{t(`externalAgents.errors.start.${agentFacts.startReason}`)}</p>
@@ -753,35 +775,33 @@ export const ChatMessage = memo(function ChatMessage({
                   openProfile={() => navigation.openBotPanel(recoveryBot, "agent", true)}
                 />
               )}
-              {!codexModelRejected &&
-                !paidImage &&
-                (!failureCode || !NON_RETRYABLE_ERROR_CODES.has(failureCode)) && (
-                  <Button
-                    variant="secondary"
-                    loading={retryingKeychain}
-                    disabled={
-                      busy || retryingKeychain || (retry === undefined && !retryAttachments?.length)
+              {!codexModelRejected && !paidImage && retryable && (
+                <Button
+                  variant="secondary"
+                  loading={retryingKeychain}
+                  disabled={
+                    busy || retryingKeychain || (retry === undefined && !retryAttachments?.length)
+                  }
+                  onClick={() => {
+                    if (failureCode !== "secrets_unavailable") {
+                      onRetry(retry ?? "", retryAttachments);
+                      return;
                     }
-                    onClick={() => {
-                      if (failureCode !== "secrets_unavailable") {
+                    // Clear the brain's thirty-second keychain back-off so an explicit retry asks
+                    // macOS Keychain again immediately instead of failing from the cached refusal.
+                    setRetryingKeychain(true);
+                    void (peer?.call("app.retryKeychain", undefined) ?? Promise.resolve(null))
+                      // An older brain without the method still runs the retry, as before.
+                      .catch(() => null)
+                      .then(() => {
+                        setRetryingKeychain(false);
                         onRetry(retry ?? "", retryAttachments);
-                        return;
-                      }
-                      // Clear the brain's thirty-second keychain back-off so an explicit retry asks
-                      // macOS Keychain again immediately instead of failing from the cached refusal.
-                      setRetryingKeychain(true);
-                      void (peer?.call("app.retryKeychain", undefined) ?? Promise.resolve(null))
-                        // An older brain without the method still runs the retry, as before.
-                        .catch(() => null)
-                        .then(() => {
-                          setRetryingKeychain(false);
-                          onRetry(retry ?? "", retryAttachments);
-                        });
-                    }}
-                  >
-                    {t(retryLabel ?? "common.retry")}
-                  </Button>
-                )}
+                      });
+                  }}
+                >
+                  {t(retryLabel ?? "common.retry")}
+                </Button>
+              )}
               {(() => {
                 const spec = errorActionSpec(failureCode);
                 const actions = new Set([spec.primaryAction, spec.secondaryAction].filter(Boolean));
@@ -823,7 +843,7 @@ export const ChatMessage = memo(function ChatMessage({
                         {t("chat.openWorkplace")}
                       </Button>
                     )}
-                    {message.errorCode === "no_model" && !imageFailure && (
+                    {(message.errorCode === "no_model" || fastRouteFailed) && !imageFailure && (
                       <Button variant="ghost" onClick={onModelsSettings}>
                         {t("chat.goToSettings")}
                       </Button>
@@ -859,7 +879,7 @@ export const ChatMessage = memo(function ChatMessage({
             {!heading &&
               !codexModelRejected &&
               !paidImage &&
-              (!failureCode || !NON_RETRYABLE_ERROR_CODES.has(failureCode)) &&
+              retryable &&
               retry === undefined &&
               !retryAttachments?.length && (
                 <div className={styles.actions}>

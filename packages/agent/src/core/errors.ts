@@ -17,12 +17,15 @@ export class AgentError extends Error {
   readonly httpStatus?: number;
   readonly providerDetail?: string;
   readonly retryAfterMs?: number;
+  /** Failed on the normal route after the providers "Faster" uses could not answer either. */
+  readonly fastRoute?: boolean;
 
   constructor(
     code: AgentErrorCode,
     httpStatus?: number,
     providerDetail?: string,
     retryAfterMs?: number,
+    fastRoute?: boolean,
   ) {
     // Never expose raw SDK diagnostics: they can contain keys, headers or response bodies.
     super(code);
@@ -31,6 +34,7 @@ export class AgentError extends Error {
     this.httpStatus = httpStatus;
     this.providerDetail = providerDetail;
     this.retryAfterMs = retryAfterMs;
+    this.fastRoute = fastRoute;
   }
 }
 
@@ -41,6 +45,20 @@ export class MemoryDraftBudgetError extends AgentError {
     super("budget_exhausted");
     this.required = required;
   }
+}
+
+/**
+ * Whether a failure means the providers a request was limited to could not serve it (none
+ * available, busy or down), as opposed to the user's key, credit, network or the request itself.
+ */
+export function isRouteFailure(error: AgentError): boolean {
+  return (
+    error.httpStatus === 404 ||
+    error.code === "no_model" ||
+    error.code === "provider_overloaded" ||
+    error.code === "provider_error" ||
+    error.code === "rate_limited"
+  );
 }
 
 /** Only a transport/server failure with no output can be treated as an unbilled attempt. */

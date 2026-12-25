@@ -161,10 +161,19 @@ export class ReadMessagesRepo {
     return row ? JSON.stringify(row) : undefined;
   }
 
+  /** Whether this topic is a private chat between the person and a Bot. */
+  isDirect(conversationId: string): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM conversations WHERE id=? AND kind='dm'")
+      .get(IdSchema.parse(conversationId));
+  }
+
+  /** With `directOnly`, private chats other than these are left out. */
   conversations(
     botId: string,
     page: Pick<Extract<ReadMessagesInput, { mode: "list" }>, "before" | "limit">,
     signal: AbortSignal,
+    directOnly?: readonly string[],
   ) {
     ReadMessagesInputSchema.parse({ ...page, mode: "list" });
     signal.throwIfAborted();
@@ -176,8 +185,15 @@ export class ReadMessagesRepo {
       .prepare(`SELECT c.id,c.kind,CASE WHEN length(CAST(${titleExpr} AS BLOB))>2000 THEN '' ELSE ${titleExpr} END AS title,
       c.group_id AS groupId,c.thread_of AS threadOf,c.created_at AS createdAt,
       CASE WHEN c.import_id IS NOT NULL THEN c.import_source END AS importSource
-      FROM conversations c WHERE c.id>$before AND ${readable} ORDER BY c.id LIMIT $limit`)
-      .all({ $bot: botId, $before: page.before ?? "", $limit: (page.limit ?? 20) + 1 });
+      FROM conversations c WHERE c.id>$before AND ${readable}
+      ${directOnly ? "AND (c.kind<>'dm' OR c.id IN (SELECT value FROM json_each($direct)))" : ""}
+      ORDER BY c.id LIMIT $limit`)
+      .all({
+        $bot: botId,
+        $before: page.before ?? "",
+        ...(directOnly ? { $direct: JSON.stringify(directOnly) } : {}),
+        $limit: (page.limit ?? 20) + 1,
+      });
     signal.throwIfAborted();
     return rows;
   }

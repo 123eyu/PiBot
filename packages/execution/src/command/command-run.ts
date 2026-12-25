@@ -164,6 +164,7 @@ async function phaseConfig(e: Execution, roots: string[], phase?: Phase) {
       commandHome: resources.commandHome !== undefined,
       skillGroupId: input.skillGroupId,
       skillPackageIds: input.skillPackageIds,
+      attachmentFiles: input.attachmentFiles,
       skillEnvIds: input.skillEnv ? [input.skillEnv.id] : undefined,
       managedSkillPython: Boolean(input.skillEnv?.python),
       skillPythonPreparation: input.skillPythonPreparation,

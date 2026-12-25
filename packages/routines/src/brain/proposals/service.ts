@@ -1,6 +1,6 @@
 import type { LocalToolCall } from "@pibot/agent";
 import type { CapabilityContext, ChatService, ToolRunContext } from "@pibot/brain/kit";
-import { redactValue, runYolo } from "@pibot/brain/kit";
+import { outsideShaped, redactValue, runYolo } from "@pibot/brain/kit";
 import {
   CanonicalTimeSchema,
   type MethodParams,
@@ -234,12 +234,14 @@ export class RoutineProposalService {
       if (!draft.triggers?.length && !draft.check) missing.add("triggers");
     }
     // An external agent's proposal and any new or changed command check always wait for the
-    // user's card, even with auto-approve/YOLO on.
+    // user's card, even with auto-approve/YOLO on. So does one from a run that outside text or
+    // another Bot can have shaped: a routine goes on working long after the text is forgotten.
     const agentBot = new BotsRepo(this.s.deps.db).get(context.botId)?.kind === "agent";
     const nextCheck = draft.check === undefined ? old?.check : draft.check;
     const requiresExplicitCard =
       agentBot ||
       !!checkAccess ||
+      outsideShaped(this.s.deps.local, context) ||
       (nextCheck?.kind === "command" &&
         (!old?.check || checkConfigHash(nextCheck) !== checkConfigHash(old.check)));
     if (!requiresExplicitCard && runYolo(this.s.deps.local, context))

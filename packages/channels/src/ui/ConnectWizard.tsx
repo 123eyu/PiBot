@@ -1,8 +1,8 @@
 import type {
   ChannelAccount,
-  ChannelCredentials,
   ChannelFailure,
   ChannelPlatform,
+  PastedChannelCredentials,
 } from "@pibot/channels-contract";
 import { NavigationContext, Overlay, SettingsLine, useSettings } from "@pibot/renderer-kit";
 import { Button, Switch, TextField } from "@pibot/ui";
@@ -11,10 +11,12 @@ import styles from "./channels.module.css";
 import { platformVisual } from "./platforms.ts";
 import { parseChannelFailure } from "./use-channels.ts";
 
+export type PastedPlatform = Exclude<ChannelPlatform, "weixin">;
+
 interface ConnectWizardProps {
-  platform: ChannelPlatform;
+  platform: PastedPlatform;
   busy: boolean;
-  onConnect(credentials: ChannelCredentials): Promise<ChannelAccount>;
+  onConnect(credentials: PastedChannelCredentials): Promise<ChannelAccount>;
   onClose(): void;
 }
 
@@ -38,7 +40,7 @@ export function ConnectWizard({ platform, busy, onConnect, onClose }: ConnectWiz
   const [lark, setLark] = useState(false);
   const [secondToken, setSecondToken] = useState("");
 
-  const buildCredentials = (): ChannelCredentials | undefined => {
+  const buildCredentials = (): PastedChannelCredentials | undefined => {
     switch (platform) {
       case "telegram":
         return token.trim() ? { platform: "telegram", token: token.trim() } : undefined;

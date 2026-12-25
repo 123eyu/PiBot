@@ -29,8 +29,8 @@ Yes. With an Android phone or iPhone paired, you get a notification when a Bot n
 **Is there an iOS app?**
 Yes, as a public beta installed through TestFlight: install Apple's TestFlight app on your iPhone, then open [https://testflight.apple.com/join/uUHRmfsu](https://testflight.apple.com/join/uUHRmfsu). The iPhone app pairs with your computer, chats with Bots, approves with Face ID and gets task notifications, and pairs the same way as the Android app. It is not on the App Store; if you have a Mac with Xcode, you can also build it yourself. See [11 · Phone app](11-phone-app.md#iphone-public-beta-testflight).
 
-**Can I talk to Bots from Telegram, Slack, Feishu, WeCom, DingTalk or Discord?**
-Yes. Connect any of those six platforms in Settings › Remote access › Messaging apps to chat with Pi and other Bots, switch Bots or groups with `/`, send images and files, and tap approvals. Connections go directly from your computer to each platform with no Pi Bot server in between, and only the owner can answer approvals. See [17 · Messaging apps](17-messaging-apps.md).
+**Can I talk to Bots from Telegram, WeChat, Slack, Feishu, WeCom, DingTalk or Discord?**
+Yes. Connect any of those seven platforms in Settings › Remote access › Messaging apps to chat with Pi and other Bots, switch Bots or groups with `/`, send images and files, and tap approvals (WeChat has more limits, see the guide). Connections go directly from your computer to each platform with no Pi Bot server in between, and only the owner can answer approvals. See [17 · Messaging apps](17-messaging-apps.md).
 
 ## Download and installation
 
@@ -139,3 +139,5 @@ Yes. It keeps running in the tray / menu bar and routines keep running. To quit 
 
 **Pi Bot says the system secret store is unavailable.**
 Pi Bot encrypts keys with the system secret store. On Linux that needs a running keyring service (such as GNOME Keyring or KWallet); make sure you're in a desktop session, then restart Pi Bot.
+
+If the system key store itself works, one key saved under Settings › Models & API keys may have become unreadable, for example because it is damaged. Bots may then be unable to reply, and saving a key fails for a while. Wait 30 seconds, or click **Try again** where a message offers it, then enter that key again. If you no longer use a service, you can delete its configuration on the same page; other keys are not affected.

@@ -70,6 +70,20 @@ export function routinePreauthScopeText(
 const paidImageModel = (scope: { provider: string; model: string }, providerName?: string) =>
   `${providerName || scope.provider} / ${scope.model}`;
 
+/** The folder a card about reading files in it offers to remember, for its own plain wording. */
+export function readFolderToRemember(approval: Approval) {
+  return approval.canRemember &&
+    approval.category === "read_file" &&
+    approval.grantScope?.kind === "folder" &&
+    approval.explanation?.some(
+      (step) =>
+        step.code === "personal_file_read_confirmation" ||
+        step.code === "windows_file_read_confirmation",
+    )
+    ? approval.grantScope.path
+    : undefined;
+}
+
 /** The exact scope and revocation location of a lasting consent, shared by desktop and phone. */
 export function approvalRememberHint(
   approval: Approval,
@@ -122,7 +136,9 @@ export function approvalRememberHint(
                         })
                       : approval.category === "write_file"
                         ? t("approval.rememberWrite")
-                        : t("approval.rememberFolder");
+                        : readFolderToRemember(approval)
+                          ? t("approval.rememberReadFolder")
+                          : t("approval.rememberFolder");
   const scope = approval.grantScope;
   const scopeText =
     scope?.kind === "workplace" || scope?.kind === "programs"

@@ -8,6 +8,7 @@ import {
   type ResolvedCustomModel,
   ThinkingLevelSchema,
 } from "@pibot/protocol-base";
+import { DROPPED_MODEL_FACTS } from "./kept-models.ts";
 
 // Duplicate IDs in aggregators must not win over the originating provider by catalog order.
 const origins = ["openai", "anthropic", "deepseek", "google", "mistral", "xai"];
@@ -26,6 +27,57 @@ export function inferCustomModelLimits(id: string) {
   return { contextWindow: 131_072, maxTokens: 16_384, family: "unknown" };
 }
 
+/**
+ * How a local server's thinking switch is set, by the preset the provider was made from (its id).
+ * A custom model names no catalog entry, so pi's default (OpenAI's `reasoning_effort`, nothing for
+ * off) applied: Qwen on oMLX then thought at full length at every level, "off" included
+ * (300-2000 reasoning tokens a computer step, 12-63 s a turn), and "low" still reasoned.
+ * - oMLX applies `chat_template_kwargs` and a per-request `thinking_budget` (tokens); its source
+ *   reads both. Off sends enable_thinking false; low/medium/high cap thinking at pi's budgets.
+ * - vLLM passes `chat_template_kwargs` to the template: Qwen3/GLM read enable_thinking,
+ *   DeepSeek V3.1 reads thinking; a template ignores variables it does not use. gpt-oss reads its
+ *   level from `reasoning_effort`, which local-thinking.ts sends beside them.
+ * - Ollama's OpenAI endpoint takes `reasoning_effort`, "none" for off.
+ * LM Studio is left as before: its handling of these fields was not verified.
+ */
+const LOCAL_THINKING: Record<
+  string,
+  { compat: Record<string, unknown>; thinkingLevelMap?: Model<Api>["thinkingLevelMap"] }
+> = {
+  omlx: {
+    compat: {
+      thinkingFormat: "chat-template",
+      chatTemplateKwargs: { enable_thinking: { $var: "thinking.enabled" } },
+      thinkingTokenBudgetField: "thinking_budget",
+    },
+  },
+  vllm: {
+    compat: {
+      thinkingFormat: "chat-template",
+      chatTemplateKwargs: {
+        enable_thinking: { $var: "thinking.enabled" },
+        thinking: { $var: "thinking.enabled" },
+      },
+    },
+  },
+  ollama: { compat: { supportsReasoningEffort: true }, thinkingLevelMap: { off: "none" } },
+};
+
+/**
+ * Open-weight families that think by default (hybrid Qwen3+, QwQ, DeepSeek R1/V3.1+, gpt-oss,
+ * GLM 4.5+, "thinking" builds; DeepSeek V4 is hybrid like V3.1). Instruct-only and coder builds (Qwen3 Instruct-2507, Qwen3
+ * Coder) do not think.
+ * Only used for local presets, whose thinking switch is known; a remote gateway keeps the
+ * person's own checkbox, since an unexpected reasoning field could be refused there.
+ */
+function thinksByDefault(id: string) {
+  const name = id.toLowerCase().split("/").pop() ?? id.toLowerCase();
+  if (/instruct|coder/.test(name)) return false;
+  return /^(qwen[3-9]|qwq|deepseek-r1|deepseek-v(?:3\.[1-9]|[4-9])|gpt-oss|glm-4\.[5-9]|glm-[5-9])|thinking/.test(
+    name,
+  );
+}
+
 export function modelThinkingLevels(model: Model<Api>): CustomModelCapabilities["thinkingLevels"] {
   const supported = new Set(getSupportedThinkingLevels(model));
   const levels = ThinkingLevelSchema.options.filter((level) => supported.has(level));
@@ -41,6 +93,8 @@ export function createCustomModelResolver() {
   models.sort(
     (a, b) => rank(a.provider) - rank(b.provider) || a.provider.localeCompare(b.provider),
   );
+  // Last: a model pi still lists anywhere is described by pi.
+  models.push(...DROPPED_MODEL_FACTS);
   const byId = new Map<string, Model<Api>[]>();
   for (const model of models) {
     const matches = byId.get(model.id);
@@ -56,12 +110,18 @@ export function createCustomModelResolver() {
     const matches = byId.get(id.slice(separator + 1));
     return matches?.find((model) => model.provider === prefix) ?? matches?.[0];
   }
-  function resolve(input: CustomModel) {
+  /** `providerId`: the custom provider's id, which is its preset's for local servers. */
+  function resolve(input: CustomModel, options: { providerId?: string } = {}) {
     const model = CustomModelSchema.parse(input);
     const inferred = match(model.id);
-    const reasoning = model.reasoning ?? inferred?.reasoning ?? false;
-    const thinkingLevelMap =
-      reasoning && inferred?.reasoning ? inferred.thinkingLevelMap : undefined;
+    const local = options.providerId ? LOCAL_THINKING[options.providerId] : undefined;
+    const reasoning =
+      model.reasoning ?? inferred?.reasoning ?? (local ? thinksByDefault(model.id) : false);
+    const thinkingLevelMap = !reasoning
+      ? undefined
+      : inferred?.reasoning
+        ? inferred.thinkingLevelMap
+        : local?.thinkingLevelMap;
     const guessed = inferCustomModelLimits(model.id);
     const effective = {
       id: model.id,
@@ -108,6 +168,16 @@ export function createCustomModelResolver() {
     return {
       effective,
       anthropicCompat,
+      // Only a reasoning model gets the thinking switch; others keep the request unchanged.
+      localCompat: reasoning ? local?.compat : undefined,
+      // What the request falls back to when the server refuses those fields.
+      localThinking:
+        reasoning && local
+          ? {
+              guessed: model.reasoning === undefined && inferred?.reasoning === undefined,
+              thinkingLevelMap: inferred?.reasoning ? inferred.thinkingLevelMap : undefined,
+            }
+          : undefined,
       resolved: { ...model, capabilities } satisfies ResolvedCustomModel,
     };
   }

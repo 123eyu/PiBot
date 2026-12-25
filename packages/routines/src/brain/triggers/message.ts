@@ -15,6 +15,9 @@ import { RoutineRunsRepo } from "../../store/index.ts";
 const RUN_NOTE =
   "这是例行任务按时触发的一次运行：时间和频率已由触发器决定，不要再问何时执行，也不要再建例行任务；直接按下面的说明完成这一次。 / This is one scheduled run of a routine: its trigger already decided when and how often, so do not ask when to run or set up another routine; carry out the instructions below for this run.";
 
+/** Starts that bring no text from outside; a page check uses these too and is told by its data. */
+const OWN_REASONS = new Set<string>(["cron", "once", "catchup", "folder", "manual", "trial"]);
+
 // Keep filename markup, fences and Unicode line separators inside a single JSON data line.
 function filenameJson(value: unknown) {
   return JSON.stringify(value).replace(
@@ -76,6 +79,37 @@ export class RoutineTriggerMessages {
       runs.bindTrigger(record.id, message.id);
       return message;
     });
+  }
+  /**
+   * Whether the request holds only what the person set up. A continued or repeated run works on
+   * what the first one received, so every run before it counts too; one that cannot be read back
+   * is taken as carrying text from outside.
+   */
+  ownWords(record: RoutineRun): boolean {
+    const runs = new RoutineRunsRepo(this.db),
+      messages = new MessagesRepo(this.db);
+    const seen = new Set<string>();
+    for (let run: RoutineRun | null | undefined = record; run; ) {
+      const trigger = run.triggerMessageId
+        ? messages.get(run.triggerMessageId)?.routineTrigger
+        : undefined;
+      if (
+        seen.has(run.id) ||
+        !OWN_REASONS.has(run.reason) ||
+        !trigger ||
+        trigger.webhook ||
+        trigger.connection ||
+        trigger.calendar ||
+        trigger.check ||
+        trigger.github
+      )
+        return false;
+      seen.add(run.id);
+      const before: string | null | undefined = run.resumeOf ?? run.rerunOf;
+      if (!before) return true;
+      run = runs.get(before);
+    }
+    return false;
   }
   private boundChanges(changes: { paths: string[]; extraCount: number }) {
     const total = changes.paths.length + changes.extraCount,

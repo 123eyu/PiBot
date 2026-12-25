@@ -33,6 +33,11 @@ function ignored(name: string) {
     name.startsWith(".") || name.startsWith("~$") || /(?:\.tmp|\.crdownload|\.part|~)$/i.test(name)
   );
 }
+/** A folder trigger never looks into Pi Bot's data, nor the released app's beside a test package. */
+export function insidePiBotData(dataDir: string, path: string) {
+  const released = process.env.PIBOT_RELEASED_DATA_DIR;
+  return inside(dataDir, path) || (!!released && inside(released, path));
+}
 export async function scanFolder(
   config: FolderTriggerConfig,
   dataDir: string,
@@ -44,7 +49,7 @@ export async function scanFolder(
   signal.throwIfAborted();
   const root = await realpath(config.path),
     excluded = await realpath(dataDir);
-  if (root !== resolve(config.path) || inside(excluded, root))
+  if (root !== resolve(config.path) || insidePiBotData(excluded, root))
     throw new Error("invalid_watch_root");
   const entries: { relativePath: string; size: number; mtimeMs: number }[] = [];
   const previous = new Map(
@@ -70,7 +75,7 @@ export async function scanFolder(
       if (visited % 32 === 0) await setImmediate(undefined, { signal });
       if (ignored(item.name)) continue;
       const full = join(directory, item.name);
-      if (inside(excluded, full)) continue;
+      if (insidePiBotData(excluded, full)) continue;
       const stat = await lstat(full);
       if (stat.isSymbolicLink()) continue;
       if (stat.isDirectory()) {

@@ -1,6 +1,6 @@
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { fileIdentity, samePathSpelling, windowsPathName } from "@pibot/execution";
+import { fileIdentity, releasedDataDir, samePathSpelling, windowsPathName } from "@pibot/execution";
 import { containsPath } from "@pibot/policy";
 import { type KernelMethodParams, RpcError } from "@pibot/protocol-base";
 import type { LocalService } from "../../local-service.ts";
@@ -62,7 +62,12 @@ export async function selectGroupFolder(
     throw new RpcError(-32602, "Invalid folder");
   const canonical = await realpath(selected);
   const info = await stat(canonical, { bigint: true });
-  if (!info.isDirectory() || containsPath(await realpath(dataDir), canonical, platform))
+  const released = releasedDataDir();
+  if (
+    !info.isDirectory() ||
+    containsPath(await realpath(dataDir), canonical, platform) ||
+    (released !== undefined && containsPath(released, canonical, platform))
+  )
     throw new RpcError(-32602, "Group folder unavailable");
   const displayPath = platform === "win32" ? windowsPathName(selected).path : canonical;
   if (!samePathSpelling(displayPath, canonical))

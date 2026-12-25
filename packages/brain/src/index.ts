@@ -20,6 +20,7 @@ import {
   type CredentialHostMethods,
   createPeer,
   type EventTable,
+  fastRouteOn,
   type HostComputerGuardMethods,
   type HostComputerMethods,
   type InboxItemEnvelope,
@@ -137,6 +138,8 @@ export type { BrowserViewHost } from "./runtime/browser/port.ts";
 /** The role engine writes a role's `autoCheck` default when it creates a Bot. */
 export { defaultAutoCheckForNewBot } from "./runtime/checks/auto-check.ts";
 
+type PersonBrowser = import("@pibot/protocol-base").PersonBrowser;
+
 export interface BrainHost {
   office?: {
     render?(
@@ -165,7 +168,8 @@ export interface BrainHost {
     cancel(): Promise<void>;
   };
   updateProxy?(url: string | null | undefined): Promise<void>;
-  openExternal?(url: string, signal: AbortSignal): Promise<void>;
+  /** Without `browser` in the default one; a browser that is not there is an error, no other opens. */
+  openExternal?(url: string, signal: AbortSignal, browser?: PersonBrowser): Promise<void>;
   /** `create` lets the user make a new folder in the dialog and pick it. */
   pickFolder?(
     signal?: AbortSignal,
@@ -225,6 +229,11 @@ export interface BrainHost {
     params: KernelHostParams["host.trashPath"],
     signal?: AbortSignal,
   ): Promise<KernelHostResults["host.trashPath"]>;
+  /** Volume and mute of this computer; absent where no desktop runs. */
+  levels?(
+    params: KernelHostParams["host.levels"],
+    signal?: AbortSignal,
+  ): Promise<KernelHostResults["host.levels"]>;
   attachments?: AttachmentHost;
   /** Bot browser overlay controls; absent where no browser host runs. */
   browserView?: BrowserViewHost;
@@ -730,6 +739,12 @@ export async function startBrain(opts: {
       onCustomModelLimit: (providerId, modelId, limits) =>
         models().updateCustomModelLimits?.(providerId, modelId, limits),
       auxiliaryModel: () => settings.get().auxiliaryModel,
+      fastRoute: () => fastRouteOn(settings.get()),
+      fastRouteUsed: () => {
+        const { fastRoute, fastRouteNotice } = settings.get();
+        if (fastRoute === undefined && !fastRouteNotice)
+          peer.emit("settings.changed", settings.set({ fastRouteNotice: "due" }));
+      },
       auxiliaryModelFallback: (purpose, code) =>
         logger.warn(
           JSON.stringify({ module: "agent", event: "auxiliary_model_fallback", purpose, code }),

@@ -5,7 +5,8 @@ import type {
   CuaDriverLike,
   WindowInfo as CuaWindowInfo,
 } from "@trycua/cua-driver";
-import { ComputerError, notDelivered } from "../core/errors.ts";
+import { z } from "zod";
+import { ComputerError, deliveryUnknown, keyAfterText, notDelivered } from "../core/errors.ts";
 import type {
   AppInfo,
   ComputerDriver,
@@ -17,14 +18,24 @@ import type {
   PointerStep,
   RawElement,
   SessionState,
+  UiEffect,
   WindowCapture,
   WindowInfo,
 } from "../core/types.ts";
 import { offscreenDetail } from "../core/window-visibility.ts";
-import { type CuaArgs, type CuaClient, createCuaClient } from "../cua/client.ts";
+import {
+  type CuaArgs,
+  type CuaClient,
+  createCuaClient,
+  FOCUS_LEFT,
+  keptSelected,
+} from "../cua/client.ts";
 import type { Cua } from "../cua/loader.ts";
-import { assertAppShortcut, normalizedKeys } from "../guard/foreground.ts";
+import { assertAppShortcut } from "../guard/foreground.ts";
+import { keyPresses } from "../guard/key-sequence.ts";
 import { capturePrimaryDisplay } from "./display-capture.ts";
+import { PERSON_CAME } from "./native-input.ts";
+import { documentPlace } from "./window-document.ts";
 
 export interface CuaDriverOptions {
   platform: Platform;
@@ -44,9 +55,9 @@ export interface CuaDriverOptions {
   enrichApps?(apps: readonly CuaAppInfo[], signal?: AbortSignal): Promise<CuaAppInfo[]>;
   session(signal?: AbortSignal): Promise<SessionState>;
   timeoutMs?: number;
+  /** Told the app and the menu's title when a menu the driver opened may still be open. */
+  menuLeft?: (pid: number, title: string) => void;
 }
-
-const MODIFIERS = new Set(["cmd", "command", "ctrl", "control", "alt", "option", "shift", "fn"]);
 
 /**
  * The running rows of one Cua app list, named by the platform's `appId`. Windows maps them itself
@@ -75,6 +86,19 @@ export function parkedRect(rect: { x: number; y: number }): boolean {
   return rect.x <= PARKED_AT_OR_BELOW && rect.y <= PARKED_AT_OR_BELOW;
 }
 
+/** Cua's ActionEffect: 0 confirmed, 3 suspected no-op; partial and unverifiable say neither. */
+const uiEffect = (effect: number | undefined): UiEffect =>
+  effect === 0 ? "confirmed" : effect === 3 ? "suspected_noop" : "unverified";
+
+/** A press the driver carried out by selecting the item is "unverifiable" and says so in its evidence. */
+const pressEffect = (
+  action: { effect: number; evidence?: readonly { detail?: string }[] } | undefined,
+): UiEffect => {
+  const effect = uiEffect(action?.effect);
+  const selected = action?.evidence?.some((e) => e.detail?.startsWith("selected:"));
+  return effect === "unverified" && selected ? "selected" : effect;
+};
+
 function windowOf(w: CuaWindowInfo): WindowInfo {
   return {
     id: w.windowId.toString(),
@@ -89,11 +113,18 @@ function windowOf(w: CuaWindowInfo): WindowInfo {
   };
 }
 
+/** The window answered, and named nothing that is in it. */
+const TREE_EMPTY = "window_tree_empty";
+
 /**
  * Why Cua returned no tree. Windows on another Space / full-screen app cannot be read in the
- * background; a just-launched app answers empty for a moment (ax_app_launching).
+ * background; a just-launched app answers empty for a moment (ax_app_launching). A tree that came
+ * back empty for no known reason has its own name: the advice behind it mentions a launch, and an
+ * app that had been open for long was reported as still starting.
  */
 function degraded(reason: string): ComputerError {
+  if (/^(?:ax|atspi)_tree_empty\b/i.test(reason))
+    return new ComputerError("driver_error", TREE_EMPTY);
   const code = reason.replace(/[^a-z0-9_]/gi, "").slice(0, 60);
   // Cua cannot map a window id to its AX window. A just-created window settles within a
   // moment, which is why `waitUntilVisible` keeps polling on SETTLING details — keep that prefix
@@ -123,6 +154,53 @@ function decodeBase64(data: string): Uint8Array {
 }
 
 /**
+ * Cua gives each element 2 s to answer and then goes on without what is inside it. A read that
+ * took less than that as a whole cannot have run into it.
+ */
+const AX_ANSWER_MS = 1_900;
+/**
+ * Keys that may go out as one run. A sheet that opens half way counts as the same window for the
+ * driver, so a key that could press a button there (return, space) is always sent on its own.
+ */
+const RUN_KEYS = new Set(["up", "down", "left", "right", "pageup", "pagedown"]);
+/** About half a second of keys: "stop" is only heard between two runs. */
+const RUN_PRESSES = 25;
+/** Progress bars and spinners (AX, UIA and AT-SPI role names). */
+const BUSY_ROLE = /^(?:AX(?:BusyIndicator|ProgressIndicator)|ProgressBar|progress bar)$/i;
+/** What the Linux driver puts there when a field's text could not be read; it is not the text. */
+const UNREAD_VALUE = "value could not be read";
+/** Containers without a row of their own can go deeper than the deepest row; far from the limit. */
+const DEPTH_MARGIN = 16;
+/** The least of the driver's reasons, so when it is the one given it is the only one. */
+const MENUS_COLLAPSED = "menus_collapsed";
+
+/** How the entry of the evidence starts that says where the element was and is. */
+const REVEAL = "reveal: ";
+const RevealSchema = z.object({
+  rect: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  rect_before: z.tuple([z.number(), z.number(), z.number(), z.number()]),
+  settled: z.literal(true),
+  in_view: z.boolean().nullish(),
+});
+
+/**
+ * An element that did not move may only not have moved yet, unless the driver saw it in view. A web
+ * page may also answer with a thin strip at its edge for an element that is out of view.
+ */
+function cameToRest(action: { evidence?: readonly { detail?: string }[] } | undefined) {
+  const said = action?.evidence?.find((e) => e.detail?.startsWith(REVEAL))?.detail;
+  if (!said || said.length > 4096) return false;
+  try {
+    const answer = RevealSchema.parse(JSON.parse(said.slice(REVEAL.length)));
+    const { rect, rect_before: before } = answer;
+    const moved = rect.some((n, i) => Math.abs(n - (before[i] ?? n)) >= 1);
+    return rect[2] > 2 && rect[3] > 2 && (moved || answer.in_view === true);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The Cua-backed parts shared by every platform: apps, windows, tree, element actions,
  * window screenshots, keys and window-local pixel input. Platform files override what Cua
  * does badly there (macOS: coordinate clicks).
@@ -133,6 +211,12 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
   // Cua pixel input is window-local in its own screenshot's pixels; remember each window's
   // pixels-per-point from the last capture so pointer steps need no extra capture.
   const scales = new Map<string, number>();
+  // On macOS Cua holds each action's answer for up to 1 s while it watches for windows the
+  // action opens. Pi Bot never reads that report (it reads the window again before acting on it),
+  // so the wait was most of an action's latency: typing one character took 1.2 s, a scroll 0.5 s.
+  // "none" answers once the input is delivered; the watch, and the focus-steal lease that sends
+  // a stolen activation back, keep running detached. Linux and Windows refuse the argument.
+  const quick: CuaArgs = options.platform === "darwin" ? { post_action_wait: "none" } : {};
 
   const cua = async (): Promise<CuaClient> => {
     if (client?.retired) {
@@ -144,7 +228,11 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
     if (client) return client;
     starting ??= options.load().then(async (module) => {
       const driver = await options.connect?.(module);
-      const raw = createCuaClient(module, { timeoutMs: options.timeoutMs, driver }).client;
+      const raw = createCuaClient(module, {
+        timeoutMs: options.timeoutMs,
+        driver,
+        menuLeft: options.menuLeft,
+      }).client;
       const enrich = options.enrichApps;
       // Only listApps changes; lifetime state (retired) and every other call stay the client's.
       const created: CuaClient = enrich
@@ -260,8 +348,25 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
     switch (step.kind) {
       case "click":
       case "doubleClick":
-      case "rightClick":
-        await c.click(
+      case "rightClick": {
+        // The typed click has no post_action_wait; on macOS it held each click ~0.3 s for a
+        // window watch Pi Bot never reads (see quick: 580 -> 245 ms a click). The tool form
+        // takes it and keeps the same refusal and foreground-receipt checks.
+        if (quick.post_action_wait) {
+          const sent = await c.tool(
+            "click",
+            {
+              ...base,
+              ...(step.kind === "doubleClick" ? { count: 2 } : {}),
+              ...(step.kind === "rightClick" ? { button: "right" } : {}),
+              ...quick,
+            },
+            signal,
+          );
+          if (uiEffect(sent.action?.effect) === "suspected_noop") step.suspectedNoop?.();
+          break;
+        }
+        const sent = await c.click(
           {
             target: { pid: window.hostPid ?? window.pid, windowId: BigInt(window.id) },
             position: at,
@@ -271,7 +376,9 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           },
           signal,
         );
+        if (uiEffect(sent.effect) === "suspected_noop") step.suspectedNoop?.();
         break;
+      }
       case "drag": {
         if (!step.to) throw notDelivered("driver_error", "drag_needs_to");
         const to = await localPixel(window, step.to, signal);
@@ -284,6 +391,7 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
             to_x: to.x,
             to_y: to.y,
             delivery_mode: mode,
+            ...quick,
           },
           signal,
         );
@@ -295,7 +403,9 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
         const vertical = Math.abs(dy) >= Math.abs(dx);
         const amount = Math.max(1, Math.min(50, Math.abs(vertical ? dy : dx) || 3));
         const direction = vertical ? (dy < 0 ? "up" : "down") : dx < 0 ? "left" : "right";
-        await c.tool("scroll", { ...base, direction, amount }, signal);
+        // Cua waits 30 ms after every notch, one line each; by "page" a notch carries five.
+        const by = step.coarse && options.platform === "darwin" ? { by: "page" } : {};
+        await c.tool("scroll", { ...base, direction, amount, ...by, ...quick }, signal);
         break;
       }
       case "move":
@@ -361,21 +471,25 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
     },
     captureWindow,
     captureDisplay: async (index, signal) => capturePrimaryDisplay(await cua(), index, signal),
-    async readTree(window, { maxNodes, maxDepth }, signal) {
-      const readState = () =>
-        cua().then((c) =>
-          c.windowState(
-            {
-              pid: window.hostPid ?? window.pid,
-              windowId: BigInt(window.id),
-              tree: true,
-              screenshot: false,
-              maxElements: maxNodes,
-              maxDepth,
-            },
-            signal,
-          ),
+    async readTree(window, { maxNodes, maxDepth, noWait }, signal) {
+      let tookMs = 0;
+      const readState = async () => {
+        const c = await cua();
+        const started = performance.now();
+        const state = await c.windowState(
+          {
+            pid: window.hostPid ?? window.pid,
+            windowId: BigInt(window.id),
+            tree: true,
+            screenshot: false,
+            maxElements: maxNodes,
+            maxDepth,
+          },
+          signal,
         );
+        tookMs = performance.now() - started;
+        return state;
+      };
       const read = async () => {
         try {
           return await readState();
@@ -399,7 +513,11 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
       // created is registered with the window server before Accessibility, and answers a moment
       // later; only a window in Stage Manager's side strip keeps failing. One short retry tells the
       // two apart, so "still starting up" is not reported as "cannot be read in the background".
-      if (!(state.elements ?? []).length && /unresolved/i.test(state.degradedReason ?? "")) {
+      if (
+        !noWait &&
+        !(state.elements ?? []).length &&
+        /unresolved/i.test(state.degradedReason ?? "")
+      ) {
         // Cancellable: this wait sits inside an action the user can stop, and a bare timer would
         // keep the read alive for another 400 ms after that.
         await setTimeout(400, undefined, { signal });
@@ -426,9 +544,14 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           role: e.role,
           label: e.label,
           value: e.value,
-          valueDescription: e.valueDescription,
+          ...(e.value === undefined && e.valueDescription === UNREAD_VALUE
+            ? { valueUnread: true as const }
+            : { valueDescription: e.valueDescription }),
           enabled: e.enabled,
-          selected: e.selected,
+          // Its value is the state; without one, `selected` is AXSelected, which is something else.
+          selected: !/^AX(?:CheckBox|Switch)$/.test(e.role)
+            ? e.selected
+            : e.value === "1" || (e.value === "0" ? false : undefined),
           actions: e.actions ?? [],
           frame: parked ? undefined : rawFrame,
         };
@@ -443,7 +566,8 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           detail &&
           (error.code === "needs_foreground" ||
             error.code === "window_not_found" ||
-            error.detail === "app_launching_retry")
+            error.detail === "app_launching_retry" ||
+            error.detail === TREE_EMPTY)
         )
           throw notDelivered("window_not_found", detail);
         throw error;
@@ -461,11 +585,59 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
       );
       if (hadParkedFrame && !hasReadableContent && !elements.some((e) => e.frame))
         throw notDelivered("window_not_found", offscreenDetail({ ...window, minimized: true }));
-      const truncated = state.truncated === true || state.elementsComplete === false;
+      // No Mac read was ever vouched for by the driver before it could say why. The password scan
+      // and the record of the person's fields are built on that, so they go on as they were even
+      // for a read the driver calls complete; `whole` is what says it is.
+      const truncated =
+        state.truncated === true ||
+        state.elementsComplete === false ||
+        (options.platform === "darwin" && state.elementsComplete === true);
+      const texts = state.observations;
+      const deepest = [...elements, ...(texts ?? [])].reduce((d, e) => Math.max(d, e.depth), 0);
+      const reason = state.truncationReason || undefined;
+      // A driver that names what it left out is believed: nothing, or only closed menus, which are
+      // not part of the window. Cua 0.71.1 names no reason and answers `elementsComplete: false`
+      // for every read: it does not report a depth cut, and reads an element that did not answer
+      // as one without children. Both can be told from the rest of the answer.
+      const nothingCut =
+        state.elementsComplete === true ||
+        (reason === undefined
+          ? tookMs < AX_ANSWER_MS && deepest < maxDepth - DEPTH_MARGIN
+          : reason === MENUS_COLLAPSED);
+      const whole =
+        options.platform === "darwin" &&
+        state.elementsComplete !== undefined &&
+        state.truncated === false &&
+        nothingCut &&
+        // Rows without an action are not in `elements`; what they say has to be known too.
+        texts !== undefined &&
+        state.observationsTruncated !== true;
+      // A driver that reads it gives the window's file as the address of the window's own row.
+      const document =
+        options.platform === "darwin"
+          ? documentPlace(state.elements?.find((e) => e.role === "AXWindow")?.url)
+          : undefined;
       const total = state.totalElementCount === undefined ? NaN : Number(state.totalElementCount);
       return {
         elements,
         truncated,
+        // Often without an action, so on macOS it can be among the rows that are only displayed.
+        ...([...elements, ...(texts ?? [])].some((e) => BUSY_ROLE.test(e.role))
+          ? { busy: true }
+          : {}),
+        ...(document ? { document } : {}),
+        ...(whole
+          ? {
+              whole: {
+                texts: texts.map((row) => ({
+                  text: [row.label, row.value].filter(Boolean).join("\n"),
+                  ...(row.parentIndex === undefined
+                    ? {}
+                    : { parentIndex: Number(row.parentIndex) }),
+                })),
+              },
+            }
+          : {}),
         ...(truncated
           ? {
               truncation: {
@@ -484,6 +656,10 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           : {}),
       };
     },
+    async clipboardLook(signal) {
+      const empty = await (await cua()).clipboardEmpty(signal);
+      return empty === null ? null : { empty };
+    },
     async uiAction(window, token, action: ComputerUiAction, value, signal) {
       const c = await cua();
       const press = (clickAction: string) =>
@@ -494,9 +670,19 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
             element_token: token,
             action: clickAction,
             delivery_mode: "background",
+            ...quick,
           },
           signal,
         );
+      // The typed click cannot skip the report wait; the tool form of the same AX press can.
+      if ((action === "press" || action === "focus") && options.platform === "darwin") {
+        const result = await c.tool(
+          "click",
+          { ...target(window), element_token: token, delivery_mode: "background", ...quick },
+          signal,
+        );
+        return pressEffect(result.action);
+      }
       if (action === "press" || action === "focus" || action === "showMenu") {
         const result = await c.click(
           {
@@ -507,7 +693,7 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           },
           signal,
         );
-        return result.effect === 0 ? "confirmed" : "unverified";
+        return uiEffect(result.effect);
       }
       let result: Awaited<ReturnType<CuaClient["tool"]>>;
       switch (action) {
@@ -519,7 +705,7 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
               ? await press("pick")
               : await c.tool(
                   "set_value",
-                  { ...target(window), element_token: token, value },
+                  { ...target(window), element_token: token, value, ...quick },
                   signal,
                 );
           break;
@@ -527,14 +713,59 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           if (value === undefined) throw notDelivered("driver_error", "value_required");
           result = await c.tool(
             "set_value",
-            { ...target(window), element_token: token, value },
+            { ...target(window), element_token: token, value, ...quick },
             signal,
           );
           break;
         case "scrollTo":
           throw new ComputerError("unsupported", "scroll_to_use_pointer_scroll");
       }
-      return result.action?.effect === 0 ? "confirmed" : "unverified";
+      return pressEffect(result.action);
+    },
+    async selectRows(window, [first, ...others], signal) {
+      const c = await cua();
+      if (!(await c.takes("click", "also_select"))) return undefined;
+      const result = await c.tool(
+        "click",
+        {
+          ...target(window),
+          element_token: first,
+          also_select: others,
+          delivery_mode: "background",
+          ...quick,
+        },
+        signal,
+      );
+      return uiEffect(result.action?.effect);
+    },
+    async scrollToElement(window, token, signal) {
+      if (options.platform !== "darwin") return undefined;
+      const c = await cua();
+      if (!(await c.takes("scroll", "reveal_only"))) return undefined;
+      try {
+        const result = await c.tool(
+          "scroll",
+          {
+            ...target(window),
+            element_token: token,
+            // Required by the schema; revealing has no direction.
+            direction: "down",
+            reveal_only: true,
+            delivery_mode: "background",
+            ...quick,
+          },
+          signal,
+        );
+        return { still: cameToRest(result.action) };
+      } catch (error) {
+        if (!(error instanceof ComputerError) || /^(?:cancelled|timeout)$/.test(error.code))
+          throw error;
+        // Refused: nothing was sent, and the wheel is still there to try.
+        if (error.detail === "reveal_unavailable" || error.disposition?.delivered !== "unknown")
+          return undefined;
+        // The app reported an error, perhaps after it had scrolled: only a read can tell.
+        return { still: false };
+      }
     },
     // Cua 0.35.2 has invoke_menu on Windows / Linux too, but Pi Bot has only verified it on
     // macOS (invoke-menu probe); elsewhere the model uses keys for menu commands.
@@ -566,24 +797,46 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
       // Once one send succeeded, a later failure cannot be retried as a whole — the
       // text or key already went in, and repeating the call would type it twice.
       let sent = false;
+      let pressed = false;
+      let left: ComputerError | undefined;
       const send = async (name: string, args: CuaArgs) => {
+        // The key before opened something: the next one was not meant for that.
+        if (left) throw left;
         // A ComputerError, not the raw abort reason: the catch below turns a later failure into
         // "already delivered" only when it can see a ComputerError.
         if (signal?.aborted) throw new ComputerError("cancelled", "keys_aborted");
         // The app counts as frontmost through either process: a frame-hosted store app's window
         // is owned by ApplicationFrameHost but the foreground app is the hosted one.
-        if (mode === "foreground") {
+        if (mode === "foreground" && step.inFront) {
+          if (!(await step.inFront()))
+            throw notDelivered("needs_foreground", "window_not_in_front");
+        } else if (mode === "foreground" && options.platform !== "linux") {
+          // On Linux nobody names the front app, and the driver itself brings the window forward
+          // for these keys, makes sure of it and gives the front back.
           const front = (await driver.frontmostApp(signal))?.pid;
           if (front !== window.pid && front !== window.hostPid)
             throw notDelivered("target_moved", "target_app_not_frontmost");
         }
-        const result = await c.tool(
-          name,
-          args,
-          signal,
-          mode === "foreground" ? step.inject : undefined,
-        );
+        // Asked here and not in `inject`: an error from there gives up the driver.
+        if (await step.cameSinceText?.()) throw deliveryUnknown("cancelled", PERSON_CAME);
+        const result = await c
+          .tool(
+            name,
+            { ...args, ...quick },
+            signal,
+            mode === "foreground" ? step.inject : undefined,
+          )
+          .catch((error: unknown) => {
+            if (!(error instanceof ComputerError) || error.detail !== FOCUS_LEFT) throw error;
+            left = error;
+            return undefined;
+          });
         sent = true;
+        pressed ||= name !== "type_text";
+        step.seen?.(uiEffect(result?.action?.effect) === "confirmed");
+        // The driver looks at the field only before the first key, so a click of the person's may
+        // have sent the rest elsewhere. Nothing more of this step follows.
+        if (step.personCame?.()) throw deliveryUnknown("cancelled", PERSON_CAME);
         return result;
       };
       const where: CuaArgs = step.elementToken
@@ -594,20 +847,42 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
           }
         : { target: { kind: "window", ...target(window) }, delivery_mode: mode };
       try {
-        if (step.text !== undefined) await send("type_text", { ...where, text: step.text });
+        if (step.text !== undefined) {
+          const typed = await send("type_text", { ...where, text: step.text });
+          if (keptSelected(typed?.structuredJson)) step.keptSelected?.();
+        }
         if (step.combo) {
-          const keys = normalizedKeys(step.combo);
-          const plain = keys.filter((k) => !MODIFIERS.has(k));
-          if (plain.length !== 1) throw notDelivered("driver_error", "combo_needs_one_key");
-          if (keys.length === 1) await send("press_key", { ...where, key: plain[0] });
-          else
-            await send("hotkey", {
-              ...where,
-              keys: [...keys.filter((k) => MODIFIERS.has(k)), plain[0]],
-            });
+          // Checked as a whole before the first press: a sequence must not stop half-way on a
+          // shape it could have refused up front.
+          const presses = keyPresses(step.combo, step.repeat);
+          const [only] = step.combo;
+          // Each press on its own costs a call of about 24 ms; the driver checks the window and
+          // the person's own input before every key of a run.
+          if (
+            mode === "background" &&
+            presses.length > 1 &&
+            step.combo.length === 1 &&
+            only !== undefined &&
+            RUN_KEYS.has(only.toLowerCase()) &&
+            (await c.takes("press_key", "repeat"))
+          ) {
+            for (let left = presses.length; left > 0; left -= RUN_PRESSES)
+              await send("press_key", {
+                ...where,
+                key: presses[0]?.[0],
+                ...(left > 1 ? { repeat: Math.min(left, RUN_PRESSES) } : {}),
+              });
+            return mode;
+          }
+          for (const keys of presses) {
+            const [key] = keys;
+            if (keys.length === 1 && key !== undefined) await send("press_key", { ...where, key });
+            else await send("hotkey", { ...where, keys });
+          }
         }
       } catch (error) {
-        if (sent && error instanceof ComputerError)
+        if (sent && error instanceof ComputerError && error.detail !== PERSON_CAME) {
+          if (step.text !== undefined) throw keyAfterText(error, pressed);
           throw new ComputerError(
             error.code,
             error.detail,
@@ -619,6 +894,7 @@ export function createCuaComputerDriver(options: CuaDriverOptions) {
               retry: "unsafe",
             },
           );
+        }
         throw error;
       }
       return mode;

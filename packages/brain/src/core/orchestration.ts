@@ -131,6 +131,10 @@ export interface TaskRuntimePort extends TaskAuthorityPort {
     signal: AbortSignal,
   ): Promise<TaskSummary>;
   claim(runId: string, claim: () => boolean): boolean;
+  /** Gives a running task's place to its siblings while it waits for the person; false if none. */
+  lendSlot(runId: string): boolean;
+  /** Takes the place back; false while all are in use. `force` when the run is ending anyway. */
+  retakeSlot(runId: string, force?: boolean): boolean;
   prompt(runId: string, text: string): string;
   promptParts(
     runId: string,

@@ -1,5 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { join } from "node:path";
+import { releasedDataDir } from "@pibot/execution";
 import {
   containsPath,
   explainPolicyResult,
@@ -63,5 +64,11 @@ export async function delegatedDataProtected(
     ];
     return within(root, path) && !homes.some((home) => within(home, path));
   };
-  return paths.some((path) => protectedBy(data, path) || protectedBy(dataDir, path));
+  const released = releasedDataDir();
+  return paths.some(
+    (path) =>
+      protectedBy(data, path) ||
+      protectedBy(dataDir, path) ||
+      (released !== undefined && within(released, path)),
+  );
 }

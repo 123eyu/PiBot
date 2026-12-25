@@ -13,7 +13,14 @@ export const BuiltinAppSchema = z.strictObject({
   id: BuiltinAppIdSchema,
   name: localized,
   description: localized,
-  category: z.enum(["development", "documents", "local"]),
+  category: z.enum([
+    "development",
+    "documents",
+    "local",
+    "communication",
+    "productivity",
+    "lifestyle",
+  ]),
   supported: z.boolean(),
   unsupportedReason: z.string().max(128).nullable(),
   /** Set only by the built-in declarative loader for pinned, checksum-verified plugins. */

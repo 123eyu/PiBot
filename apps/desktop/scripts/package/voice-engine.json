@@ -1,0 +1,97 @@
+{
+  "package": "sherpa-onnx-node@2.0.4",
+  "targets": {
+    "darwin-arm64": {
+      "libonnxruntime.dylib": {
+        "size": 29006384,
+        "sha256": "b0613d0ae53199a83b05fa48e169211498e9d40d54beaa372068ebe5ec5b0929"
+      },
+      "libsherpa-onnx-c-api.dylib": {
+        "size": 7013208,
+        "sha256": "c9b16ee13da670f606815a4df73dcbd6e1f1749799205093c4edbd5c61621157"
+      },
+      "sherpa-onnx.node": {
+        "size": 947008,
+        "sha256": "6d5de61caae82dd0ac88d3de4d46cf8f3bdaf5a4f9c4648a3e75ab9c85c8d38a"
+      }
+    },
+    "darwin-x64": {
+      "libonnxruntime.dylib": {
+        "size": 32315856,
+        "sha256": "2bf27180c09e6fd3f407c9ab25205ebf1ff95f2d53bfa35e35409b5849e0ac70"
+      },
+      "libsherpa-onnx-c-api.dylib": {
+        "size": 7562088,
+        "sha256": "8fe7e4637ea30a273fad79de640c4b926de511974876c593b3e5b214a5dc0ce3"
+      },
+      "sherpa-onnx.node": {
+        "size": 699448,
+        "sha256": "15af2b23e63f575d70c75b75eeb89738697299856c76f727994f0ca32f0bbc8b"
+      }
+    },
+    "win32-x64": {
+      "onnxruntime.dll": {
+        "size": 17799168,
+        "sha256": "7f66f939a881baf4f46a2216496798edf4a1429878b646d12674aa62f27d8a25"
+      },
+      "onnxruntime_providers_shared.dll": {
+        "size": 104960,
+        "sha256": "551d0e1fe4c227d8542314ba718d52f4379e0c7bfe729a37c59833a884e27b4d"
+      },
+      "sherpa-onnx-c-api.dll": {
+        "size": 5864960,
+        "sha256": "a04ecaa783110bb823e712e0b15f9c38382d793e40410ba9350929b6716c07ec"
+      },
+      "sherpa-onnx.node": {
+        "size": 760320,
+        "sha256": "8501a425761496a0938d9cb53ee4f012dc69b1dfc4ea26c8fabac1dbf5d785fd"
+      }
+    },
+    "win32-arm64": {
+      "onnxruntime.dll": {
+        "size": 17635328,
+        "sha256": "968d081836cad9af537105f59e34d4997bca2ce6d78ff39d3e47660620e8a642"
+      },
+      "onnxruntime_providers_shared.dll": {
+        "size": 104448,
+        "sha256": "05fb0cc694b0671db544e77c55c3736d13be850b8b4045145e982e072e6f938f"
+      },
+      "sherpa-onnx-c-api.dll": {
+        "size": 5963776,
+        "sha256": "8a64e1cca3b298a1f85ada767bcba532dc047d0a7c5823d124d34793f7fc815a"
+      },
+      "sherpa-onnx.node": {
+        "size": 762368,
+        "sha256": "91927ecb1307382b37fb79ff234e4d4adfb87e88d57ac35b9e79497a13e3fb86"
+      }
+    },
+    "linux-x64": {
+      "libonnxruntime.so": {
+        "size": 27026609,
+        "sha256": "4b3607aebd1784b26b6f9b20e4bd974c7ab8287043e4d095cb7d2cb40b5e566e"
+      },
+      "libsherpa-onnx-c-api.so": {
+        "size": 8143624,
+        "sha256": "a90f21e18a473b0d026f8ad4ec8b01f1c4b4e78bb7f6e72aecc34b23f80de448"
+      },
+      "sherpa-onnx.node": {
+        "size": 1024344,
+        "sha256": "bd5612398515636779d83c6c3a79ea3f81bb0b461b11afdb1884a9b36bdd468b"
+      }
+    },
+    "linux-arm64": {
+      "libonnxruntime.so": {
+        "size": 34606912,
+        "sha256": "cfc800d4438f15e8d9017521326776ca7117d8783cb847ccccc2fc61ac4d540f"
+      },
+      "libsherpa-onnx-c-api.so": {
+        "size": 7431768,
+        "sha256": "4dfe6165e0eb1dfd5d42df2fe20ace890b6c695b194387a72fc7011bc03baf88"
+      },
+      "sherpa-onnx.node": {
+        "size": 947336,
+        "sha256": "3853bcfed4b1da4dd4f901a3dc75b8d9531562398b932f7e63d70bf379e4256a"
+      }
+    }
+  }
+}

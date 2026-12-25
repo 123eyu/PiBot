@@ -21,6 +21,7 @@ import { bareHost } from "../checks/origin.ts";
 const OUTBOUND_TIMEOUT_MS = 10_000;
 const DNS_TIMEOUT_MS = 3_000;
 const MAX_SUMMARY_CHARS = 1_800;
+const MAX_ANSWER_BYTES = 8 * 1024;
 
 export interface WebhookDeliveryResult {
   ok: boolean;
@@ -138,6 +139,50 @@ export function shouldSendWebhook(delivery: RoutineWebhookDelivery, run: Routine
   return run.status !== "done" || !!run.attentionReason || (run.blockedSteps?.length ?? 0) > 0;
 }
 
+/** The start of an answer as text, or null when it is longer than an acknowledgement or breaks off. */
+async function readShortAnswer(response: Response): Promise<string | null> {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks).toString("utf8");
+      size += value.byteLength;
+      if (size > MAX_ANSWER_BYTES) return null;
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+/**
+ * Feishu and DingTalk answer HTTP 200 even when their robot refuses a message (missing keyword,
+ * signing switched on, too many messages), so only the number in the body tells. An answer without
+ * that number counts as delivered: the address may be a relay that only accepts the same format.
+ */
+async function refusalOf(format: RoutineWebhookFormat, response: Response): Promise<string | null> {
+  if (format !== "feishu" && format !== "dingtalk") {
+    await response.body?.cancel().catch(() => {});
+    return null;
+  }
+  const answer = await readShortAnswer(response);
+  if (!answer) return null;
+  let body: unknown;
+  try {
+    body = JSON.parse(answer);
+  } catch {
+    return null;
+  }
+  if (typeof body !== "object" || body === null) return null;
+  const code = (body as Record<string, unknown>)[format === "feishu" ? "code" : "errcode"];
+  return Number.isSafeInteger(code) && code !== 0 ? `refused_${code}` : null;
+}
+
 async function postWebhook(params: {
   delivery: RoutineWebhookDelivery;
   payload: Record<string, unknown>;
@@ -181,17 +226,18 @@ async function postWebhook(params: {
       body: JSON.stringify(params.payload),
       signal: AbortSignal.any([params.signal, AbortSignal.timeout(OUTBOUND_TIMEOUT_MS)]),
     });
-    // Consume/cancel body to release the underlying socket cleanly.
-    await response.body?.cancel().catch(() => {});
+    const accepted = response.status >= 200 && response.status < 300;
+    // Reading or cancelling the body also releases the underlying socket cleanly.
+    const refusal = accepted ? await refusalOf(params.delivery.format, response) : null;
+    if (!accepted) await response.body?.cancel().catch(() => {});
     const durationMs = Math.max(0, Math.round(performance.now() - started));
     if (response.status >= 300 && response.status < 400) {
       return { ok: false, httpStatus: response.status, errorCode: "redirect_blocked", durationMs };
     }
-    const ok = response.status >= 200 && response.status < 300;
     return {
-      ok,
+      ok: accepted && !refusal,
       httpStatus: response.status,
-      errorCode: ok ? null : `http_${response.status}`,
+      errorCode: accepted ? refusal : `http_${response.status}`,
       durationMs,
     };
   } catch (error) {

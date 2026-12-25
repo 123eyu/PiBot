@@ -54,6 +54,7 @@ export {
   type WeComAdapterConfig,
   wecomAdapter,
 } from "./adapters/wecom.ts";
+export { WEIXIN_CAPABILITIES, weixinAdapter } from "./adapters/weixin.ts";
 export { type ChannelsOptions, channelsCapability } from "./capability.ts";
 export type {
   ChannelChatPort,

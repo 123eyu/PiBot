@@ -13,6 +13,7 @@ import {
   RpcError,
   RpcErrorCodes,
   SettingsSchema,
+  type VoicePresence,
 } from "@pibot/protocol";
 import { app, dialog, ipcMain, nativeTheme } from "electron";
 import { z } from "zod";
@@ -20,13 +21,16 @@ import { resolveStallDetectEnabled } from "../../shared/stall-detect.ts";
 import { STARTUP_PROGRESS_CHANNEL } from "../../shared/startup-progress.ts";
 import { connectBackground } from "../background/background-connection.ts";
 import {
+  claimLeftByDeadOwner,
   GUI_LAUNCH_FLAG,
   type LaunchProgress,
   launchBackground,
+  missingWindowsListener,
   pause,
 } from "../background/background-launch.ts";
 import type { prelaunchBackground } from "../background/background-prelaunch.ts";
 import { BackgroundStopError, drainBackgroundOwner } from "../background/background-stop.ts";
+import { mockKeychainArgument } from "../background/mock-keychain.ts";
 import { createStartupWake } from "../background/startup-wake.ts";
 import { createWindowsBackgroundSecurity } from "../background/windows-background-security.ts";
 import { createWindowFramePorts } from "../browser-frames/browser-frames-window.ts";
@@ -35,6 +39,8 @@ import { readIslandOpenArgument } from "../island/island-open-argument.ts";
 import type { captureIslandOpens } from "../island/island-open-inbox.ts";
 import { createQuickAskController } from "../quick-ask/quick-ask-controller.ts";
 import { startAppUpdates } from "../updates/update-bridge.ts";
+import { createVoiceController } from "../voice/voice-controller.ts";
+import { createVoiceQuiet } from "../voice/voice-quiet.ts";
 import { installAppMenu } from "../window/app-menu.ts";
 import { registerAppRestart } from "../window/app-restart.ts";
 import { isAppUrl, parseAppUrl } from "../window/app-url.ts";
@@ -197,6 +203,14 @@ async function runGuiClient(
   let repairing: Promise<void> | undefined;
   let repairController: AbortController | undefined;
   let pendingFocus: string | undefined;
+  const quiet = createVoiceQuiet();
+  // Conversation mode, for the live island the background owner draws.
+  let voicePresence: VoicePresence | null = null;
+  const sendVoice = () => {
+    void connection
+      .control({ type: "voice", presence: voicePresence })
+      .catch(() => options.logger.warn("GUI voice state delivery unavailable"));
+  };
   const sendFocus = async (signal?: AbortSignal) => {
     const at = pendingFocus;
     if (!at) return;
@@ -212,7 +226,7 @@ async function runGuiClient(
     earlyWindow.adopt({
       isQuitting: () => quitting,
       onClose: () => {
-        if (!saved.state.closeToTrayHintShown && notifyBackground(language)) {
+        if (!saved.state.closeToTrayHintShown && !quiet.active() && notifyBackground(language)) {
           saved.state.closeToTrayHintShown = true;
           saved.save();
         }
@@ -229,6 +243,7 @@ async function runGuiClient(
     dataDir: options.dataDir,
     priorPreNotarizedData: options.priorPreNotarizedData,
     appImage: options.originalEnv.APPIMAGE,
+    quiet,
     channel: options.originalEnv.PIBOT_UPDATE_CHANNEL === "rc" ? "rc" : "stable",
     language: () => language,
     systemRoot: options.originalEnv.SystemRoot ?? options.originalEnv.SYSTEMROOT,
@@ -420,7 +435,7 @@ async function runGuiClient(
   type Connection = Awaited<ReturnType<typeof launchBackground>>;
   let early = options.prelaunch;
   let connection: Connection;
-  const launch = async (retiringPid?: number) => {
+  const launch = async (retiringPid?: number, signal = startup.signal) => {
     // A launch's callbacks act only while its connection is the current one: a connection the
     // startup loop drops must not mark the GUI disconnected or deliver its messages.
     let owned: Connection | undefined;
@@ -430,7 +445,7 @@ async function runGuiClient(
       ...options,
       windows,
       env: options.originalEnv,
-      signal: startup.signal,
+      signal,
       retiringPid,
       owner: {
         file: process.execPath,
@@ -441,6 +456,7 @@ async function runGuiClient(
           GUI_LAUNCH_FLAG,
           // The owner holds the keys; a user's explicit Linux credential store must reach it too.
           ...process.argv.filter((arg) => arg.startsWith("--password-store=")),
+          ...mockKeychainArgument(process.argv),
         ],
       },
       progress: (event, at = performance.now()) => {
@@ -502,6 +518,27 @@ async function runGuiClient(
     throw error;
   }
   timing.connected = performance.now();
+  /** Waits for a relaunched owner's brain, bounded like the startup attach (600 s ceiling). */
+  async function ownerReady(candidate: Connection, signal: AbortSignal) {
+    const ceiling = performance.now() + 600_000;
+    for (;;) {
+      const state = IndependentBackgroundStateSchema.parse(
+        await candidate.control(
+          { type: "state" },
+          AbortSignal.any([AbortSignal.timeout(5_000), signal]),
+        ),
+      );
+      if (state.startupFailure) throw new Error(state.startupFailure);
+      if (state.lifecycle === "ready") return;
+      if (
+        state.lifecycle === "stopping" ||
+        state.lifecycle === "stopped" ||
+        performance.now() >= ceiling
+      )
+        throw new Error("background_not_ready");
+      await pause(250, signal);
+    }
+  }
   function repair(signal?: AbortSignal) {
     if (repairing) return repairing;
     repairController = new AbortController();
@@ -513,6 +550,7 @@ async function runGuiClient(
     repairing = (async () => {
       let candidate: Awaited<ReturnType<typeof connectBackground>> | undefined;
       let accepted = false;
+      let relaunched = false;
       let backoff = 100;
       for (;;) {
         try {
@@ -538,19 +576,41 @@ async function runGuiClient(
         } catch (error) {
           if (quitting || deadline.aborted) throw error;
           const code = (error as NodeJS.ErrnoException).code;
-          if (code !== "ENOENT" && code !== "ECONNREFUSED") throw error;
+          // Windows has no socket file: an owner that stopped listening fails its owner check.
+          if (code !== "ENOENT" && code !== "ECONNREFUSED" && !missingWindowsListener(error))
+            throw error;
+          // An owner killed or crashed while this window stayed open leaves its claim behind.
+          // Reconnecting alone then waited forever (on Windows it gave up once the owner check
+          // stopped passing), and the window stayed dead. Start the next owner the way startup
+          // does, but only over a claim whose recorded processes are both proven gone: a stopping
+          // owner, a quit, an update drain or an owner that cannot be checked is only waited for.
+          // launchBackground and the new owner's claim recovery prove those deaths again.
+          if (
+            !explicitStop &&
+            !draining &&
+            (await claimLeftByDeadOwner(options.dataDir, windows, deadline))
+          ) {
+            options.logger.warn(JSON.stringify({ module: "gui", event: "background_owner_gone" }));
+            candidate = await launch(undefined, deadline);
+            relaunched = true;
+            break;
+          }
           await pause(backoff, deadline);
           backoff = Math.min(backoff * 2, 2_000);
         }
       }
       try {
         connection = candidate;
+        // A fresh owner accepts connections before its brain is ready, and attach needs the brain.
+        if (relaunched) await ownerReady(candidate, deadline);
         await candidate.control(attachControl(), deadline);
         accepted = true;
         disconnected = false;
         status = "ready";
         if (foreground.isFocused()) pendingFocus ??= new Date().toISOString();
         await sendFocus(deadline);
+        // The owner dropped this window's microphone state with the old connection.
+        if (voicePresence) sendVoice();
         if (!quitting) business?.statusChanged();
       } catch (error) {
         candidate.close();
@@ -562,6 +622,9 @@ async function runGuiClient(
     });
     return repairing;
   }
+  let voice: ReturnType<typeof createVoiceController> | undefined;
+  // The background pushes the proxy setting, possibly before voice input exists.
+  let voiceProxy: string | null | undefined;
   const gui = createGuiHost(
     window,
     {
@@ -572,7 +635,12 @@ async function runGuiClient(
       },
     },
     earlyWindow.takeSkillDrop,
-    updates.setProxy,
+    async (url) => {
+      voiceProxy = url;
+      voice?.setProxy(url);
+      await updates.setProxy(url);
+    },
+    (action) => voice?.act(action),
   );
   let attached = false;
   let lifecycle: string | undefined;
@@ -911,6 +979,7 @@ async function runGuiClient(
   let quickAsk: ReturnType<typeof createQuickAskController> | undefined;
   function finishExit() {
     quickAsk?.dispose();
+    void voice?.dispose();
     repairController?.abort();
     // Closing also rejects any older repair/control call and releases its timers.
     connection.close();
@@ -984,6 +1053,18 @@ async function runGuiClient(
     openMainWindow: open,
     logger: options.logger,
   });
+  voice = createVoiceController({
+    dataDir: options.dataDir,
+    outputDir: options.outputDir,
+    mainWindow: window,
+    logger: options.logger,
+    onPresence: (presence) => {
+      voicePresence = presence;
+      quiet.presence(presence);
+      if (!quitting) sendVoice();
+    },
+  });
+  voice.setProxy(voiceProxy);
   registerAppRestart({
     window,
     logger: options.logger,

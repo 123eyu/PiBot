@@ -45,6 +45,8 @@ export const ChatAdditionMethods = {
         text: z.string().max(100_000),
         attachments: z.array(AttachmentInputSchema).max(MAX_ATTACHMENTS).optional(),
         attachmentIds: z.array(IdSchema).max(MAX_ATTACHMENTS).optional(),
+        /** Said in conversation mode; absent means typed. */
+        spoken: z.literal(true).optional(),
       })
       .refine(
         (p) =>

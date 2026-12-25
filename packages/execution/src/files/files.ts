@@ -18,6 +18,7 @@ import { canonicalPath, missing, writablePath } from "../core/paths.ts";
 import { ExecError, type FileContext } from "../core/types.ts";
 import { verifyWorkspace } from "../sandbox/workspace.ts";
 import { applyEdits, type TextEdit } from "./replace-text.ts";
+import { skippedDirectory } from "./search-walk.ts";
 import { textDiff } from "./text-diff.ts";
 import {
   sameFileVersion,
@@ -60,7 +61,9 @@ async function verifyOpenedDirectory(path: string, handle: FileHandle) {
  */
 const SYSTEM_BOOKKEEPING = new Set([".ds_store", ".localized", "thumbs.db", "desktop.ini"]);
 
-export async function listDir(options: FileContext & { path: string; depth?: number }) {
+export async function listDir(
+  options: FileContext & { path: string; depth?: number; closedFolder?: string },
+) {
   const signal = fileSignal(options.signal);
   await verifyWorkspace(options.rootIdentities, signal);
   const depth = options.depth ?? 1;
@@ -101,7 +104,16 @@ export async function listDir(options: FileContext & { path: string; depth?: num
           modifiedAt: stat.mtime.toISOString(),
         });
         // Directory links are metadata only; traversal could silently cross the approved root.
-        if (stat.isDirectory() && level < depth && (await realpath(child)) === full)
+        // Deeper levels skip what find_files skips: a depth-2 listing of the home folder named
+        // the files inside its dot-folders (a signing key's name among them) to the model. Such
+        // a folder is still listed by name, and listing it by path still works.
+        if (
+          stat.isDirectory() &&
+          level < depth &&
+          !skippedDirectory(entry.name) &&
+          full !== options.closedFolder &&
+          (await realpath(child)) === full
+        )
           await visit(full, child, name, level + 1);
         if (truncated) break;
       }

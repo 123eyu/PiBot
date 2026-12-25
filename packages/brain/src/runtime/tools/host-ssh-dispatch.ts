@@ -110,6 +110,7 @@ export async function executeHostSsh(
     botHome: prepared.home,
     skillGroupId: run.commandGroupId(),
     skillPackageIds: run.commandSkillPackageIds(),
+    attachmentFiles: run.commandAttachmentFiles(),
     runId: run.context.runId,
     // Fixed SSH/nc never writes project files. Keep the source approval/identity checks above,
     // without granting local project writes or walking an unrelated whole-project alias tree.

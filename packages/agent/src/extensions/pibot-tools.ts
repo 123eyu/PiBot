@@ -109,6 +109,8 @@ export function toolsExtension(
           signal.throwIfAborted();
           if (tool.name === "tool_discover" && !result.isError)
             loadout?.activate(result.loadedTools, input.groups);
+          else if (tool.loadsGroups?.length && !result.isError)
+            loadout?.activateGroups(tool.loadsGroups);
           return {
             content: [
               {

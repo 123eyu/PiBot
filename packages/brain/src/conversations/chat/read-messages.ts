@@ -5,9 +5,10 @@ import {
   type ReadMessagesInput,
   ReadMessagesResultSchema,
 } from "@pibot/protocol-base";
-import { ReadMessagesRepo } from "@pibot/storage";
+import { type MessengerGroup, ReadMessagesRepo } from "@pibot/storage";
 import { externalRequest } from "../../core/external-request.ts";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
+import { messengerGroup, PRIVATE_TOPICS_LEFT_OUT } from "../../core/messenger-group.ts";
 import type { LocalService } from "../../local-service.ts";
 import { searchMessages } from "./chat-search.ts";
 import { historyImport, historyReferenceText } from "./history-reference.ts";
@@ -43,6 +44,20 @@ export function messageScope(
         ? CHAT_SEARCH_TARGET
         : "readable_conversations";
   return origin && target ? JSON.stringify([origin, target]) : undefined;
+}
+
+/** Reading a private topic for an answer that a messenger group will see. */
+export function readsPrivateTopic(
+  local: LocalService,
+  input: ReadMessagesInput,
+  group: MessengerGroup | undefined,
+): boolean {
+  return (
+    !!group &&
+    input.mode === "messages" &&
+    !group.conversationIds.includes(input.conversationId) &&
+    new ReadMessagesRepo(local.deps.db).isDirect(input.conversationId)
+  );
 }
 
 export function readMessages(
@@ -90,9 +105,10 @@ function readPage(
   revalidate: () => void,
 ) {
   const limit = input.limit ?? (input.mode === "list" ? 20 : 50);
+  const group = input.mode === "list" ? messengerGroup(local, context) : undefined;
   const raw =
     input.mode === "list"
-      ? repo.conversations(context.botId, input, signal)
+      ? repo.conversations(context.botId, input, signal, group?.conversationIds)
       : repo.messages(context.botId, input.conversationId, input, signal);
   const attachments =
     input.mode === "messages"
@@ -157,11 +173,12 @@ function readPage(
       reasonCode: "done",
     },
   });
+  const text = historyReferenceText(
+    JSON.stringify(value),
+    items.some((item) => item.importedFrom),
+  );
   return {
-    text: historyReferenceText(
-      JSON.stringify(value),
-      items.some((item) => item.importedFrom),
-    ),
+    text: group ? `${text}\n${PRIVATE_TOPICS_LEFT_OUT}` : text,
     summary: "read_messages",
   };
 }

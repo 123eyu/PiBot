@@ -214,7 +214,11 @@ export default async function desktopPopups(page: Page, step: FlowStepFn, _env: 
           });
         }
         await check("connection-tokens", async () => {
-          await show(await button("button", "connections.tokens.title"), input);
+          await show(await add(), input);
+          await show(
+            await button('[role="menu"] [role="menuitem"]', "connections.tokens.title"),
+            input,
+          );
           return frame("dialog[open]", "dialog", width);
         });
       }

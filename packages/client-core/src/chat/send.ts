@@ -6,10 +6,17 @@ import {
   type Message,
   RpcError,
   RpcErrorCodes,
+  type SpokenInput,
   slashHelpRequest,
 } from "@pibot/protocol";
 import { activeRun } from "./selectors.ts";
 import type { ChatSession } from "./session.ts";
+
+/**
+ * Speech must be accepted within this time, well before the request times out here (30 s): the
+ * history read after a timeout then says for certain whether it was sent.
+ */
+const SPOKEN_ACCEPT_MS = 25_000;
 
 function compactDraftOptions(options?: DraftTopicOptions): DraftTopicOptions | undefined {
   if (!options) return undefined;
@@ -34,6 +41,7 @@ export async function send(
   initialMode?: ExecutionMode,
   replyToMessageId?: string,
   draftOptions?: DraftTopicOptions,
+  spoken?: SpokenInput,
 ): Promise<boolean> {
   const bot = this.state.bot;
   if (
@@ -51,6 +59,13 @@ export async function send(
   )
     return false;
   const currentRun = activeRun(this.state);
+  const { stops } = this.state;
+  /** A spoken message sent again stays one: if this fails too, the next try takes no files along. */
+  const again =
+    this.state.retrySpoken === true &&
+    this.state.retryText === text &&
+    !attachments.length &&
+    !attachmentIds.length;
   if (currentRun && mode && bot.category === "image" && mode === "steer") {
     this.patch({ requestError: "image_steer_unsupported" });
     return false;
@@ -68,9 +83,17 @@ export async function send(
     !replyToMessageId &&
     (bot.kind === "agent" || attachments.length || attachmentIds.length || !slashHelpRequest(text))
   ) {
-    const appended = await this.append(currentRun, mode, text, attachments, attachmentIds);
+    const appended = await this.append(
+      currentRun,
+      mode,
+      text,
+      attachments,
+      attachmentIds,
+      !!spoken,
+    );
     if (appended !== "fallback_queue") return appended;
-    if (this.disposed) return false;
+    // Speech the run could not take because it was stopped does not start another one.
+    if (this.disposed || (spoken && stops !== this.state.stops)) return false;
   }
   this.earlyEvents = [];
   this.earlySize = 0;
@@ -88,6 +111,7 @@ export async function send(
       ...(replyToMessageId ? { replyToMessageId } : {}),
       ...(attachments.length ? { attachments } : {}),
       ...(attachmentIds.length ? { attachmentIds } : {}),
+      ...(spoken ? { spoken, acceptBefore: Date.now() + SPOKEN_ACCEPT_MS } : {}),
     });
     const now = new Date().toISOString();
     const base = {
@@ -181,6 +205,7 @@ export async function send(
                       ? "attachment_conversion"
                       : "uncertain"),
       retryText: text,
+      retrySpoken: !!spoken || again,
     });
     // An RPC timeout can still have accepted the request. Recover before allowing a retry.
     if (
@@ -209,7 +234,7 @@ export async function send(
 export async function abort(this: ChatSession) {
   const runId = activeRun(this.state);
   if (!runId || this.state.stopping) return;
-  this.patch({ stopping: true, stopError: false });
+  this.patch({ stopping: true, stopError: false, stops: (this.state.stops ?? 0) + 1 });
   try {
     await this.peer.call("chat.abort", { runId });
     await this.refreshHistory();

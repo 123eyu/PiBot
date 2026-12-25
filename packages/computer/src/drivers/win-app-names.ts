@@ -68,6 +68,31 @@ function packagedFamilyApps(apps: readonly WindowsAppIdentity[], family: string)
 }
 
 /**
+ * Windows lists Edge and File Explorer as packages, but opening one runs a desktop program outside
+ * the package, so no process ever carries the listed AUMID: a grant for it answered "not running",
+ * and the program was asked for a second time under its exe name. The listed row goes by the id of
+ * the program it runs. The families carry Microsoft's publisher id, so no other package has them.
+ */
+const RUNS_DESKTOP_PROGRAM: Readonly<Record<string, { id: string; path: string }>> = {
+  "microsoft.microsoftedge.stable_8wekyb3d8bbwe!app": {
+    id: "msedge.exe",
+    path: "Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+  },
+  "c5e2524a-ea46-4f67-841f-6a9465d9d515_cw5n1h2txyewy!app": {
+    id: "explorer.exe",
+    path: "Windows\\explorer.exe",
+  },
+};
+
+/** Where the row's program is: for a package that only starts a desktop program, that program. */
+function programPath(launchPath: string, programFiles?: string): string {
+  const program = RUNS_DESKTOP_PROGRAM[windowsPackagedAppId(launchPath) ?? ""];
+  if (!program) return launchPath;
+  const drive = /^[a-z]:/i.exec(programFiles ?? "")?.[0] ?? "C:";
+  return `${drive}\\${program.path}`;
+}
+
+/**
  * `apps` is the same Cua list the row came from; without it a running packaged process cannot be
  * proven and keeps its exe basename.
  */
@@ -78,7 +103,7 @@ export function windowsAppId(
 ): string {
   if (!app.launchPath) return app.name;
   const packaged = windowsPackagedAppId(app.launchPath);
-  if (packaged) return packaged;
+  if (packaged) return RUNS_DESKTOP_PROGRAM[packaged]?.id ?? packaged;
   const family = packageFamilyOfImage(app.launchPath, programFiles);
   if (family) {
     const candidates = packagedFamilyApps(apps, family);
@@ -102,7 +127,9 @@ export function uniqueWindowsApps<T extends WindowsAppIdentity>(
     // although their paths differ, so path uniqueness only applies to exe-basename ids.
     if (windowsPackagedAppId(id) === id) packaged.add(id);
     const known = paths.get(id) ?? new Set<string>();
-    known.add(win32.normalize(app.launchPath).toLowerCase());
+    known.add(
+      win32.normalize(executablePath(programPath(app.launchPath, programFiles))).toLowerCase(),
+    );
     paths.set(id, known);
   }
   return apps.filter((app) => {
@@ -122,12 +149,10 @@ export function windowsLaunchPath(
     (app) => windowsAppId(app, apps, programFiles).toLowerCase() === wanted,
   );
   // A packaged app is launched through its AppsFolder activation, never its store executable.
-  return (
-    (
-      rows.find((app) => app.launchPath && windowsPackagedAppId(app.launchPath) === wanted) ??
-      rows[0]
-    )?.launchPath ?? undefined
-  );
+  const row =
+    rows.find((app) => app.launchPath && windowsPackagedAppId(app.launchPath) === wanted) ??
+    rows[0];
+  return row?.launchPath ? programPath(row.launchPath, programFiles) : undefined;
 }
 
 function isPackagedNotepadAlias(name: string, launch: string): boolean {
@@ -156,6 +181,8 @@ const INBOX_ALIASES: Readonly<Record<string, string>> = {
   "microsoft store": "microsoft.windowsstore_8wekyb3d8bbwe!app",
   "sticky notes": "microsoft.microsoftstickynotes_8wekyb3d8bbwe!app",
   "media player": "microsoft.zunemusic_8wekyb3d8bbwe!microsoft.zunemusic",
+  "file explorer": "explorer.exe",
+  "windows explorer": "explorer.exe",
   settings: "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
 };
 
@@ -203,8 +230,8 @@ export function resolveWindowsAppName(
   const alias = INBOX_ALIASES[requested];
   const matches = new Set<string>();
   for (const app of uniqueWindowsApps(apps, programFiles)) {
-    const launch = app.launchPath;
-    if (!launch) continue;
+    if (!app.launchPath) continue;
+    const launch = programPath(app.launchPath, programFiles);
     const id = windowsAppId(app, apps, programFiles).toLowerCase();
     if (absolute) {
       const executable = win32.basename(launch).toLowerCase();
@@ -220,12 +247,14 @@ export function resolveWindowsAppName(
     const byExe =
       executable.endsWith(".exe") &&
       (requested === executable || requested === executable.slice(0, -4));
-    if (windowsPackagedAppId(id) === id) {
+    // A package that only starts a desktop program is still known by the package's names.
+    if (windowsPackagedAppId(app.launchPath) || windowsPackagedAppId(id) === id) {
       // A running packaged process row (store image path) shares its app's AUMID, so its exe
       // name counts like any other spelling of that one app.
       if (
         byExe ||
         id === asId ||
+        (asId !== undefined && RUNS_DESKTOP_PROGRAM[asId]?.id === id) ||
         (family !== undefined && id.startsWith(`${family}!`)) ||
         id === alias ||
         packagedNames(app, startNames.get(id)).has(requested) ||

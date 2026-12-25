@@ -26,6 +26,7 @@ const initials: Record<string, string> = {
   "github-copilot": "GH",
   ollama: "Ol",
   lmstudio: "LM",
+  omlx: "oM",
   vllm: "vL",
   modelgo: "MG",
   "new-custom": "+",

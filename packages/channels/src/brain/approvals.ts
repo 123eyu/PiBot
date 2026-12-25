@@ -8,11 +8,12 @@ import {
   type ChannelPersonRecord,
   knownChannelName,
 } from "../store/index.ts";
-import type {
-  ActionPress,
-  ChannelConnection,
-  InboundMessage,
-  OutboundMessage,
+import {
+  type ActionPress,
+  type ChannelConnection,
+  type InboundMessage,
+  type OutboundMessage,
+  wasRefused,
 } from "./adapters/types.ts";
 import { pendingApprovalIds } from "./approval-pending.ts";
 import {
@@ -21,6 +22,7 @@ import {
   rememberHint,
   rememberLabel,
 } from "./approval-remember.ts";
+import type { CardCodes, CodedCard } from "./card-codes.ts";
 import type { ChannelKernelPort, ChannelLog, ChannelRepos } from "./context.ts";
 import type { ChannelDirectory } from "./directory.ts";
 import type { OutboundQueue } from "./outbound.ts";
@@ -52,6 +54,7 @@ const Approval = RememberFields.extend({
   status: z.string(),
 });
 type Approval = z.infer<typeof Approval>;
+type Option = [keyof typeof CHOICES, string];
 const Resolved = z.object({ id: z.string(), status: z.string() });
 const CHOICES = { o: "once", r: "round", a: "always", d: "deny" } as const;
 /** The kernel's mark on a card that offers "allow operating this phone in this conversation". */
@@ -59,8 +62,10 @@ const offersPhone = (approval: Approval) =>
   approval.risk !== "danger" &&
   !!approval.explanation?.some((step) => step.code === CONVERSATION_PHONE);
 type ApprovalChoice = (typeof CHOICES)[keyof typeof CHOICES];
-/** Platforms without buttons answer by number (spec §6a): fixed, so a number never changes meaning. */
-const NUMBERS: Record<string, keyof typeof CHOICES> = { "1": "o", "2": "r", "3": "a", "0": "d" };
+/** Platforms without buttons answer by number and code (spec §6a): a number never changes meaning. */
+const NUMBERS: Record<number, keyof typeof CHOICES> = { 1: "o", 2: "r", 3: "a", 0: "d" };
+/** Stored as the card's message id where codes answer it: only the platform knows the real one. */
+const codedId = (card: Pick<CodedCard, "code">) => `code:${card.code}`;
 type CardRecord = ReturnType<ChannelRepos["conversations"]["approvalCards"]>[number];
 /** Remind this long before the approval pauses (approvals pause after 10 minutes). */
 const DEFAULT_REMIND_BEFORE_MS = 2 * 60 * 1000;
@@ -97,6 +102,9 @@ export class ApprovalCards {
       approvalId: string,
       decision: ApprovalChoice | "conversation",
     ) => void,
+    private readonly codes: CardCodes,
+    /** False for a chat that may only receive what belongs to a message written there. */
+    private readonly takesNotices: (accountId: string) => boolean,
     private readonly remindBeforeMs = DEFAULT_REMIND_BEFORE_MS,
   ) {}
   private t() {
@@ -105,9 +113,27 @@ export class ApprovalCards {
   /** Explicit targets, else the owner's most recently used private chat. */
   targets(): ChannelConversationRecord[] {
     const settings = this.repos.settings.notify();
-    const owners = this.repos.conversations.ownerDms();
+    const owners = this.repos.conversations
+      .ownerDms()
+      .filter((chat) => this.takesNotices(chat.accountId));
     if (settings.targets.length) return owners.filter((c) => settings.targets.includes(c.id));
     return owners.slice(0, 1);
+  }
+  /**
+   * The chats above, plus the chat the task was started from when that one takes no notices: its
+   * own tasks are all it ever hears about.
+   */
+  private destinations(approval: Approval) {
+    const targets = this.targets();
+    const route = approval.runId ? this.repos.replyRoutes.resolve(approval.runId) : undefined;
+    const origin =
+      route && !this.takesNotices(route.accountId)
+        ? this.repos.conversations.get(route.channelConversationId)
+        : undefined;
+    return origin?.status === "active" &&
+      origin.personId === this.repos.people.owner(origin.accountId)?.id
+      ? [...targets, origin]
+      : targets;
   }
 
   async requested(payload: unknown) {
@@ -138,7 +164,7 @@ export class ApprovalCards {
       approval.explanation?.some((step) => step.code === "run_allowable")
     );
     const remember = !isPreflight && !local && this.mayRemember(approval);
-    const lines = await this.lines(approval, remember);
+    const { lines, shortened } = await this.lines(approval, remember);
     const markdown = lines.join("\n");
     this.open.set(approval.id, markdown);
     if (allowRun && offersPhone(approval)) this.phoneCards.add(approval.id);
@@ -146,12 +172,13 @@ export class ApprovalCards {
       this.phoneCards.delete(this.phoneCards.values().next().value as string);
     // Approvals pause after minutes; a long outage could otherwise grow this without bound.
     if (this.open.size > 200) this.open.delete(this.open.keys().next().value as string);
-    for (const chat of this.targets()) {
+    for (const chat of this.destinations(approval)) {
       // Approval cards only ever go to the owner's private chats, never into an IM group.
       if (chat.kind !== "dm") continue;
       const connection = this.connection(chat.accountId);
       if (!connection) continue;
-      const message = this.card(approval, lines, local, allowRun, remember, connection);
+      const coded = !connection.capabilities.buttons;
+      const message = this.card(approval, lines, local, allowRun, remember);
       try {
         await this.outbound.enqueue(this.lane(chat), this.signal, async () => {
           if (
@@ -160,6 +187,12 @@ export class ApprovalCards {
             Date.parse(approval.expiresAt) <= Date.now()
           )
             return;
+          if (coded)
+            return this.sendCoded(connection, chat, approval, lines, shortened, {
+              local,
+              allowRun,
+              remember,
+            });
           const id = await connection.send(chat.platformChatId, message, this.signal);
           if (this.connection(chat.accountId) !== connection) return;
           this.repos.conversations.addApprovalCard({
@@ -184,6 +217,83 @@ export class ApprovalCards {
       const timer = setTimeout(() => void this.remind(approval), remindIn);
       timer.unref?.();
       this.reminders.set(approval.id, timer);
+    }
+  }
+
+  /**
+   * A card without buttons. It is recorded before it is sent, so a card that arrived although the
+   * send seemed to fail can still be answered. What does not fit completely is answered in Pi Bot:
+   * nobody approves something they were not shown.
+   */
+  private async sendCoded(
+    connection: ChannelConnection,
+    chat: ChannelConversationRecord,
+    approval: Approval,
+    lines: string[],
+    shortened: boolean,
+    offered: { local: boolean; allowRun: boolean; remember: boolean },
+  ) {
+    const t = this.t();
+    const title = this.title(approval);
+    // Without buttons the text is shown as it is: the app's own stars around the heading go.
+    const text = [(lines[0] ?? "").slice(2, -2), ...lines.slice(1)].join("\n");
+    let markdown = "";
+    let card: CodedCard | undefined;
+    if (!offered.local && !shortened) {
+      card = this.codes.issue({
+        accountId: chat.accountId,
+        chatId: chat.platformChatId,
+        kind: "approval",
+        title,
+        ref: approval.id,
+        expiresAt: Date.parse(approval.expiresAt),
+      });
+      if (card) {
+        const numberOf = (key: string) =>
+          Object.entries(NUMBERS).find(([, choice]) => choice === key)?.[0];
+        markdown = [
+          text,
+          ...(approval.preflightItems?.length ? ["", this.preflightHint()] : []),
+          "",
+          ...this.options(approval, offered.allowRun, offered.remember).map(
+            ([key, label]) => `${numberOf(key)}. ${label}`,
+          ),
+          "",
+          this.codes.hint(card),
+        ].join("\n");
+        if (markdown.length > connection.maxText) {
+          this.codes.close(card);
+          card = undefined;
+        }
+      }
+    }
+    if (!card) {
+      const where =
+        t[offered.local ? "channels.im.approval.localOnly" : "channels.im.code.tooLong"];
+      const room = connection.maxText - where.length - 4;
+      markdown = `${text.length > room ? `${text.slice(0, room)}…` : text}\n\n${where}`;
+    }
+    this.repos.conversations.addApprovalCard({
+      approvalId: approval.id,
+      channelConversationId: chat.id,
+      platformMessageId: card ? codedId(card) : `code:${approval.id}`,
+      pibotConversationId: approval.conversationId ?? null,
+      allowRun: offered.allowRun,
+      canAnswer: !!card,
+      canRemember: offered.remember,
+    });
+    try {
+      await connection.send(
+        chat.platformChatId,
+        { markdown, card: { kind: "approval", title, status: card ? "pending" : "info" } },
+        this.signal,
+      );
+    } catch (error) {
+      if (wasRefused(error)) {
+        this.repos.conversations.removeApprovalCard(approval.id, chat.id);
+        if (card) this.codes.close(card);
+      }
+      throw error;
     }
   }
 
@@ -214,6 +324,11 @@ export class ApprovalCards {
   }
   /** The card's text, the same for every platform; resolving keeps it above the status line. */
   private async lines(approval: Approval, remember: boolean) {
+    let shortened = false;
+    const fit = (value: string, limit: number) => {
+      if (value.length > limit) shortened = true;
+      return value.slice(0, limit);
+    };
     const t = this.t();
     const lang = this.language();
     const factText = createTranslator(lang);
@@ -237,15 +352,15 @@ export class ApprovalCards {
           ...(approval.plainSummary.targetLabel
             ? [
                 phone
-                  ? `• ${approval.plainSummary.targetLabel[lang].slice(0, 300)}`
-                  : `• ${lang === "zh" ? "目标" : "Target"}: ${approval.plainSummary.targetLabel[lang].slice(0, 200)}`,
+                  ? `• ${fit(approval.plainSummary.targetLabel[lang], 300)}`
+                  : `• ${lang === "zh" ? "目标" : "Target"}: ${fit(approval.plainSummary.targetLabel[lang], 200)}`,
               ]
             : []),
           ...(approval.plainSummary.dataExposure
             ? [
                 phone
-                  ? `• ${approval.plainSummary.dataExposure[lang].slice(0, 300)}`
-                  : `• ${lang === "zh" ? "影响" : "Impact"}: ${approval.plainSummary.dataExposure[lang].slice(0, 240)}`,
+                  ? `• ${fit(approval.plainSummary.dataExposure[lang], 300)}`
+                  : `• ${lang === "zh" ? "影响" : "Impact"}: ${fit(approval.plainSummary.dataExposure[lang], 240)}`,
               ]
             : []),
           // An ordinary phone step (a tap, opening an app) is neither: claiming it misleads.
@@ -264,7 +379,7 @@ export class ApprovalCards {
               ]),
           ...(approval.plainSummary.denyImpact
             ? [
-                `• ${lang === "zh" ? "拒绝后" : "If denied"}: ${approval.plainSummary.denyImpact[lang].slice(0, 200)}`,
+                `• ${lang === "zh" ? "拒绝后" : "If denied"}: ${fit(approval.plainSummary.denyImpact[lang], 200)}`,
               ]
             : []),
         ]
@@ -279,13 +394,15 @@ export class ApprovalCards {
           .slice(0, 12)
           .map(
             (item) =>
-              `• [${preflightKind(item.kind)}] ${item.target.slice(0, 120)} — ${item.why.slice(0, 160)}`,
+              `• [${preflightKind(item.kind)}] ${fit(item.target, 120)} — ${fit(item.why, 160)}`,
           )
       : [];
     const factLines = preflightLines.length
       ? preflightLines
-      : text.facts.slice(0, 6).map((f) => `• ${approvalFactText(f, factText).slice(0, 300)}`);
-    return [
+      : text.facts.slice(0, 6).map((f) => `• ${fit(approvalFactText(f, factText), 300)}`);
+    if ((approval.preflightItems?.length ?? 0) > 12) shortened = true;
+    if (!preflightLines.length && text.facts.length > 6) shortened = true;
+    const lines = [
       `**${t["channels.im.approval.title"].replace("{bot}", bot)}**`,
       text.title,
       // Where the conversation answer is offered, say what it covers instead of the card's own lead.
@@ -303,6 +420,32 @@ export class ApprovalCards {
       ...factLines,
       ...(remember ? ["", rememberHint(approval, lang)] : []),
     ];
+    return { lines, shortened };
+  }
+  private title(approval: Approval) {
+    return approval.localized?.[this.language()]?.title ?? approval.title;
+  }
+  private preflightHint() {
+    return this.language() === "zh"
+      ? "如需按项勾选，请在电脑端 Pi Bot 中打开。"
+      : "Open on computer in Pi Bot to pick individual items.";
+  }
+  private options(approval: Approval, allowRun: boolean, remember: boolean): Option[] {
+    const t = this.t();
+    if (approval.preflightItems?.length)
+      return [
+        ["o", this.language() === "zh" ? "全部允许" : "Allow all"],
+        ["d", t["channels.im.approval.deny"]],
+      ];
+    const round = offersPhone(approval)
+      ? "channels.im.approval.phoneConversation"
+      : "channels.im.approval.round";
+    return [
+      ["o", t["channels.im.approval.once"]],
+      ...(allowRun ? [["r", t[round]] satisfies Option] : []),
+      ...(remember ? [["a", rememberLabel(approval, this.language())] satisfies Option] : []),
+      ["d", t["channels.im.approval.deny"]],
+    ];
   }
   private card(
     approval: Approval,
@@ -310,11 +453,10 @@ export class ApprovalCards {
     local: boolean,
     allowRun: boolean,
     remember: boolean,
-    connection: ChannelConnection,
   ): OutboundMessage {
     const t = this.t();
     const lang = this.language();
-    const title = approval.localized?.[lang]?.title ?? approval.title;
+    const title = this.title(approval);
     if (local)
       return {
         markdown: [...lines, "", t["channels.im.approval.localOnly"]].join("\n"),
@@ -323,25 +465,8 @@ export class ApprovalCards {
     if (approval.preflightItems?.length) {
       const allowAllLabel = lang === "zh" ? "全部允许" : "Allow all";
       const openComputerLabel = lang === "zh" ? "在电脑上打开" : "Open on computer";
-      const openHint =
-        lang === "zh"
-          ? "如需按项勾选，请在电脑端 Pi Bot 中打开。"
-          : "Open on computer in Pi Bot to pick individual items.";
-      if (!connection.capabilities.buttons) {
-        return {
-          markdown: [
-            ...lines,
-            "",
-            openHint,
-            t["channels.im.approval.numbered"],
-            `1. ${allowAllLabel}`,
-            `0. ${t["channels.im.approval.deny"]}`,
-          ].join("\n"),
-          card: { kind: "approval", title, status: "pending" },
-        };
-      }
       return {
-        markdown: [...lines, "", openHint].join("\n"),
+        markdown: [...lines, "", this.preflightHint()].join("\n"),
         card: { kind: "approval", title, status: "pending" },
         buttons: [
           [
@@ -352,35 +477,7 @@ export class ApprovalCards {
         ],
       };
     }
-    const options: [keyof typeof CHOICES, string][] = [
-      ["o", t["channels.im.approval.once"]],
-      ...(allowRun
-        ? [
-            [
-              "r",
-              t[
-                offersPhone(approval)
-                  ? "channels.im.approval.phoneConversation"
-                  : "channels.im.approval.round"
-              ],
-            ] as [keyof typeof CHOICES, string],
-          ]
-        : []),
-      ...(remember ? [["a", rememberLabel(approval, lang)] as [keyof typeof CHOICES, string]] : []),
-      ["d", t["channels.im.approval.deny"]],
-    ];
-    if (!connection.capabilities.buttons) {
-      const numberOf = (key: string) => Object.keys(NUMBERS).find((n) => NUMBERS[n] === key);
-      return {
-        markdown: [
-          ...lines,
-          "",
-          t["channels.im.approval.numbered"],
-          ...options.map(([key, label]) => `${numberOf(key)}. ${label}`),
-        ].join("\n"),
-        card: { kind: "approval", title, status: "pending" },
-      };
-    }
+    const options = this.options(approval, allowRun, remember);
     const allow = options.filter(([key]) => key !== "d");
     return {
       markdown: lines.join("\n"),
@@ -499,71 +596,33 @@ export class ApprovalCards {
   }
 
   /**
-   * On a platform without buttons, the owner's number in the private chat answers the card it
-   * quotes, or the newest open card when it directly follows it. A number that reaches a card is
-   * always consumed here, so it never becomes a message to a Bot.
+   * "1 K7" from the owner in the private chat that got the card. The code is used up before the
+   * decision is sent, so a repeated message can never answer twice.
    */
-  async tryNumberedReply(
+  async answerByCode(
     accountId: string,
     person: ChannelPersonRecord,
     m: InboundMessage,
-  ): Promise<boolean> {
-    const number = /^\s*([0-3])\s*$/.exec(m.text)?.[1];
-    const connection = this.connection(accountId);
-    if (
-      !number ||
-      m.command ||
-      m.chatKind !== "dm" ||
-      !connection ||
-      connection.capabilities.buttons
-    )
-      return false;
-    const id = this.repos.conversations.approvalCardForReply(accountId, m.chatId, {
-      messageId: m.messageId,
-      ...(m.replyTo ? { replyTo: m.replyTo } : {}),
-    });
-    if (!id) return false;
+    coded: CodedCard,
+    number: number,
+  ): Promise<string> {
     const t = this.t();
-    const records = this.repos.conversations.approvalCards(id);
-    const record = records.find(
-      (c) => c.conversation.accountId === accountId && c.conversation.platformChatId === m.chatId,
-    );
-    const card =
-      record &&
-      this.ownerCard(accountId, id, person, {
-        kind: m.chatKind,
-        id: m.chatId,
-        messageId: record.messageId,
-      });
-    const say = (markdown: string) =>
-      this.outbound
-        .enqueue(`${accountId}:${m.chatId}`, this.signal, () =>
-          connection.send(m.chatId, { markdown, replyTo: m.messageId }, this.signal),
-        )
-        .catch(() => {
-          // The owner still sees the card; this line only explains why nothing happened.
-        });
-    if (!card) {
-      await say(t["channels.im.approval.ownerOnly"]);
-      return true;
-    }
-    if (!card.canAnswer) {
-      await say(t["channels.im.approval.localOnly"]);
-      return true;
-    }
-    const choice = CHOICES[NUMBERS[number] ?? "o"];
-    const offered =
-      choice === "once" ||
-      choice === "deny" ||
-      (choice === "round" && card.allowRun) ||
-      (choice === "always" && card.canRemember);
-    if (!offered) {
-      await say(t["channels.im.approval.numberInvalid"]);
-      return true;
-    }
-    const refused = await this.answer(accountId, id, card, choice);
-    if (refused) await say(t[refused]);
-    return true;
+    if (person.role !== "owner") return t["channels.im.approval.ownerOnly"];
+    const card = this.ownerCard(accountId, coded.ref, person, {
+      kind: m.chatKind,
+      id: m.chatId,
+      messageId: codedId(coded),
+    });
+    if (!card?.canAnswer) return t["channels.im.code.unknown"].replace("{code}", coded.code);
+    const key = NUMBERS[number];
+    if (!key || (key === "r" && !card.allowRun) || (key === "a" && !card.canRemember))
+      return t["channels.im.code.notOffered"].replace("{code}", coded.code);
+    this.codes.close(coded);
+    const choice = key === "r" && this.phoneCards.has(coded.ref) ? "conversation" : CHOICES[key];
+    const refused = await this.answer(accountId, coded.ref, card, CHOICES[key]);
+    return refused
+      ? t["channels.im.code.failed"]
+      : t[`channels.im.code.done.${choice}`].replace("{title}", () => coded.title);
   }
   async resolved(payload: unknown) {
     const parsed = Resolved.safeParse(payload);
@@ -585,13 +644,15 @@ export class ApprovalCards {
     const original = this.open.get(id);
     this.open.delete(id);
     this.phoneCards.delete(id);
+    this.codes.closeRef("approval", id);
     const line = place
       ? t["channels.im.approval.resolved"].replace("{place}", place).replace("{decision}", decision)
       : t["channels.im.approval.done"].replace("{decision}", decision);
     for (const card of this.repos.conversations.approvalCards(id)) {
       const connection = this.connection(card.conversation.accountId);
       // Removing the buttons is what matters; the original text stays above the status line.
-      if (!connection) continue;
+      // Without buttons the code is closed already, and nothing more is sent.
+      if (!connection?.capabilities.buttons) continue;
       await this.outbound
         .enqueue(this.lane(card.conversation), this.signal, async () => {
           if (
@@ -649,6 +710,10 @@ export class ApprovalCards {
       const connection = this.connection(accountId);
       // Disconnected again: keep the record so the next connect edits it.
       if (!connection) return;
+      if (!connection.capabilities.buttons) {
+        this.repos.conversations.removeApprovalCard(card.approvalId, card.conversation.id);
+        continue;
+      }
       await this.outbound
         .enqueue(this.lane(card.conversation), this.signal, async () => {
           if (this.connection(accountId) !== connection) return;
@@ -689,11 +754,19 @@ export class ApprovalCards {
             this.repos.people.owner(card.conversation.accountId)?.id !== card.conversation.personId
           )
             return;
-          await connection.send(
-            card.conversation.platformChatId,
-            { markdown: text, replyTo: card.messageId },
-            this.signal,
-          );
+          const { accountId, platformChatId } = card.conversation;
+          if (connection.capabilities.buttons) {
+            await connection.send(
+              platformChatId,
+              { markdown: text, replyTo: card.messageId },
+              this.signal,
+            );
+            return;
+          }
+          // No platform id to quote here: the reminder names the card's code itself.
+          const coded = this.codes.live("approval", accountId, platformChatId, approval.id);
+          const how = coded ? this.codes.hint(coded) : this.t()["channels.im.approval.localOnly"];
+          await connection.send(platformChatId, { markdown: `${text}\n${how}` }, this.signal);
         })
         .catch(() => {
           // A reminder is a courtesy; the card above still works.

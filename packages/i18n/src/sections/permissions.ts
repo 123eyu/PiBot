@@ -294,6 +294,7 @@ export const permissionsZh = {
   "approval.scope.routine": "这个例行任务",
   "approval.scope.future": "记住下方说明的权限",
   "approval.scope.folder": "这个文件夹",
+  "approval.scope.readFolder": "以后都允许这个文件夹：{folder}",
   "approval.scope.command": "这个工作区里的这条命令",
   "approval.scope.tokens": "这些令牌：{names}",
   "approval.scope.round": "这一轮",
@@ -348,6 +349,8 @@ export const permissionsZh = {
   "approval.groupWriteHint":
     "当前群的写文件设置需要确认。选择记住这个工作文件夹的写入授权后，本群成员写入同一文件夹无需每步确认；文件夹外写入仍逐次询问。",
   "approval.rememberFolder": "以后对这个文件夹的同类操作不再询问",
+  "approval.rememberReadFolder":
+    "以后读取这个文件夹（含子文件夹）不再询问；只能看，不包括修改、删除、分享或发送",
   "approval.chatCountdown": "剩余 {time} · 到时未处理将暂停，等待你确认",
   "approval.countdown": "剩余 {time} · 到时未处理将过期",
   "approval.paused": "已暂停，等你决定",
@@ -675,6 +678,7 @@ export const permissionsZh = {
   "tool.send_file": "发文件",
   "tool.reveal_in_folder": "在文件夹中显示",
   "tool.local_network": "查看本机网络",
+  "tool.device_levels": "音量",
   "tool.write_file": "写文件",
   "tool.edit_file": "改文件",
   "tool.trash_file": "移到回收站",
@@ -1139,6 +1143,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.scope.routine": "This routine",
   "approval.scope.future": "The permission described below",
   "approval.scope.folder": "This folder",
+  "approval.scope.readFolder": "Always allow this folder: {folder}",
   "approval.scope.command": "This command in this workspace",
   "approval.scope.tokens": "These tokens: {names}",
   "approval.scope.round": "This run",
@@ -1195,6 +1200,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.groupWriteHint":
     "This group's file-write setting requires approval. Remembering write access to these working folders covers the group's members, so later steps in the same location do not ask again. Writes outside these working folders still require approval each time.",
   "approval.rememberFolder": "Don’t ask again for this kind of operation in this folder",
+  "approval.rememberReadFolder":
+    "Don’t ask again before reading this folder and the folders inside it; reading only, never changing, deleting, sharing or sending",
   "approval.chatCountdown": "{time} remaining · Pauses for your decision when time runs out",
   "approval.countdown": "{time} remaining · Expires if unanswered",
   "approval.paused": "Paused — waiting for you",
@@ -1552,6 +1559,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "tool.send_file": "Send files",
   "tool.reveal_in_folder": "Show in folder",
   "tool.local_network": "Check the local network",
+  "tool.device_levels": "Volume",
   "tool.write_file": "Write file",
   "tool.edit_file": "Edit file",
   "tool.trash_file": "Move to Trash",

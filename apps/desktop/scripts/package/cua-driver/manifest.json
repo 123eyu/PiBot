@@ -1,0 +1,27 @@
+{
+  "version": "0.71.1",
+  "upstreamCommit": "253215ed09f46baa91eb81ac35eeee7c9fe0ade9",
+  "source": {
+    "repository": "https://github.com/pibotspace/cua",
+    "commit": "ada644f658d484a1fa19c4e07eb3415fdc389e63"
+  },
+  "targets": {
+    "darwin-arm64": {
+      "size": 25810144,
+      "sha256": "fc9bd7049e9c4e17875e4fd8e4ca4c5a086f7274e647c6c5654ede32f8b8a430",
+      "code": "79f39807fa2148a38b61069a271c130cfcad25dda1f473541de3c289ca963899",
+      "url": "https://github.com/pibotspace/cua/releases/download/pibot-cua-driver-0.71.1-ada644f658d4/cua-driver-darwin-arm64"
+    },
+    "darwin-x64": {
+      "size": 28891280,
+      "sha256": "19e597008de7fb1696bec5dd68a109b3c34fd6475be1d1d031e12d7c0c58f5bd",
+      "code": "16fe36ba0a87994eb62803bbd56faad5a8ca913198dfa517d88b0f437bb5b9e0",
+      "url": "https://github.com/pibotspace/cua/releases/download/pibot-cua-driver-0.71.1-ada644f658d4/cua-driver-darwin-x64"
+    },
+    "linux-x64": {
+      "size": 32911632,
+      "sha256": "63b64ce479caf212187a0fe8b4aa8a73a8fea39052d0a8fd22dec05cc3db8f92",
+      "url": "https://github.com/pibotspace/cua/releases/download/pibot-cua-driver-0.71.1-ada644f658d4/libcua_driver_sdk-linux-x64.so"
+    }
+  }
+}

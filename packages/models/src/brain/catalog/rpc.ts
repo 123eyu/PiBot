@@ -316,8 +316,8 @@ export function registerModelProviderRpc(
     changed();
     return { id };
   });
-  handle("customProviders.resolveModels", async ({ models }) => ({
-    models: await agent.resolveCustomModels(models),
+  handle("customProviders.resolveModels", async ({ models, providerId }) => ({
+    models: await agent.resolveCustomModels(models, providerId),
   }));
   handle("models.refresh", async ({ providerId }) => {
     if (!agent.refreshModels) throw new RpcError(-32601, "Model refresh unavailable");

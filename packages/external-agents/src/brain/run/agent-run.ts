@@ -408,6 +408,8 @@ export async function runExternalAgent(
       ? {
           routineRunId: run.routine.id,
           routineSource: run.routine.source,
+          routineOwnWords: run.routine.ownWords,
+          routineAudience: run.routine.audience,
           routineName: run.routine.name,
           routineClock: run.routine.clock,
           routineApprovalWaitMs: run.routine.approvalWaitMs,

@@ -51,6 +51,8 @@
   font-size: var(--font-size-body);
   line-height: 1.6;
   overflow-wrap: anywhere;
+  /* A "needs you" card says three things on three lines. */
+  white-space: pre-line;
 }
 .say.compact {
   font-size: var(--font-size-secondary);

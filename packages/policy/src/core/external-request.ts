@@ -9,6 +9,7 @@ const sensitive = new Set<PolicyRequest["category"]>([
   "background",
   "browser_tabs",
   "computer",
+  "device_levels",
   "image_generation",
   "list_dir",
   "local_network",

@@ -119,6 +119,16 @@ export class FolderWriteLocks {
       throw new FolderLockError("stopped");
   }
 
+  /** Whether the run keeps any folder from others now. */
+  holdsAny(runId: string) {
+    return this.holds.has(runId);
+  }
+
+  /** The runs that wait for a folder this one holds. */
+  waitingFor(runId: string): readonly WriteLockOwner[] {
+    return this.waiters.filter((waiter) => waiter.holder === runId).map((waiter) => waiter.owner);
+  }
+
   /** Management actions must fail fast instead of waiting on their own active tool run. */
   async overlapsHeld(runId: string, roots: readonly string[]) {
     const hold = this.holds.get(runId);

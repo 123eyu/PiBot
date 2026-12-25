@@ -2,13 +2,13 @@
 
 [中文](../zh/outbound-connections.md)
 
-This page lists every network connection Pi Bot can make: the desktop app, the phone app (Android and iPhone / iPad) and Pi Bot Runner, the program on other work locations. For each one it says who receives it, what is sent, when it happens, whether it is on by default, and how to turn it off. The list is taken from the source code (Pi Bot 0.3.0); when a change adds or changes a connection, this page changes in the same release.
+This page lists every network connection Pi Bot can make: the desktop app, the phone app (Android and iPhone / iPad) and Pi Bot Runner, the program on other work locations. For each one it says who receives it, what is sent, when it happens, whether it is on by default, and how to turn it off. The list is taken from the source code (Pi Bot 0.3.1); when a change adds or changes a connection, this page changes in the same release.
 
 ## In short
 
 - **No telemetry.** Pi Bot has no analytics, no usage tracking, no automatic crash reports and no Pi Bot account. Problem reports are only sent by you (see [Problem reports](#problem-reports)).
 - **Your content stays on your computer.** Chats, files, memory, settings and keys are stored locally. Content leaves only for a service you picked for the work at hand: the model provider, the search service, the websites a Bot opens, and the apps and MCP servers you connect.
-- **Pi Bot's own servers never receive your chats or files.** They are `pibot.space` (updates and downloads), `roles.pibot.space` (role library), `relay.pibot.space` (phone and work location relay, end-to-end encrypted) and `auth.pibot.space` (only for Gmail's Google sign-in).
+- **Pi Bot's own servers never receive your chats or files.** They are `pibot.space` (updates and downloads), `roles.pibot.space` (role library), `connectors.pibot.space` (connector library), `relay.pibot.space` (phone and work location relay, end-to-end encrypted) and `auth.pibot.space` (only for Gmail's Google sign-in).
 - **Third-party components stay quiet.** The pi agent kernel inside Pi Bot runs with its model catalog download, version check and telemetry switched off, and the computer-use driver runs with its telemetry and update check switched off. Programs you install yourself (external agents, a phone connection tool on the computer, Douyin's official program) connect according to their own settings, described below.
 
 ## Overview
@@ -17,11 +17,13 @@ This page lists every network connection Pi Bot can make: the desktop app, the p
 |---|---|---|
 | [Update checks](#update-checks) | `pibot.space` | Yes |
 | [Role library](#role-library) | `roles.pibot.space` | Only when you use it |
+| [Connector library](#connector-library) | `connectors.pibot.space` | Only when you use it; at most once a day after you install an app from it |
 | [Local model for finding memories by meaning](#local-model-for-finding-memories-by-meaning) | `pibot.space` | No |
 | [Model providers](#model-providers) | The provider you configure | Only after you set up a model |
 | [Import memory distillation](#import-memory-distillation) | The provider and model named in the preview | Off. Opt in for each import. |
 | [Judgment model (Jev)](#judgment-model-jev) | TypeSafe (`api.typesafe.ai`, United States), from the computer or, while no host is reachable, from a phone you shared the key with | No |
 | [ChatGPT plan](#chatgpt-plan) | `auth.openai.com`, `api.openai.com` or `chatgpt.com` | When signing in, refreshing sign-in or using a signed-in model |
+| [Voice models](#voice-models) | Hugging Face (`huggingface.co`) and ModelScope (`www.modelscope.cn`) | No; only when you click **Download** |
 | [Web search](#web-search) | DuckDuckGo, Bing, Brave, Tavily, Keenable, You.com or your SearXNG | Yes, asks on first use |
 | [Websites Bots visit](#websites-bots-visit) | The sites themselves | Yes |
 | [Routine webhooks](#routine-webhooks) | The address you enter (Feishu, DingTalk, Slack or another) | No; set per routine |
@@ -38,7 +40,7 @@ This page lists every network connection Pi Bot can make: the desktop app, the p
 | [Phone notifications](#phone-notifications) | Expo, Google Firebase (Android), Apple Push Notification service (iPhone) | Only if the phone allows notifications |
 | [Phone offline replies](#phone-offline-replies) | The model provider, and a search service if you allow it, from the phone | No |
 | [Bots using the phone](#bots-using-the-phone) | The Bot's model provider | No |
-| [Messaging apps](#messaging-apps) | Telegram, Feishu / Lark, DingTalk, WeCom, Slack, Discord (only platforms you enable) | No |
+| [Messaging apps](#messaging-apps) | Telegram, WeChat, Feishu / Lark, DingTalk, WeCom, Slack, Discord (only platforms you enable) | No |
 | [Problem reports](#problem-reports) | GitHub, in your browser | Only when you click |
 | [Other](#other) | Links you open, spell-check dictionaries, the sandbox doctor | See below |
 
@@ -49,7 +51,7 @@ Pi Bot's own servers are reached only over HTTPS or WSS. STUN is a small UDP que
 ### Update checks
 
 - **Receiver:** `pibot.space` (`/updates/` for version information, `/downloads/` for the update itself).
-- **What is sent:** an ordinary request for the latest version information. The User-Agent carries only the app version, the operating system and the CPU type, for example `PiBot/0.3.0 (darwin; arm64)`. The update library normally adds a persistent random ID; Pi Bot replaces it with a fixed all-zero value, so no request can be linked to one installation. From 0.1.3, the first automatic check of each day (UTC) also carries one fixed header, `x-pibot-daily: 1`, so the server can count how many installations ran that day; the app keeps only the date of that last check, in its data folder. The server counts checks per day by version and platform (and, separately, those first-of-the-day checks), and these counts are the only thing it keeps. This is not telemetry: nothing about what you do in Pi Bot is sent, no request carries an identifier, and no extra request is made. Like any web server it sees your IP address; it does not store it.
+- **What is sent:** an ordinary request for the latest version information. The User-Agent carries only the app version, the operating system and the CPU type, for example `PiBot/0.3.1 (darwin; arm64)`. The update library normally adds a persistent random ID; Pi Bot replaces it with a fixed all-zero value, so no request can be linked to one installation. From 0.1.3, the first automatic check of each day (UTC) also carries one fixed header, `x-pibot-daily: 1`, so the server can count how many installations ran that day; the app keeps only the date of that last check, in its data folder. The server counts checks per day by version and platform (and, separately, those first-of-the-day checks), and these counts are the only thing it keeps. This is not telemetry: nothing about what you do in Pi Bot is sent, no request carries an identifier, and no extra request is made. Like any web server it sees your IP address; it does not store it.
 - **When:** about one minute after the app starts, then every four hours while it runs, and whenever you click **Check for updates**. An update is downloaded only when you click **Update**, and installed only when you restart or quit.
 - **Default:** on, in the installed app.
 - **To stop it:** there is no setting for automatic checks. They only ever read version information; if you want none at all, block `pibot.space` in your firewall and update by downloading new versions yourself.
@@ -65,6 +67,14 @@ Pi Bot's own servers are reached only over HTTPS or WSS. STUN is a small UDP que
 - **When:** only when you click **Check for new roles**, install or update a role or template from it, or open a link to a role version your saved copy of the list doesn't have yet. Opening the role picker doesn't connect.
 - **Default:** no request until you do one of these.
 - **To stop it:** don't use the role library; the built-in roles and templates work without it.
+
+### Connector library
+
+- **Receiver:** `connectors.pibot.space`.
+- **What is sent:** requests for the signed list of connector packages, and for the packages you install or update. No cookie, account or identifier is sent. Pi Bot checks the list's signature against keys built into the app, then each package's size and SHA-256 against the list, and that the network domains, keys and platforms the package declares match the list, before installing anything.
+- **When:** once when you first open the online library under **Connections**; after that when you click **Check for updates**, or install or update an app. While an app from the library is installed, Pi Bot also fetches the same list by itself at most once a day, to see whether a version was withdrawn because of a problem. The comparison happens on this computer; the server is not told what you installed. If the list can't be fetched, nothing changes and it tries again the next day.
+- **Default:** no request until you open the library, and no automatic check unless an app from it is installed.
+- **To stop it:** don't use the connector library. The daily check has no switch of its own: it ends when you remove the apps you installed from the library, or you can block `connectors.pibot.space` in a firewall; installed apps keep working. Each installed connection reaches only the domains it lists; see [MCP servers and connected apps](#mcp-servers-and-connected-apps).
 
 ### Local model for finding memories by meaning
 
@@ -83,10 +93,11 @@ The relay (`relay.pibot.space`) and `auth.pibot.space` are described under [Phon
 - **Auxiliary model:** Context compaction, handoffs, translation, persona drafts, and extracting information from web pages send the relevant content to the auxiliary model’s provider. By default this is the main model.
 - **Memory maintenance:** Extracting memories from chats, sorting shared memories and Dream send relevant excerpts or memories to the configured auxiliary model. With no auxiliary model, maintenance uses the default text model. If that provider stays busy, Pi Bot may send the same content to another configured model provider. Dream’s local-only option limits cleanup to this machine.
 - **When:** every time a Bot replies or uses a model. **Save & test** sends one short test request; **Fetch models** asks that provider (or your custom address) for its model list. Cloud platforms also contact their sign-in service, for example `oauth2.googleapis.com` for Google Vertex AI.
+- **OpenRouter “Faster”:** when you turn it on, for the two DeepSeek Flash choices on OpenRouter, requests go through OpenRouter to Fireworks or Particle AI first, which process the conversation, including what Pi Bot reads from the screen. If neither can answer, OpenRouter chooses the provider. Off by default; turn **Faster** on or off in **Settings › Models & API keys**.
 - **OpenRouter model list:** **Refresh model list** on the OpenRouter page downloads OpenRouter's public model list from `openrouter.ai`, without your key.
 - **OpenRouter video generation:** When you have an OpenRouter API key saved and open the OpenRouter settings page, Pi Bot queries `openrouter.ai/api/v1/videos/models` with your key to list available video models and prices. When you confirm a video generation request on OpenRouter, the video prompt and any selected first-frame or reference image go to OpenRouter (`openrouter.ai`) and the chosen model's upstream provider, and the finished MP4 is downloaded from OpenRouter or its signed storage URL.
 - **Default:** nothing is sent until you set up a model.
-- **To run locally:** configure only local model providers. Ollama, LM Studio and vLLM can run on your computer, where Pi Bot talks to them at `127.0.0.1`. The welcome flow looks for Ollama at `127.0.0.1:11434`, which also stays on the machine.
+- **To run locally:** configure only local model providers. Ollama, LM Studio, oMLX and vLLM can run on your computer, where Pi Bot talks to them at `127.0.0.1`. The welcome flow looks for Ollama at `127.0.0.1:11434`, which also stays on the machine.
 - **Proxy:** if you enter a proxy in Settings › Data & network › Network proxy, all provider traffic goes through it (except model servers on this computer). Pi Bot never picks up the system proxy by itself.
 
 ### Import memory distillation
@@ -117,6 +128,15 @@ Off by default. The preview names the model. For cloud models, it also shows est
 - **What is sent:** You sign in on OpenAI’s website. When you use a model, the conversation content it needs goes directly to OpenAI. Sign-in tokens are encrypted on this computer.
 - **When:** When you choose to sign in, use a signed-in model, or the app refreshes the sign-in.
 - **To stop it:** Open the relevant subscription under **Models & API keys** and choose **Disconnect**. You can disconnect each sign-in separately.
+
+### Voice models
+
+- **Receiver:** Hugging Face (`huggingface.co`) and ModelScope (`www.modelscope.cn`, mainland China), including the download servers they redirect to (`*.hf.co`, `*.huggingface.co`, `*.modelscope.cn`).
+- **What is sent:** ordinary download requests with the User-Agent `Pi Bot`; no cookie, account or identifier. Each source is first asked for up to 1 KB of a small file to see which is faster, so both can see your IP address and which model you want. The download may then use both. Every file is checked against a fixed size and SHA-256. If you saved a proxy in Pi Bot, these downloads use it; otherwise they follow the system proxy.
+- **Your voice:** it is turned into text on this computer, and spoken replies are made here too. Recordings are neither saved nor sent. The recognized text becomes an ordinary chat message, so it goes to the Bot's [model provider](#model-providers).
+- **When:** only when you click **Download**, **Resume** or a download button with a size in **Settings › Voice**. The models are about 987 MB (accurate recognition), 169 MB (live recognition), 2 MB (voice detection) and 178 MB (spoken replies).
+- **Default:** nothing is downloaded.
+- **To stop it:** cancel the download, or don't download a model. **Delete** removes a downloaded one.
 
 ## What Bots do while working
 
@@ -292,12 +312,13 @@ The Gmail plugin has two sign-in methods:
   - **Telegram:** `api.telegram.org` (long polling and Bot API).
   - **Feishu / Lark:** Feishu Open Platform (`open.feishu.cn`) or Lark (`open.larksuite.com`) persistent connection and OpenAPI.
   - **DingTalk:** DingTalk Open Platform (`api.dingtalk.com`) Stream mode and OpenAPI.
+  - **WeChat:** Tencent's WeChat bot service. The code and its status come from `ilinkai.weixin.qq.com` (WeChat may move this to another `*.weixin.qq.com` address); everything after that uses the `*.weixin.qq.com` address WeChat names when you sign in (long polling). Nothing is contacted before you click **I understand, show the code**. If the phone shows digits while you sign in, the digits you type are sent to WeChat too. Once connected, it sends the replies, questions and approvals you get in WeChat, the “typing” state, and Pi Bot's name and version. The sign-in token stays in your system keychain; conversation tokens stay in memory only.
   - **WeCom:** WeCom Smart Bot persistent connection and API (`qyapi.weixin.qq.com`).
   - **Slack:** Slack Socket Mode and Web API (`slack.com`, `wss-primary.slack.com`).
   - **Discord:** Discord Gateway and REST API (`discord.com`, `gateway.discord.gg`).
 - **What is sent:** messages (including images and files) you and authorized people send to Pi in that app, Bot replies, approval cards, and notifications you turn on. Images and files you send to a Bot are downloaded to Pi Bot's data folder on this computer. Notifications about conversations started on your computer or phone send only a short line (such as "Mia: reply finished") by default; summaries are sent only if you enable **Include a short summary**. Bot tokens and secrets stay in your system keychain and never enter logs or model prompts. Message text and attachment contents are not stored in channel routing tables or audit logs (audit records only platform, conversation, Bot, text length, attachment count and total size, pairing, access changes and approval outcomes).
 - **Proxy:** if you configure a proxy in Settings › Data & network › Network proxy, messaging app connections use it.
-- **When:** only after you review the disclosure, paste credentials, and enable that platform while this computer is running. Pi does not reply while your computer sleeps or is off.
+- **When:** only after you review the disclosure, paste credentials (for WeChat, scan a code), and enable that platform while this computer is running. Pi does not reply while your computer sleeps or is off.
 - **Default:** all off.
 - **To stop it:** toggle the platform off in Settings › Remote access › Messaging apps to disconnect immediately, or click **Remove** to delete its saved credentials, paired people and group mappings (your Pi Bot chat history stays).
 

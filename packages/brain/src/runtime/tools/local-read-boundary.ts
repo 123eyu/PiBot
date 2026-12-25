@@ -3,6 +3,7 @@ import { ExecError, sensitiveReadBoundary } from "@pibot/execution";
 import { containsPath, type Platform } from "@pibot/policy";
 import { GroupsRepo } from "@pibot/storage";
 import type { ToolRunContext } from "../../core/local-types.ts";
+import { commandAttachmentFiles } from "../../core/messenger-group.ts";
 import { runPermissionScope } from "../../core/run-permissions.ts";
 import type { LocalService } from "../../local-service.ts";
 import { resolveRunWorkplace } from "../../resources/workplaces/run-workplace.ts";
@@ -35,6 +36,7 @@ export async function createReadPathBoundary(
             context.botId,
             runPermissionScope(local, context),
           ),
+          attachmentFiles: commandAttachmentFiles(local, context),
         },
   );
   const assertCurrent = (current: AbortSignal) => {

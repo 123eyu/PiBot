@@ -6,7 +6,14 @@ import {
 } from "@pibot/client-core";
 import type { Language, TranslationKey, TranslationVars } from "@pibot/i18n";
 import { isIndefinitePause, type Routine } from "@pibot/protocol";
-import { type Peer, botPanelStyles as panelStyles, useRpc, useSettings } from "@pibot/renderer-kit";
+import {
+  goneModelText,
+  type Peer,
+  botPanelStyles as panelStyles,
+  useMissingModel,
+  useRpc,
+  useSettings,
+} from "@pibot/renderer-kit";
 import { Button, IconTile, Switch } from "@pibot/ui";
 import { useCallback } from "react";
 import { type RoutineBot, useRoutineBots } from "../editor/use-routine-bot.ts";
@@ -171,6 +178,10 @@ function RoutineRow({
   const referencesUnsupported = bot?.category === "image" && !bot.imageScheduleAvailable;
   const enablingBlocked = !bot || referencesUnsupported;
   const recent = state?.lastResult ?? state?.onceOutcome;
+  const goneModel = useMissingModel(
+    recent?.errorCode === "no_model" || recent?.errorCode === "model_not_configured",
+    [routine.botId],
+  );
   const paused = pausedUntil && new Date(pausedUntil) > new Date(asOf ?? Date.now());
   const consumed =
     routine.triggers.length === 1 &&
@@ -212,7 +223,13 @@ function RoutineRow({
         : state?.attentionCount
           ? t("routines.attention", { count: state.attentionCount })
           : recent?.errorCode
-            ? t(runFailureKey(recent.errorCode))
+            ? goneModel
+              ? goneModelText(t, {
+                  provider: goneModel.bot.modelProvider,
+                  model: goneModel.model,
+                  bot: goneModel.bot.name,
+                })
+              : t(runFailureKey(recent.errorCode))
             : undefined;
   return (
     <div className={panelStyles.cardRow}>

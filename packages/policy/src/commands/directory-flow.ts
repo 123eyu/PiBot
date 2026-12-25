@@ -27,6 +27,11 @@ export function directoryFlow(
   literal: (text: string) => string | undefined,
   budget: AnalysisBudget,
   initial = initialDirectory,
+  /**
+   * To find what a command shows: also `cd ..`, a bare `cd` (to this folder) and subshells, and
+   * every `cd` works, so that `cd sub; …; cd ..` ends where it began.
+   */
+  bareTarget?: string,
 ) {
   const contexts = new Map<number, DirectoryState>();
   const changes = new Map<number, string | undefined>();
@@ -76,14 +81,14 @@ export function directoryFlow(
       if (["cd", "pushd", "popd"].includes(words[0] ?? "")) {
         let args = words.slice(1);
         if (args[0] === "--" || args[0] === "-L") args = args.slice(1);
-        const target = args.length === 1 ? args[0] : undefined;
+        const loose = bareTarget !== undefined;
+        const target = args.length === 1 ? args[0] : loose && !args.length ? bareTarget : undefined;
         // Logical cd through .. may differ from the physical path below a symlink.
         const validated =
           words[0] !== "popd" &&
           target &&
           !target.startsWith("-") &&
-          !target.includes("~") &&
-          !target.split("/").includes("..")
+          (loose || (!target.includes("~") && !target.split("/").includes("..")))
             ? target
             : undefined;
         changes.set(node.id, validated);
@@ -96,7 +101,7 @@ export function directoryFlow(
                 unknown: !posix.isAbsolute(validated) && state.unknown,
               }
             : unknown;
-        return { success, failure: state };
+        return { success, failure: loose && validated !== undefined ? success : state };
       }
       // Eval/source can mutate this shell; wrapped builtins are not straight-line cwd proof.
       if (["eval", "source", ".", "command", "builtin"].includes(words[0] ?? ""))
@@ -123,6 +128,15 @@ export function directoryFlow(
     // Shell scopes, loops, functions and substitutions are not a straight-line proof. Preserve
     // literal absolute paths, but don't anchor relative paths at a guessed initial directory.
     const hasChange = /\b(?:cd|pushd|popd)\b/.test(node.text);
+    if (hasChange && bareTarget !== undefined) {
+      let current = state;
+      for (const child of children) {
+        const outcome = visit(child, current, depth + 1);
+        current = merge(outcome.success, outcome.failure);
+      }
+      const after = node.type === "subshell" ? state : current;
+      return { success: after, failure: after };
+    }
     const fallback = hasChange ? unknown : state;
     mark(node, fallback);
     return { success: fallback, failure: fallback };

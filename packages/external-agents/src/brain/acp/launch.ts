@@ -15,6 +15,7 @@ import {
 } from "@pibot/external-agents-contract";
 import { agentNodeVersion } from "../detect/npm-package.ts";
 import { agentModelEndpoints, withEndpoints, wslAgentModelEndpoints } from "./model-endpoints.ts";
+import { OPENCODE_PERMISSION, openCodeConfig } from "./opencode-permission.ts";
 
 type NetworkProxy = { url: string };
 
@@ -68,26 +69,12 @@ const WINDOWS_ENV = [
   "TMP",
 ];
 
-const OPENCODE_PERMISSION = JSON.stringify({
-  "*": "ask",
-  // OpenCode's own default for reads, kept: secrets files still ask (Pi Bot judges the read).
-  read: { "*": "allow", "*.env": "ask", "*.env.*": "ask", "*.env.example": "allow" },
-  glob: "allow",
-  grep: "allow",
-  list: "allow",
-  lsp: "allow",
-  todowrite: "allow",
-  task: "allow",
-  skill: "allow",
-  edit: "ask",
-  bash: "ask",
-});
-
 export function agentEnvironment(
   deps: LaunchDeps,
   extra: Record<string, string> = {},
   agentId?: ExternalAgentId,
   isolation: LaunchInput["isolation"] = "sandbox",
+  openCodeVersion?: string | null,
 ) {
   const names = deps.platform === "win32" ? WINDOWS_ENV : POSIX_ENV;
   const env: NodeJS.ProcessEnv = {};
@@ -99,12 +86,15 @@ export function agentEnvironment(
     ...env,
     ...extra,
     ...(agentId && agentId !== "custom" ? agentDescriptor(agentId).environment : {}),
-    // OpenCode 1.19.5 defaults to allowing most actions without an ACP permission request. This
-    // process-local override sends edits, commands, web fetch, web search and MCP calls to Pi
-    // Bot's policy and approvals, leaving its own reads, searches and bookkeeping allowed, without
-    // changing the person's config.
+    // OpenCode defaults to allowing most actions without an ACP permission request. This
+    // process-local override (opencode-permission.ts: 1.x and 2.x read different ones) sends edits,
+    // commands, web fetch, web search and MCP calls to Pi Bot's policy and approvals, leaving its
+    // own reads, searches and bookkeeping allowed, without changing the person's config.
     ...(agentId === "opencode" && (isolation === "sandbox" || deps.platform === "win32")
-      ? { OPENCODE_PERMISSION }
+      ? {
+          OPENCODE_PERMISSION,
+          ...openCodeConfig(openCodeVersion, deps.env.OPENCODE_CONFIG_CONTENT),
+        }
       : {}),
   };
 }
@@ -152,6 +142,11 @@ export interface LaunchInput {
   /** Detection runs `--version` with no network at all. */
   offline?: boolean;
   env?: Record<string, string>;
+  /**
+   * OpenCode: what `--version` said (null when unreadable), which decides how it is told to ask.
+   * `reported` hears of another version the started program gave.
+   */
+  openCode?: { version: string | null; reported?(version: string): void };
   /** Windows: launch an external agent installed inside a WSL2 distribution. */
   wsl?: {
     distro: string;
@@ -229,6 +224,7 @@ export async function launchAgent(
       },
       input.agent.id,
       input.isolation,
+      input.openCode?.version,
     ),
     sandbox: {
       agentKind: input.agent.id,

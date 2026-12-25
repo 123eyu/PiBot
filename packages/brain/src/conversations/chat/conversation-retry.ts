@@ -11,13 +11,13 @@ import {
   TopicsRepo,
   transaction,
 } from "@pibot/storage";
-import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
+import type { KernelRegisterRpc, RpcRequestContext } from "../../core/business-rpc.ts";
 import { resolvePersonaLanguage } from "../../core/personas/language.ts";
 import type { BrainRedactor } from "../../core/privacy.ts";
 import type { ManagedResourcesPort } from "../../runtime/workspaces/port.ts";
 import type { ChatService } from "./chat.ts";
-
 import { createConversationRetryPlan } from "./conversation-retry-plan.ts";
+import type { UserMessageDisplay } from "./user-message-display.ts";
 
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const restoreId = (request: string, checkpoint: string) => {
@@ -42,6 +42,30 @@ export function registerConversationRetry(
   const { db, redactor, peer } = deps;
   const { repo, messages, conversations, target, source, plan } = createConversationRetryPlan(deps);
   repo.recover();
+  /**
+   * Asking again for an answer counts as sending the message again only when the message was the
+   * person's own. Words from a messaging app, another Bot or a dispatch stay without an origin:
+   * a click on Regenerate must not turn them into the person's instructions.
+   */
+  const regeneratedOrigin = (
+    messageId: string,
+    context: Pick<RpcRequestContext, "source" | "phone" | "phoneDeviceId" | "origin">,
+  ): UserMessageDisplay | undefined => {
+    if (context.source === "acp") return { inputOrigin: "acp" };
+    const usage = messages.get(repo.boundary(messageId)?.origin ?? messageId)?.usage;
+    if (!usage || typeof usage !== "object" || Array.isArray(usage)) return undefined;
+    if (!("inputOrigin" in usage) || !["user", "phone"].includes(String(usage.inputOrigin)))
+      return undefined;
+    if (
+      ["forward", "dispatch", "botContact", "channel", "repairRequest", "systemEvent"].some(
+        (mark) => mark in usage,
+      )
+    )
+      return undefined;
+    if (context.phone) return { inputOrigin: "phone", phoneDeviceId: context.phoneDeviceId };
+    if (context.origin?.origin !== "desktop") return undefined;
+    return { inputOrigin: "user", ...("spoken" in usage ? { spoken: true } : {}) };
+  };
   handle("chat.retryPreview", (input) =>
     resources.retry(target(input), async (scope, signal, files) => {
       const p = await plan(input, scope, signal, files);
@@ -63,7 +87,8 @@ export function registerConversationRetry(
         { text: redactor.redact(messageVisibleText(draft)), attachments: draft.attachments ?? [] }
       : null;
   });
-  handle("chat.retryFromMessage", async (input, { signal: request }) => {
+  handle("chat.retryFromMessage", async (input, context) => {
+    const { signal: request } = context;
     source(input);
     const existing = repo.receipt(input.requestId, input, input.hash);
     if (existing) return existing;
@@ -205,6 +230,11 @@ export function registerConversationRetry(
         [],
         (draft.attachments ?? []).map((attachment) => attachment.id),
         receipt.conversationId,
+        false,
+        undefined,
+        undefined,
+        undefined,
+        regeneratedOrigin(input.messageId, context),
       );
     }
     return receipt;

@@ -9,20 +9,38 @@ export const ChannelPlatformSchema = z.enum([
   "wecom",
   "slack",
   "discord",
+  "weixin",
 ]);
 export type ChannelPlatform = z.infer<typeof ChannelPlatformSchema>;
 export const CHANNEL_PLATFORMS = ChannelPlatformSchema.options;
 
 const secret = z.string().min(1).max(4096);
 const appId = z.string().trim().min(1).max(200);
+/** Platforms that only take answers to someone who wrote first: never notices or routine results. */
+export const REPLY_ONLY_PLATFORMS: readonly ChannelPlatform[] = ["weixin"];
 /** What the person pastes from the platform's developer console; stored only in the secret store. */
-export const ChannelCredentialsSchema = z.discriminatedUnion("platform", [
+export const PastedChannelCredentialsSchema = z.discriminatedUnion("platform", [
   z.strictObject({ platform: z.literal("telegram"), token: secret }),
   z.strictObject({ platform: z.literal("feishu"), appId, appSecret: secret, lark: z.boolean() }),
   z.strictObject({ platform: z.literal("dingtalk"), clientId: appId, clientSecret: secret }),
   z.strictObject({ platform: z.literal("wecom"), botId: appId, secret }),
   z.strictObject({ platform: z.literal("slack"), botToken: secret, appToken: secret }),
   z.strictObject({ platform: z.literal("discord"), token: secret }),
+]);
+export type PastedChannelCredentials = z.infer<typeof PastedChannelCredentialsSchema>;
+/** Also what a scanned sign-in returns, which never leaves the brain and its secret store. */
+export const ChannelCredentialsSchema = z.discriminatedUnion("platform", [
+  ...PastedChannelCredentialsSchema.options,
+  z.strictObject({
+    platform: z.literal("weixin"),
+    token: secret,
+    baseUrl: z.url().max(300),
+    botId: appId,
+    /** The person who scanned: the owner, and the only one it answers. */
+    userId: appId,
+    /** Milliseconds, by the platform's clock: messages written before are never acted on. */
+    signedInAt: z.number().int().nonnegative(),
+  }),
 ]);
 export type ChannelCredentials = z.infer<typeof ChannelCredentialsSchema>;
 
@@ -54,8 +72,46 @@ export const ChannelAccountSchema = z.strictObject({
   failure: ChannelFailureSchema.nullable(),
   connectedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
+  /** Reply-only platforms: the latest reply may not have arrived; it is in Pi Bot. */
+  undelivered: z.literal(true).optional(),
 });
 export type ChannelAccount = z.infer<typeof ChannelAccountSchema>;
+
+export const WeixinSignInReasonSchema = z.enum([
+  /** No more codes in this attempt. */
+  "expired",
+  "already_bound",
+  /** Another account than the one connected here. */
+  "other_person",
+  "secrets_unavailable",
+  /** Pi Bot could not store the connection; nothing was connected. */
+  "not_saved",
+  "unavailable",
+]);
+export type WeixinSignInReason = z.infer<typeof WeixinSignInReasonSchema>;
+/** One attempt to sign in by scanning. Never carries a token or an account id. */
+export const WeixinSignInStateSchema = z.strictObject({
+  id: IdSchema,
+  step: z.enum([
+    "loading",
+    "waiting",
+    "scanned",
+    /** The phone shows digits to type here. */
+    "pin",
+    "checking",
+    "saving",
+    "connected",
+    "ended",
+  ]),
+  reason: WeixinSignInReasonSchema.nullable(),
+  /** What the code encodes; the page draws it. */
+  qr: z.string().max(2000).nullable(),
+  /** The code before this one expired. */
+  renewed: z.boolean(),
+  pinWrong: z.boolean(),
+  account: ChannelAccountSchema.nullable(),
+});
+export type WeixinSignInState = z.infer<typeof WeixinSignInStateSchema>;
 
 /** Who a message may be routed to. `null` targets in a list mean "anyone". */
 export const ChannelTargetSchema = z.discriminatedUnion("kind", [

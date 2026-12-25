@@ -16,13 +16,19 @@ const electron = createRequire(join(app, "package.json"))("electron");
 // a long TMPDIR (sandboxes, CI) would fail for that reason alone, so POSIX uses /tmp.
 const data = await mkdtemp(join(process.platform === "win32" ? tmpdir() : "/tmp", "pb-owner-"));
 let log = "";
+// What a double-clicked app has: none of the switches a benchmark or a developer's shell may set.
+const speedUps = ["FIRST_VIEW", "ASK_FIRST", "CLOSING", "STREAM", "INSTANT"];
+const env = { ...process.env, PIBOT_DATA_DIR: data, ELECTRON_ENABLE_LOGGING: "1" };
+for (const name of speedUps) delete env[`PIBOT_COMPUTER_${name}`];
+// Measured on macOS only; elsewhere they stay off until they are.
+const expected = process.platform === "darwin" ? speedUps : [];
 let failure = "owner_startup_timeout";
 let cancelled = false;
 const cancel = () => { cancelled = true; failure = "owner_cancelled"; };
 process.once("SIGINT", cancel);
 process.once("SIGTERM", cancel);
 const child = spawn(electron, [app, "--no-first-run", "--pibot-background"], {
-  env: { ...process.env, PIBOT_DATA_DIR: data, ELECTRON_ENABLE_LOGGING: "1" },
+  env,
   stdio: ["ignore", "pipe", "pipe"],
 });
 let exited = false;
@@ -63,6 +69,17 @@ const startupEvent = (rows, event) => rows.some((row) => {
     return false;
   }
 });
+/** The speed-ups the brain says it started with; undefined before it said so. */
+const startedWith = (rows) => {
+  for (const row of rows)
+    try {
+      const value = JSON.parse(row.message);
+      if (value.module === "startup" && value.event === "computer_speed_ups") return value.on;
+    } catch {
+      // Not every log line is an event.
+    }
+  return undefined;
+};
 async function waitExit(milliseconds) {
   const waiting = new AbortController();
   try {
@@ -89,6 +106,16 @@ try {
     // host_rpc_ready is emitted by the utility only after a schema-validated response;
     // a live PID or a main-side request receipt alone cannot satisfy this check.
     if (startupEvent(brain, "host_rpc_ready") && startupEvent(host, "owner_ready")) {
+      const on = startedWith(brain);
+      if (on && [...on].sort().join() !== [...expected].sort().join()) {
+        failure = `computer_speed_ups: ${on.join() || "none"}, expected ${expected.join() || "none"}`;
+        break;
+      }
+      if (!on) {
+        failure = "computer_speed_ups_not_reported";
+        await delay(250);
+        continue;
+      }
       stableAt ??= Date.now();
       if (Date.now() - stableAt >= 8000) {
         ok = true;

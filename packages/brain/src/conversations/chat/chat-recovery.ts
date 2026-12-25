@@ -1,21 +1,45 @@
 import { join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import { readSessionRecovery, resolveSessionFile } from "@pibot/agent";
 import {
   type ChatRecovery,
   CheckpointCaptureSchema,
   type KernelMethodParams,
   RpcError,
+  type Run,
   recoverableChatRun,
 } from "@pibot/protocol-base";
 import {
   BotSessionsRepo,
   BotsRepo,
+  ConversationRetriesRepo,
   ConversationsRepo,
   MessagesRepo,
   RunEventsRepo,
 } from "@pibot/storage";
 import type { GroupOrchestrationPort } from "../../core/orchestration.ts";
 import { continuationKey } from "../../runtime/continuation/continuation-keys.ts";
+
+/**
+ * Whether this run paused for an approval before its request reached the model: a fixed command
+ * or the first look at an app asks on its own (chat-run.ts). The session then holds nothing of
+ * the message, and nothing but such a step can have run. Every private message that does reach
+ * the model leaves a retry boundary first.
+ */
+export function pausedBeforeModel(
+  db: DatabaseSync,
+  run: Pick<Run, "id" | "botId" | "groupId" | "kind" | "stopReason" | "messageId">,
+): boolean {
+  return (
+    run.stopReason === "approval_paused" &&
+    run.kind === "chat" &&
+    !run.groupId &&
+    // An external agent keeps its own session and never has a boundary.
+    new BotsRepo(db).get(run.botId)?.kind !== "agent" &&
+    !new MessagesRepo(db).get(run.messageId)?.content.trim() &&
+    !new ConversationRetriesRepo(db).boundary(run.messageId)
+  );
+}
 
 /** Current state only; no history, permission, filesystem, or task mutation is performed here. */
 export async function inspectChatRecovery(
@@ -129,12 +153,30 @@ export async function inspectChatRecovery(
   const approvalPausedFirstTurn =
     run.stopReason === "approval_paused" &&
     (message.tools ?? []).every((tool) => tool.status === "pending" || tool.status === "blocked");
+  // Turns that ran as a fixed command leave no session either, so "open Notes" waiting for its
+  // answer can come after them, or be the first message, and still start from an empty session.
+  const beforeModel = pausedBeforeModel(service.deps.db, run);
+  const noModelReplies = beforeModel
+    ? [
+        message.id,
+        ...history.flatMap(({ status, messageId }) => {
+          const usage = new MessagesRepo(service.deps.db).get(messageId)?.usage;
+          const instant =
+            !!usage && typeof usage === "object" && !Array.isArray(usage) && usage.instant === true;
+          return status === "done" && instant ? [messageId] : [];
+        }),
+      ]
+    : [];
   const emptyStart =
-    (history.length === 1 || emptyHistory) &&
+    (history.length === 1 ||
+      emptyHistory ||
+      (history.length < 21 &&
+        beforeModel &&
+        history.every((prior) => noModelReplies.includes(prior.messageId)))) &&
     !message.content.trim() &&
-    (!message.tools?.length || approvalPausedFirstTurn) &&
+    (!message.tools?.length || approvalPausedFirstTurn || beforeModel) &&
     !capture.success &&
-    !new MessagesRepo(service.deps.db).hasRecoveryHistory(botId, conversationId);
+    !new MessagesRepo(service.deps.db).hasRecoveryHistory(botId, conversationId, noModelReplies);
   if (!busy && stored) {
     try {
       const inspected = await readSessionRecovery({

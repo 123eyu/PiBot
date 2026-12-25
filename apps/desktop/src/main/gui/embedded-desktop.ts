@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveLanguage } from "@pibot/i18n";
+import { resolveLanguage, toBuiltinLanguage } from "@pibot/i18n";
 import type { Logger } from "@pibot/observability";
 import { createRoutineHost, type TrayState } from "@pibot/routines/host";
 import type { Redactor } from "@pibot/secrets";
@@ -18,6 +18,8 @@ import { createComputerHost } from "../computer/computer-host.ts";
 import { createLiveIsland } from "../island/live-island.ts";
 import { createQuickAskController } from "../quick-ask/quick-ask-controller.ts";
 import { startAppUpdates } from "../updates/update-bridge.ts";
+import { createVoiceController } from "../voice/voice-controller.ts";
+import { createVoiceQuiet } from "../voice/voice-quiet.ts";
 import { installAppMenu } from "../window/app-menu.ts";
 import { readSystemLocale } from "../window/system-locale.ts";
 import { createTray, notifyBackground } from "../window/tray.ts";
@@ -50,6 +52,9 @@ export async function startEmbeddedDesktop(options: {
   let computerGuard: ReturnType<typeof createComputerGuard> | undefined;
   let island: ReturnType<typeof createLiveIsland> | undefined;
   let quickAsk: ReturnType<typeof createQuickAskController> | undefined;
+  let voice: ReturnType<typeof createVoiceController> | undefined;
+  // The proxy arrives with the brain's settings, possibly before the window (and voice) exist.
+  let voiceProxy: string | null | undefined;
   app.on("second-instance", () => openWindow?.());
   app.on("activate", () => openWindow?.());
   app.on("window-all-closed", () => {
@@ -82,6 +87,7 @@ export async function startEmbeddedDesktop(options: {
       computerGuard?.dispose();
       island?.dispose();
       quickAsk?.dispose();
+      await voice?.dispose();
     } catch {
       quitting = false;
       return false;
@@ -105,6 +111,10 @@ export async function startEmbeddedDesktop(options: {
     signal: startup.signal,
   });
   let language = resolveLanguage("system", systemLocale);
+  const quiet = createVoiceQuiet(async (signal) => {
+    if (!brain) throw new Error("brain_unavailable");
+    return brain.openCards(signal);
+  });
   if (quitting) return;
   const { window, takeSkillDrop, reloadWindow } = createWindow({
     systemLocale: process.platform === "win32" ? systemLocale : undefined,
@@ -118,7 +128,7 @@ export async function startEmbeddedDesktop(options: {
       saved.save();
     },
     onClose: () => {
-      if (!saved.state.closeToTrayHintShown && notifyBackground(language)) {
+      if (!saved.state.closeToTrayHintShown && !quiet.active() && notifyBackground(language)) {
         saved.state.closeToTrayHintShown = true;
         saved.save();
         brain?.markCloseHint();
@@ -129,6 +139,7 @@ export async function startEmbeddedDesktop(options: {
   const updates = startAppUpdates({
     window,
     logger,
+    quiet,
     dataDir,
     appImage: undefined,
     channel: originalEnv.PIBOT_UPDATE_CHANNEL === "rc" ? "rc" : "stable",
@@ -282,30 +293,38 @@ export async function startEmbeddedDesktop(options: {
     },
   });
   island = ownedIsland;
+  ownedIsland.onVoiceAction((action) => voice?.act(action));
   window.on("focus", () => ownedIsland.foreground(true));
   window.on("blur", () => ownedIsland.foreground(false));
   computerGuard = createComputerGuard({
     logger,
     outputDir,
     createWindow: (input) => ownedIsland.createGuardWindow(input),
-    createOverlay: (input) =>
-      createAgentOverlayWindow({ outputDir, logger, onAction: input.onAction }),
+    createOverlay: () => createAgentOverlayWindow({ outputDir, logger }),
     visibilityChanged: () => tray?.refresh(),
+    liveCaptureChanged: (enabled) => computer?.setLiveCapture(enabled),
   });
   computer = createComputerHost({
     logger,
+    dataDir,
     outputDir,
     blocked: computerGuard.blocked,
     officeBlocked: computerGuard.listed,
     withHiddenOverlay: (fn) =>
       computerGuard.withOverlayHidden(() => ownedIsland.withHiddenForScreenshot(fn)),
+    withOverlayHidden: (fn, points) =>
+      computerGuard.withOverlayHidden(() => ownedIsland.withHiddenAt(points, fn)),
     acted: (runId, target) => computerGuard.acted(runId, target),
     withEscapeReleased: (fn) => computerGuard.withEscapeReleased(fn),
   });
   // The Bot browsers run in this process here, so overlay frames go straight to the window.
   const frames = createWindowFramePorts(window);
   brain = startBrainHost({
-    updateProxy: updates.setProxy,
+    updateProxy: async (url) => {
+      voiceProxy = url;
+      voice?.setProxy(url);
+      await updates.setProxy(url);
+    },
     systemLocale,
     window,
     takeSkillDrop,
@@ -319,9 +338,15 @@ export async function startEmbeddedDesktop(options: {
     resourcesDir,
     routines: host,
     routineTesting: testDirectory !== undefined,
+    quiet,
+    language: () => toBuiltinLanguage(language),
     openApproval: (approvalId) => {
       openWindow?.();
       brain?.navigate({ view: "inbox", approvalId });
+    },
+    openInbox: () => {
+      openWindow?.();
+      brain?.navigate({ view: "inbox" });
     },
     focusBot: (botId, tab, target) => {
       openWindow?.();
@@ -428,6 +453,17 @@ export async function startEmbeddedDesktop(options: {
     openMainWindow: () => openWindow?.(),
     logger,
   });
+  voice = createVoiceController({
+    dataDir,
+    outputDir,
+    mainWindow: window,
+    logger,
+    onPresence: (presence) => {
+      ownedIsland.voice(presence);
+      quiet.presence(presence);
+    },
+  });
+  voice.setProxy(voiceProxy);
   if (dev && devUrl) return window.loadURL(devUrl);
   return window.loadFile(join(outputDir, "..", "renderer", "index.html"));
 }

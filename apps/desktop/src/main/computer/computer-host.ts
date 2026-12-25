@@ -22,13 +22,17 @@ import {
   RpcError,
   RpcErrorCodes,
 } from "@pibot/protocol";
-import { desktopCapturer, powerMonitor, shell, systemPreferences } from "electron";
+import { app, desktopCapturer, powerMonitor, shell, systemPreferences } from "electron";
 import { createOfficeHost } from "../host/office-host.ts";
+import { createAccessibilityNotes } from "./accessibility-notes.ts";
 import { electronDisplays, nativeImageCodec } from "./computer-host-media.ts";
 import { createMacAutomation } from "./mac-automation.ts";
 import { createMacCuaRuntime } from "./mac-cua-runtime.ts";
 import { createMacPermissionProbe } from "./mac-permission-probe.ts";
 import { resetMacComputerPermissions } from "./mac-tcc-reset.ts";
+import { createNativeInputGuardHost } from "./native-input-guard-host.ts";
+import { inputGuardModule } from "./native-input-guard-module.ts";
+import { ownAppId } from "./own-app.ts";
 import { createWindowsAppListHost } from "./win-app-list-host.ts";
 
 type Method = keyof HostComputerParams;
@@ -38,11 +42,13 @@ const SETTINGS_PANES = {
   accessibility: "Privacy_Accessibility",
   screenRecording: "Privacy_ScreenCapture",
   automation: "Privacy_Automation",
+  inputMonitoring: "Privacy_ListenEvent",
 } as const;
 const WINDOWS_SETTINGS_URIS = {
   accessibility: ["ms-settings:privacy"],
   screenRecording: ["ms-settings:privacy-graphicscaptureprogrammatic", "ms-settings:privacy"],
   automation: ["ms-settings:privacy"],
+  inputMonitoring: ["ms-settings:privacy"],
 } as const;
 
 function launchLinuxSettings(commands: readonly [string, readonly string[]][]): Promise<boolean> {
@@ -93,6 +99,8 @@ export function createComputerHost(options: {
   platform?: NodeJS.Platform;
   /** Built main output directory (used on Windows to fork the off-thread app-list worker). */
   outputDir?: string;
+  /** Pi Bot's data directory, for the note of apps to put back after a crash (macOS). */
+  dataDir?: string;
   /** User-editable blocklist. */
   blocked?(app: { id: string; name: string }): boolean;
   /** The same list without the closed-until-synced default, for the user's own Office choice. */
@@ -100,7 +108,9 @@ export function createComputerHost(options: {
   /** Temporarily hides the live-island computer-use bar while capturing a screenshot. */
   withHiddenOverlay?<T>(fn: () => Promise<T>): Promise<T>;
   /** Where a run is about to act, for the overlay on the operated window. */
-  acted?(runId: string, target: ComputerActedTarget): void;
+  acted?(runId: string, target: ComputerActedTarget): number | undefined;
+  /** Takes our own windows out of the window list while `fn` acts at `points`. */
+  withOverlayHidden?<T>(fn: () => Promise<T>, points: { x: number; y: number }[]): Promise<T>;
   /** Releases the Esc stop shortcut while the Bot's own keys are sent (see computer guard). */
   withEscapeReleased?<T>(fn: () => Promise<T>): Promise<T>;
 }) {
@@ -133,6 +143,11 @@ export function createComputerHost(options: {
   process.env.CUA_DRIVER_RS_UPDATE_CHECK = "false";
   // Same-process SDK defense only: the macOS daemon's safe environment drops this variable.
   process.env.CUA_DRIVER_DISABLE_RUN_SCRIPT = "1";
+  // An unpackaged run goes by Electron's generic id, which other apps in development share.
+  const ownId = app.isPackaged ? ownAppId(platform, process.execPath)?.toLowerCase() : undefined;
+  if (app.isPackaged && !ownId)
+    options.logger.warn(JSON.stringify({ module: "computer", event: "own_app_id_unavailable" }));
+  const isOwnApp = (target: { id: string }) => !!ownId && target.id.toLowerCase() === ownId;
   let service: ComputerService | undefined;
   let platformDriver: ComputerDriver | undefined;
   const automation =
@@ -173,6 +188,10 @@ export function createComputerHost(options: {
             platformDriver = undefined;
           },
           failed: (code, error) => options.logger.warn(ownerFailure(code, error)),
+          program: (program) =>
+            options.logger.info(
+              JSON.stringify({ module: "computer", event: "cua_program_started", ...program }),
+            ),
         })
       : undefined;
   const winAppList =
@@ -181,6 +200,33 @@ export function createComputerHost(options: {
           outputDir: options.outputDir,
           logger: options.logger,
         })
+      : undefined;
+  // Windows and Linux use the same module (hooks + SendInput, XInput2 + XTEST); Linux only in an
+  // X11 session, where computer use exists at all.
+  const inputGuardPath =
+    platform === "darwin" ||
+    platform === "win32" ||
+    (platform === "linux" && !waylandSession(process.env))
+      ? inputGuardModule(process.env)
+      : undefined;
+  const inputGuard =
+    inputGuardPath && options.outputDir
+      ? createNativeInputGuardHost({
+          outputDir: options.outputDir,
+          modulePath: inputGuardPath,
+          logger: options.logger,
+          // The overlay is a normal-level window stacked right above the operated window and as
+          // large as it. While a step borrows the foreground, the engine requires the target to
+          // be the front window and the window under each injected point to be the target's; the
+          // overlay failed both, so every borrowed click and drag on macOS was refused as
+          // point_not_on_app_window (r2 bench: all drags, 8 and 12 attempts). Concealed, it has
+          // alpha 0, which both checks skip.
+          ...(options.withOverlayHidden ? { duringBorrow: options.withOverlayHidden } : {}),
+        })
+      : undefined;
+  const accessibilityNotes =
+    platform === "darwin" && options.dataDir
+      ? createAccessibilityNotes(options.dataDir)
       : undefined;
   let reported = false;
   let polling: Promise<void> | undefined;
@@ -219,15 +265,20 @@ export function createComputerHost(options: {
       connect: macOwner?.connect,
       ...(platform === "win32" ? { windowsProgramFiles: windowsProgramFiles(process.env) } : {}),
       ...(winAppList ? { windowsAppList: winAppList } : {}),
+      ...(inputGuard ? { inputGuard } : {}),
+      ...(accessibilityNotes ? { accessibilityNotes } : {}),
       ...(platform === "linux" ? { wayland: waylandSession(process.env) } : {}),
     });
     platformDriver = driver;
     service = createComputerService({
       driver,
       codec: nativeImageCodec,
-      displays: electronDisplays,
+      displays:
+        options.withHiddenOverlay && platform === "darwin"
+          ? { ...electronDisplays, unobstructed: options.withHiddenOverlay }
+          : electronDisplays,
       screenAccess,
-      blocked: options.blocked ?? (() => true),
+      blocked: (target) => isOwnApp(target) || (options.blocked?.(target) ?? true),
       ...(options.acted ? { acted: options.acted } : {}),
       onCleanupError: () =>
         options.logger.warn(JSON.stringify({ module: "computer", event: "driver_release_failed" })),
@@ -235,7 +286,7 @@ export function createComputerHost(options: {
       // screenshot driver_error, app_not_running); both are scrubbed of window text.
       audit: (e) =>
         options.logger.info(
-          `audit ${e.method} botId=${e.botId} runId=${e.runId}${e.app ? ` app=${JSON.stringify(e.app)}` : ""}${e.target ? ` target=${JSON.stringify(e.target)}` : ""} ok=${e.ok}${e.code ? ` code=${e.code}` : ""}${e.detail ? ` detail=${JSON.stringify(e.detail)}` : ""}${e.diagnostic ? ` driver=${JSON.stringify(e.diagnostic)}` : ""} ms=${e.ms}${e.treeTiming ? ` treeMs=${JSON.stringify(e.treeTiming)}` : ""}${e.displayRead ? ` displayRead=${JSON.stringify(e.displayRead)}` : ""}${e.completed !== undefined ? ` completed=${e.completed}` : ""}`,
+          `audit ${e.method} botId=${e.botId} runId=${e.runId}${e.app ? ` app=${JSON.stringify(e.app)}` : ""}${e.target ? ` target=${JSON.stringify(e.target)}` : ""} ok=${e.ok}${e.code ? ` code=${e.code}` : ""}${e.detail ? ` detail=${JSON.stringify(e.detail)}` : ""}${e.diagnostic ? ` driver=${JSON.stringify(e.diagnostic)}` : ""} ms=${e.ms}${e.treeTiming ? ` treeMs=${JSON.stringify(e.treeTiming)}` : ""}${e.displayRead ? ` displayRead=${JSON.stringify(e.displayRead)}` : ""}${e.completed !== undefined ? ` completed=${e.completed}` : ""}${e.effect ? ` effect=${e.effect}` : ""}`,
         ),
       onInternalError: (method, error) =>
         options.logger.error(
@@ -245,6 +296,10 @@ export function createComputerHost(options: {
     return service;
   };
 
+  // A note still there means the last Pi Bot never got to put those apps back: its driver does
+  // so when it is made, which otherwise waits for the next computer task.
+  if (accessibilityNotes?.left()) get();
+
   const office = createOfficeHost({
     platform,
     driver: () => {
@@ -253,7 +308,7 @@ export function createComputerHost(options: {
       return platformDriver;
     },
     logger: options.logger,
-    blocked: options.officeBlocked ?? options.blocked,
+    blocked: (target) => isOwnApp(target) || !!(options.officeBlocked ?? options.blocked)?.(target),
   });
 
   async function status(unavailable = false): Promise<ComputerStatus> {
@@ -270,6 +325,11 @@ export function createComputerHost(options: {
         ? "permission_missing"
         : await get().driverUnavailable();
     const mac = platform === "darwin";
+    // The module's own permission answer: on macOS it is the Input Monitoring row (optional, and
+    // irrelevant without a usable module); elsewhere it shows the module loaded and may hook input.
+    // Asking does not start the listener.
+    const engineAnswer = inputGuard ? await inputGuard.inputMonitoring(false) : undefined;
+    const inputMonitoring = mac ? engineAnswer : undefined;
     const driver = get().features;
     // List the protocol's feature fields one by one instead of spreading the driver: the driver
     // also carries internal flags (secureTree), and the wire schema is strict, so a spread
@@ -301,7 +361,26 @@ export function createComputerHost(options: {
           : "not_needed",
         // Maintainers 2026-11-13: welcome and settings check System Events / Finder consent too.
         automation: automation ? await automation.status() : "not_needed",
+        inputMonitoring:
+          inputMonitoring === undefined
+            ? "not_needed"
+            : inputMonitoring
+              ? "granted"
+              : "not_determined",
       },
+      // macOS: the engine listens only with Input Monitoring and posts events only with
+      // Accessibility; without either it refuses to start and the driver keeps its own path.
+      // Windows and X11: the engine when its module answers; Wayland has no module, so always
+      // the fallback.
+      ...(mac
+        ? inputGuard
+          ? { inputPath: inputMonitoring && accessibilityOn ? "engine" : "fallback" }
+          : {}
+        : platform === "win32" || platform === "linux"
+          ? { inputPath: engineAnswer ? "engine" : "fallback" }
+          : {}),
+      // Only the macOS driver takes screenshots from it (known once the module answered above).
+      ...(mac && inputGuard?.captureSupported() ? { liveCaptureSupported: true } : {}),
       features,
     };
   }
@@ -342,6 +421,7 @@ export function createComputerHost(options: {
     // Automation is granted in the consent dialog; the pane only helps after a denial.
     if (kind === "automation" && automation && (await automation.request()) === "granted") return;
     try {
+      if (kind === "inputMonitoring") await inputGuard?.inputMonitoring(true);
       if (kind === "accessibility" && !systemPreferences.isTrustedAccessibilityClient(false))
         systemPreferences.isTrustedAccessibilityClient(true);
       if (
@@ -373,6 +453,9 @@ export function createComputerHost(options: {
     params: HostComputerParams[K],
     signal?: AbortSignal,
   ): Promise<HostComputerResults[K]> {
+    // Nothing was opened without a service, and a card must not start one.
+    if (method === "host.computer.closeLists" && !service)
+      return { closed: false } as HostComputerResults[K];
     const s = get();
     const p = params as never;
     const table: { [M in Method]: () => Promise<HostComputerResults[M]> } = {
@@ -424,10 +507,12 @@ export function createComputerHost(options: {
         await s.grants.drain(p);
         return { revoked };
       },
+      "host.computer.closeLists": () => s.closeLists(p),
       "host.computer.listApps": () => s.listApps(p),
       "host.computer.frontmostApp": () => s.frontmostApp(p),
+      // Elsewhere a window's picture can fall back to its area of the screen, overlay included.
       "host.computer.screenshot": () =>
-        options.withHiddenOverlay
+        options.withHiddenOverlay && platform !== "darwin"
           ? options.withHiddenOverlay(() => s.screenshot(p))
           : s.screenshot(p),
       "host.computer.bringToFront": () => s.bringToFront(p, signal),
@@ -456,7 +541,8 @@ export function createComputerHost(options: {
       method === "host.computer.openSystemSettings" ||
       method === "host.computer.resetPermissions" ||
       method === "host.computer.grants.set" ||
-      method === "host.computer.grants.revoke";
+      method === "host.computer.grants.revoke" ||
+      method === "host.computer.closeLists";
     try {
       return await macOwner.run(
         () => {
@@ -490,6 +576,10 @@ export function createComputerHost(options: {
     handle,
     officeApps: office.apps,
     officeOpen: office.open,
+    /** The user's live-capture switch, mirrored by the brain; off until it says otherwise. */
+    setLiveCapture(enabled: boolean) {
+      inputGuard?.setLiveCapture(enabled);
+    },
     /** The brain that registered grants is gone: nothing may act on them any more. */
     revokeAll() {
       const revoked = service?.grants.revokeAll() ?? 0;
@@ -503,6 +593,7 @@ export function createComputerHost(options: {
       if (macOwner) await macOwner.stop();
       else await service?.dispose();
       await winAppList?.dispose();
+      await inputGuard?.dispose();
       service = undefined;
     },
   };

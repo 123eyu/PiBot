@@ -11,6 +11,7 @@ import {
   isWindowsDirectRunApproval,
   isWindowsRunDisclosureFact,
   offersConversation,
+  readFolderToRemember,
   systemServiceLabel,
   yoloNotCoveredText,
 } from "@pibot/client-core";
@@ -610,6 +611,7 @@ function StandardApprovalCard({
     canRemember && approval.grantScope?.kind === "outside_command"
       ? approval.grantScope
       : undefined;
+  const readFolder = readFolderToRemember(approval);
   const scopes = [
     ...(!approval.connectorConsent &&
     !approval.searchDisclosure &&
@@ -618,14 +620,17 @@ function StandardApprovalCard({
       ? [
           {
             id: "remember",
-            text: t(
-              canPreauthorize
-                ? "approval.scope.routine"
-                : approval.grantScope?.kind === "folder" ||
-                    approval.grantScope?.kind === "workplace"
-                  ? "approval.scope.folder"
-                  : "approval.scope.future",
-            ),
+            text:
+              !canPreauthorize && readFolder
+                ? t("approval.scope.readFolder", { folder: readFolder })
+                : t(
+                    canPreauthorize
+                      ? "approval.scope.routine"
+                      : approval.grantScope?.kind === "folder" ||
+                          approval.grantScope?.kind === "workplace"
+                        ? "approval.scope.folder"
+                        : "approval.scope.future",
+                  ),
             run: () => resolve("allow", true),
           },
         ]

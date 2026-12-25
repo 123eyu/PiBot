@@ -6,6 +6,7 @@ import type {
   ResourceLoader,
 } from "@earendil-works/pi-coding-agent";
 import { untilAborted } from "../core/abort.ts";
+import { computerSpeedUp } from "../core/computer-speed.ts";
 import { AgentError, agentHttpStatus, mapAgentError } from "../core/errors.ts";
 import type { AgentErrorCode, BotSession } from "../core/types.ts";
 import { type CompactionState, finishCompaction } from "../extensions/compaction.ts";
@@ -79,6 +80,9 @@ function usageInfo(usage: AssistantMessage["usage"]) {
     },
   };
 }
+
+/** A plan's steps may start while the model still writes it. */
+const STREAM_PLANS = computerSpeedUp("STREAM");
 
 export function wrapSession(
   session: ChatSession,
@@ -277,6 +281,8 @@ export function wrapSession(
         unsubscribe = session.subscribe((event: AgentSessionEvent) => {
           if (event.type === "tool_execution_start" && !toolRetryCut)
             activeToolCalls.set(event.toolCallId, toolVersion([event.toolName, event.args]));
+          if (STREAM_PLANS && event.type === "tool_execution_end" && event.toolName === "ui_action")
+            emit({ type: "toolArguments", id: event.toolCallId, end: true });
           if (event.type === "tool_execution_end" && !toolRetryCut) {
             const key = activeToolCalls.get(event.toolCallId);
             activeToolCalls.delete(event.toolCallId);
@@ -319,6 +325,8 @@ export function wrapSession(
             additions.holding = true;
             additions.accepting = false;
           }
+          if (STREAM_PLANS && event.type === "message_start" && event.message.role === "assistant")
+            emit({ type: "toolArguments", id: "", turn: true });
           if (event.type === "message_start" && event.message.role === "assistant") {
             markup = new LeakedToolMarkupFilter();
             stateEcho = new LeakedStateEchoFilter();
@@ -385,12 +393,24 @@ export function wrapSession(
                 characters: initial === "{}" ? 0 : Array.from(initial).length,
               };
               preparingTools.set(update.contentIndex, preparing);
+              // Only the first call of a reply: a later one must not start before those ahead of it.
+              const first = !update.partial.content
+                .slice(0, update.contentIndex)
+                .some((part) => part.type === "toolCall");
+              if (STREAM_PLANS && toolCall?.name === "ui_action" && toolCall.id)
+                emit({
+                  type: "toolArguments",
+                  id: toolCall.id,
+                  start: first && preparing.characters === 0,
+                });
               if (preparing.tool)
                 emitActivity({
                   phase: "preparing_tool",
                   ...preparing,
                 });
             } else if (update.type === "toolcall_delta") {
+              if (STREAM_PLANS && toolCall?.name === "ui_action" && toolCall.id)
+                emit({ type: "toolArguments", id: toolCall.id, delta: update.delta });
               const previous = preparingTools.get(update.contentIndex);
               const preparing = {
                 tool: toolCall?.name || previous?.tool || "",

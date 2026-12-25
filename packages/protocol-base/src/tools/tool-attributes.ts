@@ -139,6 +139,8 @@ export const KERNEL_TOOL_ATTRIBUTES = {
   trash_file: { permission: "write_file" },
   // Network state is read-only; a ping is judged by its own local-network card.
   local_network: { readOnly: true },
+  // Judged by its own category: free in the person's own chat, a card after outside content.
+  device_levels: {},
   ui_action: { permission: "computer" },
   ui_tree: { permission: "computer" },
   web_fetch: { permission: "web" },

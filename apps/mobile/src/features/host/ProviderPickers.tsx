@@ -63,7 +63,7 @@ export function ProviderPickerSheet({
                           ? t("hostProviderConfigured")
                           : shared(
                               provider.auth === "custom" &&
-                                ["ollama", "lmstudio", "vllm"].includes(provider.id)
+                                ["ollama", "lmstudio", "omlx", "vllm"].includes(provider.id)
                                 ? "models.auth.local"
                                 : `models.auth.${provider.auth}`,
                             )

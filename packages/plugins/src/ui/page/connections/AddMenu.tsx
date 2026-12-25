@@ -31,10 +31,17 @@ const MARKS: Record<AddChoice, { icon: IconName; tone: Tone }> = {
 export function AddMenu({
   choose,
   disabled,
+  offered,
+  connect,
+  openTokens,
   notionInstalled,
 }: {
   choose(choice: AddChoice): void;
   disabled: boolean;
+  /** Apps that ship with Pi Bot and are not set up yet; the Apps tab lists only what is there. */
+  offered: readonly { id: string; name: string; description: string }[];
+  connect(appId: string): void;
+  openTokens(): void;
   /** The host found the Notion app, so the entry can say it is already here. */
   notionInstalled?: boolean;
 }) {
@@ -84,7 +91,7 @@ export function AddMenu({
   return (
     <div className={styles.menuRoot} ref={root}>
       <Button
-        className={styles.addButton}
+        variant="secondary"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -98,6 +105,25 @@ export function AddMenu({
         <div id={id} role="menu" className={styles.menu} aria-label={t("connections.add")}>
           {item("bringOver", t("connections.add.bringOver"))}
           <hr />
+          {offered.map((app) => (
+            <button
+              key={app.id}
+              type="button"
+              role="menuitem"
+              className={styles.menuItem}
+              onClick={() => {
+                setOpen(false);
+                connect(app.id);
+              }}
+            >
+              <IconTile icon="box" tone="blue" />
+              <span className={styles.menuText}>
+                {app.name}
+                <small>{app.description}</small>
+              </span>
+            </button>
+          ))}
+          {offered.length > 0 && <hr />}
           {item("plugin", t("connections.add.plugin"), t("connections.add.pluginHint"))}
           {/* Links download a package before opening the folder importer’s component/configuration review. */}
           {item("link", t("skills.link.title"), t("connections.add.linkHint"))}
@@ -114,6 +140,19 @@ export function AddMenu({
           )}
           {item("obsidian", t("knowledge.add.obsidian"), t("knowledge.add.obsidianHint"))}
           {item("folder", t("knowledge.add.folder"), t("knowledge.add.folderHint"))}
+          <hr />
+          <button
+            type="button"
+            role="menuitem"
+            className={styles.menuItem}
+            onClick={() => {
+              setOpen(false);
+              openTokens();
+            }}
+          >
+            <IconTile icon="key" tone="neutral" />
+            <span className={styles.menuText}>{t("connections.tokens.title")}</span>
+          </button>
         </div>
       )}
     </div>

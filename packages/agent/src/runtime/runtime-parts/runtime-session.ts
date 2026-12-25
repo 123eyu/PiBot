@@ -6,7 +6,7 @@ import { AgentError, mapAgentError } from "../../core/errors.ts";
 import type { AgentRuntime } from "../../core/types.ts";
 import { type CompactionState, claimOverflowRecovery } from "../../extensions/compaction.ts";
 import { compactBeforePrompt } from "../../extensions/compaction-preflight.ts";
-import { seedImportedHistory } from "../../extensions/imported-history.ts";
+import { appendMissingTurns, seedImportedHistory } from "../../extensions/imported-history.ts";
 import type { PromptState } from "../../extensions/prompt-context.ts";
 import { fitRequest } from "../../extensions/request-budget.ts";
 import { collapseRecentToolResults } from "../../extensions/tool-result-trim.ts";
@@ -15,12 +15,15 @@ import { NETWORK_RETRY_SETTINGS } from "../../network/network-reconnect.ts";
 import { staticResourceLoader, wrapSession } from "../../session/session.ts";
 import { SessionAdditions } from "../../session/session-additions.ts";
 import { storedSessionFile } from "../../session/session-files.ts";
+import { answerLimit } from "../answer-limit.ts";
 import { CacheDiagnostics } from "../cache-diagnostic.ts";
 import { contextBudget, responseMaxTokens, UNKNOWN_WINDOW_FOR_SUMMARY } from "../context-budget.ts";
 import { historyTokens, referenceTokens, textTokens } from "../context-estimate.ts";
+import { modelInUse, reportNormalRoute } from "../fast-route.ts";
+import { openRouterAffinity } from "../provider-affinity.ts";
 import { providerDetail } from "../provider-diagnostic.ts";
 import { RequestAccounting } from "../request-observer.ts";
-import { retryStream } from "../retry-stream.ts";
+import { retryStream, UNANSWERED_RETRIES } from "../retry-stream.ts";
 import type { RuntimeContext } from "../runtime.ts";
 import { skillsPrompt } from "../skills-prompt.ts";
 import { toolVersion } from "../tool-identity.ts";
@@ -60,8 +63,10 @@ export function createSessionOperations({
         const { pi, runtime, custom } = await buildRuntime();
         phase("model");
         opts.signal?.throwIfAborted();
+        const available =
+          opts.modelTier === "cheap" ? [] : await runtime.getAvailable(opts.model.provider);
         // A workflow's `cheap` tier runs on the auxiliary model when one is usable.
-        const model =
+        const chosen =
           opts.modelTier === "cheap"
             ? await auxiliaryModel(
                 runtime,
@@ -69,10 +74,9 @@ export function createSessionOperations({
                 "workflow",
                 opts.signal ?? AbortSignal.timeout(20_000),
               )
-            : (await runtime.getAvailable(opts.model.provider)).find(
-                (entry) => entry.id === opts.model.id,
-              );
-        if (!model) throw new AgentError("no_model");
+            : available.find((entry) => entry.id === opts.model.id);
+        if (!chosen) throw new AgentError("no_model");
+        const model = modelInUse(chosen, available, deps.fastRoute?.());
         const assertModelRecipient = (provider: string) =>
           opts.assertModelRecipient?.(
             provider,
@@ -165,6 +169,9 @@ export function createSessionOperations({
             ? {
                 memoryRecall: context?.redact(snapshot.memoryRecall) ?? snapshot.memoryRecall,
               }
+            : {}),
+          ...(snapshot.currentView
+            ? { currentView: context?.redact(snapshot.currentView) ?? snapshot.currentView }
             : {}),
           ...(snapshot.availableSecrets
             ? {
@@ -380,13 +387,20 @@ export function createSessionOperations({
             options?.signal && opts.signal
               ? AbortSignal.any([options.signal, opts.signal])
               : (options?.signal ?? opts.signal);
+          let normalRoute = false;
           return retryStream({
             model,
+            fastRoute: () => normalRoute,
             signal: requestSignal,
             accounting,
             describeFailure: (error) =>
-              opts.redactProviderDetail && providerDetail(error, opts.redactProviderDetail),
+              // A fixed code of our own is not something the provider said.
+              error instanceof AgentError || !opts.redactProviderDetail
+                ? undefined
+                : providerDetail(error, opts.redactProviderDetail),
             toolSet: extensions.loadout?.snapshot(scopedRequest),
+            answerLimit: answerLimit(model, deps.fastRoute?.() === true, () => !normalRoute),
+            callBroken: async (id) => opts.localTools?.callBroken?.(id),
             open: async (recovery) => {
               const onPayload = options?.onPayload;
               const retryRequest = recovery.hint
@@ -402,9 +416,13 @@ export function createSessionOperations({
                     ],
                   }
                 : scopedRequest;
-              const stream = await streamRequest(model, retryRequest, {
+              normalRoute = false;
+              const affinity = openRouterAffinity(model, opts.botId);
+              const requestOptions: NonNullable<typeof options> = {
                 ...options,
-                signal: requestSignal,
+                // Sent after pi's own session header, so it replaces the per-chat key.
+                ...(affinity ? { headers: { ...options?.headers, "x-session-id": affinity } } : {}),
+                signal: recovery.signal,
                 maxTokens: Math.min(
                   responseMaxTokens(providerMaxTokens, options?.maxTokens),
                   budget.outputReserve,
@@ -427,9 +445,29 @@ export function createSessionOperations({
                         }
                         return next;
                       },
+                      onProviderStreamEvent: async (data: unknown, eventModel: typeof model) => {
+                        cacheDiagnostics.event(data);
+                        await options?.onProviderStreamEvent?.(data, eventModel);
+                      },
                     }
                   : {}),
-              });
+              };
+              const stream = await streamRequest(
+                model,
+                retryRequest,
+                reportNormalRoute(
+                  requestOptions,
+                  () => {
+                    normalRoute = true;
+                    opts.requestObserver?.normalRoute?.();
+                  },
+                  recovery.unanswered > UNANSWERED_RETRIES
+                    ? "normal"
+                    : recovery.unanswered % 2 === 1
+                      ? "turned"
+                      : undefined,
+                ),
+              );
               const result = stream.result();
               if (cacheDiagnostics)
                 void result
@@ -539,6 +577,13 @@ export function createSessionOperations({
                 session.refreshContext();
               }
             }
+            // Before the retry boundary: a retry of this message then keeps them.
+            if (
+              !retryBound &&
+              opts.turnsWithoutModel &&
+              appendMissingTurns(manager, opts.turnsWithoutModel(), model)
+            )
+              session.refreshContext();
             if (opts.retryBoundary && !retryBound) {
               const entry = manager.appendCustomEntry("pibot_retry_boundary", {
                 messageId: opts.retryBoundary.messageId,

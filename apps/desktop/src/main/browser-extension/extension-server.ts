@@ -107,6 +107,10 @@ export async function startExtensionServer(options: {
             host?.hello(message.payload);
             log("connected", { browser: host?.id ?? "unknown", open: connections.size });
             options.onChange();
+          } else if (message.event === "app") {
+            // From our own native host, which looked up who started it.
+            if (typeof message.app === "string") host?.startedBy(message.app.slice(0, 200));
+            options.onChange();
           } else if (message.event === "stop") host?.stop(message.payload);
           else if (message.event === "takeover") host?.takeover(message.payload);
           else if (typeof message.id === "string") host?.response(message);
@@ -166,6 +170,12 @@ export async function startExtensionServer(options: {
       const preferred = live.length > 1 ? options.preferred?.() : undefined;
       return (preferred && live.findLast((host) => host.id === preferred)) || live.at(-1);
     },
+    /**
+     * The live extension of this very browser, whichever one Bots work in now. One that only
+     * says "chrome" may run in any Chromium browser, so it is found under no name.
+     */
+    find: (browser: string) =>
+      liveHosts().findLast(({ identity }) => identity?.exact && identity.browser === browser),
     /** A Bot acted through this browser: keep its next steps there. */
     used(host: ExtensionHost) {
       if (!host.id) return;

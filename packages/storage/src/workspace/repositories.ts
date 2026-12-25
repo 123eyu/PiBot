@@ -74,6 +74,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
 });
 /** Optional keys without a default: read back only once written. */
 const OPTIONAL_KEYS = [
+  "fastRoute",
+  "fastRouteNotice",
   "userAvatar",
   "userAvatarColor",
   "personalTodoView",
@@ -83,6 +85,12 @@ const OPTIONAL_KEYS = [
   "sandboxCommandUpgradeNoticed",
   "showInboxBadge",
   "showRunReceipts",
+  "voiceInput",
+  "voiceModel",
+  "voiceRecognition",
+  "voiceConversation",
+  "voiceSpeak",
+  "voiceNameOnly",
 ] as const;
 
 /**
@@ -267,14 +275,20 @@ export class MessagesRepo {
       .all(new Date().toISOString(), runId, planId);
     return rows.flatMap((row) => this.get(String(row.id)) ?? []);
   }
-  hasRecoveryHistory(botId: string, conversationId: string): boolean {
+  /** `except`: replies the caller knows no model had a part in. */
+  hasRecoveryHistory(
+    botId: string,
+    conversationId: string,
+    except: readonly string[] = [],
+  ): boolean {
     return !!this.db
       .prepare(`SELECT 1 FROM messages m
       WHERE m.conversation_id=? AND (m.bot_id=? OR m.bot_id IS NULL) AND m.role<>'user'
       AND (m.content<>'' OR m.run_id IS NULL OR NOT EXISTS(SELECT 1 FROM runs r WHERE r.id=m.run_id)
         OR json_extract(m.usage,'$.fileCheckpoint') IS NOT NULL
-        OR EXISTS(SELECT 1 FROM tool_calls t WHERE t.message_id=m.id)) LIMIT 1`)
-      .get(conversationId, botId);
+        OR EXISTS(SELECT 1 FROM tool_calls t WHERE t.message_id=m.id))
+      AND m.id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`)
+      .get(conversationId, botId, JSON.stringify(except));
   }
   selection(conversationId: string, ids: string[]): Message[] {
     if (!ids.length || ids.length > 50) throw new TypeError("Invalid message selection");

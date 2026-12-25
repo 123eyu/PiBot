@@ -1,14 +1,13 @@
 /*
- * Main ↔ agent-overlay window contract: the glow, the Bot's cursor and the corner pill laid over
- * a window a Bot operates. The page has no script; its sandboxed preload draws what main sends,
- * reports clicks, and says when the pointer is over the pill so only the pill takes clicks.
+ * Main → agent-overlay window contract: the glow, the Bot's cursor and its avatar laid over a
+ * window a Bot operates. The page has no script; its sandboxed preload draws what main sends.
+ * Nothing in it takes a click, so it sends nothing back: the stop is in Live Island.
  */
 import { z } from "zod";
 import { IslandAvatarSchema } from "./live-island.ts";
 
 export const AGENT_OVERLAY_STATE = "pibot-agent-overlay:state";
-export const AGENT_OVERLAY_ACTION = "pibot-agent-overlay:action";
-export const AGENT_OVERLAY_HOVER = "pibot-agent-overlay:hover";
+export const AGENT_OVERLAY_PERSON = "pibot-agent-overlay:person";
 
 const line = z.string().min(1).max(400);
 const id = z.string().min(1).max(200);
@@ -30,6 +29,8 @@ export const AgentOverlayStateSchema = z.strictObject({
       y: z.number().finite(),
       kind: z.enum(["click", "type", "scroll"]),
       seq: z.number().int().nonnegative(),
+      /** What is left of the cursor's way to this point. */
+      glideMs: z.number().int().min(0).max(1000),
     })
     .optional(),
   canResume: z.boolean(),
@@ -47,9 +48,7 @@ export const AgentOverlayStateSchema = z.strictObject({
 });
 export type AgentOverlayState = z.infer<typeof AgentOverlayStateSchema>;
 
-/** What the pill sends back; main checks the Bot against the state it last sent. */
-export const AgentOverlayActionSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.enum(["pause", "resume", "stop"]), botId: id }),
-  z.strictObject({ kind: z.literal("foreground"), requestId: id, allow: z.boolean() }),
-]);
-export const AgentOverlayHoverSchema = z.boolean();
+/** Where the person's own mouse is, from the window's top-left; null when it is elsewhere. */
+export const AgentOverlayPersonSchema = z
+  .strictObject({ x: z.number().finite(), y: z.number().finite() })
+  .nullable();

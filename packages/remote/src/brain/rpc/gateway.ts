@@ -121,6 +121,7 @@ export function phoneGateway(options: GatewayOptions) {
   let judgmentFallback = false;
   let memoryLayers = false;
   let compactionParts = false;
+  let slowActivity = false;
   let inheritedModels = false;
   let runOrigin: 0 | 1 | 2 = 0;
   let evidenceEnabled = false;
@@ -307,6 +308,7 @@ export function phoneGateway(options: GatewayOptions) {
       judgmentFallback = selfParams?.phoneFallback === 2;
       memoryLayers = selfParams?.memoryLayers === 1;
       compactionParts = selfParams?.compactionParts === 1;
+      slowActivity = selfParams?.slowActivity === 1;
       inheritedModels = selfParams?.inheritedModels === 1;
       runOrigin = selfParams?.runOrigin ?? 0;
       evidenceEnabled = selfParams?.groupEvidence === 1;
@@ -505,7 +507,13 @@ export function phoneGateway(options: GatewayOptions) {
       if (method === "chat.compaction" && !(online && compactionParts)) return;
       if (online) {
         catchUp();
-        peer.emit(method as keyof typeof Events, payload as never);
+        const { slow, ...plain } = payload as { slow?: unknown };
+        peer.emit(
+          method as keyof typeof Events,
+          (method === "chat.activity" && slow !== undefined && !slowActivity
+            ? plain
+            : payload) as never,
+        );
       } else if (method !== "chat.delta" && method !== "chat.tool" && method !== "chat.activity") {
         options.buffer.append(method, payload);
         behind = true;

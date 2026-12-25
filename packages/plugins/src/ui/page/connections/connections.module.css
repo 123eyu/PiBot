@@ -144,6 +144,9 @@
   background: var(--card);
   box-shadow: var(--shadow-soft);
 }
+.rows[data-attention] {
+  outline: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+}
 .rows:empty {
   display: none;
 }
@@ -464,6 +467,9 @@
   top: calc(100% + 6px);
   z-index: 10;
   width: 300px;
+  /* The list grows with the apps that ship with Pi Bot; a short window scrolls it. */
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
   background: var(--card);
   border: 1px solid var(--b1);
   border-radius: 14px;

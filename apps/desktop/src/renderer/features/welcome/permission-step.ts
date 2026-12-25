@@ -20,7 +20,7 @@ export function canSkipPermissionStep(data: ComputerPermissions, platform: strin
     data.available &&
     !data.unavailableReason &&
     data.items
-      .filter((item) => item.kind !== "automation")
+      .filter((item) => item.kind !== "automation" && item.kind !== "input")
       .every((item) => item.status === "granted" || item.status === "not_required")
   );
 }

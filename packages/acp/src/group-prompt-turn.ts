@@ -106,6 +106,7 @@ export async function runGroupPromptTurn(context: PromptTurnContext): Promise<Pr
   state.busy = true;
   state.activeAbort = controller;
   const off = runtime.onEvent(output.receive);
+  const offComputer = runtime.onComputerState?.(output.computer) ?? (() => {});
   try {
     signal.throwIfAborted();
     if (runtime.group) {
@@ -265,6 +266,7 @@ export async function runGroupPromptTurn(context: PromptTurnContext): Promise<Pr
     questions.dispose();
     controller.abort();
     off();
+    offComputer();
     output.dispose();
     try {
       await output.drain();

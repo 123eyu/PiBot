@@ -23,6 +23,7 @@ const PANES = {
   accessibility: "Accessibility",
   screenRecording: "ScreenCapture",
   automation: "Automation",
+  inputMonitoring: "ListenEvent",
 } as const;
 
 export function createRunnerComputerHost(options: {
@@ -54,6 +55,7 @@ export function createRunnerComputerHost(options: {
       platform === "darwin" ? "unknown" : platform === "win32" ? "not_needed" : "unknown",
     screenRecording: platform === "darwin" ? "unknown" : "not_needed",
     automation: platform === "darwin" ? "ask_per_app" : "not_needed",
+    inputMonitoring: "not_needed",
   };
   const pending = new Set<Promise<unknown>>();
   const permissions = async (): Promise<Permissions> => {
@@ -64,6 +66,7 @@ export function createRunnerComputerHost(options: {
         accessibility: value.accessibility ? "granted" : "denied",
         screenRecording: value.screenRecording ? "granted" : "denied",
         automation: "ask_per_app",
+        inputMonitoring: "not_needed",
       };
       if (
         (current.accessibility === "granted" && next.accessibility !== "granted") ||
@@ -72,7 +75,12 @@ export function createRunnerComputerHost(options: {
         service?.grants.revokeAll();
       current = next;
     } catch {
-      current = { accessibility: "unknown", screenRecording: "unknown", automation: "ask_per_app" };
+      current = {
+        accessibility: "unknown",
+        screenRecording: "unknown",
+        automation: "ask_per_app",
+        inputMonitoring: "not_needed",
+      };
     }
     return current;
   };
@@ -184,6 +192,9 @@ export function createRunnerComputerHost(options: {
         errorCode: "unsupported_platform",
       } as HostComputerResults[K];
     }
+    // Nothing was opened without a service, and a card must not start one.
+    if (method === "host.computer.closeLists" && !service)
+      return { closed: false } as HostComputerResults[K];
     const s = await get();
     signal.throwIfAborted();
     if (closed || revoking) throw new ComputerError("cancelled", "computer_closed");
@@ -197,6 +208,10 @@ export function createRunnerComputerHost(options: {
       await s.grants.drain(p);
       return { revoked } as HostComputerResults[K];
     }
+    if (method === "host.computer.closeLists")
+      return (await s.closeLists(
+        params as HostComputerParams["host.computer.closeLists"],
+      )) as HostComputerResults[K];
     if (method === "host.computer.installedApps")
       return (await s.installedApps(
         params as HostComputerParams["host.computer.installedApps"],

@@ -80,6 +80,12 @@ export function capabilityPrompt(language: "zh" | "en", facts: CapabilityFacts):
         ? capabilitiesPrompts.toolDiscover.zh
         : capabilitiesPrompts.toolDiscover.en
       : "",
+    // Only a Bot that may operate the computer: any other would be told to load tools it lacks.
+    available.has("tool_discover") && deferred.has("ui_tree")
+      ? zh
+        ? capabilitiesPrompts.toolDiscoverApps.zh
+        : capabilitiesPrompts.toolDiscoverApps.en
+      : "",
     describe(
       ["list_dir", "find_files"],
       zh ? "列目录/找文件" : "List/find",

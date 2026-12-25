@@ -20,7 +20,12 @@ export {
   systemServiceLabel,
 } from "./approvals/facts.ts";
 export { groupTimeline, readGroupApprovals } from "./approvals/group-timeline.ts";
-export { approvalRememberHint, approvalText, routinePreauthScopeText } from "./approvals/text.ts";
+export {
+  approvalRememberHint,
+  approvalText,
+  readFolderToRemember,
+  routinePreauthScopeText,
+} from "./approvals/text.ts";
 export { topicGrantLabel } from "./approvals/topic-grant-label.ts";
 export { collapseRepeats, type RepeatGroup } from "./audit/collapse.ts";
 export * from "./audit/facts.ts";
@@ -154,6 +159,7 @@ export {
   isQuietStep,
   type RunActivityText,
   runActivityText,
+  SLOW_TEXT,
   type ToolPaths,
   toolDenialReason,
   toolDisplayName,

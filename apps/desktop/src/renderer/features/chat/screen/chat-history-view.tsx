@@ -149,6 +149,13 @@ export function renderChatHistory(screen: ChatScreenModel) {
     memoryNotices,
   } = screen;
   const turns = turnPositions(state.messages);
+  const instantRuns = new Set(
+    state.messages.flatMap(({ usage, runId }) =>
+      runId && usage && typeof usage === "object" && !Array.isArray(usage) && usage.instant === true
+        ? [runId]
+        : [],
+    ),
+  );
   const lastMessage = state.messages.at(-1);
   const lastFailedRetry =
     !busy &&
@@ -296,6 +303,7 @@ export function renderChatHistory(screen: ChatScreenModel) {
                       : undefined
                   }
                   turn={turns.get(message.id)}
+                  instant={!!message.runId && instantRuns.has(message.runId)}
                   name={name}
                   queued={queued}
                   generatingLabel={

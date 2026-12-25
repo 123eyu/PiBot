@@ -209,7 +209,34 @@ export function createAcpRuntime(options: {
     async abort(runId, signal) {
       await options.rpc.call("chat.abort", { runId }, { signal: bounded(signal) });
     },
+    onComputerState(listener) {
+      return options.rpc.on("computer.state", listener);
+    },
+    async resolveForeground(input, signal) {
+      await options.rpc.call(
+        "computer.foreground.resolve",
+        { requestId: input.requestId, allow: input.allow },
+        { signal: bounded(signal) },
+      );
+    },
     async resolveApproval(input, signal) {
+      if (input.computer) {
+        await options.rpc.call(
+          "computer.grant.resolve",
+          input.decision === "allow"
+            ? {
+                approvalId: input.id,
+                decision: "allow",
+                apps: input.computer.apps,
+                duration: "task",
+                foregroundAsk: true,
+                allowCoordinates: input.computer.allowCoordinates,
+              }
+            : { approvalId: input.id, decision: "deny" },
+          { signal: bounded(signal) },
+        );
+        return;
+      }
       await options.rpc.call(
         "approvals.resolve",
         {

@@ -4,6 +4,7 @@ import {
   looksLikeKeyFile,
   OUTSIDE_READ_NETWORK_REASON,
   OUTSIDE_SHARE_REASON,
+  PERSONAL_FILE_READ_CONFIRM,
   type PolicyResult,
   PUBLISH_COMMAND_REASON,
 } from "@pibot/policy";
@@ -55,8 +56,8 @@ const deletes = (result: PolicyResult) =>
   );
 
 /** win32 separators cover both forms, so one test serves every platform's paths. */
-const keyFiles = (paths: readonly string[]) =>
-  paths.filter((path) => looksLikeKeyFile(path, "win32"));
+const keyFiles = (paths: readonly string[], keynote: readonly string[] = []) =>
+  paths.filter((path) => looksLikeKeyFile(path, "win32") && !keynote.includes(path));
 
 function sending(result: PolicyResult, redactor: Redactor): FileSummary | undefined {
   const files = names(result.analysis?.reads ?? [], redactor);
@@ -123,9 +124,27 @@ function sharingEarlier(result: PolicyResult, redactor: Redactor): FileSummary |
   };
 }
 
+function readingPersonal(result: PolicyResult, redactor: Redactor): FileSummary | undefined {
+  if (result.grantScope?.kind !== "folder") return undefined;
+  const folder = redactor.redact(result.grantScope.path).slice(0, 300);
+  if (result.shownFolders)
+    return {
+      target: { zh: `在 ${folder} 里运行命令`, en: `Run a command in ${folder}` },
+      exposure: { zh: `命令能看到的文件夹：${folder}`, en: `Folder it can see: ${folder}` },
+      concerns: ["files", "privacy"],
+    };
+  const files = names(result.outsideReads ?? [], redactor);
+  if (!files) return undefined;
+  return {
+    target: { zh: `读取 ${files.zh}`, en: `Read ${files.en}` },
+    exposure: { zh: `所在文件夹：${folder}`, en: `In folder: ${folder}` },
+    concerns: ["files", "privacy"],
+  };
+}
+
 function readingKeys(result: PolicyResult, redactor: Redactor): FileSummary | undefined {
   const reads = result.outsideReads ?? (result.path ? [result.path.path] : []);
-  const files = names(keyFiles(reads), redactor);
+  const files = names(keyFiles(reads, result.keynoteFiles), redactor);
   if (!files) return undefined;
   return {
     target: { zh: `读取 ${files.zh}`, en: `Read ${files.en}` },
@@ -173,13 +192,15 @@ export function describeFileSummary(
       ? sending(result, redactor)
       : result.reason === OUTSIDE_READ_NETWORK_REASON
         ? readingOnline(result, redactor)
-        : result.reason === OUTSIDE_SHARE_REASON
-          ? sharingEarlier(result, redactor)
-          : result.outsideWrites?.length && !result.outsideWritesRemembered
-            ? writingOutside(result, redactor)
-            : category === "read_file" || category === "run_command"
-              ? readingKeys(result, redactor)
-              : undefined;
+        : result.reason === PERSONAL_FILE_READ_CONFIRM
+          ? readingPersonal(result, redactor)
+          : result.reason === OUTSIDE_SHARE_REASON
+            ? sharingEarlier(result, redactor)
+            : result.outsideWrites?.length && !result.outsideWritesRemembered
+              ? writingOutside(result, redactor)
+              : category === "read_file" || category === "run_command"
+                ? readingKeys(result, redactor)
+                : undefined;
   return (
     found && {
       ...found,

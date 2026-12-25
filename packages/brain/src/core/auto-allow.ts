@@ -8,6 +8,7 @@ import {
   OUTSIDE_FILE_READ_REASON,
   OUTSIDE_LOOK_REASON,
   OUTSIDE_READ_OFFLINE_REASON,
+  PERSONAL_FILE_READ_CONFIRM,
   type PolicyResult,
   PROJECT_TRUST_REASON,
   SANDBOX_CONTAINED_REASON,
@@ -140,6 +141,8 @@ export function allowFolderForRun(
     ];
     return;
   }
+  // Without "always allow this folder", the next file in a personal folder is a new question.
+  if (result.reason === PERSONAL_FILE_READ_CONFIRM) return;
   // Only outside the workplace: inside it, "ask" is the user's own level and stays per call.
   if (!result.canRemember || scope?.kind !== "folder" || result.path?.root) return;
   if (category !== "read_file" && category !== "list_dir") return;

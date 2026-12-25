@@ -43,6 +43,8 @@ type Menu = Draft & {
   attachmentId?: string;
   /** For a Bot reply: the user message that started its run, the one a retry starts from. */
   retryFrom?: Message;
+  /** The turn ran as a fixed command: it has no model session to start again from. */
+  instant?: boolean;
   /** Text the user had selected inside this message when the menu opened; Copy copies only it. */
   selected?: string;
 };
@@ -102,7 +104,7 @@ function ReplyProvider({ children }: { children: ReactNode }) {
           menu={menu}
           close={() => setMenu((current) => (current === menu ? undefined : current))}
           retry={
-            retryBot && retrySource(menu) && !retrySource(menu)?.routineTrigger
+            !menu.instant && retryBot && retrySource(menu) && !retrySource(menu)?.routineTrigger
               ? () => {
                   setRetry(retrySource(menu));
                   setMenu(undefined);
@@ -323,6 +325,7 @@ export function useMessageReplyMenu(
   name: string,
   preview: boolean,
   retryFrom?: Message,
+  instant?: boolean,
 ) {
   const reply = useMessageReply();
   const actions = useMessageActions();
@@ -356,6 +359,7 @@ export function useMessageReplyMenu(
       ...(selected ? { selected } : {}),
       ...(attachmentId ? { attachmentId } : {}),
       ...(retryFrom ? { retryFrom } : {}),
+      ...(instant ? { instant } : {}),
     });
   };
   return {
@@ -474,7 +478,19 @@ function QuoteLink({ conversationId, quote }: { conversationId: string; quote: M
   );
 }
 
-export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom?: Message }) {
+/** Sending it again must not make a messaging app's or another Bot's words the person's own. */
+function typedByPerson({ usage }: Message) {
+  const origin = usage && typeof usage === "object" && !Array.isArray(usage) && usage.inputOrigin;
+  return origin === "user" || origin === "phone";
+}
+
+export function MessageToolbar({
+  message,
+  name,
+  retryFrom,
+  instant,
+  sendAgain,
+}: Draft & Pick<Menu, "retryFrom" | "instant"> & { sendAgain?: () => void }) {
   const t = useT();
   const { language } = useSettings();
   const { peer } = useRpc();
@@ -509,6 +525,7 @@ export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom
   const canFork =
     reply.fork.enabled &&
     source?.status === "done" &&
+    (!instant || (!!sendAgain && typedByPerson(source))) &&
     !source.routineTrigger &&
     (fork === "edit" || (message.status === "done" && !messageForward(source)));
   const working = reply.fork.state?.status === "working";
@@ -574,9 +591,17 @@ export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom
             variant="ghost"
             className={styles.forkButton}
             disabled={working || reply.fork.state?.status === "uncertain"}
-            title={t(fork === "edit" ? "messages.editForkHint" : "messages.regenerateForkHint")}
+            title={t(
+              instant
+                ? "messages.sendAgainHint"
+                : fork === "edit"
+                  ? "messages.editForkHint"
+                  : "messages.regenerateForkHint",
+            )}
             aria-label={t(fork === "edit" ? "messages.editFork" : "messages.regenerateFork")}
-            onClick={() => void reply.fork.start(message.id, source, fork)}
+            onClick={() =>
+              instant ? sendAgain?.() : void reply.fork.start(message.id, source, fork)
+            }
           >
             <Icon name={fork === "edit" ? "edit" : "refresh"} size={14} />
             <span>{t(fork === "edit" ? "messages.editFork" : "messages.regenerateFork")}</span>
@@ -599,6 +624,7 @@ export function MessageToolbar({ message, name, retryFrom }: Draft & { retryFrom
               x: bounds.left,
               y: bounds.bottom,
               retryFrom,
+              instant,
               selected: selectedWithin(row),
             });
           }}

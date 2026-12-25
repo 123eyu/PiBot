@@ -33,7 +33,10 @@ export function policyExtension(
         return { block: true, reason };
       }
       const signal = ctx.signal ? AbortSignal.any([ctx.signal, ports.signal]) : ports.signal;
-      let reason = "Tool approval failed / 无法完成工具审批";
+      // Said so the model stops: after this text alone it worked around a computer-tool failure
+      // by listing and searching the home folder for what the UI task named.
+      let reason =
+        "Tool approval failed, so nothing ran. Do not work around it with other tools; tell the user this step could not be approved. / 无法完成工具审批，这一步没有执行。不要换别的工具绕过，告诉用户这一步没能通过审批。";
       let failed = false;
       try {
         signal.throwIfAborted();

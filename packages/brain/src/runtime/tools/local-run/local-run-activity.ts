@@ -255,7 +255,7 @@ export function activityStep(this: LocalRunOperations, event: LocalToolActivity)
       this.blocked(state.call, "工具未获授权 / Tool was not authorized");
       return;
     }
-    if (!state.prepared) {
+    if (!state.prepared && !state.replyBroken) {
       const failure = state.inputFailure ?? notLoadedFailure(this, state.call.tool);
       if (failure) {
         this.failInput(state, failure);

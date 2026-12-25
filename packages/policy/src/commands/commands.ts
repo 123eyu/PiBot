@@ -15,6 +15,16 @@ import { collectInvocations, type ScriptContext } from "./invocations.ts";
 import { isOutputTarget } from "./output-targets.ts";
 import type { ScriptInputs } from "./scripts.ts";
 import { changesShellEnvironment, substituteShell } from "./shell-substitution.ts";
+import {
+  codePaths,
+  type KnownNames,
+  listsHere,
+  namesOnly,
+  noteNames,
+  rootIsText,
+  shownWord,
+  worksIn,
+} from "./shown-words.ts";
 
 /**
  * An unquoted web address with a query (`https://site/?q=1`). The shell may match `?` against file
@@ -111,8 +121,19 @@ function collect(
   top = false,
   /** Script texts (judged only for the outermost simple invocation) and cwd entries. */
   scriptInput?: Omit<ScriptContext, "atCwd">,
+  /** Set to find the folders the command shows, not to judge it. */
+  known?: KnownNames,
 ) {
-  const flow = directoryFlow(root, literal, budget, initial);
+  if (known) noteNames(root, known);
+  const flow = known
+    ? directoryFlow(
+        root,
+        (text) => shownWord(text, known)?.value,
+        budget,
+        initial,
+        known.get("HOME") ?? "",
+      )
+    : directoryFlow(root, literal, budget, initial);
   const project = (paths: string[], state: DirectoryState) =>
     paths.flatMap((path) =>
       path.startsWith("/") || path.startsWith("~")
@@ -121,6 +142,7 @@ function collect(
     );
   const word = (token: Node): string | undefined => {
     if (token.type === "process_substitution") return undefined;
+    if (known) return shownWord(token.text, known)?.value;
     const value = literal(token.text);
     if (home && value?.startsWith("~")) {
       if (token.text.startsWith("~")) {
@@ -164,7 +186,9 @@ function collect(
       const state = flow.contexts.get(node.id) ?? initial;
       if (flow.changes.has(node.id)) {
         const target = flow.changes.get(node.id);
-        if (target) for (const path of project([target], state)) addDirectoryChange(result, path);
+        // Entering a folder shows nothing yet; what runs there does (`startedIn` below).
+        if (target && !known)
+          for (const path of project([target], state)) addDirectoryChange(result, path);
         if (!target) uncertain(result, "unsupported_directory_change");
       } else {
         if (words.some((word) => word === undefined)) uncertain(result, "dynamic_argument");
@@ -215,6 +239,28 @@ function collect(
           }
         }
         const reads = result.reads.splice(readStart);
+        if (known) {
+          if (namesOnly(words[0])) reads.length = 0;
+          if (rootIsText(words[0]))
+            reads.splice(0, reads.length, ...reads.filter((p) => p !== "/"));
+          if (words[0] === "eval") innerCommands.push(words.slice(1).join(" "));
+          const given = node.parent?.type === "redirected_statement" ? node.parent : undefined;
+          const text = given?.namedChildren
+            .filter((child) => child.type === "heredoc_redirect")
+            .map((child) => child.text);
+          reads.push(...codePaths(words[0], [...words.slice(1), ...(text ?? [])]));
+          for (const token of tokens) {
+            const shown = shownWord(token.text, known);
+            if (shown?.glob) reads.push(shown.value);
+          }
+          const ran = result.commands.slice(commandStart);
+          if (!reads.length && ran.some((item) => listsHere(item.program, item.args)))
+            reads.push(".");
+          result.startedIn ??= [];
+          if (worksIn(words[0])) result.startedIn.push(...project(reads.splice(0), state));
+          if (!namesOnly(words[0]))
+            result.startedIn.push(...state.paths.filter((path) => path !== "."));
+        }
         const writes = result.writes.splice(writeStart);
         result.reads.push(...project(reads, state));
         result.writes.push(...project(writes, state));
@@ -234,6 +280,12 @@ function collect(
         }
       }
     }
+    if (known && node.type === "for_statement")
+      for (const value of node.childrenForFieldName("value")) {
+        const shown = value && shownWord(value.text, known);
+        if (shown && (shown.glob || shown.value.startsWith("/")))
+          result.reads.push(...project([shown.value], flow.contexts.get(node.id) ?? initial));
+      }
     if (node.type === "negated_command") result.negated = true;
     // Here-strings and here-documents also replace a command's stdin.
     if (node.type === "herestring_redirect" || node.type === "heredoc_redirect")
@@ -308,6 +360,9 @@ export async function createCommandAnalyzer(options: PolicyOptions) {
         return result;
       }
       const budget = createAnalysisBudget(result);
+      const known: KnownNames | undefined = inputs?.names
+        ? new Map(Object.entries(inputs.names))
+        : undefined;
       const simple = !/[;&|<>`$()\n\\]/u.test(command.replace(/'[^']*'|"[^"$`\\]*"/gu, ""));
       // C1: a script's assignments come from its own parse tree, never from text lines. A text
       // that does not parse cleanly keeps its expansions, which the analyser treats as dynamic.
@@ -435,6 +490,7 @@ export async function createCommandAnalyzer(options: PolicyOptions) {
             // Only a command that is nothing but one simple invocation may be judged by a script's
             // text: a `cd`, a redirect or a second command could change which file actually runs.
             { ...inputs, allowScripts: depth === 0 && simple, substitute },
+            known,
           );
         } finally {
           tree.delete();

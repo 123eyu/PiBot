@@ -124,6 +124,7 @@ export class Notices {
     private readonly connection: (accountId: string) => ChannelConnection | undefined,
     private readonly outbound: OutboundQueue,
     private readonly targets: () => ChannelConversationRecord[],
+    private readonly takesNotices: (accountId: string) => boolean,
     private readonly fromChannel: (runId: string) => boolean,
     private readonly opened: () => string | undefined,
     private readonly language: () => "zh" | "en",
@@ -268,7 +269,7 @@ export class Notices {
     // 1. Explicit Routine IM Delivery: post result directly to configured IM chat under Bot identity.
     const imDelivery = routine?.imDelivery;
     let deliveredAccountChat: string | undefined;
-    if (imDelivery) {
+    if (imDelivery && this.takesNotices(imDelivery.accountId)) {
       const conn = this.connection(imDelivery.accountId);
       const account = this.repos.accounts.get(imDelivery.accountId);
       // Results go only to a confirmed IM group or the owner's own private chat, never to a

@@ -8,11 +8,13 @@ import { compactBeforePrompt } from "../../extensions/compaction-preflight.ts";
 import { staticResourceLoader } from "../../session/session.ts";
 import { storedSessionFile } from "../../session/session-files.ts";
 import { historyTokens } from "../context-estimate.ts";
+import { modelInUse } from "../fast-route.ts";
 import { piSdkLoaded } from "../pi-sdk.ts";
 import { RequestAccounting } from "../request-observer.ts";
 import type { RuntimeContext } from "../runtime.ts";
 import { sessionPaths } from "./runtime-shared.ts";
 export function createCompactionOperations({
+  deps,
   dataDir,
   checkpointCache,
   injectKey,
@@ -99,10 +101,10 @@ export function createCompactionOperations({
     async compactHistory(request) {
       const { pi, runtime } = await buildRuntime();
       request.signal.throwIfAborted();
-      const model = (await runtime.getAvailable(request.model.provider)).find(
-        (entry) => entry.id === request.model.id,
-      );
-      if (!model) throw new AgentError("no_model");
+      const models = await runtime.getAvailable(request.model.provider);
+      const chosen = models.find((entry) => entry.id === request.model.id);
+      if (!chosen) throw new AgentError("no_model");
+      const model = modelInUse(chosen, models, deps.fastRoute?.());
       await injectKey(runtime, model.provider);
       const homeDir = join(dataDir, "bots", request.botId, "home");
       const sessionDir = join(dataDir, "bots", request.botId, "sessions");

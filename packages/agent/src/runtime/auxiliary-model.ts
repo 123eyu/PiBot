@@ -1,6 +1,7 @@
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { AgentError, mapAgentError } from "../core/errors.ts";
 import type { AgentRuntimeDeps, AuxiliaryPurpose } from "../core/types.ts";
+import { modelInUse } from "./fast-route.ts";
 
 type TextModel = Awaited<ReturnType<ModelRuntime["getAvailable"]>>[number];
 type ModelRef = Pick<TextModel, "provider" | "id">;
@@ -8,7 +9,7 @@ const FALLBACK_CODES = ["no_model", "auth_failed", "context_too_large"];
 
 /** Selection never retries a generated response: fallback is decided before dispatch. */
 export function createAuxiliaryModelSelector(
-  deps: Pick<AgentRuntimeDeps, "auxiliaryModel" | "auxiliaryModelFallback">,
+  deps: Pick<AgentRuntimeDeps, "auxiliaryModel" | "auxiliaryModelFallback" | "fastRoute">,
   injectKey: (runtime: ModelRuntime, provider: string) => Promise<void>,
 ) {
   async function configured(
@@ -17,11 +18,11 @@ export function createAuxiliaryModelSelector(
     signal: AbortSignal,
     fits: (model: TextModel) => boolean,
   ) {
-    const model = (await runtime.getAvailable(auxiliary.provider, { signal })).find(
-      (entry) => entry.id === auxiliary.id,
-    );
+    const models = await runtime.getAvailable(auxiliary.provider, { signal });
+    const chosen = models.find((entry) => entry.id === auxiliary.id);
     signal.throwIfAborted();
-    if (!model) throw new AgentError("no_model");
+    if (!chosen) throw new AgentError("no_model");
+    const model = modelInUse(chosen, models, deps.fastRoute?.());
     if (!fits(model)) throw new AgentError("context_too_large");
     await injectKey(runtime, model.provider);
     signal.throwIfAborted();
@@ -49,11 +50,11 @@ export function createAuxiliaryModelSelector(
         deps.auxiliaryModelFallback?.(purpose, code);
       }
     }
-    const model = (await runtime.getAvailable(primary.provider, { signal })).find(
-      (entry) => entry.id === primary.id,
-    );
+    const models = await runtime.getAvailable(primary.provider, { signal });
+    const chosen = models.find((entry) => entry.id === primary.id);
     signal.throwIfAborted();
-    if (!model) throw new AgentError("no_model");
+    if (!chosen) throw new AgentError("no_model");
+    const model = modelInUse(chosen, models, deps.fastRoute?.());
     await injectKey(runtime, model.provider);
     signal.throwIfAborted();
     return model;

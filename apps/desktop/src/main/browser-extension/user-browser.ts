@@ -130,11 +130,14 @@ export async function createUserBrowser(options: {
   const versions = await extensionVersions(options.dataDir, options.logger);
   // A start attempt found no extension; with an old version on record that means "allow it".
   let startFailed = false;
+  // Browsers whose extension connected since Pi Bot started, where it is certain which one it was.
+  const connectedFrom = new Set<string>();
   let server: Awaited<ReturnType<typeof startExtensionServer>> | undefined;
   server = await startExtensionServer({
     dataDir: options.dataDir,
     logger: options.logger,
     onChange: () => {
+      for (const id of [...BROWSERS, "ego"]) if (server?.find(id)) connectedFrom.add(id);
       const browser = server?.host?.browser as (typeof BROWSERS)[number] | undefined;
       const version = server?.host?.version;
       if (browser && version) versions.remember(browser, version);
@@ -185,28 +188,54 @@ export async function createUserBrowser(options: {
   // One start attempt at a time, and after a browser that was started never connected (the
   // extension was removed, the browser is broken) page actions go straight to the Bot browser for
   // a while instead of each waiting out the 15 s.
-  let starting: Promise<boolean> | undefined;
-  let failedAt = 0;
-  const ensureConnected = (signal?: AbortSignal): Promise<boolean> => {
-    if (server?.host) return Promise.resolve(true);
-    if (Date.now() - failedAt < 5 * 60_000) return Promise.resolve(false);
-    starting ??= startBrowser(signal)
+  // Kept apart for each browser asked for, so one that fails does not hold up another.
+  type Wanted = Parameters<NonNullable<UserBrowser["ensureConnected"]>>[1];
+  const starting = new Map<Wanted, Promise<boolean>>();
+  const failedAt = new Map<Wanted, number>();
+  const ensureConnected = (signal?: AbortSignal, wanted?: Wanted): Promise<boolean> => {
+    if (wanted ? server?.find(wanted) : server?.host) return Promise.resolve(true);
+    if (Date.now() - (failedAt.get(wanted) ?? 0) < 5 * 60_000) return Promise.resolve(false);
+    const running = starting.get(wanted);
+    if (running) return running;
+    const start = (wanted ? startWanted(wanted, signal) : startBrowser(signal))
       .then(
         (ok) => {
-          if (!ok) failedAt = Date.now();
-          startFailed = !ok;
+          if (!ok) failedAt.set(wanted, Date.now());
+          if (!wanted) startFailed = !ok;
           return ok;
         },
         () => {
-          failedAt = Date.now();
-          startFailed = true;
+          failedAt.set(wanted, Date.now());
+          if (!wanted) startFailed = true;
           return false;
         },
       )
       .finally(() => {
-        starting = undefined;
+        starting.delete(wanted);
       });
-    return starting;
+    starting.set(wanted, start);
+    return start;
+  };
+  const connects = async (there: () => boolean, signal?: AbortSignal, withinMs = 15_000) => {
+    const deadline = Date.now() + withinMs;
+    while (Date.now() < deadline) {
+      if (there()) return true;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      signal?.throwIfAborted();
+    }
+    return there();
+  };
+  /**
+   * This browser and no other. It is started only when its extension has connected before. The
+   * list on disk cannot tell Chromium browsers apart (all say "chrome"): then there is just a
+   * short wait for one that is reconnecting, since the address opens the browser anyway.
+   */
+  const startWanted = async (wanted: NonNullable<Wanted>, signal?: AbortSignal) => {
+    if (wanted === "safari") return false;
+    const known = connectedFrom.has(wanted) || (wanted === "firefox" && !!seen.firefox);
+    if (known) await platform.launch(wanted, signal).catch(() => undefined);
+    else if (!seen.chrome || wanted === "firefox") return false;
+    return connects(() => !!server?.find(wanted), signal, known ? 15_000 : 2_000);
   };
   const startBrowser = async (signal?: AbortSignal) => {
     const value = await detect();
@@ -222,13 +251,7 @@ export async function createUserBrowser(options: {
         : candidates.sort((a, b) => (seen[b] ?? 0) - (seen[a] ?? 0))[0];
     if (!browser) return false;
     await platform.launch(browser, signal).catch(() => undefined);
-    const deadline = Date.now() + 15_000;
-    while (Date.now() < deadline) {
-      if (server?.host) return true;
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      signal?.throwIfAborted();
-    }
-    return !!server?.host;
+    return connects(() => !!server?.host, signal);
   };
   /**
    * Drops the connection Bots use and waits for the extension to come back: it reconnects about
@@ -247,7 +270,7 @@ export async function createUserBrowser(options: {
     if (server?.host) return true;
     if (!options.start || signal?.aborted) return false;
     // The person asked for it: an earlier failed start must not hold this one back.
-    failedAt = 0;
+    failedAt.clear();
     return ensureConnected(signal);
   };
   let registered = false;
@@ -345,8 +368,12 @@ export async function createUserBrowser(options: {
   let registrationWork = Promise.resolve();
   return {
     reconnected: (signal?: AbortSignal) => server?.reconnected(signal) ?? Promise.resolve(),
-    extension: () => {
-      const host = server?.host;
+    defaultBrowser: async () => {
+      const value = await detect();
+      return value.browser;
+    },
+    extension: (browser) => {
+      const host = browser ? server?.find(browser) : server?.host;
       return host
         ? {
             call: (method, params, signal) => {
@@ -360,8 +387,8 @@ export async function createUserBrowser(options: {
       const browser = server?.host?.browser;
       return BROWSERS.find((known) => known === browser);
     },
-    connection: () => {
-      const host = server?.host;
+    connection: (browser) => {
+      const host = browser ? server?.find(browser) : server?.host;
       const identity = host?.identity;
       return host && identity ? { ...identity, version: host.version ?? "" } : undefined;
     },

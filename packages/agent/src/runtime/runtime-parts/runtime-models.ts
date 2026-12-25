@@ -5,6 +5,7 @@ import { CHATGPT_AGENT_NAME } from "../../auth/chatgpt-login.ts";
 import { testProviderModel } from "../../auth/provider-test.ts";
 import { AgentError, mapAgentError } from "../../core/errors.ts";
 import type { AgentRuntime } from "../../core/types.ts";
+import { listedModel } from "../fast-route.ts";
 import type { RuntimeContext } from "../runtime.ts";
 import { modelInfo } from "./runtime-shared.ts";
 
@@ -67,11 +68,12 @@ export function createModelsOperations({
         const added = deps.addedModels?.() ?? {};
         return models
           .filter((model) => opts?.includeRetired || !isRetiredModel(model.provider, model.id))
-          .map((model) =>
-            added[model.provider]?.includes(model.id)
-              ? { ...modelInfo(model), addedByUser: true as const }
-              : modelInfo(model),
-          );
+          .map((model) => {
+            const info = modelInfo(listedModel(model, models, deps.fastRoute?.()));
+            return added[model.provider]?.includes(model.id)
+              ? { ...info, addedByUser: true as const }
+              : info;
+          });
       } catch (error) {
         throw new AgentError(mapAgentError(error));
       }
@@ -94,8 +96,8 @@ export function createModelsOperations({
       }
     },
 
-    async resolveCustomModels(models) {
-      return models.map((model) => customModels.resolve(model).resolved);
+    async resolveCustomModels(models, providerId) {
+      return models.map((model) => customModels.resolve(model, { providerId }).resolved);
     },
 
     async testProvider(providerId, modelId, signal) {

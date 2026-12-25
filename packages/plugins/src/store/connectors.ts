@@ -603,6 +603,39 @@ export class ConnectorsRepo {
     return true;
   }
 
+  /**
+   * Marks writing tools an update brings as off until the person turns them on. One the connection
+   * already listed, or the person decided about, keeps its state, unless it could only read
+   * before: that decision was about reading. Without `newlyWriting` the stored list tells which.
+   */
+  startToolsOff(
+    connectorId: string,
+    { tools, newlyWriting }: { tools: readonly string[]; newlyWriting?: readonly string[] },
+  ): void {
+    const id = IdSchema.parse(connectorId);
+    const read = this.db.prepare(
+      "SELECT 1 FROM connector_tools WHERE connector_id=? AND tool_name=? AND read_only=1",
+    );
+    const undecide = this.db.prepare(
+      "DELETE FROM connector_tool_overrides WHERE connector_id=? AND tool_name=?",
+    );
+    const deny = this.db.prepare(
+      "INSERT INTO connector_tool_denials(connector_id,tool_name) VALUES(?,?) ON CONFLICT DO NOTHING",
+    );
+    const add = this.db.prepare(`INSERT INTO connector_tool_denials(connector_id,tool_name)
+      SELECT ?1,?2
+      WHERE NOT EXISTS(SELECT 1 FROM connector_tools WHERE connector_id=?1 AND tool_name=?2)
+        AND NOT EXISTS(SELECT 1 FROM connector_tool_overrides WHERE connector_id=?1 AND tool_name=?2)
+      ON CONFLICT DO NOTHING`);
+    transaction(this.db, () => {
+      for (const tool of tools)
+        if (newlyWriting ? newlyWriting.includes(tool) : read.get(id, tool)) {
+          undecide.run(id, tool);
+          deny.run(id, tool);
+        } else add.run(id, tool);
+    });
+  }
+
   /** One bounded snapshot avoids per-tool SQLite queries during catalog default reconciliation. */
   toolPolicyStates(connectorId: string) {
     const current = this.get(connectorId);

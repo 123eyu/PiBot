@@ -3,6 +3,7 @@ import {
   approvalText,
   isDirectRunApproval,
   isWindowsDirectRunApproval,
+  readFolderToRemember,
 } from "@pibot/client-core";
 import type { Approval, UserQuestionPauseSchema } from "@pibot/protocol";
 import { type ReactNode, useState } from "react";
@@ -190,6 +191,10 @@ export function ApprovalInlineCard({
     language = useLanguage(),
     colors = useColors();
   const [remember, setRemember] = useState(false);
+  const readFolder = readFolderToRemember(approval);
+  const rememberText = readFolder
+    ? shared("approval.scope.readFolder", { folder: readFolder })
+    : t("remember");
   const target = approvalTarget(approval, language, shared);
   const danger = approval.risk === "danger";
   const deadline = useApprovalDeadline(approval);
@@ -277,9 +282,9 @@ export function ApprovalInlineCard({
             paddingBottom: 8,
           }}
         >
-          <Text style={[type.caption, { flex: 1, color: colors.text2 }]}>{t("remember")}</Text>
+          <Text style={[type.caption, { flex: 1, color: colors.text2 }]}>{rememberText}</Text>
           <Switch
-            label={t("remember")}
+            label={rememberText}
             value={remember}
             disabled={!canDecide}
             onValueChange={setRemember}

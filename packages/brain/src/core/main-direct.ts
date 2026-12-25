@@ -34,7 +34,7 @@ export function mainAcpCreationRun(
   );
 }
 
-function ownUserTurnUsage(
+export function ownUserTurnUsage(
   local: LocalService,
   context: ToolRunContext,
 ): Record<string, unknown> | undefined {

@@ -7,7 +7,9 @@ import { resolveDataDir } from "@pibot/storage/data-dir";
 import { app, powerMonitor } from "electron";
 import { bundleIdentity, pruneCompileCache } from "../shared/bundle-identity.ts";
 import { guardConsoleStreams } from "../shared/console-guard.ts";
+import { mockKeychainArgument } from "./background/mock-keychain.ts";
 import { captureIslandOpens } from "./island/island-open-inbox.ts";
+import { releasedDataDir, testPackageDataDir, testPackageName } from "./test-package-data.ts";
 import { hasPriorPreNotarizedData } from "./updates/mac-signing-probe.ts";
 import { backgroundOzonePlatform } from "./window/linux-background-display.ts";
 import { linuxPasswordStore } from "./window/linux-password-store.ts";
@@ -41,14 +43,18 @@ const macTestRun =
     ? process.argv.find((arg) => /^--pibot-test-run=[a-f0-9-]{36}$/.test(arg))
     : undefined;
 let ownedTestRun: string | undefined;
-if (app.isPackaged && (process.platform === "win32" || macTestRun)) {
+let macTestPackage = false;
+if (app.isPackaged && (process.platform === "win32" || process.platform === "darwin")) {
   try {
     const metadata = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8")) as {
       pibotBuildMode?: unknown;
     };
     if (metadata.pibotBuildMode === "test") {
       if (process.platform === "win32") entryEnv.PIBOT_TEST_PACKAGE = "1";
-      else ownedTestRun = macTestRun;
+      else {
+        macTestPackage = true;
+        ownedTestRun = macTestRun;
+      }
     }
   } catch {
     // An ordinary development bundle may not contain packaging metadata.
@@ -57,6 +63,13 @@ if (app.isPackaged && (process.platform === "win32" || macTestRun)) {
 // Feed CLI-only launches through the same data-root and child-launch logic as env overrides.
 if (!entryEnv.PIBOT_DATA_DIR && app.commandLine.hasSwitch("user-data-dir"))
   entryEnv.PIBOT_DATA_DIR = app.commandLine.getSwitchValue("user-data-dir");
+// Every role reads this env, so the window, the background owner, --acp and the browser host agree.
+if (macTestPackage && !entryEnv.PIBOT_DATA_DIR)
+  entryEnv.PIBOT_DATA_DIR = testPackageDataDir(homedir());
+// Pi Bot protects its own data folder only; Bots of a test package must not reach the released one.
+delete entryEnv.PIBOT_RELEASED_DATA_DIR;
+if (macTestPackage && testPackageName(homedir(), entryEnv.PIBOT_DATA_DIR ?? "") !== "Pi Bot")
+  entryEnv.PIBOT_RELEASED_DATA_DIR = releasedDataDir(homedir());
 const originalEnv = Object.freeze(entryEnv);
 const dev = !app.isPackaged;
 const background = process.argv.includes("--pibot-background");
@@ -146,7 +159,9 @@ if (process.argv.includes("--sandbox-doctor")) {
         }
       }
     }
-    app.setName(dev ? "Pi Bot Dev" : "Pi Bot");
+    app.setName(
+      dev ? "Pi Bot Dev" : macTestPackage ? testPackageName(homedir(), dataDir) : "Pi Bot",
+    );
     if (process.platform === "win32" && !dev) app.setAppUserModelId("app.pibot.desktop");
     // Align Wayland app_id and X11 WM_CLASS with /usr/share/applications/pi-bot.desktop before ready.
     if (process.platform === "linux" && !dev) app.setDesktopName("pi-bot.desktop");
@@ -219,6 +234,7 @@ if (process.argv.includes("--sandbox-doctor")) {
                     "--pibot-from-gui",
                     ...(ownedTestRun ? [ownedTestRun] : []),
                     ...process.argv.filter((arg) => arg.startsWith("--password-store=")),
+                    ...mockKeychainArgument(process.argv),
                   ],
                 },
               });

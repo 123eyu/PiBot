@@ -93,6 +93,8 @@ export * from "./runs/background-continuations.ts";
 export { BackgroundTaskHealthRepo } from "./runs/background-health.ts";
 export { BrainWakeRepo } from "./runs/brain-wake.ts";
 export { LiveActivityRepo } from "./runs/live-activity.ts";
+export * from "./runs/messenger-group.ts";
+export * from "./runs/own-chats.ts";
 export * from "./runs/review-findings.ts";
 export * from "./runs/run-events.ts";
 export * from "./runs/run-receipt.ts";
@@ -119,7 +121,11 @@ export * from "./workspace/workplaces.ts";
 import type { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { configureChatSearchRedactor } from "./conversations/chat-search-index.ts";
-import { applyMigrations, applyMigrationsYielding } from "./database/database.ts";
+import {
+  applyDeferredMigration,
+  applyMigrations,
+  applyMigrationsYielding,
+} from "./database/database.ts";
 
 /**
  * Migrations live next to the package: this entry sits one level below them in the source tree
@@ -142,6 +148,15 @@ export async function runMigrationsYielding(
 ): Promise<void> {
   configureChatSearchRedactor(db);
   await applyMigrationsYielding(db, dir, between);
+}
+
+/** A migration startup skips, run by its feature on first use; does nothing when it already ran. */
+export function runDeferredMigration(
+  db: DatabaseSync,
+  name: "channel_weixin",
+  dir = fileURLToPath(new URL("../migrations/", import.meta.url)),
+): void {
+  applyDeferredMigration(db, dir, name);
 }
 
 export { GroupAcpRepo, type GroupAcpRoot } from "./groups/group-acp.ts";

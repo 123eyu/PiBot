@@ -15,6 +15,7 @@ import styles from "../computer.module.css";
 import { activeComputerState, computerErrorKey, computerStateText } from "../presentation.ts";
 import { useComputerStates } from "../state-store.ts";
 import { BlocklistSettings, ScreenshotRetention } from "./BlocklistSettings.tsx";
+import { LiveCaptureSetting } from "./LiveCaptureSetting.tsx";
 import { SystemPermissionRows } from "./SystemPermissions.tsx";
 
 export const STOP_SHORTCUT = {
@@ -211,17 +212,26 @@ function StopShortcut() {
 /** Computer operation, emergency stop, application exclusions and screenshot retention. */
 export function ComputerUseSettings({
   onIssuesChange,
+  otherPermissions,
 }: {
   onIssuesChange?(count: number): void;
+  /** Rows for system permissions other features need (the desktop app's microphone). */
+  otherPermissions?: ReactNode;
 } = {}) {
+  const [liveCapture, setLiveCapture] = useState(false);
   return (
     <SettingsPage>
       <InUse>
-        <SystemPermissionRows onIssuesChange={onIssuesChange} />
+        <SystemPermissionRows
+          onIssuesChange={onIssuesChange}
+          onLiveCaptureSupported={setLiveCapture}
+          otherRows={otherPermissions}
+        />
       </InUse>
       <StopShortcut />
       <BlocklistSettings />
       <ScreenshotRetention />
+      {liveCapture && <LiveCaptureSetting />}
     </SettingsPage>
   );
 }

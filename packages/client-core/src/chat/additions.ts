@@ -15,6 +15,7 @@ export async function append(
   text: string,
   attachments: AttachmentInput[],
   attachmentIds: string[],
+  spoken = false,
 ): Promise<boolean | "fallback_queue"> {
   const botId = this.state.bot?.id;
   const topicId = this.state.conversationId ?? this.target.topicId;
@@ -35,6 +36,7 @@ export async function append(
       text,
       ...(attachments.length ? { attachments } : {}),
       ...(attachmentIds.length ? { attachmentIds } : {}),
+      ...(spoken ? { spoken } : {}),
     });
     this.applyEvent({
       kind: "message",

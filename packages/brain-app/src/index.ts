@@ -73,6 +73,8 @@ export type BrainOptions = Omit<
   pluginDir?: string;
   /** Private local builds may opt into source-only built-ins excluded from the public package. */
   includeLocalGmail?: boolean;
+  /** Development builds only: the connector library's staging key and host (never packaged). */
+  connectorCatalog?: { trustTestKeys?: boolean; baseUrl?: string };
 };
 
 function loopbackJudgmentEndpoint(raw?: string): string | undefined {
@@ -113,6 +115,7 @@ export function capabilities(
     | "plugins"
     | "pluginDir"
     | "includeLocalGmail"
+    | "connectorCatalog"
   > &
     (
       | { remoteKernel: RemoteKernelPort; isPhoneRequest: () => boolean }
@@ -139,6 +142,7 @@ export function capabilities(
       ...(opts.plugins ? { plugins: opts.plugins } : {}),
       builtinDir: opts.pluginDir,
       includeLocalGmail: opts.includeLocalGmail,
+      ...(opts.connectorCatalog ? { connectorCatalog: opts.connectorCatalog } : {}),
     }),
     computerUseCapability(),
     browserCapability(),
@@ -165,6 +169,7 @@ export async function startBrain(opts: BrainOptions) {
     plugins,
     pluginDir,
     includeLocalGmail,
+    connectorCatalog,
     ...kernel
   } = opts;
   // Messaging apps get their own loopback in front of the phone's; each answers only its own.
@@ -191,6 +196,7 @@ export async function startBrain(opts: BrainOptions) {
         plugins,
         pluginDir,
         includeLocalGmail,
+        connectorCatalog,
         remoteKernel: bridge.kernel,
         isPhoneRequest: bridge.isPhoneRequest,
         channelsKernel: channels.kernel,

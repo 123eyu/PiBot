@@ -45,11 +45,13 @@ import { withAddedModels } from "../models/added-models.ts";
 import { listProviderCatalog } from "../models/catalog.ts";
 import { identifyProvider } from "../models/client-identity.ts";
 import { createCustomModelResolver } from "../models/custom-models.ts";
+import { type LocalThinking, localThinking } from "../models/local-thinking.ts";
 import { createModelCatalogCache } from "../models/model-catalog-cache.ts";
 import { modelgoModels } from "../models/modelgo.ts";
 import { type CatalogSnapshot, withOpenRouterCatalog } from "../models/openrouter-catalog.ts";
 import { createAuxiliaryModelSelector } from "./auxiliary-model.ts";
 import { CacheDiagnosticsMemory } from "./cache-diagnostic.ts";
+import { FastRouteHealth, withFastRoute } from "./fast-route.ts";
 import { loadPiSdk, piSdkLoaded, sdkWarmupCode, warmPiSdkCompileCache } from "./pi-sdk.ts";
 import { createAuxiliaryOperations } from "./runtime-parts/runtime-auxiliary.ts";
 import { createCompactionOperations } from "./runtime-parts/runtime-compaction.ts";
@@ -134,6 +136,8 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
   };
   const catalog = listProviderCatalog();
   const customModels = createCustomModelResolver();
+  // Local models whose server refused the thinking fields; kept across runtime rebuilds.
+  const refusedThinking = new Set<string>();
   const modelCatalog = createModelCatalogCache(dataDir);
   const builtinIds = new Set(
     catalog.filter((entry) => entry.auth !== "custom").map((entry) => entry.id),
@@ -241,6 +245,7 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
     return shared.built;
   }
 
+  const fastRouteHealth = new FastRouteHealth();
   async function createRuntime(snapshot?: CatalogSnapshot) {
     let settleAuth = async () => {};
     sanitizeBrainEnv(process.env, dataDir);
@@ -259,7 +264,12 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
       refreshOnCreate: false,
     });
     const registerNativeProvider = (provider: Provider, config?: CustomProviderConfig) => {
-      const catalogued = withOpenRouterCatalog(provider, snapshot);
+      const catalogued = withFastRoute(
+        withOpenRouterCatalog(provider, snapshot),
+        () => deps.fastRoute?.() === true,
+        fastRouteHealth,
+        () => deps.fastRouteUsed?.(),
+      );
       const images = identifyProvider(
         imageProvider(
           openaiGoogle(
@@ -385,20 +395,25 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
             value.replaceAll("$", "$$"),
           ]),
         );
+      const thinking = new Map<string, LocalThinking>();
       runtime.registerProvider(config.id, {
         name: config.name,
         baseUrl: endpoint.sdkBaseUrl,
         api: config.api,
         headers,
         models: config.models.map((model) => {
-          const resolved = customModels.resolve(model);
+          const resolved = customModels.resolve(model, { providerId: config.id });
           const compat = customCompat(config);
+          if (config.api === "openai-completions" && resolved.localThinking)
+            thinking.set(model.id, { ...resolved.localThinking, compat });
           return {
             ...resolved.effective,
             compat:
               config.api === "anthropic-messages" && resolved.anthropicCompat
                 ? { ...resolved.anthropicCompat, ...compat }
-                : compat,
+                : config.api === "openai-completions" && resolved.localCompat
+                  ? { ...resolved.localCompat, ...compat }
+                  : compat,
           };
         }),
       });
@@ -409,7 +424,7 @@ export function createRuntimeContext(deps: AgentRuntimeDeps) {
       // supporting keyless local servers without inventing a credential or Bearer token.
       registerNativeProvider(
         {
-          ...provider,
+          ...localThinking(provider, thinking, refusedThinking),
           // Keep unrelated provider catalogs usable, but never invoke a client at a guessed version.
           ...(!endpoint.supported
             ? {

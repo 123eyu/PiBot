@@ -1,0 +1,246 @@
+/* Apps and the online library inside it: one way in, then rows grouped by what they need. */
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 13px 16px;
+  border: 1px solid var(--b1);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: var(--shadow-soft);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.entry > span {
+  flex: 1;
+  min-width: 0;
+}
+.entry b {
+  display: block;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+.entry small {
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+.entry:hover:not(:disabled) {
+  border-color: var(--b2);
+}
+.entry:focus-visible {
+  outline: 2px solid var(--prim);
+  outline-offset: 2px;
+}
+.entry:disabled {
+  cursor: default;
+  background: transparent;
+  box-shadow: none;
+}
+.entry:disabled b {
+  color: var(--text2);
+}
+.chevron {
+  flex: none;
+  color: var(--text2);
+}
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.group h2 {
+  margin: 0 4px;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+/* A sentence is worth a second line; cutting it would hide what the app asks about. */
+.line div {
+  white-space: normal;
+}
+.line[data-attention] div {
+  color: var(--warn);
+}
+.who {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--text2);
+}
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.search {
+  flex: 1;
+  min-width: 0;
+}
+.trust {
+  margin: -6px 4px 0;
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+}
+.state {
+  flex: none;
+  color: var(--ok);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+.state[data-revoked] {
+  color: var(--danger);
+}
+.steps {
+  display: flex;
+  gap: 6px;
+}
+.steps i {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--b2);
+}
+.steps i[data-on] {
+  background: var(--page-c, var(--avatar-blue));
+}
+.can {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 0;
+}
+.can dt,
+.can dd {
+  margin: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--b1);
+  overflow-wrap: anywhere;
+}
+.can dt {
+  padding-inline-end: 16px;
+  color: var(--text2);
+}
+.can dt:first-of-type,
+.can dd:first-of-type {
+  border-top: 0;
+}
+.way {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--b1);
+}
+.way:first-of-type {
+  border-top: 0;
+}
+.way > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.way > button {
+  flex: none;
+}
+.way p {
+  margin-top: 2px;
+  font-size: var(--font-size-secondary);
+}
+.sheet > a {
+  color: var(--accent-ink);
+  font-size: var(--font-size-secondary);
+}
+.more summary {
+  cursor: pointer;
+  color: var(--accent-ink);
+  font-size: var(--font-size-secondary);
+}
+.more > div {
+  margin-top: 12px;
+}
+.try {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-row);
+  background: var(--infoBg, var(--tert));
+}
+.try small {
+  color: var(--text2);
+}
+.problem {
+  display: flex;
+  gap: 8px;
+  color: var(--danger);
+  font-size: var(--font-size-secondary);
+}
+.problem svg {
+  flex: none;
+  margin-top: 2px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  padding: 4px 12px;
+  border: 1px solid var(--b1);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text2);
+  font-size: var(--font-size-secondary);
+  cursor: pointer;
+}
+.chip[aria-pressed="true"] {
+  border-color: var(--page-c, var(--accent));
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.muted {
+  margin: 0;
+  font-size: var(--font-size-small);
+  color: var(--text2);
+}
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sheet h3 {
+  margin: 0 0 6px;
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+.sheet p {
+  margin: 0;
+}
+.list {
+  margin: 0;
+  padding-inline-start: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--font-size-secondary);
+}
+.list code {
+  margin-inline-end: 6px;
+}
+.changes {
+  padding: 10px 12px;
+  border-radius: var(--radius-row);
+  background: var(--warnBg);
+}
+@media (max-width: 560px) {
+  .who small {
+    display: none;
+  }
+}

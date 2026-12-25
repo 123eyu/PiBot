@@ -8,7 +8,11 @@ import type {
   ComputerHandoffNotice,
 } from "@pibot/computer-use-contract/full";
 import { RpcError } from "@pibot/computer-use-contract/full";
-import { computerHandoffEn, computerHandoffZh } from "@pibot/computer-use-contract/i18n";
+import {
+  computerHandoffEn,
+  computerHandoffZh,
+  userStepLines,
+} from "@pibot/computer-use-contract/i18n";
 import {
   BotsRepo,
   ChatNoticesRepo,
@@ -18,10 +22,24 @@ import {
 } from "@pibot/storage";
 
 import type { ComputerContext } from "../../context.ts";
+import { forPerson } from "../run/time-limit.ts";
 import { COMPUTER_RETRY_LIMIT } from "./computer-retry-guard.ts";
 
-/** How a card ended, from the run's point of view. */
-export type HandoffAnswer = "continue" | "decline" | "timeout" | "cancelled";
+/** A "needs you" card just opened: its three lines, worded in the person's language. */
+export interface UserStepEvent {
+  noticeId: string;
+  botId: string;
+  conversationId: string;
+  runId: string;
+  language: "zh" | "en";
+  lines: { title: string; todo: string; after: string };
+}
+
+/**
+ * How a card ended, from the run's point of view. `resolved`: a "needs you" card's blocker went
+ * away while it waited (the person finished the step), so nobody had to click Continue.
+ */
+export type HandoffAnswer = "continue" | "decline" | "timeout" | "cancelled" | "resolved";
 
 // Failures the Bot can get past itself (open_app, read again), that another card already covers
 // (foreground step), or that are refusals rather than something the user can fix.
@@ -138,6 +156,15 @@ export class ComputerHandoffService {
       app: ComputerApp;
       failure: ComputerFailure;
       message: ComputerHandoffMessage;
+      /** `user_step`: what the card asks for (see ComputerHandoffNotice.ask). */
+      ask?: ComputerHandoffNotice["ask"];
+      /** Shorter wait in chat than the default (routines keep their own wait). */
+      chatWaitMs?: number;
+      /**
+       * Watches for the blocker to go away while the card is open; true settles the card as
+       * `resolved`. Its own reads only: it never acts, and it is stopped when the card settles.
+       */
+      watch?: (signal: AbortSignal) => Promise<boolean>;
     },
     signal: AbortSignal,
   ): Promise<HandoffAnswer | undefined> {
@@ -164,7 +191,9 @@ export class ComputerHandoffService {
     if (!conversation) return undefined;
     const wait =
       this.waitMs ??
-      (context.routineRunId ? (context.routineApprovalWaitMs ?? ROUTINE_WAIT_MS) : CHAT_WAIT_MS);
+      (context.routineRunId
+        ? (context.routineApprovalWaitMs ?? ROUTINE_WAIT_MS)
+        : (input.chatWaitMs ?? CHAT_WAIT_MS));
     const notice = this.repo.addHandoff({
       conversationId: conversation.id,
       botId: context.botId,
@@ -174,6 +203,7 @@ export class ComputerHandoffService {
       code: input.failure.code,
       ...(input.failure.detail ? { detail: input.failure.detail.slice(0, 500) } : {}),
       message: input.message,
+      ...(input.ask ? { ask: input.ask } : {}),
       platform: deps.platform,
       expiresAt: new Date(Date.now() + wait).toISOString(),
     });
@@ -185,31 +215,49 @@ export class ComputerHandoffService {
     try {
       this.announce(notice, conversation.groupId ? `group:${conversation.groupId}` : undefined);
       this.notify(notice, context, signal);
-      const answer = await new Promise<HandoffAnswer>((resolve) => {
-        let unsubscribe = () => {};
-        const settle = (value: HandoffAnswer) => {
-          clearTimeout(timer);
-          unsubscribe();
-          signal.removeEventListener("abort", abort);
-          this.waiting.delete(notice.id);
-          resolve(value);
-        };
-        const abort = () => settle("cancelled");
-        const timer = setTimeout(() => settle("timeout"), wait);
-        signal.addEventListener("abort", abort, { once: true });
-        this.waiting.set(notice.id, {
-          context,
-          appId: input.app.id.toLowerCase(),
-          message: input.message,
-          settle,
-        });
-        const source = context.executionTaskId ? this.local.source(context) : context;
-        unsubscribe = this.local.onYoloEnabled(source.conversationId ?? conversation.id, () => {
-          if (this.local.isYolo(context)) settle("cancelled");
-        });
-        if (signal.aborted) abort();
-        else if (this.local.isYolo(context)) settle("cancelled");
-      });
+      this.tellUserStep(notice);
+      const watching = new AbortController();
+      const answer = await forPerson(
+        context.runId,
+        () =>
+          new Promise<HandoffAnswer>((resolve) => {
+            let unsubscribe = () => {};
+            const settle = (value: HandoffAnswer) => {
+              clearTimeout(timer);
+              watching.abort();
+              unsubscribe();
+              signal.removeEventListener("abort", abort);
+              this.waiting.delete(notice.id);
+              resolve(value);
+            };
+            const abort = () => settle("cancelled");
+            const timer = setTimeout(() => settle("timeout"), wait);
+            signal.addEventListener("abort", abort, { once: true });
+            this.waiting.set(notice.id, {
+              context,
+              appId: input.app.id.toLowerCase(),
+              message: input.message,
+              settle,
+            });
+            const source = context.executionTaskId ? this.local.source(context) : context;
+            unsubscribe = this.local.onYoloEnabled(source.conversationId ?? conversation.id, () => {
+              if (this.local.isYolo(context)) settle("cancelled");
+            });
+            if (signal.aborted) abort();
+            else if (this.local.isYolo(context)) settle("cancelled");
+            else if (input.watch)
+              input
+                .watch(AbortSignal.any([signal, watching.signal]))
+                .then((gone) => {
+                  if (gone && !watching.signal.aborted) settle("resolved");
+                })
+                .catch(() => {
+                  // Watching is a convenience: the card still settles by its buttons or the wait.
+                  if (!watching.signal.aborted)
+                    deps.logger.warn(`Computer handoff watch ended bot=${context.botId}`);
+                });
+          }),
+      );
       this.close(notice, answer, Date.now() - started);
       return answer;
     } finally {
@@ -263,11 +311,27 @@ export class ComputerHandoffService {
     }
   }
 
-  private notify(notice: ComputerHandoffNotice, _context: ComputerRunContext, signal: AbortSignal) {
+  /**
+   * Hears every "needs you" (`user_step`) card as it opens, worded in the person's language, so
+   * a spoken assistant can say it. It only hears; answering goes through `resolve` as always.
+   */
+  onUserStep(listener: (event: UserStepEvent) => void) {
+    this.userStepListeners.add(listener);
+    return () => {
+      this.userStepListeners.delete(listener);
+    };
+  }
+
+  private readonly userStepListeners = new Set<(event: UserStepEvent) => void>();
+
+  /** The person's language, the Bot's and app's names, and the strings to word a card in. */
+  private wording(
+    notice: ComputerHandoffNotice,
+    settings = new SettingsRepo(this.local.deps.db).get(),
+  ) {
     const { deps } = this.local;
-    if (!deps.host.notify) return;
     const language = resolvePersonaLanguage(
-      new SettingsRepo(deps.db).get().language,
+      settings.language,
       Intl.DateTimeFormat().resolvedOptions().locale,
     );
     const strings = language === "zh" ? computerHandoffZh : computerHandoffEn;
@@ -276,6 +340,45 @@ export class ComputerHandoffService {
       deps.redactor,
     );
     const appName = auditText(notice.app.name, deps.redactor);
+    const lines = () =>
+      userStepLines(notice.ask, { app: appName, name: botName }, (key, values) =>
+        Object.entries(values).reduce(
+          (out, [name, value]) => out.replaceAll(`{${name}}`, value),
+          strings[key],
+        ),
+      );
+    return { language, strings, botName, appName, lines };
+  }
+
+  private tellUserStep(notice: ComputerHandoffNotice) {
+    if (notice.message !== "user_step" || !this.userStepListeners.size) return;
+    const { language, lines } = this.wording(notice);
+    const event: UserStepEvent = {
+      noticeId: notice.id,
+      botId: notice.botId,
+      conversationId: notice.conversationId,
+      runId: notice.runId,
+      language,
+      lines: lines(),
+    };
+    for (const listener of this.userStepListeners)
+      try {
+        listener(event);
+      } catch {
+        // A listener (voice) failing must not stop the card.
+        this.local.deps.logger.warn(`Computer user-step listener failed bot=${notice.botId}`);
+      }
+  }
+
+  private notify(notice: ComputerHandoffNotice, _context: ComputerRunContext, signal: AbortSignal) {
+    const { deps } = this.local;
+    if (!deps.host.notify) return;
+    const settings = new SettingsRepo(deps.db).get();
+    // A "needs you" card shows on the live island, which stays up over other apps; a system
+    // notification on top of it would say the same thing twice. Only where the island cannot
+    // show (turned off, Wayland, no display) does the notification carry it.
+    if (notice.message === "user_step" && !islandUnavailable(settings, deps.platform)) return;
+    const { strings, botName, appName, lines } = this.wording(notice, settings);
     const title = strings["computerHandoff.notifyTitle"].replace("{name}", botName);
     const bodyKey =
       notice.message === "accessibility" ||
@@ -284,7 +387,10 @@ export class ComputerHandoffService {
         ? (`computerHandoff.subtitle.${notice.message}.${notice.platform}` as keyof typeof computerHandoffZh)
         : (`computerHandoff.islandTitle.${notice.message}` as keyof typeof computerHandoffZh);
     const template = strings[bodyKey] ?? strings["computerHandoff.title"];
-    const body = template.replaceAll("{app}", appName).replaceAll("{name}", botName);
+    const body =
+      notice.message === "user_step"
+        ? Object.values(lines()).join("\n")
+        : template.replaceAll("{app}", appName).replaceAll("{name}", botName);
     void deps.host
       .notify(
         {
@@ -293,6 +399,7 @@ export class ComputerHandoffService {
           botId: notice.botId,
           tab: "topics",
           conversationId: notice.conversationId,
+          attention: true,
         },
         AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
       )
@@ -302,7 +409,12 @@ export class ComputerHandoffService {
   }
 
   private close(notice: ComputerHandoffNotice, answer: HandoffAnswer, durationMs: number) {
-    const status = answer === "continue" ? "continued" : answer === "decline" ? "declined" : answer;
+    const status =
+      answer === "continue" || answer === "resolved"
+        ? "continued"
+        : answer === "decline"
+          ? "declined"
+          : answer;
     const closed = this.repo.closeHandoff(notice.id, status);
     // Already closed elsewhere (a restarted brain cancelled it): that close was audited there.
     if (!closed) return;
@@ -337,10 +449,29 @@ export class ComputerHandoffService {
         category: "computer",
         toolName: notice.tool,
         target: auditText(notice.app.id, redactor),
-        reasonCode: notice.code,
+        reasonCode: notice.message === "user_step" ? "needs_user_action" : notice.code,
         ...(notice.detail ? { reason: auditText(notice.detail, redactor) } : {}),
         ...detail,
       },
     });
   }
+}
+
+/**
+ * Whether the live island cannot show a card here: turned off in settings (or its "waiting" cards
+ * are), or a Linux session the island does not run in (Wayland, no X display). Mirrors the
+ * desktop's own support check.
+ */
+function islandUnavailable(
+  settings: { liveIsland?: boolean; liveIslandKinds?: readonly string[] },
+  platform: NodeJS.Platform | string,
+) {
+  if (settings.liveIsland === false) return true;
+  if (settings.liveIslandKinds && !settings.liveIslandKinds.includes("waiting")) return true;
+  if (platform !== "linux") return false;
+  return (
+    process.env.XDG_SESSION_TYPE === "wayland" ||
+    !!process.env.WAYLAND_DISPLAY ||
+    !process.env.DISPLAY
+  );
 }

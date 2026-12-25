@@ -367,6 +367,122 @@ function inLanguage(text: string, language: "zh" | "en") {
 // The verbs windows-command-scan.ts reports (delete, elevation); its other pieces are places.
 const windowsRiskyAction =
   /^(?:(?:remove-item|ri|rm|rmdir|rd|del|erase|sudo|runas|foreach-object)(?:\.exe)?\b|%\s)|^[-\u2013-\u2015]verb\b|(?:\.|::)\s*delete\w*\s*\($/i;
+/**
+ * The card for listing or searching the home folder, a folder above it, a disk root, or a folder
+ * inside home nobody named (`BROAD_LISTING_CONFIRM`): it names the folder and says the names
+ * inside go to the model, because that is what the person is being asked to allow.
+ */
+export function broadListingText(
+  tool: string,
+  target: string,
+  home: string,
+  platform: string,
+  bot: string,
+  language: "zh" | "en",
+): { title: string; note: string } {
+  const path = platform === "win32" ? win32 : posix;
+  const fold = (value: string) => (platform === "linux" ? value : value.toLowerCase());
+  const resolved = fold(path.resolve(target));
+  const ownHome = fold(path.resolve(home));
+  const kind =
+    path.dirname(target) === target
+      ? "root"
+      : resolved === ownHome
+        ? "home"
+        : resolved.startsWith(`${ownHome}${path.sep}`)
+          ? "inside"
+          : "above";
+  const zh = language === "zh";
+  const place = zh
+    ? kind === "home"
+      ? `整个主目录 ${target}`
+      : kind === "root"
+        ? `整个磁盘根目录 ${target}`
+        : kind === "inside"
+          ? `主目录里的文件夹 ${target}`
+          : `${target}（里面有你的主目录）`
+    : kind === "home"
+      ? `your whole home folder ${target}`
+      : kind === "root"
+        ? `the whole disk root ${target}`
+        : kind === "inside"
+          ? `the folder ${target} in your home folder`
+          : `${target} (it holds your home folder)`;
+  // One file that nobody named: nothing is searched, and its name is no folder's.
+  const file = tool === "read_file" && kind === "inside";
+  // A path needs a space before the Chinese text that follows it.
+  const spaced = kind === "above" ? place : `${place} `;
+  const title = file
+    ? zh
+      ? `${bot} 想读取主目录里的文件 ${target}（内容会发给模型）`
+      : `${bot} wants to read the file ${target} in your home folder (its content goes to the model)`
+    : zh
+      ? tool === "list_dir"
+        ? `${bot} 想列出${place}（会把其中的文件名发给模型）`
+        : tool === "find_files"
+          ? `${bot} 想在${spaced}里找文件（会把其中的文件名发给模型）`
+          : tool === "run_command"
+            ? `${bot} 想运行一条会读取${spaced}的命令（读到的文件名和内容会发给模型）`
+            : `${bot} 想在${spaced}里搜索内容（会把其中的文件名和内容发给模型）`
+      : tool === "list_dir"
+        ? `${bot} wants to list ${place} (its file names go to the model)`
+        : tool === "find_files"
+          ? `${bot} wants to find files in ${place} (its file names go to the model)`
+          : tool === "run_command"
+            ? `${bot} wants to run a command that reads ${place} (the names and contents it reads go to the model)`
+            : `${bot} wants to search ${place} (its file names and contents go to the model)`;
+  return {
+    title,
+    note: zh
+      ? `这一项每次都会问，不能设为一直允许。不确定的话，选拒绝${file ? "" : "，再告诉它要找的东西在哪个文件夹"}。`
+      : `This is asked every time and cannot be set to always allow. If unsure, deny it${file ? "" : " and tell it which folder to look in"}.`,
+  };
+}
+
+/** What remembering a folder means when it is all of Documents, Desktop or Downloads. */
+export function wholeFolderNote(folder: string, language: "zh" | "en") {
+  return language === "zh"
+    ? `注意：${folder} 是这个个人文件夹的最上层。记住它，就等于允许看整个文件夹，包括里面所有的子文件夹。`
+    : `Note: ${folder} is the top of this personal folder. Remembering it allows reading all of it, including every folder inside.`;
+}
+
+/**
+ * The card for files in a personal folder that nobody named (`PERSONAL_FILE_READ_CONFIRM`), or,
+ * without files, for a command that goes to work in another folder in home: it
+ * names the file and the one folder it offers to remember, and says what remembering covers.
+ */
+export function personalFileText(
+  tool: string,
+  files: readonly string[],
+  folder: string,
+  bot: string,
+  language: "zh" | "en",
+): { title: string; note: string } {
+  const path = /^(?:[a-z]:|\\\\)/i.test(folder) ? win32 : posix;
+  const zh = language === "zh";
+  const name = path.basename(files[0] ?? "");
+  const command = tool === "run_command";
+  const what = zh
+    ? files.length > 1
+      ? `${name} 等 ${files.length} 个文件`
+      : name
+    : files.length > 1
+      ? `${name} and ${files.length - 1} more`
+      : name;
+  return {
+    title: !files.length
+      ? zh
+        ? `${bot} 想在 ${folder} 里运行一条命令（命令显示的内容会发给模型）`
+        : `${bot} wants to run a command in ${folder} (what it shows goes to the model)`
+      : zh
+        ? `${bot} 想${command ? "运行一条命令，" : ""}读取 ${folder} 里的 ${what}（内容会发给模型）`
+        : `${bot} wants to ${command ? "run a command that reads" : "read"} ${what} in ${folder} (the contents go to the model)`,
+    note: zh
+      ? `只允许这一次的话，下次还会问。选择记住这个文件夹后，这个 Bot 读取 ${folder} 和它的子文件夹不再问；只能看，不包括修改、删除、分享或发送。没开 YOLO 时，单独打开像密钥的文件仍会问，但搜索或读取整个文件夹时，结果里可能有它们的内容。`
+      : `If you allow it once, it asks again next time. Once you choose to remember this folder, this Bot reads ${folder} and the folders inside it without asking. That covers reading only, never changing, deleting, sharing or sending. Unless YOLO is on, opening a file that looks like a key still asks, but searching or reading the whole folder can show what is in one.`,
+  };
+}
+
 /** `bot` is the asking Bot's (already redacted) name; titles used to be hard-coded to "Pi". */
 export function approvalDisplay(
   call: LocalToolCall,
@@ -449,6 +565,10 @@ export function approvalDisplay(
     apply_patch: [`${bot} 想应用文件补丁`, `${bot} wants to apply a file patch`],
     trash_file: [`${bot} 想将文件移到回收站`, `${bot} wants to move a file to Trash`],
     read_file: [`${bot} 想读取文件`, `${bot} wants to read a file`],
+    device_levels:
+      call.input.action === "get"
+        ? [`${bot} 想看这台电脑的音量`, `${bot} wants to read this computer's volume`]
+        : [`${bot} 想调这台电脑的音量`, `${bot} wants to change this computer's volume`],
     reveal_in_folder: [`${bot} 想在文件夹中显示文件`, `${bot} wants to show a file in its folder`],
     list_dir: listingTitle,
     find_files: [`${bot} 想在文件夹里找文件`, `${bot} wants to find files in a folder`],

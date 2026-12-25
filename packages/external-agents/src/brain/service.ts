@@ -792,6 +792,7 @@ export class ExternalAgentsService {
                 : this.nativeArgs(record.agentId, descriptor.launch.args, true),
           },
           env: {},
+          ...(record.agentId === "opencode" ? { openCode: { version: picked.version } } : {}),
           wsl,
         };
       }
@@ -870,6 +871,24 @@ export class ExternalAgentsService {
               : this.nativeArgs(record.agentId, descriptor.launch.args),
         },
         env: {},
+        ...(record.agentId === "opencode"
+          ? {
+              openCode: {
+                version: await agentVersion(
+                  this.deps,
+                  record.agentId,
+                  program,
+                  signal,
+                  this.versions,
+                  this.confirmations.confirmed(record.agentId),
+                ),
+                reported: (version: string) =>
+                  void VersionCache.key(program)
+                    .then((key) => this.versions.set(key, version))
+                    .catch(() => undefined),
+              },
+            }
+          : {}),
         wsl: undefined,
       };
     const agent = record.agentId as AdapterAgent;
@@ -942,6 +961,7 @@ export class ExternalAgentsService {
           botId: record.botId,
           ...(input.groupId ? { groupId: input.groupId } : {}),
           isolation: input.isolation,
+          ...("openCode" in launch ? { openCode: launch.openCode } : {}),
           ...(launch.wsl ? { wsl: launch.wsl } : {}),
         },
         ...(stored?.sessionId ? { stored: { sessionId: stored.sessionId, cwd: stored.cwd } } : {}),
@@ -1019,6 +1039,7 @@ export class ExternalAgentsService {
         writeRoots: input.writeRoots,
         botId: record.botId,
         isolation: input.isolation,
+        ...("openCode" in launch ? { openCode: launch.openCode } : {}),
         ...(launch.wsl ? { wsl: launch.wsl } : {}),
       },
       ...(stored?.sessionId ? { stored: { sessionId: stored.sessionId, cwd: stored.cwd } } : {}),
@@ -1135,6 +1156,7 @@ export class ExternalAgentsService {
           writeRoots: [cwd],
           botId: record.botId,
           isolation,
+          ...("openCode" in launch ? { openCode: launch.openCode } : {}),
           ...(launch.wsl ? { wsl: launch.wsl } : {}),
         },
         preferences: {},

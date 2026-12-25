@@ -3,7 +3,7 @@ import { watch } from "chokidar";
 import {
   type FolderTriggerConfig,
   type FolderTriggerState,
-  inside,
+  insidePiBotData,
   scanFolder,
   snapshotChanges,
 } from "./snapshot.ts";
@@ -65,7 +65,7 @@ export async function watchFolder(opts: {
       const rel = relative(config.path, file);
       if (
         rel &&
-        (inside(opts.dataDir, file) ||
+        (insidePiBotData(opts.dataDir, file) ||
           rel
             .split(/[\\/]/)
             .some(

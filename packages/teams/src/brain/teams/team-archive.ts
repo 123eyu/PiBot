@@ -35,6 +35,12 @@ import {
  * SKILL.md plus scripts/references, or `zh/` and `en/` variants of that for built-ins.
  */
 export const TEAM_JSON = "team.json";
+/**
+ * What a role needs beyond the team file (platforms, tables, routines) travels in `setup.json` and
+ * `setup/`. This version does not read it: a role that brings it installs as an ordinary role,
+ * whatever its format, instead of being refused for a file the app does not know.
+ */
+export const isRoleSetupFile = (path: string) => path === "setup.json" || path.startsWith("setup/");
 const ZIP_MAGIC = 0x04034b50;
 export function isTeamArchive(data: Buffer): boolean {
   return data.length >= 4 && data.readUInt32LE(0) === ZIP_MAGIC;

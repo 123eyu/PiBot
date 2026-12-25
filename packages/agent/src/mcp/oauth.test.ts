@@ -15,16 +15,15 @@ function memoryStorage(initial?: string) {
 }
 
 describe("createConnectorOAuthProvider", () => {
-  it("throws ConnectorAuthenticationError immediately in non-interactive mode when no tokens exist", async () => {
+  it("refuses to start sign-in in non-interactive mode when no tokens exist", async () => {
     const { storage, save } = memoryStorage();
 
-    await expect(createConnectorOAuthProvider(storage)).rejects.toBeInstanceOf(
-      ConnectorAuthenticationError,
-    );
+    const provider = await createConnectorOAuthProvider(storage);
+    expect(() => provider.discoveryState?.()).toThrow(ConnectorAuthenticationError);
     expect(save).not.toHaveBeenCalled();
   });
 
-  it("throws ConnectorAuthenticationError in non-interactive mode for partial tokenless state", async () => {
+  it("refuses to start sign-in in non-interactive mode for partial tokenless state", async () => {
     const { storage, save } = memoryStorage(
       JSON.stringify({
         client: { client_id: "partial-client" },
@@ -32,9 +31,8 @@ describe("createConnectorOAuthProvider", () => {
       }),
     );
 
-    await expect(createConnectorOAuthProvider(storage)).rejects.toBeInstanceOf(
-      ConnectorAuthenticationError,
-    );
+    const provider = await createConnectorOAuthProvider(storage);
+    expect(() => provider.discoveryState?.()).toThrow(ConnectorAuthenticationError);
     expect(save).not.toHaveBeenCalled();
   });
 

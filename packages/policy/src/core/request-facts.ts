@@ -40,6 +40,7 @@ import { website } from "../targets/web.ts";
 import { isSensitiveWorkplace } from "./command-consent.ts";
 import { commandPathScope, isWritableCommandPath } from "./command-path-risk.ts";
 import {
+  BROAD_LISTING_CONFIRM,
   WINDOWS_FILE_READ_CONFIRMATION,
   WINDOWS_ORDINARY_COMMAND,
   WINDOWS_READ_ONLY,
@@ -58,11 +59,19 @@ import { gitInlineExecutableUse } from "./git-inline-execution.ts";
 import { prepareGitKnownFileFacts } from "./git-known-file-policy.ts";
 import { prepareHostSshPolicy } from "./host-ssh-policy.ts";
 import { effectiveLevel } from "./levels.ts";
-import { openableReads, outsideReadApplies, sharedTempPath } from "./outside-read.ts";
+import {
+  asksAboutBroadFolders,
+  asksAboutHomeFolders,
+  isBroadFolder,
+  openableReads,
+  outsideReadApplies,
+  sharedTempPath,
+} from "./outside-read.ts";
 import { USE_PRIVATE_TEMP_REASON } from "./outside-read-reasons.ts";
 import { judgeOutsideWrites } from "./outside-write.ts";
 import { isVerifiedSandbox } from "./sandbox-level1.ts";
 import { scriptPreauthScope } from "./script-consent.ts";
+import { shownFolders } from "./shown-folders.ts";
 import type {
   CommandAnalysis,
   EvaluationInput,
@@ -103,6 +112,18 @@ export interface RequestFacts {
   namesPiBotData?: boolean;
   /** Target was explicitly shared by the person in this task (read or backed-up edit). */
   userReferenced?: boolean;
+  /** A listing of the home folder, a folder above it or a disk root (`isBroadFolder`). */
+  broadListing?: boolean;
+  /**
+   * A listing or search of a folder inside home, outside the work folders, that the person did
+   * not name. Its names go to the model just as a home listing's do, so it is asked about each
+   * time too (`BROAD_LISTING_CONFIRM`).
+   */
+  homeListing?: boolean;
+  /** Those of a command's `outsideReads` that are single files, not folders. */
+  outsideFiles?: readonly string[];
+  /** Those of its `shownFolders` it goes to work in; only one of these is offered to remember. */
+  startedIn?: readonly string[];
 }
 export async function prepareRequestFacts(
   input: EvaluationInput,
@@ -308,6 +329,25 @@ export async function prepareRequestFacts(
         trace.step("danger", code, "info");
       }
       result.reason = "permission_ask";
+      if (outsideReadApplies(input) && cwd) {
+        const roots = await Promise.all(
+          (
+            input.boundary?.readRoots ?? [
+              input.workplace.home,
+              ...input.workplace.folders.map((folder) => folder.path),
+            ]
+          ).map(async (path) => (await canonicalPath(path, context)).path),
+        );
+        const { shown, startedIn } = await shownFolders(
+          request.command,
+          input,
+          { ...context, cwd, roots },
+          analyze,
+          { readable: await ownPlaces(input, context), protectedRoots },
+        );
+        if (shown.length) result.shownFolders = shown;
+        return { result, incomplete: false, startedIn };
+      }
       return { result, incomplete: false };
     }
     const readOnly =
@@ -367,8 +407,11 @@ export async function prepareRequestFacts(
         }
         if (readOnly.facts.every((fact) => fact.value === outside.result.path?.path))
           result.path = outside.result.path;
-        if (readOnly.outside.some((access) => access.result.decision === "ask"))
-          result.reason = WINDOWS_FILE_READ_CONFIRMATION;
+        const asks = readOnly.outside.filter((access) => access.result.decision === "ask");
+        // Listing home, a disk or a personal folder keeps its own question, which YOLO never answers.
+        if (asks.some((access) => access.result.reason === BROAD_LISTING_CONFIRM))
+          result.reason = BROAD_LISTING_CONFIRM;
+        else if (asks.length) result.reason = WINDOWS_FILE_READ_CONFIRMATION;
         result.facts = readOnly.facts;
       } else {
         if (boundRead)
@@ -472,6 +515,10 @@ export async function prepareRequestFacts(
   const path = await resolvePath(request.path, context);
   result.path = path;
   trace.step("boundary", path.root ? "inside_workplace" : "outside_workplace", "info");
+  // The Bot's own folder and the installed programs of its skills lie in the person's home too, and
+  // listing them was never a question. Only where the path really leads counts: a link in there can
+  // point to Documents.
+  let ownPlace = false;
   if (request.category !== "write_file") {
     const lexical = pathApi(context.platform).resolve(
       context.cwd,
@@ -532,14 +579,60 @@ export async function prepareRequestFacts(
       ).filter((root) => root);
       // The current Bot's own folder and its group stay readable; everything else in the data
       // directory belongs to other Bots and is refused without offering a remembered grant.
+      ownPlace = [...allowed, ...(await programFolders(botData.dataDir, context))].some((root) =>
+        containsPath(root, path.path, context.platform),
+      );
       if (roots.some(within) && !allowed.some(within))
         return { result: deny(result, "sensitive_path", trace), incomplete: false };
+      for (const root of botData.closed ?? [])
+        if (within(root) || within((await canonicalPath(root, context)).path || root))
+          return { result: deny(result, "sensitive_path", trace), incomplete: false };
     }
   }
+  if (await closedOwnData(path, input, context))
+    return {
+      result: deny(
+        result,
+        request.category === "write_file" ? "protected_path" : "sensitive_path",
+        trace,
+      ),
+      incomplete: false,
+    };
   result.facts.push({
     kind: request.category === "write_file" ? "write" : "read",
     value: path.path,
   });
+  // Both spellings: the resolved path and the one the model wrote (~, a link to home).
+  const homeFolder = context.protectionHome ?? context.home;
+  const lexicalPath = pathApi(context.platform).resolve(
+    context.cwd,
+    expandHome(request.path, context.home),
+  );
+  // The person's own routine that nothing from outside has reached: as in 0.3.0.
+  const asksAboutBroad = asksAboutBroadFolders(input);
+  const broadListing =
+    asksAboutBroad &&
+    request.category === "list_dir" &&
+    (isBroadFolder(path.path, homeFolder, context.platform) ||
+      isBroadFolder(lexicalPath, homeFolder, context.platform));
+  // X2: refused the home search, the model searched Desktop, Documents and Downloads one by one,
+  // and each went through as a quiet outside read. Both spellings, as above.
+  const homeListing =
+    !broadListing &&
+    !ownPlace &&
+    (request.category === "list_dir" ||
+      (request.category === "read_file" && request.enumerates === true)) &&
+    !!homeFolder &&
+    (containsPath(homeFolder, path.path, context.platform) ||
+      containsPath(homeFolder, lexicalPath, context.platform));
+  // A search of home itself or a disk root: routine auto-approve does not answer for it either.
+  const broadRoutineSearch =
+    asksAboutBroad &&
+    !!input.routineRun &&
+    request.category === "read_file" &&
+    request.enumerates === true &&
+    (isBroadFolder(path.path, homeFolder, context.platform) ||
+      isBroadFolder(lexicalPath, homeFolder, context.platform));
   if (request.category === "write_file" && request.trash) {
     const lexical = pathApi(context.platform).resolve(
       context.cwd,
@@ -644,6 +737,13 @@ export async function prepareRequestFacts(
     if (protection.covers(canonical.path) || protection.covers(path.path))
       return { result: deny(result, "protected_path", trace), incomplete: false };
   }
+  // A work folder as wide as home must not open the released app's data for writing either.
+  const released = request.category === "write_file" ? input.botData?.releasedDataDir : undefined;
+  if (released) {
+    const root = (await canonicalPath(released, context)).path || released;
+    if (containsPath(root, path.path, context.platform))
+      return { result: deny(result, "protected_path", trace), incomplete: false };
+  }
   if (request.category === "write_file" && !path.root && !knowledgeRoot) {
     const refused = await judgeOutsideWrites([path], "file", input, context, result);
     if (refused) deny(result, refused, trace);
@@ -670,7 +770,12 @@ export async function prepareRequestFacts(
   if (referenced) {
     delete result.outsideWrites;
     delete result.outsideWriteRoots;
-    return { result, incomplete: false, userReferenced: true };
+    return {
+      result,
+      incomplete: false,
+      userReferenced: true,
+      ...(broadListing ? { broadListing } : {}),
+    };
   }
   if (request.category === "write_file" && !path.root && !knowledgeRoot)
     return { result, incomplete: false, outside: true };
@@ -689,7 +794,17 @@ export async function prepareRequestFacts(
               ? path.path
               : pathApi(context.platform).dirname(path.path),
         };
-  return { result, scope, incomplete: false, outside: !path.root && !knowledgeRoot };
+  const outside = !path.root && !knowledgeRoot;
+  return {
+    result,
+    scope,
+    incomplete: false,
+    outside,
+    ...(broadListing ? { broadListing } : {}),
+    ...(outside && (broadRoutineSearch || (homeListing && asksAboutHomeFolders(input)))
+      ? { homeListing: true }
+      : {}),
+  };
 }
 function imageRecipientFacts(
   recipient: string,
@@ -911,6 +1026,7 @@ async function commandFacts(
   result.cwd = context.cwd;
   result.command = command;
   let analysis = analyze(command);
+  let scripts: ScriptInputs["files"];
   // A script run is judged by its text, read here (inside the workplace roots, bounded)
   // and analysed again; without it the interpreter stays an unknown program and the run asks.
   if (
@@ -918,6 +1034,7 @@ async function commandFacts(
     (analysis.moduleSearchCwd && context.fs.listNames)
   ) {
     const files = await readScripts(analysis.scriptFiles ?? [], context);
+    scripts = files;
     // A script may itself run `python3 -c`, which the first pass could not see: list the cwd
     // whenever a second pass happens, so that one pass has everything.
     const cwdNames = await context.fs.listNames?.(context.cwd, context.signal);
@@ -1083,6 +1200,8 @@ async function commandFacts(
   const protectedRoots = outsideRiskPaths.length
     ? await input.protectedWriteRoots?.(context.signal)
     : undefined;
+  const outsideFiles: string[] = [];
+  let startedIn: readonly string[] = [];
   if (readApplies) {
     // Protected places are hidden by the sandbox whatever the person answers, so naming one is
     // not a question; a write there was already refused above.
@@ -1097,6 +1216,15 @@ async function commandFacts(
       context.platform,
     );
     if (opened.length) result.outsideReads = opened;
+    const looked = await shownFolders(command, input, context, analyze, {
+      readable: [...commandReadRoots, ...(await ownPlaces(input, context))],
+      protectedRoots: protectedRoots ?? (await input.protectedWriteRoots?.(context.signal)) ?? [],
+      ...(scripts ? { files: scripts } : {}),
+    });
+    if (looked.shown.length) result.shownFolders = looked.shown;
+    startedIn = looked.startedIn;
+    for (const path of opened)
+      if (await context.fs.isFile?.(path, context.signal)) outsideFiles.push(path);
   } else if (
     outsideRiskPaths.some((path) =>
       protectedRoots?.some((root) => containsPath(root, path, context.platform)),
@@ -1145,9 +1273,23 @@ async function commandFacts(
     scope,
     incomplete,
     ...(namesPiBotData ? { namesPiBotData } : {}),
+    ...(outsideFiles.length ? { outsideFiles } : {}),
+    ...(startedIn.length ? { startedIn } : {}),
     ...(scriptScope ? { scriptScope } : {}),
     ...(publishCommand ? { publishCommand } : {}),
   };
+}
+
+/** Folders the app keeps for this run: its skills, attachments and the Bot's own data. */
+async function ownPlaces(input: EvaluationInput, context: PathContext) {
+  const places = [
+    ...(input.skillsRoots ?? (input.skillsRoot ? [input.skillsRoot] : [])),
+    ...(input.attachmentsRoot ? [input.attachmentsRoot] : []),
+    ...(input.botData?.allowed ?? []),
+  ];
+  return (await Promise.all(places.map((path) => canonicalPath(path, context))))
+    .map((place) => place.path)
+    .filter((path) => path);
 }
 
 async function pinBoundSkillScript(
@@ -1222,6 +1364,52 @@ async function readScripts(paths: readonly string[], context: PathContext) {
   }
   return scripts;
 }
+/** Installed programs in the data folder: scripts and packages a Bot may look into, never change. */
+const PROGRAM_FOLDERS = [["skill-envs"], ["tools"], ["runtimes", "python"]];
+
+async function programFolders(dataDir: string | undefined, context: PathContext) {
+  if (!dataDir) return [];
+  const folders = await Promise.all(
+    PROGRAM_FOLDERS.map((names) =>
+      canonicalPath(pathApi(context.platform).join(dataDir, ...names), context),
+    ),
+  );
+  return folders.map((folder) => folder.path).filter((path) => path);
+}
+
+/**
+ * Pi Bot's data (database, keys, logs, the other Bots) is closed to file tools, as in the command
+ * sandbox. A work folder that also holds it, the whole home folder for one, was picked for the
+ * person's files and opens nothing in there. A work folder that itself lies in the data folder
+ * stays; so does what the app named for this run.
+ */
+async function closedOwnData(path: ResolvedPath, input: EvaluationInput, context: PathContext) {
+  const { platform } = context;
+  const data = input.botData;
+  if (!data?.dataDir) return false;
+  // A write outside every work folder has its own rule, which keeps the data folder closed.
+  if (!path.root && input.request.category === "write_file") return false;
+  const dir = (await canonicalPath(data.dataDir, context)).path || data.dataDir;
+  if (!containsPath(dir, path.path, platform)) return false;
+  if (path.root && path.root !== dir && containsPath(dir, path.root, platform)) return false;
+  const own =
+    input.request.category === "write_file"
+      ? (data.writable ?? [])
+      : [
+          ...data.allowed,
+          ...PROGRAM_FOLDERS.map((names) =>
+            pathApi(platform).join(data.dataDir as string, ...names),
+          ),
+        ];
+  for (const value of own) {
+    const root = (await canonicalPath(value, context)).path;
+    // Only a place inside the data folder counts; a wider one would open all of it again.
+    if (root && root !== dir && containsPath(dir, root, platform))
+      if (containsPath(root, path.path, platform)) return false;
+  }
+  return true;
+}
+
 /**
  * A run outside the sandbox has nothing left that hides Pi Bot's keys, database and the other
  * Bots' files, so a rule the person wrote (`head *`) or a card must not open them either. Every
@@ -1251,12 +1439,21 @@ async function namesOwnData(
     (
       await Promise.all(paths.map(async (path) => (await canonicalPath(path, context)).path))
     ).filter((path) => path);
-  const roots = [data.dataDir, ...(await canonical([data.dataDir]))];
+  const dirs = [data.dataDir, ...(data.releasedDataDir ? [data.releasedDataDir] : [])];
+  const roots = [...dirs, ...(await canonical(dirs))];
   const own = [...data.allowed, ...(await canonical(data.allowed)), ...context.roots];
   const within = (entries: readonly string[], path: string) =>
     entries.some((root) => containsPath(root, path, context.platform));
+  // A run others can see: private chats and their attachments are not its own to read.
+  const hidden = [
+    ...(data.closed ?? []),
+    ...(input.messengerGroup && input.attachmentsRoot ? [input.attachmentsRoot] : []),
+  ];
+  const closed = [...hidden, ...(await canonical(hidden))];
+  const shared = input.messengerGroup?.files ?? [];
   for (const path of named) {
     const real = (await canonicalPath(path, context)).path || path;
+    if ([path, real].some((entry) => within(closed, entry)) && !within(shared, real)) return true;
     if ([path, real].some((entry) => within(roots, entry) && !within(own, entry))) return true;
   }
   return false;

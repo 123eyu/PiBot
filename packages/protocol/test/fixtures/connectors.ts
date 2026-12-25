@@ -595,6 +595,12 @@ export const connectorHostCases = {
     badParams: selectionParams,
     badResult: {},
   },
+  "host.replaceConnectorImport": {
+    params: { ...selectionParams, expectedDigest: "a".repeat(64) },
+    result: { ok: true as const },
+    badParams: selectionParams,
+    badResult: {},
+  },
   "host.adoptConnectorImport": {
     params: { path: setupPath, bringOver: setupOrigin },
     result: { selectionId: id },
@@ -627,3 +633,79 @@ export const connectorHostCases = {
     badResult: {},
   },
 };
+
+// The signed connector library (catalog state, check, install).
+type Cases<K extends keyof MethodParams & keyof MethodResults> = {
+  [M in K]: {
+    params: MethodParams[M];
+    result: MethodResults[M];
+    badParams: unknown;
+    badResult: unknown;
+  };
+};
+const libraryState: MethodResults["connectorCatalog.get"] = {
+  status: "ready",
+  checkedAt: at,
+  error: null,
+  entries: [
+    {
+      id: "github",
+      version: 2,
+      name: { zh: "GitHub", en: "GitHub" },
+      description: { zh: "查看仓库", en: "Browse repositories" },
+      category: "development",
+      platforms: ["darwin", "linux", "win32"],
+      documentationUrl: null,
+      bytes: 500004,
+      permissions: {
+        networkDomains: ["api.github.com"],
+        credentials: [{ key: "GITHUB_TOKEN", secret: true, title: { zh: "令牌", en: "Token" } }],
+        readTools: ["github_get_viewer"],
+        writeTools: ["github_create_issue"],
+        outwardTools: ["github_create_issue"],
+        localCode: true,
+        dataLeavesDevice: { zh: "仓库内容", en: "Repository contents" },
+      },
+      toolDescriptions: {},
+      guide: {
+        icon: "code",
+        sees: { zh: "仓库", en: "repositories" },
+        example: { zh: "看看议题", en: "Show issues" },
+        toolTitles: {},
+      },
+      family: null,
+      consent: "a".repeat(64),
+      state: "update",
+      installedVersion: 1,
+      installationId: id,
+      changes: {
+        addedDomains: [],
+        addedCredentials: [],
+        addedWriteTools: ["github_create_issue"],
+        addedOutwardTools: ["github_create_issue"],
+      },
+      revokedReason: null,
+      fix: null,
+    },
+  ],
+};
+export const connectorCatalogMethodCases = {
+  "connectorCatalog.get": {
+    params: undefined,
+    result: libraryState,
+    badParams: { force: true },
+    badResult: { ...libraryState, status: "stale" },
+  },
+  "connectorCatalog.check": {
+    params: {},
+    result: { ...libraryState, status: "unavailable", error: "offline" },
+    badParams: { url: "https://example.com" },
+    badResult: { ...libraryState, error: "dns" },
+  },
+  "connectorCatalog.install": {
+    params: { id: "github", version: 2, consent: "a".repeat(64) },
+    result: { installationId: id, version: 2, needsSetup: true },
+    badParams: { id: "github", version: 2, consent: "latest" },
+    badResult: { installationId: id, version: 0, needsSetup: true },
+  },
+} satisfies Cases<"connectorCatalog.get" | "connectorCatalog.check" | "connectorCatalog.install">;

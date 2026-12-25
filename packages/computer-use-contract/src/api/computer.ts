@@ -41,8 +41,22 @@ export const ComputerMethods = {
   },
   // Stops the Bot's current run and revokes the run's grant; the always-list is untouched.
   "computer.stop": { params: botId, result: ok },
-  "computer.pause": { params: botId, result: ok },
-  "computer.resume": { params: botId, result: ok },
+  // `by: "voice"`: conversation mode heard the person start talking; the Bot waits at its next
+  // step and the window resumes it once what they said has been passed on.
+  "computer.pause": {
+    params: z.strictObject({ botId: IdSchema, by: z.literal("voice").optional() }),
+    result: ok,
+  },
+  // `by: "voice"` ends only a voice hold; a pause the person asked for stays until they resume.
+  // `said`: there were words for the Bot, so the task must have been given them.
+  "computer.resume": {
+    params: z.strictObject({
+      botId: IdSchema,
+      by: z.literal("voice").optional(),
+      said: z.literal(true).optional(),
+    }),
+    result: ok,
+  },
   // The user's answer on a "come help for a moment" card (chat or inbox).
   "computer.handoff.resolve": {
     params: z.strictObject({ id: IdSchema, action: z.enum(["continue", "decline"]) }),
@@ -98,6 +112,10 @@ export const ComputerMethods = {
   "computer.settings.get": { params: noParams, result: ComputerSettingsSchema },
   "computer.settings.set": {
     params: ComputerSettingsSchema.pick({ screenshotRetentionDays: true }),
+    result: ComputerSettingsSchema,
+  },
+  "computer.settings.liveCapture": {
+    params: z.strictObject({ enabled: z.boolean() }),
     result: ComputerSettingsSchema,
   },
   "computer.settings.stopKey": {

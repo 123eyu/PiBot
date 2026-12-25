@@ -154,6 +154,9 @@ export const chatZh = {
   "errors.computer_stalled":
     "操作电脑没有取得进展，已停止。请查看最近失败的步骤，确认窗口与输入焦点后再继续。",
   "chat.readingWindow": "正在读取窗口内容",
+  "chat.activity.modelSlow": "模型响应较慢…",
+  "chat.activity.networkSlow": "网络较慢…",
+  "chat.activity.modelResent": "没有收到回应，正在重试",
   "chat.startingAgent": "正在启动 {name}…（{seconds} 秒）",
   "errors.task_unavailable": "子任务或来源会话已变化，当前无法继续。请刷新任务状态。",
   "errors.task_workplace_changed":
@@ -526,6 +529,9 @@ export const chatEn: { [K in keyof typeof chatZh]: string } = {
   "errors.computer_stalled":
     "Computer operation made no progress and stopped. Check the recent failed step, window and input focus before continuing.",
   "chat.readingWindow": "Reading window content",
+  "chat.activity.modelSlow": "Model is slow…",
+  "chat.activity.networkSlow": "Network is slow…",
+  "chat.activity.modelResent": "No response, trying again",
   "chat.startingAgent": "Starting {name}… ({seconds} s)",
   "errors.task_unavailable":
     "The child task or its source conversation changed. Refresh task status before continuing.",

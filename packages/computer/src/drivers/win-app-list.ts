@@ -18,6 +18,10 @@ import { ComputerError } from "../core/errors.ts";
 const INSTALLED_FRESH_MS = 60_000;
 // Older than this, an installed-app question waits for a new list instead of using the old one.
 const INSTALLED_STALE_MS = 10 * 60_000;
+// A name that is in no list is looked for once more unless the list is about as new as the question.
+const MISS_FRESH_MS = 3_000;
+// The answer to a wrong name must not wait for a slow enumeration.
+const MISS_WAIT_MS = 5_000;
 
 export interface WindowsAppListSource {
   read(signal?: AbortSignal): Promise<CuaAppInfo[]>;
@@ -121,6 +125,23 @@ export function createWindowsAppList(
         return Promise.resolve(last.apps);
       }
       return waitOn(startRead(false), signal);
+    },
+    /**
+     * A list new enough to say that an app is not there, after one that did not have it: the recent
+     * list also stands for the running apps, and one started since is missing from it. Undefined
+     * when the list is new already, or when a new one does not come in time.
+     */
+    async afterMiss(signal?: AbortSignal): Promise<CuaAppInfo[] | undefined> {
+      if (last && Date.now() - last.at < MISS_FRESH_MS) return undefined;
+      const limit = AbortSignal.timeout(MISS_WAIT_MS);
+      // It goes on in the background when the wait ends, so that the next question has it.
+      const reading = startRead(true);
+      try {
+        return await waitOn(reading, signal ? AbortSignal.any([signal, limit]) : limit);
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        return undefined;
+      }
     },
     /** The last list read, however old; only a fallback when a fresh read fails. */
     known(): CuaAppInfo[] | undefined {

@@ -32,7 +32,7 @@ const fileTools = new Set([
 ]);
 const excerptTools = new Set(["run_command", "find_files", "search_text", "web_search"]);
 
-type Progress = Pick<LiveActivityItem, "step" | "replying">;
+type Progress = Pick<LiveActivityItem, "step" | "replying" | "slow">;
 type RunActivity = { tools: Map<string, string>; progress: Progress };
 
 function toolName(tool: string) {
@@ -139,7 +139,12 @@ export function createLiveActivity(
   };
   const progress = (runId: string, next: Progress) => {
     const current = runs.get(runId)?.progress;
-    if (current?.step === next.step && current?.replying === next.replying) return;
+    if (
+      current?.step === next.step &&
+      current?.replying === next.replying &&
+      current?.slow === next.slow
+    )
+      return;
     activityFor(runId).progress = next;
     schedule();
   };
@@ -180,9 +185,13 @@ export function createLiveActivity(
             : event.phase === "waiting_model" && event.readingWindow
               ? "ui_tree"
               : undefined;
+        const slow =
+          event.phase === "waiting_model" || event.phase === "preparing_tool"
+            ? event.slow
+            : undefined;
         // Once a tool has started, its call events own the label until it ends.
         if (event.phase !== "executing_tool" || !runs.get(event.runId)?.tools.size)
-          progress(event.runId, step ? { step } : {});
+          progress(event.runId, { ...(step ? { step } : {}), ...(slow ? { slow } : {}) });
         return;
       }
       if (method === "chat.done" || method === "chat.error") {

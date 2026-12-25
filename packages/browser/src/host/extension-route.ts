@@ -1,6 +1,7 @@
 import type { BrowserExtensionStatusSchema } from "@pibot/browser-contract";
 import {
   type BrowserBlocked,
+  type BrowserHandOver,
   type BrowserRules,
   browserPrivateNetworkHost,
   EXTENSION_AGENT_OVERLAY_VERSION,
@@ -8,6 +9,7 @@ import {
   EXTENSION_TRUSTED_INPUT_VERSION,
   EXTENSION_UPLOAD_DATA_VERSION,
   extensionVersionAtLeast,
+  type PersonBrowser,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/browser-contract/full";
@@ -44,8 +46,13 @@ export interface UserBrowser {
     action: string;
     domain: string;
   }): Promise<void>;
-  /** Which browser and extension version said hello, when one is connected. */
-  connection?(): ExtensionConnection | undefined;
+  /** The system's default browser; `other` is one Pi Bot has no name for, undefined unknown. */
+  defaultBrowser?(): Promise<PersonBrowser | "other" | undefined>;
+  /**
+   * Which browser and extension version said hello, when one is connected: in `browser`, or
+   * without it in the one Bots work in now.
+   */
+  connection?(browser?: PersonBrowser): ExtensionConnection | undefined;
   /** The Bot's display name, for its tab group and the "Bot at work" pill. */
   botName?(botId: string, signal?: AbortSignal): Promise<string>;
   /**
@@ -53,13 +60,17 @@ export interface UserBrowser {
    * not be reached now: the browser most likely disabled it until the user allows it again.
    */
   needsApproval?(): boolean;
-  /** The connected extension, if one said hello. */
-  extension():
-    | { call(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> }
-    | undefined;
+  /**
+   * The connected extension, if one said hello: the one that runs in `browser`, or without it
+   * the one Bots work in now.
+   */
+  extension(
+    browser?: PersonBrowser,
+  ): { call(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> } | undefined;
   /** The system default browser is one the extension supports. */
   supported(): boolean;
-  ensureConnected?(signal?: AbortSignal): Promise<boolean>;
+  /** Starts the browser whose extension is not there: `browser` and no other, where it is given. */
+  ensureConnected?(signal?: AbortSignal, browser?: PersonBrowser): Promise<boolean>;
   /** Waits (briefly) while the browser Bots work in reconnects, instead of using another one. */
   reconnected?(signal?: AbortSignal): Promise<void>;
   /** `createNavigationCheck` bound to this machine's address policy. */
@@ -129,6 +140,8 @@ const ROUTED = new Set([
 const NAVIGATING = new Set(["open", "click", "type", "select", "back", "keys"]);
 const unavailable = () =>
   new RpcError(RpcErrorCodes.unsupported, "browser_user_browser_unavailable");
+const disconnected = (error: unknown): error is RpcError =>
+  error instanceof RpcError && error.message === "browser_extension_disconnected";
 const hostOf = (href: string) => {
   try {
     return new URL(href).hostname.toLowerCase();
@@ -149,8 +162,11 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
   // Runs that chose the user's browser with `browser_open userBrowser:true`: their later page
   // actions go to the extension even when the settings prefer the Bot browser.
   const userLanes = new Map<string, string>();
-  // Runs whose overlay is up in the user's browser (lane → run), so "done" goes only to those.
-  const shown = new Map<string, string>();
+  // The browser that pages opened with `userBrowser:true` are in, where it is known: with several
+  // connected, another conversation's page must not move this one's next step to its browser.
+  const laneBrowsers = new Map<string, { run: string; browser: PersonBrowser }>();
+  // Runs whose overlay is up, and in which of the user's browsers, so "done" goes only to those.
+  const shown = new Map<string, { run: string; at: Set<PersonBrowser | undefined> }>();
   // Looked up once per Bot and kept briefly: a rename shows within a minute.
   const names = new Map<string, { name: string; at: number }>();
   const nameOf = async (botId: string) => {
@@ -166,8 +182,6 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     }
     return name?.slice(0, 200);
   };
-  const overlaySupported = () =>
-    extensionVersionAtLeast(user.connection?.()?.version, EXTENSION_AGENT_OVERLAY_VERSION);
   return async (
     method: string,
     params: Record<string, unknown>,
@@ -179,17 +193,19 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       // The run is over: take the overlay down in the user's browser; the Bot browser still
       // quiesces as usual (undefined lets its handler run).
       const lane = JSON.stringify([params.groupId ?? null, params.botId]);
-      if (shown.get(lane) === params.runId) {
+      const overlay = shown.get(lane);
+      if (overlay && overlay.run === params.runId) {
         shown.delete(lane);
-        void user
-          .extension()
-          ?.call("agent", {
-            botId: params.botId,
-            ...(params.groupId ? { groupId: params.groupId } : {}),
-            state: "done",
-          })
-          // A gone extension has no overlay left to take down.
-          .catch(() => undefined);
+        for (const browser of overlay.at)
+          void user
+            .extension(browser)
+            ?.call("agent", {
+              botId: params.botId,
+              ...(params.groupId ? { groupId: params.groupId } : {}),
+              state: "done",
+            })
+            // A gone extension has no overlay left to take down.
+            .catch(() => undefined);
       }
       return undefined;
     }
@@ -207,6 +223,9 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
           if (params.keepPages === true && run) lanes.set(lane, run);
           else lanes.delete(lane);
         }
+      const kept = laneBrowsers.get(lane);
+      if (kept && params.keepPages === true && run) laneBrowsers.set(lane, { ...kept, run });
+      else laneBrowsers.delete(lane);
       return undefined;
     }
     if (!ROUTED.has(name) || !rules) return undefined;
@@ -218,8 +237,20 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     const run = typeof params.runId === "string" ? params.runId : "";
     if (privateLanes.has(lane) && privateLanes.get(lane) !== run) privateLanes.delete(lane);
     if (userLanes.has(lane) && userLanes.get(lane) !== run) userLanes.delete(lane);
+    if (laneBrowsers.has(lane) && laneBrowsers.get(lane)?.run !== run) laneBrowsers.delete(lane);
     const botId = String(params.botId);
+    // The person's browser this step is for; undefined is the one Bots work in now.
+    let at = laneBrowsers.get(lane)?.browser;
+    const toBotBrowser = () => {
+      if (privateLanes.size >= 256) privateLanes.delete(privateLanes.keys().next().value ?? "");
+      privateLanes.set(lane, run);
+      userLanes.delete(lane);
+      laneBrowsers.delete(lane);
+      return undefined;
+    };
     if (name === "open") {
+      at = undefined;
+      laneBrowsers.delete(lane);
       let privateOpen = false;
       try {
         const parsed = new URL(String(params.url));
@@ -230,19 +261,63 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       }
       // userBrowser:false picks the Bot browser for this run's pages, like a private address does:
       // without it a Bot that gave up on a stuck page in the user's browser landed there again.
-      if (privateOpen || params.userBrowser === false) {
-        if (privateLanes.size >= 256) privateLanes.delete(privateLanes.keys().next().value ?? "");
-        privateLanes.set(lane, run);
-        userLanes.delete(lane);
-        return undefined;
-      }
+      if (privateOpen || params.userBrowser === false) return toBotBrowser();
       privateLanes.delete(lane);
       if (chosen) {
-        if (!user.extension()) {
-          // Starting the browser only helps when its native host is registered (preference on).
-          if (rules.userBrowser) await user.ensureConnected?.(signal);
-          if (!user.extension()) {
-            if (user.needsApproval?.()) {
+        const asked = params.browser as PersonBrowser | "default" | undefined;
+        const named = asked === "default" ? undefined : asked;
+        const usual = await user.defaultBrowser?.();
+        // Who works by typing and names none gets the browser with the extension, as before,
+        // whatever the default one is. The address itself is handed to the default one.
+        const wanted =
+          named ?? (asked === "default" || params.handOver === true ? usual : undefined);
+        const there = () => {
+          if (!wanted) return !!user.extension();
+          if (wanted !== "other" && user.extension(wanted)) {
+            at = wanted;
+            return true;
+          }
+          // Who started the extension is not always known. In the default browser's family it
+          // is taken to be the default one, as before; for a named browser that is not enough.
+          const connection = user.connection?.();
+          return (
+            !named &&
+            !!connection &&
+            !connection.exact &&
+            connection.browser !== "firefox" &&
+            wanted !== "firefox" &&
+            wanted !== "safari" &&
+            wanted !== "other"
+          );
+        };
+        if (params.handOver === true) {
+          if (!there()) await user.reconnected?.(signal);
+          if (!there()) {
+            const url = String(params.url);
+            const blocked = await user.navigation(rules, url, {
+              submit: false,
+              site: (domain) => guard.site(botId, { domain, url }, rules),
+              allowSubmit: (domain) => guard.submit(botId, { domain, url }, rules),
+            });
+            const handOver: BrowserHandOver = blocked
+              ? { allowed: false, blocked }
+              : {
+                  allowed: true,
+                  ...(wanted && wanted !== "other" ? { browser: wanted } : {}),
+                  ...(!wanted || wanted === usual ? { isDefault: true as const } : {}),
+                };
+            return { value: { handOver } };
+          }
+        }
+        if (!there()) {
+          // Starting the browser only helps when its native host is registered (preference on),
+          // and of those asked for only the default one is worth the wait.
+          const usualOne = !wanted || wanted === usual;
+          if (rules.userBrowser && usualOne && wanted !== "other")
+            await user.ensureConnected?.(signal, wanted);
+          if (!there()) {
+            // Which browser waits for the permission is not known; another one is not held up.
+            if (usualOne && user.needsApproval?.()) {
               user.fallback(botId, run || undefined, "needs_approval");
               throw new RpcError(RpcErrorCodes.unsupported, "browser_extension_needs_approval");
             }
@@ -256,20 +331,30 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     } else if (privateLanes.get(lane) === run) return undefined;
     const inLane = userLanes.get(lane) === run;
     if (!inLane && (!rules.userBrowser || !user.supported())) return undefined;
-    if (!user.extension()) await user.reconnected?.(signal);
-    if (!user.extension() && !inLane && !(await user.ensureConnected?.(signal))) {
+    if (!user.extension(at)) await user.reconnected?.(signal);
+    if (!user.extension(at) && !inLane && !(await user.ensureConnected?.(signal))) {
       // No extension reached us: the Bot browser takes this action, and the run's topic shows the
       // install card once (the brain keeps one notice per conversation).
       user.fallback(botId, typeof params.runId === "string" ? params.runId : undefined);
       return undefined;
     }
-    const connected = user.extension();
+    const connected = user.extension(at);
     if (!connected) {
       if (!inLane) return undefined;
       userLanes.delete(lane);
       throw unavailable();
     }
-    const step = extensionStep(name, params, user.connection?.());
+    const connection = () => user.connection?.(at);
+    // A page that opens by the setting alone leaves no trace: its steps go where they always went.
+    if (name === "open" && chosen) {
+      const known = connection();
+      if (known?.exact) {
+        at = known.browser;
+        if (laneBrowsers.size >= 256) laneBrowsers.delete(laneBrowsers.keys().next().value ?? "");
+        laneBrowsers.set(lane, { run, browser: known.browser });
+      }
+    }
+    const step = extensionStep(name, params, connection());
     if ("refuse" in step) {
       if (step.refuse === "update_required")
         user.fallback(botId, run || undefined, "update_required");
@@ -292,20 +377,21 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     let extension = connected;
     let callSignal = signal;
     const call = (inner: string, input: unknown) => extension.call(inner, input, callSignal);
+    const overlay = shown.get(lane);
     if (
       run &&
-      shown.get(lane) !== run &&
+      !(overlay?.run === run && overlay.at.has(at)) &&
       name !== "tabs" &&
       name !== "sleeping" &&
-      overlaySupported()
+      extensionVersionAtLeast(connection()?.version, EXTENSION_AGENT_OVERLAY_VERSION)
     ) {
       if (shown.size >= 256) shown.delete(shown.keys().next().value ?? "");
-      shown.set(lane, run);
+      shown.set(lane, { run, at: new Set(overlay?.run === run ? [...overlay.at, at] : [at]) });
       // Shown before the first action so the person sees who is at work; a failure only costs
       // the overlay, never the action.
       const displayName = await nameOf(botId);
       // An older extension rejects parameters it does not know, so only newer ones get the language.
-      const lang = extensionVersionAtLeast(user.connection?.()?.version, EXTENSION_TAKEOVER_VERSION)
+      const lang = extensionVersionAtLeast(connection()?.version, EXTENSION_TAKEOVER_VERSION)
         ? user.language?.()
         : undefined;
       await call("agent", {
@@ -380,7 +466,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       });
       let recovered = false;
       try {
-        const next = diagnosis.retry ? user.extension() : undefined;
+        const next = diagnosis.retry ? user.extension(at) : undefined;
         if (diagnosis.retry && next) {
           extension = next;
           const deadline = AbortSignal.timeout(RETRY_MS);
@@ -410,6 +496,8 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         user.fallback(botId, run || undefined, "not_responding");
       throw timeoutError(diagnosis);
     };
+    // The address may have reached the browser: from here on it must not go out a second way.
+    let sent = false;
     const attempt = async (retry?: TimeoutDiagnosis["retry"]): Promise<{ value: unknown }> => {
       if (name === "sleeping") {
         const page = await current();
@@ -433,7 +521,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
           ...(params.tab ? { tab: params.tab } : {}),
           // Without it an older extension counts a click into a search box as a form submit.
           ...(name === "click" &&
-          extensionVersionAtLeast(user.connection?.()?.version, EXTENSION_TRUSTED_INPUT_VERSION)
+          extensionVersionAtLeast(connection()?.version, EXTENSION_TRUSTED_INPUT_VERSION)
             ? { action: "click" }
             : {}),
         })) as {
@@ -459,7 +547,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         if (!guard.upload(botId, { paths: files }, rules))
           throw new RpcError(RpcErrorCodes.invalidParams, "browser_upload_denied");
         input = { ...input, paths: files };
-        if (extensionVersionAtLeast(user.connection?.()?.version, EXTENSION_UPLOAD_DATA_VERSION)) {
+        if (extensionVersionAtLeast(connection()?.version, EXTENSION_UPLOAD_DATA_VERSION)) {
           // Chrome hands local paths to a page only when the extension may read file URLs, which
           // a store install may not by default; the contents go along so the upload works anyway.
           const lane = {
@@ -497,7 +585,13 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         const displayName = await nameOf(botId);
         if (displayName) input = { ...(input as Record<string, unknown>), botName: displayName };
       }
-      let value = await call(step.method, input);
+      const earlier = sent;
+      if (name === "open") sent = true;
+      let value = await call(step.method, input).catch((error: unknown) => {
+        // Refused before it was sent: the connection was gone already.
+        if (disconnected(error) && error.code !== RpcErrorCodes.closed) sent = earlier;
+        throw error;
+      });
       if (step.method === "fill") {
         // `trusted`: the extension typed through the debugger; recorded, not returned.
         const { trusted, ...page } = value as { trusted?: boolean };
@@ -517,6 +611,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
           return refused(entry);
         }
       }
+      if (name === "open" && chosen && at) return { value: { ...page, browser: at } };
       return { value };
     };
     try {
@@ -531,9 +626,10 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       // close it, so the chat gets a line whose button brings that window forward.
       if (error instanceof RpcError && error.message === "browser_dialog_open")
         user.fallback(botId, run || undefined, "dialog_open");
-      if (error instanceof RpcError && error.message === "browser_extension_disconnected") {
+      if (disconnected(error)) {
         if (inLane) {
           userLanes.delete(lane);
+          if (sent) throw new RpcError(RpcErrorCodes.closed, "browser_open_unconfirmed");
           throw unavailable();
         }
         user.fallback(botId, typeof params.runId === "string" ? params.runId : undefined);

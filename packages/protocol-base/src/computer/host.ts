@@ -13,6 +13,11 @@ const noParams = z.union([z.undefined(), z.strictObject({})]);
 const count = z.number().int().nonnegative().safe();
 const coordinate = z.number().finite().min(-100_000).max(100_000);
 const label = z.string().trim().min(1).max(200);
+/**
+ * Steps in one ui_action batch. A whole form (each field, its pop-ups, the submit button) fits,
+ * so the model plans it in one turn instead of one turn per field.
+ */
+export const COMPUTER_BATCH_MAX = 16;
 
 /** 32 random bytes, base64url; issued by brain, registered with the host before use. */
 export const ComputerGrantTokenSchema = z
@@ -28,6 +33,8 @@ export const HostComputerGrantSchema = z.strictObject({
   token: ComputerGrantTokenSchema,
   botId: IdSchema,
   runId: IdSchema,
+  /** Marks of fields the person changed last as long as this conversation. */
+  conversationId: IdSchema.optional(),
   apps: z.array(ComputerGrantAppSchema).min(1).max(50),
   expiresAt: z.iso.datetime(),
   allowCoordinates: z.boolean(),
@@ -93,6 +100,8 @@ export const ComputerFailureSchema = z.strictObject({
    * ("Edit" in an app whose menus are in Chinese) finds the real title.
    */
   choices: z.array(z.string().max(100)).max(40).optional(),
+  /** What the app's own help text says about a greyed-out menu item; untrusted screen text. */
+  why: z.string().max(300).optional(),
   /** Granted, unblocked window labels; untrusted screen text, never host audit fields. */
   windows: z
     .array(z.strictObject({ id: z.string().max(200), title: z.string().max(200) }))
@@ -100,14 +109,73 @@ export const ComputerFailureSchema = z.strictObject({
     .optional(),
   /** Non-secure editable tokens from this window's latest tree; suggestions, not authority. */
   focusTargets: z.array(z.string().min(1).max(512)).max(8).optional(),
+  /**
+   * The field a write was refused for because it holds a value the person changed: `id` names that
+   * value in that field (it goes back as `replace` once the person agreed), `name` is the field's
+   * label for their card (untrusted screen text, never audited).
+   */
+  heldField: z.strictObject({ id: z.string().max(64), name: z.string().max(100) }).optional(),
+  /**
+   * A buy, send or submit button that already went out for an earlier message of the person's:
+   * `id` names that press (it goes back as `again` once the person agreed on a card), `name` is
+   * the button's label for the card (untrusted screen text, never audited). `times` counts such
+   * presses, `unsure` says that one of them may not have arrived, and `shown` is a message of
+   * success that is on the page now and was not when the first of them went out (untrusted too).
+   */
+  sentBefore: z
+    .strictObject({
+      id: z.string().max(64),
+      name: z.string().max(100),
+      times: z.number().int().positive().optional(),
+      unsure: z.literal(true).optional(),
+      shown: z.string().max(100).optional(),
+    })
+    .optional(),
+  /** Where a slider was at its last read, when the step ended before the value asked for. */
+  sliderAt: z.number().finite().optional(),
+  /** What the field for a file name holds when that is not the name asked for; never audited. */
+  nameNow: z.string().max(300).optional(),
+  /**
+   * Fields the bot filled in that do not hold it, or cannot be shown to, so the form was not sent.
+   * `name` is the field's label (untrusted screen text, never audited).
+   */
+  unfilled: z
+    .array(z.strictObject({ name: z.string().max(100), why: z.enum(["empty", "other", "unread"]) }))
+    .max(8)
+    .optional(),
   /** A batch is never replayed after partial completion. */
-  completed: z.number().int().min(0).max(10).optional(),
+  completed: z.number().int().min(0).max(COMPUTER_BATCH_MAX).optional(),
 });
+/** What a step that may buy, send or submit is held against. */
+const pressGuards = {
+  /** The person agreed on a card to send this once more (`sentBefore.id`). */
+  again: z.string().min(1).max(64).optional(),
+  /** Refuse when the person changed a field of the window within this many milliseconds. */
+  personSince: z.number().int().min(0).max(86_400_000).optional(),
+};
 const outcome = <T extends z.ZodRawShape>(shape: T) =>
   z.discriminatedUnion("ok", [
     z.strictObject({ ok: z.literal(true), ...shape }),
     ComputerFailureSchema,
   ]);
+
+const windowLabel = { id: z.string().max(200), title: z.string().max(200) };
+/**
+ * Which of the app's windows took a shortcut or menu item; only when it has several. `other`: not
+ * the window of the step before. `now`: the app's main window afterwards, when that is another one.
+ * Titles are untrusted screen text: redact before sending to the model, never audit.
+ */
+const CommandWindowSchema = z.strictObject({
+  ...windowLabel,
+  other: z.literal(true).optional(),
+  now: z.strictObject(windowLabel).optional(),
+});
+
+/**
+ * A name typed in File Explorer, which can leave out the file type. "left_out": the file has the type the
+ * name ends in, so that was not typed again. "hidden": the file may have another one, unseen.
+ */
+const FileTypeSchema = z.enum(["left_out", "hidden"]);
 
 /** An installed app for the user-editable blocklist; id compares case-insensitively. */
 export const ComputerInstalledAppSchema = z.strictObject({
@@ -141,7 +209,13 @@ export const ComputerElementSchema = z.strictObject({
   name: z.string().max(500).optional(),
   /** Omitted for secure fields: their type is reported, their value never is. */
   value: z.string().max(500).optional(),
+  /** The field may hold text: what it holds could not be read. */
+  valueUnread: z.literal(true).optional(),
   secure: z.boolean().optional(),
+  /** The person changed the value; it is theirs, and a write into it is refused. */
+  changedByPerson: z.literal(true).optional(),
+  /** Changed to something the bot did not ask for, right after it asked: refused the same way. */
+  changeUnexplained: z.literal(true).optional(),
   enabled: z.boolean().optional(),
   selected: z.boolean().optional(),
   actions: z.array(z.string().max(100)).max(30),
@@ -156,8 +230,15 @@ export const ComputerTargetSchema = z.strictObject({
   app: ComputerAppIdSchema,
   /** Window id from a previous result, or a title fragment; default = the app's main window. */
   window: z.string().trim().min(1).max(200).optional(),
+  /**
+   * When the caller stops waiting (epoch ms); a call not started by then is dropped. Only sent
+   * where both sides share one clock, so never to a runner.
+   */
+  until: z.number().int().positive().optional(),
 });
 
+/** Rows one select may name. */
+export const COMPUTER_ROWS_MAX = 50;
 export const ComputerUiActionSchema = z.enum([
   "press",
   "setValue",
@@ -166,6 +247,34 @@ export const ComputerUiActionSchema = z.enum([
   "scrollTo",
   "showMenu",
 ]);
+/**
+ * One step of a ui_action batch: an element action, or keys aimed at an element (typing into a
+ * field, or a key such as an arrow or Enter pressed on it). A keys step always names its element,
+ * so the password check and the field guard see exactly where the text goes, as a keys call with
+ * an elementId does.
+ */
+export const ComputerBatchStepSchema = z.union([
+  z.strictObject({
+    elementId: z.string().min(1).max(512),
+    action: ComputerUiActionSchema,
+    value: z.string().max(10_000).optional(),
+  }),
+  z
+    .strictObject({
+      elementId: z.string().min(1).max(512),
+      action: z.literal("keys"),
+      text: z.string().min(1).max(10_000).optional(),
+      combo: z.array(z.string().min(1).max(20)).min(1).max(5).optional(),
+      repeat: z.number().int().min(1).max(50).optional(),
+    })
+    .refine((step) => step.text !== undefined || step.combo !== undefined, {
+      message: "keys_text_or_combo_required",
+    })
+    .refine((step) => step.repeat === undefined || step.combo !== undefined, {
+      message: "keys_repeat_needs_combo",
+    }),
+]);
+export type ComputerBatchStep = z.infer<typeof ComputerBatchStepSchema>;
 /**
  * An app menu item by its titles as the app shows them, top-level menu first, e.g.
  * ["Edit", "Delete"] or ["编辑", "删除"]. At least two: a top-level title alone is a menu, not an
@@ -201,7 +310,22 @@ export const ComputerStatusSchema = z.strictObject({
     accessibility: ComputerPermissionStateSchema,
     screenRecording: ComputerPermissionStateSchema,
     automation: ComputerPermissionStateSchema,
+    /**
+     * macOS Input Monitoring for the optional native input guard: optional, never required for
+     * Computer Use (without it the HID idle poll stays in charge). "not_needed" when the guard
+     * module is absent or off macOS.
+     */
+    /** A runner from before this field sends none, and needs none. */
+    inputMonitoring: ComputerPermissionStateSchema.default("not_needed"),
   }),
+  /**
+   * Which input path drives takeover detection and injection: the bundled native engine, or the
+   * built-in fallback (HID idle poll, scripted input). Absent when the build carries no engine, so
+   * community builds show nothing about it.
+   */
+  inputPath: z.enum(["engine", "fallback"]).optional(),
+  /** The bundled engine can serve window screenshots from a live capture (macOS); else absent. */
+  liveCaptureSupported: z.boolean().optional(),
   features: z.strictObject({
     backgroundClick: z.boolean(),
     backgroundDrag: z.boolean(),
@@ -229,6 +353,8 @@ export const ComputerScreenshotSchema = z.strictObject({
   scope: z.enum(["window", "display"]),
   /** Windows of blocked apps painted over (display screenshots only). */
   masked: count,
+  /** A window over the whole display hid granted windows, so they are painted over too. */
+  covered: z.literal(true).optional(),
 });
 
 export const ComputerResetPermissionErrorSchema = z.enum([
@@ -250,7 +376,9 @@ export const ComputerResetPermissionsResultSchema = z.strictObject({
 export const HostComputerMethods = {
   "host.computer.status": { params: noParams, result: ComputerStatusSchema },
   "host.computer.openSystemSettings": {
-    params: z.strictObject({ pane: z.enum(["accessibility", "screenRecording", "automation"]) }),
+    params: z.strictObject({
+      pane: z.enum(["accessibility", "screenRecording", "automation", "inputMonitoring"]),
+    }),
     result: z.null(),
   },
   // macOS only: clears Pi Bot's own TCC Accessibility & Screen Recording entries and opens Settings.
@@ -318,14 +446,23 @@ export const HostComputerMethods = {
     // Outlasts the action's own 45 s budget so the host's answer, not the transport, ends it.
     timeoutMs: 60_000,
     params: ComputerTargetSchema.extend({
-      reason: z.union([ComputerWindowVisibilitySchema, z.literal("foreground_step")]),
+      /** `asked`: the person wants to see the app, wherever its window is; nothing follows. */
+      reason: z.union([ComputerWindowVisibilitySchema, z.enum(["foreground_step", "asked"])]),
+      /**
+       * The foreground step that follows is a pointer or keys step. A host that can borrow the
+       * foreground for just that step (bring the window forward, act, give the person's app and
+       * pointer back) answers without raising now, so the window is not left in front for the
+       * whole wait between this call and the step.
+       */
+      borrow: z.boolean().optional(),
       /** A pointer recovery must raise the window of its original screenshot. */
       screenshotId: z
         .string()
         .regex(/^[A-Za-z0-9_-]{8,64}$/)
         .optional(),
     }),
-    result: outcome({ window: label }),
+    /** `title`: untrusted screen text, never audited; only for `asked`. */
+    result: outcome({ window: label, title: z.string().max(200).optional() }),
   },
   "host.computer.uiTree": {
     params: ComputerTargetSchema.extend({
@@ -333,16 +470,126 @@ export const HostComputerMethods = {
       /** Case-insensitive text filter on role / name / value. */
       filter: z.string().trim().min(1).max(200).optional(),
       maxNodes: z.number().int().min(1).max(2000).optional(),
+      /**
+       * The view after an action: read again every `intervalMs` until two reads in a row agree,
+       * at most `budgetMs` after the first. Only the answered read's element ids are issued.
+       */
+      settle: z
+        .strictObject({
+          intervalMs: z.number().int().min(20).max(500),
+          budgetMs: z.number().int().min(0).max(3000),
+        })
+        .optional(),
+      /** An element handed out before answers with the id it had then. */
+      keepIds: z.literal(true).optional(),
+      /** Say whether a text field is open in the selected row, also if the row looks as usual. */
+      naming: z.literal(true).optional(),
+      /** Say which window came up since the last step in this app. */
+      newWindow: z.literal(true).optional(),
+      /** `window` is an id, and no other window may answer for it once it is gone. */
+      onlyWindow: z.literal(true).optional(),
     }),
     result: outcome({
-      window: z.strictObject({ id: z.string().max(64), title: z.string().max(500) }),
+      /** `document`: where the file it shows is kept, when the app says so; home is `~`. */
+      window: z.strictObject({
+        id: z.string().max(64),
+        title: z.string().max(500),
+        document: z.string().min(1).max(1024).optional(),
+      }),
+      /** With no window named: the app's other windows, which the call can name by id. */
+      otherWindows: z
+        .array(
+          z.strictObject({
+            id: z.string().max(64),
+            title: z.string().max(200),
+            minimized: z.literal(true).optional(),
+            otherSpace: z.literal(true).optional(),
+          }),
+        )
+        .max(20)
+        .optional(),
       elements: z.array(ComputerElementSchema).max(2000),
+      /**
+       * Asked for with `newWindow`: the one other window of the app that came up since the last
+       * step, no message and no panel. Absent when there are several.
+       */
+      newWindow: z.strictObject({ id: z.string().max(64), title: z.string().max(200) }).optional(),
+      /**
+       * What asks for an answer: every sheet or dialog in this window, and, with `window`, each
+       * alert or dialog of the app that is a window of its own and came up since this run first
+       * looked at the app.
+       */
+      dialogs: z
+        .array(
+          z.strictObject({
+            window: z.string().max(64).optional(),
+            /** A window of its own that the window list does not offer: only a picture of the display shows it. */
+            unlisted: z.literal(true).optional(),
+            title: z.string().max(200),
+            text: z.string().max(400).optional(),
+            buttons: z.array(z.string().max(100)).max(8),
+            fields: count,
+          }),
+        )
+        .max(5)
+        .optional(),
       truncated: z.boolean(),
+      /** The window shows a progress bar or a spinner. Absent says nothing: not every app reports one. */
+      busy: z.literal(true).optional(),
+      /** Ids of the elements whose value the person changed; it is theirs and stays. */
+      personFields: z.array(z.string().min(1).max(512)).max(50).optional(),
+      /** Ids of the elements that hold what the bot wrote in this conversation, unchanged since. */
+      botFields: z.array(z.string().min(1).max(512)).max(200).optional(),
+      /** Present when `settle` was asked: whether two reads agreed, and how long it took. */
+      settled: z.strictObject({ stable: z.boolean(), reads: count, ms: count }).optional(),
+      /** A text field is open in the selected row and has the keyboard; `name` is what it holds. */
+      naming: z.strictObject({ name: z.string().max(2000).optional() }).optional(),
+      /** Asked for with `naming`: a text field that is no password field has the keyboard. */
+      typing: z.literal(true).optional(),
       truncation: z
         .strictObject({
           reason: z.enum(["node_limit", "depth_limit", "driver"]),
           depthReached: count,
           remainingNodes: count.nullable(),
+        })
+        .optional(),
+      /**
+       * Set with `truncated` when only the driver's word is missing: nothing cut the read short and,
+       * when `settle` had a budget, the window came to rest. `unlisted` counts the texts (with `filter`, those that match it)
+       * the window shows that are not among `elements`. Of those, `withheld` are values the
+       * password rule held back; the rest are texts in view.
+       */
+      whole: z.strictObject({ unlisted: count, withheld: count.optional() }).optional(),
+      /**
+       * With `filter`, or for a read that was cut short: what the window itself says is not among
+       * `elements`. Absent when it shows no sign of more, which proves nothing.
+       */
+      uncovered: z
+        .strictObject({
+          /** The control that brings more: the next page, more rows. */
+          more: z.string().max(80).optional(),
+          /** How much is shown, in the window's own words. */
+          range: z.string().max(80).optional(),
+          /** A list goes on past its visible part. */
+          beyond: z.literal(true).optional(),
+        })
+        .optional(),
+      /** The ends of its largest scrolling part that the window shows; absent when it does not say. */
+      ends: z
+        .strictObject({ start: z.literal(true).optional(), end: z.literal(true).optional() })
+        .optional(),
+      /**
+       * After a wheel step in a window with more than one scrolling part: the part under the
+       * pointer, how far its content moved in it, and how far it moved itself with what is around
+       * it (points, down is positive). `end`: it shows its last or first content.
+       */
+      scrolled: z
+        .strictObject({
+          role: z.string().max(80),
+          name: z.string().max(80).optional(),
+          inside: z.number().int(),
+          around: z.number().int(),
+          end: z.enum(["top", "bottom"]).optional(),
         })
         .optional(),
     }),
@@ -353,6 +600,15 @@ export const HostComputerMethods = {
         elementId: z.string().min(1).max(512),
         action: ComputerUiActionSchema,
         value: z.string().max(10_000).optional(),
+        /** select only: more rows of the same list, selected together with `elementId`. */
+        also: z
+          .array(z.string().min(1).max(512))
+          .min(1)
+          .max(COMPUTER_ROWS_MAX - 1)
+          .optional(),
+        /** The person agreed on a card to have this held value replaced (`heldField.id`). */
+        replace: z.string().min(1).max(64).optional(),
+        ...pressGuards,
       }),
       // Press an item of the app's menu bar by its path, through Accessibility. The
       // window names whose menu bar (the app's own); foreground = the user agreed.
@@ -363,16 +619,7 @@ export const HostComputerMethods = {
       }),
       ComputerTargetSchema.extend({
         action: z.literal("batch"),
-        actions: z
-          .array(
-            z.strictObject({
-              elementId: z.string().min(1).max(512),
-              action: ComputerUiActionSchema,
-              value: z.string().max(10_000).optional(),
-            }),
-          )
-          .min(1)
-          .max(10),
+        actions: z.array(ComputerBatchStepSchema).min(1).max(COMPUTER_BATCH_MAX),
       }),
     ]),
     result: outcome({
@@ -385,7 +632,27 @@ export const HostComputerMethods = {
        * pulled in front); the model must know instead of assuming an invisible background step.
        */
       note: z.enum(["brought_window_to_front"]).optional(),
-      completed: z.number().int().min(0).max(10).optional(),
+      fileType: FileTypeSchema.optional(),
+      completed: z.number().int().min(0).max(COMPUTER_BATCH_MAX).optional(),
+      /** The press selected the list item, no click went out, and the window shows nothing else new. */
+      selectedOnly: z.literal(true).optional(),
+      /** The platform suspects the step, though sent, did nothing. */
+      suspectedNoop: z.boolean().optional(),
+      /** A buy, send or submit button: it went out and will not go out again on this page. */
+      once: z.literal(true).optional(),
+      /**
+       * A press that sends a form: the names of the boxes and switches in the window whose state the
+       * last read before it could not tell. Untrusted screen text: redact, never audit.
+       */
+      boxesUnread: z.array(z.string().max(100)).min(1).max(5).optional(),
+      /** Where a slider was at its last read, when that is not the value asked for. */
+      sliderAt: z.number().finite().optional(),
+      /**
+       * Select only: what the list shows now, when that is not the option asked for. Untrusted
+       * screen text: redact before sending to the model, never audit.
+       */
+      choiceNow: z.string().max(500).optional(),
+      took: CommandWindowSchema.optional(),
     }),
   },
   "host.computer.pointer": {
@@ -398,20 +665,65 @@ export const HostComputerMethods = {
       dx: z.number().int().min(-50).max(50).optional(),
       dy: z.number().int().min(-50).max(50).optional(),
       delivery: ComputerDeliverySchema,
+      /**
+       * The one foreground click after a background click there that seems to have reached
+       * nothing. `freshRead`: the model has read the window since that click.
+       */
+      retry: z.strictObject({ freshRead: z.boolean() }).optional(),
+      ...pressGuards,
     }),
-    result: outcome({ delivery: z.enum(["background", "foreground"]) }),
+    result: outcome({
+      delivery: z.enum(["background", "foreground"]),
+      suspectedNoop: z.boolean().optional(),
+      /**
+       * A press that sends a form: the names of the boxes and switches in the window whose state the
+       * last read before it could not tell. Untrusted screen text: redact, never audit.
+       */
+      boxesUnread: z.array(z.string().max(100)).min(1).max(5).optional(),
+      /** The click selected a list row, and the selection was read back. */
+      selected: z.literal(true).optional(),
+      /** A buy, send or submit button: it went out and will not go out again on this page. */
+      once: z.literal(true).optional(),
+    }),
   },
   "host.computer.keys": {
     params: ComputerTargetSchema.extend({
       /** Type into this element; otherwise into the app's focused element. */
       elementId: z.string().min(1).max(512).optional(),
       text: z.string().min(1).max(10_000).optional(),
-      /** e.g. ["cmd", "s"]; modifier names as in Cua (cmd/ctrl/alt/shift). */
+      /**
+       * e.g. ["cmd", "s"]; modifier names as in Cua (cmd/ctrl/alt/shift). Several keys without a
+       * modifier are pressed one after another (["tab", "tab", "space"]).
+       */
       combo: z.array(z.string().min(1).max(20)).min(1).max(5).optional(),
+      /** Presses the combo this many times (a slider 20 steps right is one call, not 20). */
+      repeat: z.number().int().min(1).max(50).optional(),
       delivery: ComputerDeliverySchema,
+      ...pressGuards,
     }),
     result: outcome({
       delivery: z.enum(["background", "foreground"]),
+      /** Whether every key was seen to do something; without it nobody can say. */
+      effect: z.enum(["confirmed", "unverified"]).optional(),
+      /** A buy, send or submit button: it went out and will not go out again on this page. */
+      once: z.literal(true).optional(),
+      /** Return went into a field whose form has a buy, send or submit button. */
+      maySubmit: z.literal(true).optional(),
+      /**
+       * A press that sends a form: the names of the boxes and switches in the window whose state the
+       * last read before it could not tell. Untrusted screen text: redact, never audit.
+       */
+      boxesUnread: z.array(z.string().max(100)).min(1).max(5).optional(),
+      /** No element was named, and a sheet over the window (a save panel) took the keys. */
+      toSheet: z.literal(true).optional(),
+      /** Something was selected in the field before the text; it may stand beside it instead of replacing it. */
+      oldTextMayStay: z.literal(true).optional(),
+      /** What the field held before the text: not all of it is there any more, or nobody could tell. */
+      oldText: z.enum(["changed", "unchecked"]).optional(),
+      /** The field told no caret, and the text was read back standing behind what it held. */
+      addedAtEnd: z.literal(true).optional(),
+      fileType: FileTypeSchema.optional(),
+      took: CommandWindowSchema.optional(),
       /** Untrusted screen text: redact before sending to the model, never audit. */
       focusValue: z.string().max(2000).optional(),
     }),
@@ -421,6 +733,11 @@ export const HostComputerMethods = {
   "host.computer.open": {
     params: z.strictObject({ token: ComputerGrantTokenSchema, target: ComputerOpenTargetSchema }),
     result: outcome({ app: ComputerGrantAppSchema.optional() }),
+  },
+  /** Closes the list this run opened itself and left open; before a card or a pause. */
+  "host.computer.closeLists": {
+    params: z.strictObject({ runId: IdSchema }),
+    result: z.strictObject({ closed: z.boolean() }),
   },
   "host.computer.userActivity": {
     params: z.strictObject({ token: ComputerGrantTokenSchema }),

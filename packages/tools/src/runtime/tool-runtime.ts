@@ -27,6 +27,8 @@ export interface ToolCallView {
 
 export interface PreparedToolView {
   call: ToolCallView;
+  /** A listing names this folder (Pi Bot's own data) and does not go into it. */
+  closedFolder?: string;
   wslBinding?: string;
   result: {
     windowsReadProven?: true;
@@ -116,7 +118,7 @@ export interface ToolResult {
     fallback?: "browser";
     fallbackReason?: "http_status" | "anti_bot_page" | "js_required";
     /** A browser step that ran but did not reach its goal (a script stops there). */
-    browserCheck?: "wait_not_matched" | "type_not_verified";
+    browserCheck?: "wait_not_matched" | "type_not_verified" | "handed_over";
   };
   isError?: boolean;
 }
@@ -132,7 +134,18 @@ export type BrowserToolInput =
   | { tool: "browser_secret"; args: import("@pibot/protocol-base").BrowserSecret }
   | { tool: "browser_diagnostics"; args: { tab?: string; after?: number; limit?: number } }
   | { tool: "browser_inspect"; args: { tab?: string; ref: string; documentId?: string } }
-  | { tool: "browser_open"; args: { url: string; newTab?: boolean; userBrowser?: boolean } }
+  | {
+      tool: "browser_open";
+      args: {
+        url: string;
+        newTab?: boolean;
+        userBrowser?: boolean;
+        /** The person's browser they named; `default` goes back to the system's default one. */
+        browser?: import("@pibot/protocol-base").PersonBrowser | "default";
+        /** Set by the program, never by the model: see `host.browser.open`. */
+        handOver?: boolean;
+      };
+    }
   | { tool: "browser_snapshot"; args: { tab?: string; maxChars?: number } }
   | { tool: "browser_click"; args: import("@pibot/protocol-base").BrowserClick }
   | {
@@ -181,6 +194,10 @@ export interface BrowserActionResultView {
   matched?: boolean;
   /** browser_type: the field reads back the typed text (absent when it could not be read). */
   verified?: boolean;
+  /** Refused before any page was there; otherwise `page.blocked` says it. */
+  blocked?: import("@pibot/protocol-base").BrowserBlocked[];
+  /** browser_open: the address went to the person's browser, where browser steps cannot follow. */
+  handedOver?: boolean;
 }
 
 export interface BrowserLoginSelection {
@@ -314,6 +331,8 @@ export interface ToolRuntime {
   /** Telemetry and update-check domains silently denied by the sandbox proxy. */
   commandSilentDenyDomains?(): readonly string[];
   commandSkillPackageIds?(): readonly string[] | undefined;
+  /** Set when only these attachments may be read by a command of this run. */
+  commandAttachmentFiles?(): readonly string[] | undefined;
   commandSkillToolIds?(signal: AbortSignal): Promise<readonly string[] | undefined>;
   watchCommandRoots(prepared: PreparedToolView, serial?: boolean): Promise<void>;
   clearCommandChecks(): void;

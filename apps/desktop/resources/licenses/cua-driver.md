@@ -11,12 +11,19 @@ Pi Bot bundles the following unmodified files to operate apps on this computer.
 
 The MPL-2.0 files are distributed unmodified; their source code is available at the
 locations above. The full text of the Mozilla Public License 2.0 is in `MPL-2.0.txt` next to
-this file. MPL-2.0 applies to those files only, not to the rest of Pi Bot.
+this file. MPL-2.0 applies to those files and to the MPL-2.0 crates mentioned below only, not to
+the rest of Pi Bot.
 
-The Cua native library contains third-party Rust crates and other components under their own
-permissive licenses (MIT, Apache-2.0 and similar); see `libs/cua-driver/rust/THIRD_PARTY_NOTICES.md`
-in the Cua repository at the tag above. Pi Bot does not download or enable Cua's optional
-visual-recognition extension.
+The macOS daemon and the Cua native library contain third-party Rust crates and other components
+under their own licenses: mostly MIT, Apache-2.0 and similar, a few crates MPL-2.0. The Linux
+library also contains code generated from two Wayland protocol descriptions under
+LGPL-2.1-or-later (`keystate.xml` and `plasma-window-management.xml`). See
+`libs/cua-driver/rust/THIRD_PARTY_NOTICES.md` in the Cua repository at the release tag of 0.71.1.
+For the files that are built from https://github.com/pibotspace/cua, `RUST_PACKAGE_LICENSES.txt`
+lists every crate and description with its license text and source:
+https://github.com/pibotspace/cua/releases/tag/pibot-cua-driver-0.71.1-ada644f658d4
+
+Pi Bot does not download or enable Cua's optional visual-recognition extension.
 
 ## MIT License (Cua Driver)
 

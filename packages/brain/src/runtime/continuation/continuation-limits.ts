@@ -19,6 +19,11 @@ export const OUTPUT_CONTINUATION_LIMIT = 2;
  * More drops than this end the run with `network` as before: the connection is not recovering.
  */
 export const CONNECTION_CONTINUATION_LIMIT = 3;
+/**
+ * How often one run goes on after the same tool call failed again and again: once to take another
+ * way, once more for the answer alone.
+ */
+export const REPEATED_FAILURE_CONTINUATION_LIMIT = 2;
 
 /** Rejected continuations one batch may retry before its pending results are dropped. */
 export const CONTINUATION_TRIGGER_ATTEMPTS = 3;

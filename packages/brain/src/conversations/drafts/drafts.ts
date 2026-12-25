@@ -37,7 +37,7 @@ export class DraftService {
   /** Redacted failure details, held the same way as replies. */
   private readonly failures = new Map<
     string,
-    { serviceMessage?: string; blockedNetworkMessage?: string }
+    { serviceMessage?: string; blockedNetworkMessage?: string; neverConnected?: boolean }
   >();
   private sweepCursor?: string;
   private readonly timer: ReturnType<typeof setInterval>;
@@ -534,12 +534,19 @@ export class DraftService {
       const receipt = this.receipt(created.approvalId);
       // Maintainers 2026-10-31: after a confirmed send the Bot also gets what the service answered
       // (e.g. the new issue's link); the caller formats it as external data.
-      if (this.replies.has(created.approvalId) && receipt.status === "sent")
+      if (this.replies.has(created.approvalId) && ["sent", "unknown"].includes(receipt.status))
         return { ...receipt, reply: this.replies.get(created.approvalId) };
       const failure = this.failures.get(created.approvalId);
       // A definite egress refusal can accompany an uncertain delivery without changing its status.
       if (failure?.blockedNetworkMessage)
-        return { ...receipt, notice: `${receipt.notice} ${failure.blockedNetworkMessage}` };
+        return {
+          ...receipt,
+          notice: `${
+            failure.neverConnected
+              ? "没有发出，也没有连上对方。 / Not sent; the service was never reached."
+              : receipt.notice
+          } ${failure.blockedNetworkMessage}`,
+        };
       return failure?.serviceMessage && receipt.status === "failed"
         ? { ...receipt, serviceMessage: failure.serviceMessage }
         : receipt;
@@ -609,7 +616,10 @@ export class DraftService {
           if (!this.waiting.context(id)) return;
           const redactor = this.local.deps.redactor;
           if (error instanceof ConnectorNetworkBlockedError)
-            this.failures.set(id, { blockedNetworkMessage: redactor.redact(error.displayMessage) });
+            this.failures.set(id, {
+              blockedNetworkMessage: redactor.redact(error.displayMessage),
+              neverConnected: error.neverConnected,
+            });
           else if (error.serviceMessage)
             this.failures.set(id, { serviceMessage: redactor.redact(error.serviceMessage) });
         },

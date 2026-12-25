@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { type AfterPackContext, Arch, build, type Configuration, Platform } from "electron-builder";
 import { runAsNodeProblems } from "../../../../tools/dev/run-as-node-check.ts";
+import { fitCuaNotice, installCuaLibrary } from "./cua-program.ts";
+import { INPUT_GUARD_RESOURCE, installInputGuard } from "./input-guard.ts";
 import installLinuxLauncher from "./linux-launcher.mjs";
 import { notarizeDiskImage, notaryCredentials, refreshArtifactRecords } from "./mac-notarize.ts";
 import { configurePackageFuses, packagedElectron, verifyPackageFuses } from "./package-fuses.ts";
@@ -30,7 +32,7 @@ const args = process.argv.slice(2);
 const UPDATE_FEED_URL = "https://pibot.space/updates/";
 if (args.includes("--help")) {
   console.info(
-    "pnpm package [--mac|--win|--linux|--all] [--x64] [--arm64] [--dir|--dmg] [--release|--test] [--plan]\n--all selects all three platforms and both architectures. Default: test, host platform/architecture. Release output: dist/release/<platform>-<arch>. No publishing or app restart.\nSet PIBOT_DEVTOOLS=1 before pnpm package to include Development > Developer Tools in the packaged app. Set PIBOT_LOCAL_GMAIL=1 only for a private local build that includes the unshipped Gmail code. This does not open a remote debugging port.\nmacOS signing: PIBOT_SIGN_IDENTITY=adhoc for ad-hoc, a certificate SHA-1 or exact name to require that certificate; unset picks an Apple Development, then the local Pi Bot Dev certificate.\nmacOS notarization (--release only): set APPLE_API_KEY (path to the .p8), APPLE_API_KEY_ID and APPLE_API_ISSUER, or APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID, or APPLE_KEYCHAIN_PROFILE, with a Developer ID Application certificate in the keychain. Check afterwards: pnpm release:verify-mac.",
+    "pnpm package [--mac|--win|--linux|--all] [--x64] [--arm64] [--dir|--dmg] [--release|--test] [--plan]\n--all selects all three platforms and both architectures. Default: test, host platform/architecture. Release output: dist/release/<platform>-<arch>. No publishing or app restart.\nSet PIBOT_DEVTOOLS=1 before pnpm package to include Development > Developer Tools in the packaged app. Set PIBOT_LOCAL_GMAIL=1 only for a private local build that includes the unshipped Gmail code. This does not open a remote debugging port.\nmacOS signing: PIBOT_SIGN_IDENTITY=adhoc for ad-hoc, a certificate SHA-1 or exact name to require that certificate; unset picks an Apple Development, then the local Pi Bot Dev certificate.\nmacOS notarization (--release only): set APPLE_API_KEY (path to the .p8), APPLE_API_KEY_ID and APPLE_API_ISSUER, or APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID, or APPLE_KEYCHAIN_PROFILE, with a Developer ID Application certificate in the keychain. Check afterwards: pnpm release:verify-mac.\nNative input engine (ADR-0092): read from PIBOT_INPUT_GUARD_DIR/<platform>-<arch>/ or .cache/pibot-input-guard/<commit>/ and checked against scripts/package/input-guard.json; a --release build fails without it unless PIBOT_INPUT_GUARD=none.",
   );
 } else {
   const jobs = packageOptions(args);
@@ -176,7 +178,7 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
     // Let builder download the target Electron. A host Electron is never relabelled as foreign.
     const config: Configuration = {
       extends: join(projectDir, "electron-builder.yml"),
-      beforePack: prepareResources,
+      beforePack: (context) => prepareResources(context, job.mode),
       files: packageFiles(job.platform, job.arch),
       // Child entries and their dependencies run on the helper Node.
       asarUnpack: [...BASE_ASAR_UNPACK, ...childNodeUnpack(projectDir)],
@@ -204,7 +206,18 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
             signIgnore: ["/Contents/Resources/bin/node$"],
             notarize: true,
           }
-        : { extendInfo: { PiBotBuildMode: job.mode } },
+        : {
+            extendInfo: { PiBotBuildMode: job.mode },
+            // Also hardened runtime, so also the release entitlements: without audio-input macOS
+            // refuses the microphone unasked and never lists Pi Bot in System Settings.
+            // The re-signing in afterSign preserves them.
+            entitlements: join(projectDir, "build", "developer-id.entitlements.plist"),
+            entitlementsInherit: join(
+              projectDir,
+              "build",
+              "developer-id-inherit.entitlements.plist",
+            ),
+          },
       // Builder embeds the ASAR header hash in macOS Info.plist / Windows PE resources.
       disableAsarIntegrity: false,
       ...(native && existsSync(binary) ? { electronDist } : {}),
@@ -214,6 +227,30 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
         await installLinuxLauncher(context);
         const { appOutDir } = context;
         if (job.platform === "win") await installBundledVcRedist(appOutDir, projectDir, job.arch);
+        // Before signing: the module is signed (and notarized) with the app it ships in.
+        await installInputGuard({
+          workspace: join(projectDir, "..", ".."),
+          resources: context.packager.getResourcesDir(appOutDir),
+          platform: platform.nodeName as "darwin" | "win32" | "linux",
+          arch: job.arch,
+          mode: job.mode,
+        });
+        const resources = context.packager.getResourcesDir(appOutDir);
+        // The Mac's own program is already there: prepare-resources.mjs put it among the resources.
+        if (job.platform === "linux")
+          await installCuaLibrary({
+            workspace: join(projectDir, "..", ".."),
+            resources,
+            arch: job.arch,
+            mode: job.mode,
+          });
+        if (job.platform !== "win")
+          await fitCuaNotice(
+            resources,
+            job.platform === "mac" ? "darwin" : "linux",
+            job.arch,
+            job.mode,
+          );
         await ensureUpdateConfig(context);
         unpacked = appOutDir;
         application = packagedElectron(appOutDir, platform.nodeName);
@@ -225,6 +262,16 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
       afterSign: async ({ appOutDir }) => {
         if (job.platform === "mac") {
           const app = join(appOutDir, "Pi Bot.app");
+          // Resources is not a standard nested-code directory, so neither the ad-hoc seal nor
+          // `--deep` signs the native input engine there; sign it before sealing the bundle.
+          // Developer ID builds leave it to builder, which signs every Mach-O in the bundle.
+          const inputGuard = join(app, "Contents", "Resources", INPUT_GUARD_RESOURCE);
+          if (!developerId && existsSync(inputGuard))
+            await execute(
+              "/usr/bin/codesign",
+              ["--force", "--sign", identity ?? "-", "--timestamp=none", inputGuard],
+              { timeout: 120_000, killSignal: "SIGKILL" },
+            );
           // Its own identifier and entitlements; then the bundle seal below covers it again.
           if (!developerId) await signNodeHelper(app, identity ?? "-", projectDir);
           if (developerId) console.info(`Signed and notarized ${app} with ${identityName}.`);

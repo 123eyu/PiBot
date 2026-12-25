@@ -36,6 +36,7 @@ const icons: Record<string, IconName> = {
   web_fetch: "globe",
   web_search: "globe",
   local_network: "globe",
+  device_levels: "settings",
   browser_debug: "globe",
   browser_inspect: "globe",
 

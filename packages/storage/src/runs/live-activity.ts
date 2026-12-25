@@ -6,10 +6,12 @@ import {
   LiveActivityItemSchema,
   type LiveIslandApproval,
   type LiveIslandHandoff,
+  LiveIslandHandoffSchema,
   type NowRunning,
   type NowUpcoming,
   type UiNavigation,
 } from "@pibot/protocol-base";
+import { handoffExtra } from "../conversations/chat-notices.ts";
 
 const MAX_ITEMS = 20;
 const MAX_TITLE = 200;
@@ -87,7 +89,7 @@ const APPROVALS = `SELECT a.id,a.bot_id AS botId,a.run_id AS runId,a.message_id 
   WHERE a.status='pending' ORDER BY a.created_at,a.id LIMIT ${MAX_ITEMS}`;
 
 const HANDOFFS = `SELECT n.id,n.bot_id AS botId,n.conversation_id AS conversationId,n.created_at AS startedAt,
-  n.detail AS detailJson,${BOT},${PLACE}
+  n.detail AS detailJson,n.extra AS extraJson,${BOT},${PLACE}
   FROM chat_notices n JOIN bots b ON b.id=n.bot_id AND b.archived_at IS NULL
   LEFT JOIN conversations c ON c.id=n.conversation_id
   LEFT JOIN task_instances child ON child.id=c.internal_task_id
@@ -184,15 +186,17 @@ function islandHandoffOf(row: Row): { handoff: LiveIslandHandoff; runId: string 
   const raw = text(row.detailJson);
   if (!raw) return undefined;
   try {
-    const detail = JSON.parse(raw) as {
+    const detail = { ...JSON.parse(raw), ...handoffExtra(row.extraJson) } as {
       runId?: unknown;
       message?: unknown;
       app?: { name?: unknown };
       platform?: unknown;
       expiresAt?: unknown;
       status?: unknown;
+      ask?: unknown;
     };
     if (detail.status !== "pending") return undefined;
+    const ask = LiveIslandHandoffSchema.shape.ask.safeParse(detail.ask);
     const appName = short(detail.app?.name, 200);
     const expiresAt = text(detail.expiresAt);
     const runId = text(detail.runId);
@@ -205,6 +209,7 @@ function islandHandoffOf(row: Row): { handoff: LiveIslandHandoff; runId: string 
         appName,
         platform: detail.platform as LiveIslandHandoff["platform"],
         expiresAt,
+        ...(ask.success && ask.data ? { ask: ask.data } : {}),
       },
     };
   } catch {
@@ -324,7 +329,11 @@ export class LiveActivityRepo {
       }));
   }
 
-  list(stepForRun?: (runId: string) => Pick<LiveActivityItem, "step" | "replying"> | undefined) {
+  list(
+    stepForRun?: (
+      runId: string,
+    ) => Pick<LiveActivityItem, "step" | "replying" | "slow"> | undefined,
+  ) {
     const items: LiveActivityItem[] = [];
     const waitingRuns = new Set<string>();
     const waitingPlaces = new Set<string>();

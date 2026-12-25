@@ -259,13 +259,45 @@ export class ConnectorCallError extends Error {
   }
 }
 
+/**
+ * The library's packages answer a write whose result they never learned with
+ * `{"sent":"unknown","reason":"a_code",…}`: an error would invite a retry. It must not read as done.
+ */
+export function connectorOutcomeUnknown(reply: unknown): boolean {
+  const content =
+    reply && typeof reply === "object" && "content" in reply ? reply.content : undefined;
+  const block: unknown = Array.isArray(content) && content.length === 1 ? content[0] : undefined;
+  if (!block || typeof block !== "object" || !("text" in block) || typeof block.text !== "string")
+    return false;
+  try {
+    const value: unknown = JSON.parse(block.text);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const fields = Object.entries(value);
+    return (
+      fields.some(([, item]) => item === "unknown") &&
+      fields.some(
+        ([key, item]) => key === "reason" && typeof item === "string" && /^[a-z0-9_]+$/.test(item),
+      )
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Host-authored explanation from Pi Bot's network filter, separate from service output. */
 export class ConnectorNetworkBlockedError extends ConnectorCallError {
   readonly displayMessage: string;
+  /** This process has never been let through to any website, so nothing can have been sent. */
+  readonly neverConnected: boolean;
 
-  constructor(outcome: ConnectorCallError["outcome"], displayMessage: string) {
-    super(outcome, "connector_network_blocked");
+  constructor(
+    outcome: ConnectorCallError["outcome"],
+    displayMessage: string,
+    neverConnected = false,
+  ) {
+    super(neverConnected ? "failed" : outcome, "connector_network_blocked");
     this.displayMessage = displayMessage;
+    this.neverConnected = neverConnected;
     this.name = "ConnectorNetworkBlockedError";
   }
 }

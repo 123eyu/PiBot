@@ -56,7 +56,7 @@ export function extensionStep(
   if (debuggerStep && connection?.browser === "firefox")
     return { refuse: "unsupported", step: debuggerStep };
   if (name === "open") {
-    const { userBrowser: _chosen, ...input } = params;
+    const { userBrowser: _chosen, handOver: _handOver, browser: _browser, ...input } = params;
     return { method: "open", input };
   }
   if (name === "tabs") {

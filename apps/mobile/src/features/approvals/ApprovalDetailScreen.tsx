@@ -6,6 +6,7 @@ import {
   isolationReasonText,
   isWindowsDirectRunApproval,
   isWindowsRunDisclosureFact,
+  readFolderToRemember,
   systemServiceLabel,
 } from "@pibot/client-core";
 import { pickLocalized } from "@pibot/i18n";
@@ -230,6 +231,7 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
   const phoneStep = approval.category === "phone_control" && approval.risk !== "danger";
   // Comes with the round answer, so only where "allow this round" is offered.
   const consentOffer = canRound && approval.windowsConsentOffer === true;
+  const readFolder = readFolderToRemember(approval);
   const canRememberStandard = !deadline.paused && !special && canRemember(approval);
   const legacyDirectRun =
     approval.directRunRemember === undefined &&
@@ -652,7 +654,9 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
                                 ? shared("approval.rememberPaidImage", {
                                     model: `${approval.grantScopeProviderName || approval.grantScope.provider} / ${approval.grantScope.model}`,
                                   })
-                                : t("remember")}
+                                : readFolder
+                                  ? shared("approval.scope.readFolder", { folder: readFolder })
+                                  : t("remember")}
                         </Text>
                       </Pressable>
                     ) : legacyDirectRun ? (

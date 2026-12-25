@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Pi Bot itself in a notarized (Developer ID) build. Hardened runtime is on; these are the
-  exceptions it needs. Builds without notarization credentials keep electron-builder's default
-  entitlements and never read this file.
+  Pi Bot itself, in notarized (Developer ID) and local test builds alike. Hardened runtime is on
+  in both; these are the exceptions it needs.
   - JIT / unsigned executable memory: V8.
   - Library validation off: N-API addons and the Cua runtime library load from app.asar.unpacked,
     the same set today's hardened-runtime builds already run with.
   - Apple Events: computer use and the Calendar / Contacts connections run osascript as Pi Bot's
     child, and TCC asks on Pi Bot's behalf (NSAppleEventsUsageDescription carries the reason).
   - Calendars / Contacts: the connections read EventKit and Contacts through that same child.
+  - Audio input: voice input records from the microphone only while recording; TCC
+    asks first (NSMicrophoneUsageDescription).
 -->
 <plist version="1.0">
 <dict>
@@ -24,6 +25,8 @@
   <key>com.apple.security.personal-information.calendars</key>
   <true/>
   <key>com.apple.security.personal-information.addressbook</key>
+  <true/>
+  <key>com.apple.security.device.audio-input</key>
   <true/>
 </dict>
 </plist>

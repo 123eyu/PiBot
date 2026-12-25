@@ -20,6 +20,52 @@ export class ChatAdditionsRepo {
         .get(runId)?.n ?? 0,
     );
   }
+  /** The person added something to the task under way and the model has not been given it yet. */
+  steering(runId: string) {
+    return !!this.db
+      .prepare(`SELECT 1 FROM messages WHERE run_id=?
+      AND json_extract(usage,'$.chatAddition.state')='queued'
+      AND json_extract(usage,'$.chatAddition.mode')='steer' LIMIT 1`)
+      .get(runId);
+  }
+  /**
+   * What the person added to the task and the model was given, oldest first. Another Bot's input to
+   * a task it handed out is stored the same way; only what was sent from a chat has a fingerprint.
+   */
+  said(runId: string): string[] {
+    return this.db
+      .prepare(`SELECT content FROM messages WHERE run_id=?
+      AND json_extract(usage,'$.chatAddition.state') IN ('received','processed')
+      AND json_extract(usage,'$.chatAddition.mode')='steer'
+      AND json_extract(usage,'$.appendFingerprint') IS NOT NULL ORDER BY created_at, rowid LIMIT 64`)
+      .all(runId)
+      .map((row) => String(row.content));
+  }
+  /** Something the model was given on the way was said in conversation mode. */
+  spoken(runId: string) {
+    return !!this.db
+      .prepare(`SELECT 1 FROM messages WHERE run_id=?
+      AND json_extract(usage,'$.chatAddition.state') IN ('received','processed')
+      AND json_extract(usage,'$.spoken')=1 LIMIT 1`)
+      .get(runId);
+  }
+  /** Something the model was given on the way came from a paired phone. */
+  fromPhone(runId: string) {
+    return !!this.db
+      .prepare(`SELECT 1 FROM messages WHERE run_id=?
+      AND json_extract(usage,'$.chatAddition.state') IN ('received','processed')
+      AND json_extract(usage,'$.fromPhone')=1 LIMIT 1`)
+      .get(runId);
+  }
+  /** Something the person added to the task since then reached the model or is about to. */
+  steeredSince(runId: string, since: number) {
+    return !!this.db
+      .prepare(`SELECT 1 FROM messages WHERE run_id=? AND created_at>=?
+      AND json_extract(usage,'$.chatAddition.state') IN ('queued','received','processed')
+      AND json_extract(usage,'$.chatAddition.mode')='steer'
+      AND json_extract(usage,'$.appendFingerprint') IS NOT NULL LIMIT 1`)
+      .get(runId, new Date(since).toISOString());
+  }
   hasApproval(runId: string) {
     return !!this.db
       .prepare("SELECT 1 FROM approvals WHERE run_id=? AND status='pending' LIMIT 1")

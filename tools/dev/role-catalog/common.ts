@@ -30,12 +30,14 @@ export async function listFiles(directory: string): Promise<string[]> {
 }
 interface ArchiveModule {
   folderEntries: (path: string) => Promise<RawEntry[]>;
+  isRoleSetupFile: (path: string) => boolean;
   resolveTeam: (entries: readonly RawEntry[], language: "zh" | "en") => unknown;
   zipEntries: (data: Buffer) => RawEntry[];
 }
 
 export async function loadTeamArchive(): Promise<{
   folderEntries: (path: string) => Promise<RawEntry[]>;
+  isRoleSetupFile: (path: string) => boolean;
   writeZip: (entries: readonly RawEntry[]) => Buffer;
   resolveTeam: (entries: readonly RawEntry[], language: "zh" | "en") => unknown;
   zipEntries: (data: Buffer) => RawEntry[];
@@ -51,6 +53,7 @@ export async function loadTeamArchive(): Promise<{
   };
   return {
     folderEntries: archive.folderEntries,
+    isRoleSetupFile: archive.isRoleSetupFile,
     resolveTeam: archive.resolveTeam,
     zipEntries: archive.zipEntries,
     writeZip: brain.writeZip,

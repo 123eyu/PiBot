@@ -31,6 +31,54 @@ declare global {
     readonly pibotBadge?: (count: number, description?: string) => Promise<boolean>;
     readonly pibotBadgeSupported?: () => Promise<boolean>;
     readonly pibotDisplay?: (factor: 0.9 | 1 | 1.12 | 1.25) => void;
+    /** On-device voice input (desktop main window only; absent in other windows). */
+    readonly pibotVoice?: {
+      computerMuted(): Promise<boolean>;
+      status(): Promise<import("../shared/voice.ts").VoiceStatus | null>;
+      onChange(listener: (status: import("../shared/voice.ts").VoiceStatus) => void): () => void;
+      download(id: import("../shared/voice.ts").VoiceModelId): Promise<boolean>;
+      cancel(id: import("../shared/voice.ts").VoiceModelId): Promise<boolean>;
+      remove(id: import("../shared/voice.ts").VoiceModelId): Promise<boolean>;
+      microphone(): Promise<import("../shared/voice.ts").VoiceMicrophone>;
+      /** Never prompts. */
+      microphoneStatus(): Promise<import("../shared/voice.ts").VoiceMicrophoneStatus>;
+      openMicrophoneSettings(): Promise<boolean>;
+      transcribe(request: {
+        model: import("../shared/voice.ts").VoiceModelId;
+        sampleRate: number;
+        samples: Float32Array;
+      }): Promise<import("../shared/voice.ts").VoiceTranscribeResult>;
+      /** Live dictation; `accurate` also runs the second pass. Text arrives via onDictation. */
+      dictate(accurate: boolean): Promise<import("../shared/voice.ts").VoiceDictateStartResult>;
+      /** Loads the live model ahead of a likely dictation. */
+      warmDictation(): void;
+      dictateAudio(samples: Float32Array): void;
+      /** `keep`: settle what was said (an `end` event follows); otherwise drop it. */
+      endDictation(keep: boolean): Promise<boolean>;
+      onDictation(
+        listener: (event: import("../shared/voice.ts").VoiceDictationEvent) => void,
+      ): () => void;
+      /**
+       * Conversation mode: starts the live listener (VAD + recognizer) in the voice worker;
+       * with `speak`, the speech model is loaded alongside.
+       */
+      listen(
+        model?: import("../shared/voice.ts").VoiceModelId,
+        speak?: boolean,
+      ): Promise<import("../shared/voice.ts").VoiceListenStartResult>;
+      stopListening(): Promise<boolean>;
+      /** ~50 ms of 16 kHz mono microphone audio; dropped unless listening. */
+      hear(samples: Float32Array): void;
+      speak(text: string): Promise<import("../shared/voice.ts").VoiceSpeakResult>;
+      cancelSpeech(id: number): Promise<boolean>;
+      /** What conversation mode is doing (null: off), for the live island. */
+      presence(value: import("@pibot/protocol").VoicePresence | null): void;
+      /** The live island's mute, unmute and off. */
+      onAction(listener: (action: import("@pibot/protocol").VoiceAction) => void): () => void;
+      onConversation(
+        listener: (event: import("../shared/voice.ts").VoiceConversationEvent) => void,
+      ): () => void;
+    };
     readonly pibot: {
       readonly platform: NodeJS.Platform;
       /** Whether this desktop session can show the live island (Wayland cannot place it). */

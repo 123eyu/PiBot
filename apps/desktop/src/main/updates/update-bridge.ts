@@ -14,6 +14,7 @@ import {
   nativeTheme,
   autoUpdater as nativeUpdater,
 } from "electron";
+import type { VoiceQuiet } from "../voice/voice-quiet.ts";
 import { opaqueWindowColors } from "../window/theme-tokens.ts";
 import { type AppUpdater, createAppUpdater, type UpdateChannel } from "./app-updater.ts";
 import { dailyCheck } from "./daily-check.ts";
@@ -47,6 +48,8 @@ export function startAppUpdates(options: {
   /** %SystemRoot%, read by the entry point; Windows only. */
   systemRoot: string | undefined;
   shutdown(): Promise<boolean>;
+  /** Conversation mode: the ready notice waits until it is over. */
+  quiet?: VoiceQuiet;
 }) {
   const { window, logger } = options;
   // Whichever version just started, an earlier 「立即重启」 is over: its updating window closes.
@@ -79,15 +82,22 @@ export function startAppUpdates(options: {
       : undefined;
   const withSignatureNotice = (state: DesktopUpdateState): DesktopUpdateState =>
     signatureNotice ? { ...state, signatureNotice: true } : state;
+  // A ready update whose notice waits for the end of a conversation.
+  let waiting = false;
   const push = (state: DesktopUpdateState) => {
     if (window.isDestroyed()) return;
     window.webContents.send(DESKTOP_UPDATES_STATE_CHANNEL, withSignatureNotice(state));
     if (state.phase !== "downloaded") {
+      waiting = false;
       closeNotice();
       return;
     }
     if (!state.version || state.version === notifiedVersion || !state.notice) return;
     notifiedVersion = state.version;
+    if (options.quiet?.active()) waiting = true;
+    else showReady();
+  };
+  const showReady = () => {
     if (window.isFocused() || !Notification.isSupported()) return;
     closeNotice();
     try {
@@ -115,6 +125,15 @@ export function startAppUpdates(options: {
       closeNotice();
     }
   };
+  const offQuiet = options.quiet?.onChange((quiet) => {
+    if (quiet) {
+      waiting = !!readyNotice;
+      closeNotice();
+    } else if (waiting) {
+      waiting = false;
+      if (!window.isDestroyed()) showReady();
+    }
+  });
   const ready = (async () => {
     let macSigningKind: MacSigningKind | undefined;
     if (macSigningTracker) {
@@ -204,6 +223,7 @@ export function startAppUpdates(options: {
     if (disposed) return;
     disposed = true;
     lifetime.abort();
+    offQuiet?.();
     closeNotice();
     app.off("will-quit", dispose);
     ipcMain.removeHandler(DESKTOP_UPDATES_CHANNEL);

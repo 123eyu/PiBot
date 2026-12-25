@@ -44,9 +44,18 @@ extraResources:
     to: bin
   - from: out/native-resources/wasm
     to: wasm
+  # On-device speech recognition (sherpa-onnx + ONNX Runtime) for voice input.
+  - from: out/native-resources/${os}-${arch}/voice-engine
+    to: voice-engine
   # MIT notice, MPL-2.0 text and source locations for the bundled Cua Driver files.
   - from: resources/licenses
     to: licenses
+  # The list for the whole app. Electron's own licences: beside the program on Windows and Linux.
+  - from: ../../THIRD_PARTY_NOTICES
+    to: licenses/THIRD_PARTY_NOTICES.txt
+  # Written by the build from the installed packages (third-party-licenses.ts).
+  - from: out/third-party-licenses.txt
+    to: licenses/THIRD_PARTY_LICENSES.txt
 # SQLite is built into Electron's Node; there is no application addon to rebuild.
 npmRebuild: false
 # In-app updates (electron-updater, generic provider): builder writes latest*.yml next to the
@@ -64,6 +73,10 @@ protocols:
       - pibot
 mac:
   extraResources:
+    - from: node_modules/electron/dist/LICENSE
+      to: licenses/LICENSE.electron.txt
+    - from: node_modules/electron/dist/LICENSES.chromium.html
+      to: licenses/LICENSES.chromium.html
     - from: out/native-resources/mac-${arch}/cua-driver
       to: cua-driver
     - from: build/Assets.car
@@ -95,6 +108,7 @@ mac:
     NSCalendarsUsageDescription: Pi Bot accesses calendars only when you connect the calendar app and approve the operation.
     NSCalendarsFullAccessUsageDescription: Pi Bot reads and edits selected calendar events after you enable the connection and approve the operation.
     NSContactsUsageDescription: Pi Bot reads and edits contacts after you enable the connection and approve the operation.
+    NSMicrophoneUsageDescription: Pi Bot listens only while you record voice input, and turns it into text on this computer.
   # SMAppService rejects login item changes for an unsigned application.
   identity: "-"
   notarize: false

@@ -104,12 +104,15 @@ export function windowsBackgroundSecurityScript(input: Input) {
     // for this port owned by the process proves the bound socket; the State column is not
     // identity evidence. A row owned by another process is still rejected: the client sends
     // its token as the first message, so a second listener on the same loopback port would
-    // otherwise receive it. Only the System Idle/System process (0 or 4) is tolerated, since
-    // a TIME_WAIT leftover from a dead predecessor is reported under it. The token-authenticated
-    // handshake in connectBackground remains the identity proof.
-    "  $listener = @(([Management.ManagementObjectSearcher]::new('root\\StandardCimv2', \"SELECT OwningProcess FROM MSFT_NetTCPConnection WHERE LocalAddress = '127.0.0.1' AND LocalPort = $port\")).Get())",
+    // otherwise receive it. Rows of the System Idle/System process (0 or 4) are a dead
+    // predecessor's TIME_WAIT leftovers, not a listener: after the owner process was killed they
+    // stayed for about two minutes and, counted as rows, turned "no listener yet" into
+    // listener_identity_changed, so the desktop role failed to start until they expired. They
+    // count as nothing. The token-authenticated handshake in connectBackground remains the
+    // identity proof.
+    "  $listener = @(([Management.ManagementObjectSearcher]::new('root\\StandardCimv2', \"SELECT OwningProcess FROM MSFT_NetTCPConnection WHERE LocalAddress = '127.0.0.1' AND LocalPort = $port\")).Get() | Where-Object { $p = [int]$_['OwningProcess']; $p -ne 0 -and $p -ne 4 })",
     "  if ($listener.Count -eq 0) { throw 'listener_missing' }",
-    "  $foreign = @($listener | Where-Object { $p = [int]$_['OwningProcess']; $p -ne $processId -and $p -ne 0 -and $p -ne 4 })",
+    "  $foreign = @($listener | Where-Object { [int]$_['OwningProcess'] -ne $processId })",
     "  if ($foreign.Count -gt 0) { throw 'listener_identity_changed' }",
     "  $owned = @($listener | Where-Object { [int]$_['OwningProcess'] -eq $processId })",
     "  if ($owned.Count -eq 0) { throw 'listener_identity_changed' }",

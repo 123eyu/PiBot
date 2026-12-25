@@ -76,6 +76,7 @@ import { setupEn } from "./sections/setup.ts";
 import { toolFoldEn } from "./sections/tool-fold.ts";
 import { toolNamesEn } from "./sections/tool-names.ts";
 import { topicWorkplaceEn } from "./sections/topic-workplace.ts";
+import { voiceInputEn } from "./sections/voice-input.ts";
 import { workspaceEn } from "./sections/workspace.ts";
 import { wslIsolationEn } from "./sections/wsl-isolation.ts";
 import { yoloEn } from "./sections/yolo.ts";
@@ -515,6 +516,7 @@ const common = {
   "media.checkOpenRouterKey": "Check the OpenRouter key",
   "chat.noModel": "Set up a model so your Bot can reply",
   "chat.configureModel": "Set up model",
+  "chat.chooseModel": "Choose another model",
   "chat.goToSettings": "Open Settings",
   "chat.checkKey": "Check API key",
   "chat.loadEarlier": "Load earlier messages",
@@ -630,6 +632,10 @@ const common = {
   "settings.saveError": "Couldn’t save settings. Please try again.",
   "errors.import_format_chatgpt": "The ChatGPT export format was not recognized.",
   "errors.import_format_claude": "The Claude export format was not recognized.",
+  "errors.model_gone":
+    "The model {model} is no longer available, so {bot} can’t reply. Choose another model.",
+  "errors.model_retired":
+    "Its provider has shut down the model {model}, so {bot} can’t reply. The provider suggests {replacement}. Choose another model.",
   "errors.no_model":
     "No model is available. Configure a provider in Settings and choose a model for this Bot first.",
   "errors.secrets_unavailable":
@@ -660,6 +666,8 @@ const common = {
     "The model provider is overloaded or temporarily unavailable. Try again later or switch to another model.",
   "errors.provider_rejected":
     "The model provider rejected this request (model name or parameters not supported). Retrying won’t help — switch models or check the model settings.",
+  "errors.fast_route":
+    "Fireworks and Particle AI, which “Faster” uses, couldn’t handle this request, and OpenRouter’s normal route failed too. Try again later, or choose another model.",
   "errors.aborted": "The reply was stopped. The text generated so far has been kept.",
   "errors.internal":
     "Something went wrong internally. Try again. If the problem continues, export the logs and contact the developer.",
@@ -760,6 +768,7 @@ export const enSections = {
   secretEn,
   settingsPagesEn,
   liveIslandEn,
+  voiceInputEn,
   nowViewEn,
   languagePacksEn,
 } as const;

@@ -142,7 +142,19 @@ export class BotComputerAlwaysRepo {
         "SELECT bot_id AS botId,apps,updated_at AS updatedAt FROM bot_computer_always WHERE bot_id=?",
       )
       .get(IdSchema.parse(botId));
-    return row ? ComputerAlwaysSchema.parse({ ...row, apps: JSON.parse(String(row.apps)) }) : null;
+    if (!row) return null;
+    // A row that no longer parses (hand-edited, or written by another version) used to throw on
+    // every computer call's permission check: each step failed as "Tool approval failed" with
+    // no card, and the model went looking with file tools instead. Unreadable means no standing
+    // grant, so each app is asked for again; the row stays for the next valid save to replace.
+    let apps: unknown;
+    try {
+      apps = JSON.parse(String(row.apps));
+    } catch {
+      return null;
+    }
+    const parsed = ComputerAlwaysSchema.safeParse({ ...row, apps });
+    return parsed.success ? parsed.data : null;
   }
 
   /** Rejects an empty list and any blocklisted app; coordinates cannot be expressed at all. */

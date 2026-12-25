@@ -2,6 +2,7 @@ export const messageActionsZh = {
   "messages.retry": "从这里重来",
   "messages.regenerateFork": "重新回答",
   "messages.regenerateForkHint": "在新话题里重新发送上一句，原话题保留。",
+  "messages.sendAgainHint": "把上一句在这个话题里再发送一次。",
   "messages.editFork": "改了再发",
   "messages.editForkHint": "将这条消息放进新话题的输入框，原话题保留。",
   "messages.creatingFork": "正在新建话题…",
@@ -103,6 +104,7 @@ export const messageActionsEn: Record<keyof typeof messageActionsZh, string> = {
   "messages.retry": "Start again from here",
   "messages.regenerateFork": "Regenerate",
   "messages.regenerateForkHint": "Resend your message in a new topic and keep the original topic.",
+  "messages.sendAgainHint": "Send your message again in this topic.",
   "messages.editFork": "Edit and resend",
   "messages.editForkHint":
     "Open this message as a draft in a new topic and keep the original topic.",

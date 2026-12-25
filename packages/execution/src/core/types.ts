@@ -158,6 +158,11 @@ export interface RunCommandOptions {
   botHome: string;
   /** Trusted source group; derives a separate readonly member skill root, never a model path. */
   skillGroupId?: string;
+  /**
+   * The only attachment files this command may read, when others see what the run answers; without
+   * it the Bot's whole attachments folder is readable. Never accepted from runner wire input.
+   */
+  attachmentFiles?: readonly string[];
   /** In-process effective skill assignment only; never accepted from runner wire input. */
   skillPackageIds?: readonly string[];
   /**

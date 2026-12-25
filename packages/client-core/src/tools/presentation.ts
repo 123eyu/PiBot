@@ -77,6 +77,7 @@ const names: Record<string, TranslationKey> = {
   send_file: "tool.send_file",
   reveal_in_folder: "tool.reveal_in_folder",
   local_network: "tool.local_network",
+  device_levels: "tool.device_levels",
   project_notes: "tool.project_notes",
   write_file: "tool.write_file",
   edit_file: "tool.edit_file",
@@ -133,6 +134,8 @@ const summaryLabels = new Set([
   "phone_shortcut",
   "execution_targets",
   "workplace_use_runner",
+  // The finished row names what was changed, and to what.
+  "device_levels",
   // The finished row names the agent and how its work ended.
   "delegate_to_agent",
   // The finished row names the other Bot and whether it replied.
@@ -235,6 +238,13 @@ export interface RunActivityText {
 /** `chat.activity` tool value while an external agent starts: `agent_start:<name>`. */
 export const AGENT_START_TOOL = "agent_start:";
 
+/** Why the open model request looks stuck, in words; the live island says the same. */
+export const SLOW_TEXT = {
+  model: "chat.activity.modelSlow",
+  network: "chat.activity.networkSlow",
+  resent: "chat.activity.modelResent",
+} as const;
+
 /** One presentation path for desktop and phone; elapsed time is always client-local. */
 export function runActivityText(
   activity: LiveRunActivity,
@@ -243,6 +253,10 @@ export function runActivityText(
   text: RunActivityText,
 ) {
   const seconds = Math.max(0, Math.floor((now - activity.startedAt) / 1000));
+  // The model has gone quiet (or the request was resent): say so instead of a counter that
+  // only keeps growing.
+  if ((activity.phase === "waiting_model" || activity.phase === "preparing_tool") && activity.slow)
+    return t(SLOW_TEXT[activity.slow]);
   if (activity.phase === "waiting_model")
     return activity.readingWindow ? t("chat.readingWindow") : text.waiting(seconds);
   if (activity.phase === "executing_tool" && activity.tool === "ui_tree")

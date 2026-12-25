@@ -144,27 +144,29 @@ export async function openSession(
   const current = session.options.mode?.options.find(
     ({ id }) => id === session.options.mode?.current,
   );
-  const nativeNoAsk =
-    session.process.isolation === "unisolated" &&
+  // What the session should run in: the person's pick, else Pi Bot's default for this agent. An
+  // agent can rename or drop a mode; one that then acts without asking is held like any other.
+  const wanted = input.preferences.mode ?? input.defaultMode;
+  const offered = (id: string | undefined) =>
+    session.options.mode?.options.some((option) => option.id === id) ? id : undefined;
+  if (wanted && session.options.mode && !offered(wanted))
+    note({ event: "agent_mode_not_offered", agentId: input.agentId });
+  const unconfirmedNoAsk =
+    (session.process.isolation === "unisolated" || wanted !== undefined) &&
     current &&
     isNoAskMode(input.agentId, current) &&
     input.preferences.modeConfirmed !== current.id;
-  const safeMode = nativeNoAsk
+  const safeMode = unconfirmedNoAsk
     ? session.options.mode?.options.find((option) => !isNoAskMode(input.agentId, option))?.id
     : undefined;
-  const mode = input.preferences.mode ?? input.defaultMode ?? safeMode;
-  if (
-    mode &&
-    session.options.mode &&
-    session.options.mode.current !== mode &&
-    session.options.mode.options.some((option) => option.id === mode)
-  ) {
+  const mode = offered(input.preferences.mode) ?? offered(input.defaultMode) ?? safeMode;
+  if (mode && session.options.mode && session.options.mode.current !== mode) {
     const done = await connection
       .request("session/set_mode", { sessionId: session.sessionId, modeId: mode }, signal)
       .then(() => true, refused("session/set_mode"));
     if (done) session.options = withMode(session.options, mode);
   }
-  if (nativeNoAsk && session.options.mode?.current === current.id)
+  if (unconfirmedNoAsk && session.options.mode?.current === current.id)
     throw new Error("agent_mode_needs_confirmation");
   const fallback =
     input.defaultModel && session.options.model?.options.some((o) => o.id === input.defaultModel)

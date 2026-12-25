@@ -11,9 +11,11 @@ import {
 } from "@pibot/client-core";
 import {
   BotAvatar,
+  goneModelText,
   groupColor,
   KeychainErrorCard,
   useAction,
+  useMissingModel,
   useNavigation,
   useT,
 } from "@pibot/renderer-kit";
@@ -103,7 +105,7 @@ export function GroupConversationView({
   executionTasks?: readonly GroupExecutionTask[];
 }) {
   const t = useT();
-  const { openSettings, view, consumeChatFocus, navigate } = useNavigation();
+  const { openSettings, openBotPanel, view, consumeChatFocus, navigate } = useNavigation();
   const key = JSON.stringify(target);
   const groupCache = useGroupSessionCache();
   const controller = useMemo(
@@ -314,6 +316,10 @@ export function GroupConversationView({
     await controller.more();
   };
   const models = useCallback(() => openSettings("models"), [openSettings]);
+  const goneModel = useMissingModel(
+    state.requestError === "no_model",
+    data.bots.map((bot) => bot.id),
+  );
   const stop = useAction();
   const groupConversationId = data.group?.conversationId;
   const canStop =
@@ -594,25 +600,31 @@ export function GroupConversationView({
         ) : (
           <div role="alert" className={chatStyles.composerNotice}>
             <span>
-              {t(
-                state.appendUncertain
-                  ? "chat.appendUncertain"
-                  : state.requestError === "append_target_required"
-                    ? "chat.groupAdditionTarget"
-                    : state.requestError === "append_unavailable"
-                      ? "chat.appendUnavailable"
-                      : state.requestError === "append_full"
-                        ? "chat.appendFull"
-                        : state.requestError === "append_duplicate"
-                          ? "chat.appendDuplicate"
-                          : state.requestError === "busy"
-                            ? "group.sendBusy"
-                            : state.requestError === "uncertain"
-                              ? "group.uncertain"
-                              : state.requestError === "quote_unavailable"
-                                ? "chat.quoteUnavailable"
-                                : errorTextKey(state.requestError),
-              )}
+              {goneModel && !state.appendUncertain && state.requestError === "no_model"
+                ? goneModelText(t, {
+                    provider: goneModel.bot.modelProvider,
+                    model: goneModel.model,
+                    bot: goneModel.bot.name,
+                  })
+                : t(
+                    state.appendUncertain
+                      ? "chat.appendUncertain"
+                      : state.requestError === "append_target_required"
+                        ? "chat.groupAdditionTarget"
+                        : state.requestError === "append_unavailable"
+                          ? "chat.appendUnavailable"
+                          : state.requestError === "append_full"
+                            ? "chat.appendFull"
+                            : state.requestError === "append_duplicate"
+                              ? "chat.appendDuplicate"
+                              : state.requestError === "busy"
+                                ? "group.sendBusy"
+                                : state.requestError === "uncertain"
+                                  ? "group.uncertain"
+                                  : state.requestError === "quote_unavailable"
+                                    ? "chat.quoteUnavailable"
+                                    : errorTextKey(state.requestError),
+                  )}
             </span>{" "}
             {(() => {
               const spec = errorActionSpec(state.requestError);
@@ -633,11 +645,20 @@ export function GroupConversationView({
                       </Button>
                     )}
                   {actions.has("open_models") && (
-                    <Button variant="ghost" onClick={() => openSettings("models")}>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        goneModel
+                          ? openBotPanel(goneModel.bot.id, "details", true)
+                          : openSettings("models")
+                      }
+                    >
                       {t(
-                        state.requestError === "no_model"
-                          ? "chat.configureModel"
-                          : ERROR_ACTION_LABELS.open_models,
+                        goneModel
+                          ? "chat.chooseModel"
+                          : state.requestError === "no_model"
+                            ? "chat.configureModel"
+                            : ERROR_ACTION_LABELS.open_models,
                       )}
                     </Button>
                   )}

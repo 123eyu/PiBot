@@ -6,6 +6,7 @@ import type {
   Run,
   RunOriginRecord,
   RunStopCause,
+  SpokenInput,
 } from "@pibot/protocol-base";
 import type { TaskAuthority } from "@pibot/storage";
 import type { ToolRunContext } from "../../core/local-types.ts";
@@ -37,6 +38,8 @@ export interface QueueInput {
   imageOperation?: ImageOperation;
   imageGeneration?: ImageGenerationOptions;
   userInitiated?: boolean;
+  /** Said in conversation mode (see `joinSpoken` and `spokenWaiting`); held in memory only. */
+  spoken?: SpokenInput;
   routine?: {
     claim(run: ChatRun): boolean;
     settled(run: ChatRun, record: Run): Promise<void>;

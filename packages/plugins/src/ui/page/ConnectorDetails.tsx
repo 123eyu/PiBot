@@ -5,6 +5,7 @@ import {
   type CapabilityId,
   CONNECTOR_STARTUP_MAX_SECONDS,
   type Connector,
+  type ConnectorAbility,
   type ConnectorAccess,
   ConnectorFailureCodeSchema,
   type PluginInstallation,
@@ -127,6 +128,7 @@ export function ConnectorDetails({
   snapshot,
   operations,
   suggestedCapabilities = [],
+  abilities,
   uninstallTarget,
   secrets,
   openTokens,
@@ -137,6 +139,8 @@ export function ConnectorDetails({
   id: string;
   initialSection?: "access" | "advanced";
   requestedTarget?: { kind: "bot" | "group"; id: string };
+  /** For an app from the library: what its tools add up to, each switched as a whole. */
+  abilities?: readonly ConnectorAbility[];
   /** Auto-start plugin sign-in right after connecting from AppSetup. */
   autoSignIn?: boolean;
   /** Highlights the panel with a green "Connected" Now card right after setup finishes. */
@@ -1471,7 +1475,9 @@ export function ConnectorDetails({
                     canEditIdentity={detail.value?.canEditIdentity === true}
                     saveMode={(confirmationMode) => void update({ confirmationMode })}
                     saveIdentity={(identity) => void update({ identity })}
+                    abilities={abilities}
                     save={(patch) => void update({ tools: [patch] })}
+                    saveAll={(tools) => void update({ tools })}
                   />
                 )}
                 {tab === "advanced" && detail.value && (

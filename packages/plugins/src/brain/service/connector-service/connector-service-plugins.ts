@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { join, sep } from "node:path";
 import { looksLikeCredentialValue, RpcError, RpcErrorCodes } from "@pibot/plugins-contract/full";
 import type { PluginsRepo } from "../../../store/index.ts";
+import type { ToolsStartingOff } from "../../catalog/policy.ts";
 import {
   type ConnectorPreview,
   finalizeConnectorPreview,
@@ -306,6 +307,11 @@ export async function importStep(
      */
     broughtOver?: { tool: string; key: string; name?: string };
     sourcePath?: string;
+    /** Internal only (library installs): the Bots a new installation starts with, not all. */
+    accessBots?: readonly string[];
+    /** Internal only (library installs): tools a new installation starts without. */
+    startOff?: ToolsStartingOff;
+    swapped?: () => void;
   },
   signal?: AbortSignal,
 ) {
@@ -454,6 +460,7 @@ export async function importStep(
     } catch (error) {
       throw scrubSymlinkError(error, this.deps.displayRedact);
     }
+    input.swapped?.();
     const installation = this.deps.plugins.updateImported({
       installationId: preview.installationId,
       expectedRevision: alreadyInstalled.revision,
@@ -461,6 +468,13 @@ export async function importStep(
       digest: finalized.digest,
       actorBotId: this.deps.actorBotId,
       reconcileServers: true,
+      ...(input.startOff ? { startOff: input.startOff.tools } : {}),
+      // Before the new version can start: writing tools a connection never had wait for the person.
+      alongside: () => {
+        if (!input.startOff) return;
+        for (const connector of this.deps.plugins.connections(preview.installationId))
+          this.deps.connectors.startToolsOff(connector.id, input.startOff);
+      },
       changed: { commands: 1, arguments: 1, envNames: 1, websites: 1, files: 1 },
     });
     this.deps.plugins.setImportSettings(
@@ -518,6 +532,10 @@ export async function importStep(
           }
         : finalized.manifest,
       ...(assetSource ? { accessMode: "selected" as const } : {}),
+      ...(input.accessBots
+        ? { accessMode: "selected" as const, accessBots: input.accessBots }
+        : {}),
+      ...(input.startOff ? { startOff: input.startOff.tools } : {}),
       ...(discovery ? { origin: { tool: discovery.tool, key: discovery.key } } : {}),
       ...(selection?.broughtOver ? { setupOrigin: selection.broughtOver } : {}),
       ...(discovery && sourcePath ? { originPath: sourcePath } : {}),

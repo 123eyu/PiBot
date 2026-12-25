@@ -10,8 +10,8 @@ import type { EvaluationInput, PolicyResult } from "./types.ts";
  * permission level, grant or confirmation.
  */
 export function intrinsicDecision(
-  // Only the request: the portable phone entry has no filesystem, grants or settings.
-  input: Pick<EvaluationInput, "request">,
+  // The portable phone entry has no filesystem, grants or settings, and no run that read anything.
+  input: Pick<EvaluationInput, "request" | "afterUntrustedContent">,
   trace: PolicyTrace,
 ): PolicyResult | undefined {
   // These reads reach only the run's visible DB notes, whose owner/scope the memory service
@@ -178,6 +178,21 @@ export function intrinsicDecision(
       },
       "intrinsic",
     );
+  // The volume is the person's to hear at once, and to undo. A run that has read outside content
+  // asks before it changes it, like a request from outside (external-request.ts).
+  if (input.request.category === "device_levels") {
+    const ask = input.request.operation === "change" && !!input.afterUntrustedContent;
+    return trace.result(
+      {
+        decision: ask ? "ask" : "allow",
+        reason: ask ? "after_untrusted_content" : "device_levels",
+        risk: "normal",
+        facts: [],
+        canRemember: false,
+      },
+      "intrinsic",
+    );
+  }
   // Listing or closing the Bot browser's own tabs reaches no site and reads no page.
   if (input.request.category === "browser_tabs")
     return trace.result(

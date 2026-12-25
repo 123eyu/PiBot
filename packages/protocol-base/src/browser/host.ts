@@ -145,6 +145,38 @@ export const BrowserBlockedSchema = z.strictObject({
   url: text(4096),
   domain: text(253).optional(),
 });
+/** The browsers of a computer that a page can be opened in by name. */
+export const PersonBrowserSchema = z.enum([
+  "chrome",
+  "edge",
+  "firefox",
+  "brave",
+  "chromium",
+  "safari",
+  "ego",
+]);
+export type PersonBrowser = z.infer<typeof PersonBrowserSchema>;
+export const PERSON_BROWSER_NAMES: Record<PersonBrowser, string> = {
+  chrome: "Google Chrome",
+  edge: "Microsoft Edge",
+  firefox: "Firefox",
+  brave: "Brave",
+  chromium: "Chromium",
+  safari: "Safari",
+  ego: "ego lite",
+};
+/** May an address go to the person's browser? A result, since error data does not cross the port. */
+export const BrowserHandOverSchema = z.discriminatedUnion("allowed", [
+  // The browser it goes to: the one asked for, or the default one where that is known.
+  z.strictObject({
+    allowed: z.literal(true),
+    browser: PersonBrowserSchema.optional(),
+    /** It is the system's default browser, so the system opens it, whichever build it is. */
+    isDefault: z.literal(true).optional(),
+  }),
+  z.strictObject({ allowed: z.literal(false), blocked: BrowserBlockedSchema }),
+]);
+export type BrowserHandOver = z.infer<typeof BrowserHandOverSchema>;
 /**
  * A page that is the site itself refusing this browser, not something our rules blocked.
  * `google_embedded_signin`: Google's sign-in answers an embedded (Electron) browser with "This
@@ -365,8 +397,26 @@ export const BrowserHostMethods = {
        * served by the Bot browser: without the extension the call fails with a clear code.
        */
       userBrowser: z.boolean().optional(),
+      /**
+       * With `userBrowser`: without a connected extension the brain hands the address to the
+       * person's browser. The host opens nothing then; it judges the address like any other and
+       * answers with `handOver` instead of a page. Only `allowed: true` lets the address go out.
+       */
+      handOver: z.boolean().optional(),
+      /**
+       * With `userBrowser`, which of the person's browsers: another one's extension never takes
+       * the page. `default` is the system's; without either, the one with the extension.
+       */
+      browser: z.enum([...PersonBrowserSchema.options, "default"]).optional(),
     }),
-    result: page.extend({ localFile: LocalBrowserFileReceiptSchema.optional() }),
+    result: z.union([
+      page.extend({
+        localFile: LocalBrowserFileReceiptSchema.optional(),
+        /** The person's browser that took the page, where the extension's browser is known. */
+        browser: PersonBrowserSchema.optional(),
+      }),
+      z.strictObject({ handOver: BrowserHandOverSchema }),
+    ]),
   },
   "host.browser.snapshot": {
     params: z.strictObject({

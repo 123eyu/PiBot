@@ -5,33 +5,57 @@ import { MessagesRepo, RunsRepo } from "@pibot/storage";
 import type { ToolRunContext } from "../../../core/local-types.ts";
 import type { LocalService } from "../../../local-service.ts";
 
+/**
+ * Whether a person started this run with their own message and is there to answer a card for it:
+ * at the desktop, or on the phone they sent it from.
+ */
+export function runAttended(
+  local: LocalService,
+  context: Pick<ToolRunContext, "runId">,
+  desktopSend = false,
+): boolean {
+  const { db } = local.deps;
+  const run = new RunsRepo(db).get(context.runId);
+  if (!run || run.automatic || run.kind === "wake" || run.kind === "routine") return false;
+  // Retry, Continue and a late answer to a paused card start a run without a message of its own.
+  // The person's click did, so where it came from (recorded by the transport) stands in: without
+  // this, saying yes to a card that had timed out was answered with "nobody is there".
+  if (!run.userMessageId) {
+    if (run.kind !== "chat" || run.parentRunId) return false;
+    if (run.origin === "phone" && !desktopSend)
+      return !!run.originDeviceId && local.endpoints?.phoneOnline?.(run.originDeviceId) === true;
+    return (
+      (run.origin === "desktop" || run.origin === "phone") &&
+      local.deps.interactiveAttached?.() === true
+    );
+  }
+  const usage = new MessagesRepo(db).get(run.userMessageId)?.usage;
+  if (!usage || typeof usage !== "object" || Array.isArray(usage)) return false;
+  if (usage.inputOrigin === "phone") {
+    // A desktop Send keeps this draft attended even if its originating phone went offline.
+    if (desktopSend) return local.deps.interactiveAttached?.() === true;
+    return (
+      typeof usage.phoneDeviceId === "string" &&
+      local.endpoints?.phoneOnline?.(usage.phoneDeviceId) === true
+    );
+  }
+  return usage.inputOrigin === "user" && local.deps.interactiveAttached?.() === true;
+}
+
 export function connectorNetworkApproval(
   local: LocalService,
   context: ToolRunContext,
   call: Pick<LocalToolCall, "id" | "tool">,
   guard: () => void,
   desktopSend = false,
+  /** Set when the person clicked Send: that click is an attempt of its own within the same run. */
+  clickedDraftId?: string,
 ): ConnectorNetworkApproval | undefined {
   const chat = context.approvalCardContext ?? context;
   if (!chat.conversationId || context.routineRunId || context.routineSource) return undefined;
-  function attended() {
-    const { db } = local.deps;
-    const run = new RunsRepo(db).get(chat.runId);
-    if (!run?.userMessageId || run.automatic || run.kind === "wake" || run.kind === "routine")
-      return false;
-    const usage = new MessagesRepo(db).get(run.userMessageId)?.usage;
-    if (!usage || typeof usage !== "object" || Array.isArray(usage)) return false;
-    if (usage.inputOrigin === "phone") {
-      // A desktop Send keeps this draft attended even if its originating phone went offline.
-      if (desktopSend) return local.deps.interactiveAttached?.() === true;
-      return (
-        typeof usage.phoneDeviceId === "string" &&
-        local.endpoints?.phoneOnline?.(usage.phoneDeviceId) === true
-      );
-    }
-    return usage.inputOrigin === "user" && local.deps.interactiveAttached?.() === true;
-  }
+  const attended = () => runAttended(local, chat, desktopSend);
   return {
+    attempt: clickedDraftId ?? chat.runId,
     available: attended,
     async request({ host, signal, text, save }) {
       if (!attended()) return "unattended";

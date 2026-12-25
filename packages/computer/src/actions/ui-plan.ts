@@ -1,5 +1,6 @@
 import type { ComputerUiAction } from "@pibot/protocol-base";
-import { ComputerError } from "../core/errors.ts";
+import { ComputerError, READ_UNCHANGED } from "../core/errors.ts";
+import { TEXT_ROLE } from "./secure-input.ts";
 import type { ElementFacts } from "./tree.ts";
 
 /** What the driver is actually asked to do for one ui_action. */
@@ -90,10 +91,36 @@ export function explainUiFailure(error: unknown, facts: ElementFacts, ax?: strin
   if (!(error instanceof ComputerError)) return error;
   const again = (code: ComputerError["code"], detail: string) =>
     new ComputerError(code, detail, error.diagnostic, undefined, undefined, error.disposition);
+  // A text field that drops written values still takes keys. A slider can answer the same for a
+  // number out of its range: there, and anywhere else, it stays an ordinary failure.
+  if (error.detail === READ_UNCHANGED)
+    return TEXT_ROLE.test(facts.role)
+      ? new ComputerError(
+          "unsupported",
+          "field_dropped_value",
+          error.diagnostic,
+          undefined,
+          undefined,
+          { delivered: "no", retry: "unsafe" },
+        )
+      : again(error.code, "delivery_failed");
+  // An item of an open popup list (a web <select>, an AppKit popup button) is not in the menu
+  // bar: sending the model to menu paths and shortcuts for it cost the B1 form run three turns.
+  if (
+    error.detail === "element_outside_target_window" &&
+    facts.role === "AXMenuItem" &&
+    facts.chain !== undefined &&
+    !facts.chain.some((ancestor) => ancestor.startsWith("AXMenuBar"))
+  )
+    return again("unsupported", "popup_item_use_select_value");
   if (error.detail === "element_outside_target_window" && MENU.test(facts.role))
     return again("unsupported", "menu_bar_use_keyboard_shortcut");
   if (error.detail === "element_action_unsupported")
     return again("unsupported", `element_lacks_${ax ?? "action"} supported=${supported(facts)}`);
+  // macOS can answer an action with this although the app performed it: a "New Folder" button and a
+  // sidebar row both did their work. Only a value that cannot be set is a plain refusal.
+  if (error.detail === "element_attribute_unsupported" && ax !== "AXValue")
+    return again("unsupported", "action_reported_error_may_have_worked");
   if (error.detail === "element_attribute_unsupported")
     return again(
       "unsupported",

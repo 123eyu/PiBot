@@ -42,13 +42,17 @@ export const ComputerGuardEntrySchema = z.strictObject({
     .optional(),
   apps: z.array(label(200)).min(1).max(MAX_COMPUTER_APPS),
   mode: ComputerGuardModeSchema,
-  pausedBy: z.enum(["user", "activity", "locked"]).nullable(),
+  pausedBy: z.enum(["user", "voice", "activity", "locked"]).nullable(),
+  /** A step that may submit or send waits for something the person said that was not read yet. */
+  unread: z.literal(true).optional(),
   /** Epoch timestamp when the current pause started, for the "paused 0:42" timer. */
   pausedAt: z.number().int().nonnegative().optional(),
   /** Short description of the current or pending foreground step; never typed text. */
   step: label(200).nullable(),
   /** Completed step count shown on the brief green "done" pill. */
   stepCount: z.number().int().nonnegative().optional(),
+  /** The step a running plan is at, of how many, so the person sees how much is left. */
+  plan: z.strictObject({ step: z.number().int().min(1), of: z.number().int().min(1) }).optional(),
   /** Conversation to open when the user clicks the control bar. */
   target: UiNavigationSchema.optional(),
   /** A foreground step waiting for "Allow / Skip" (foregroundAsk). */
@@ -106,6 +110,11 @@ export const HostComputerGuardMethods = {
   /** The user-editable part of the blocklist, mirrored into the driver's app check. */
   "host.computerGuard.blocklist": {
     params: z.strictObject({ appIds: z.array(ComputerAppIdSchema).max(500) }),
+    result: z.null(),
+  },
+  /** The user's live-capture switch. The host keeps it off until brain says otherwise. */
+  "host.computerGuard.liveCapture": {
+    params: z.strictObject({ enabled: z.boolean() }),
     result: z.null(),
   },
 } as const;

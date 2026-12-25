@@ -65,3 +65,7 @@ internal/
 tools/release/role-catalog-site/
 tools/release/firefox-extension.mjs
 tools/release/sync-public.mjs
+tools/release/input-guard-build.mjs
+
+# Connector library working copy (packages, catalog, signature); published, never committed.
+/connector-catalog/

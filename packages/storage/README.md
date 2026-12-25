@@ -24,6 +24,7 @@ const secrets = new SecretStore(db, cipher, redactor);
 - `resolveDataDir` 只使用传入的 platform/env/homedir/dev；Windows 路径用 `path.win32`，其他平台用 `path.posix`，模拟平台时也不受宿主平台影响。`PIBOT_DATA_DIR` 优先；APPDATA 缺失时使用 home 下的 AppData/Roaming。不支持的平台抛错。
 - `openDatabase` 开启 WAL、外键和 5 秒 busy timeout，返回 `DatabaseSync`，不自动迁移。
 - `runMigrations(db, dir?)` 默认从本包 `migrations/` 加载 SQL，按数值版本排序，拒绝重复版本；每个未执行版本及记录在同一个写事务提交。允许跳号（本分支 1/2/3/5），以后补入 0004 也会执行，不按最大版本跳过。打包时需把 SQL 文件复制为资源，并传入资源目录；此包不依赖打包器。
+- `<版本>_<名称>.deferred.sql` 启动时跳过，由对应功能首次使用时调用 `runDeferredMigration(db, name)` 执行一次：重建首行标记的表，只检查该表和引用它的表；出错或数据库被占用时整体回滚。没有用过该功能的人仍可回到旧版本。以后的迁移如果要改这张表，必须同时兼容两种结构。
 - Settings：`get()` 返回全部设置和默认值，`set(patch)` 校验后原子保存，`remove(key)` 使该项恢复默认。默认值不要求预先写入表。
 - Bots：`create/get/list/update/remove`；`ensureMainBot(systemPrompt?)` 只在没有主 Bot 时创建 Pi，保留之后的模型、头像和 persona 修改。默认 prompt 为空，具体中英文 persona 由 brain 注入。
 - Conversations：`create({botId, piSessionFile?})/get/list(botId?)/update/remove`；`ensureDm(botId)` 幂等地取或建私聊。外键删除限制遵循规格，需要调用方先删除消息再删除会话/Bot。

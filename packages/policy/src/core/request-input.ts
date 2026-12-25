@@ -68,6 +68,7 @@ const requestSchema = z.discriminatedUnion("category", [
     category: z.literal("read_messages"),
     target: z.union([IdSchema, z.enum(["readable_conversations", CHAT_SEARCH_TARGET])]),
     scopeValid: z.boolean(),
+    privateTopic: z.literal(true).optional(),
   }),
   z.strictObject({
     category: z.enum(["image_generation", "video_generation"]),
@@ -168,6 +169,10 @@ const requestSchema = z.discriminatedUnion("category", [
     operation: z.enum(["list", "output", "wait", "stop"]),
   }),
   z.strictObject({ category: z.literal("browser_tabs") }),
+  z.strictObject({
+    category: z.literal("device_levels"),
+    operation: z.enum(["read", "change"]),
+  }),
   ...(["read_file", "list_dir", "write_file"] as const).map((category) =>
     z.strictObject({
       category: z.literal(category),
@@ -181,6 +186,7 @@ const requestSchema = z.discriminatedUnion("category", [
         .optional(),
       knowledgeRoot: z.string().min(1).optional(),
       ...(category === "write_file" ? { trash: z.literal(true).optional() } : {}),
+      ...(category === "read_file" ? { enumerates: z.literal(true).optional() } : {}),
     }),
   ),
   z.strictObject({
@@ -344,6 +350,7 @@ export function parseInput(input: EvaluationInput, platform: Platform): Evaluati
           .strictObject({
             personalRoots: z.array(z.string().refine(isAbsolute)).max(64),
             readTool: z.boolean().optional(),
+            rememberFolder: z.boolean().optional(),
             earlier: z
               .strictObject({
                 paths: z.array(z.string().min(1).max(4096)).max(64),

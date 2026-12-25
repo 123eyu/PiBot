@@ -5,9 +5,10 @@ import type {
   ChannelNotifySettings,
   ChannelPerson,
 } from "@pibot/channels-contract";
-import { DEFAULT_NOTIFY_EVENTS } from "@pibot/channels-contract";
+import { DEFAULT_NOTIFY_EVENTS, REPLY_ONLY_PLATFORMS } from "@pibot/channels-contract";
 import {
   Overlay,
+  SettingsLine,
   SettingsLinkRow,
   SettingsRow,
   SettingsSection,
@@ -67,9 +68,15 @@ export function NotifySettings({
   const [quietTo, setQuietTo] = useState("07:00");
 
   const accountMap = new Map(accounts.map((a) => [a.id, a]));
+  const replyOnly = accounts.filter((a) => REPLY_ONLY_PLATFORMS.includes(a.platform));
   const ownerMap = new Map(people.filter((p) => p.role === "owner").map((p) => [p.id, p]));
   const ownerDms = conversations.filter(
-    (c) => c.kind === "dm" && c.status === "active" && c.personId && ownerMap.has(c.personId),
+    (c) =>
+      c.kind === "dm" &&
+      c.status === "active" &&
+      c.personId &&
+      ownerMap.has(c.personId) &&
+      !replyOnly.some((a) => a.id === c.accountId),
   );
 
   const dmLabel = (dm: ChannelConversation) => {
@@ -85,7 +92,11 @@ export function NotifySettings({
     : ownerDms.slice(0, 1);
 
   const sendToSummary = !ownerDms.length
-    ? t("channels.notify.sendToNone")
+    ? t(
+        accounts.length > 0 && replyOnly.length === accounts.length
+          ? "channels.notify.sendToReplyOnly"
+          : "channels.notify.sendToNone",
+      )
     : notify.targets.length === 0
       ? activeTargets[0]
         ? dmLabel(activeTargets[0])
@@ -159,6 +170,7 @@ export function NotifySettings({
           disabled={busy || ownerDms.length === 0}
           onClick={openTargetModal}
         />
+        {replyOnly.length > 0 && <SettingsLine>{t("channels.notify.replyOnly")}</SettingsLine>}
         {NOTIFY_EVENTS.map((event) => {
           const checked = notify.events[event] ?? DEFAULT_NOTIFY_EVENTS[event];
           return (

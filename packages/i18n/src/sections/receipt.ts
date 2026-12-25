@@ -220,6 +220,8 @@ export const receiptZh = {
   "receipt.cost.exhausted": "预算用尽",
   "receipt.cost.childModels": "子任务模型",
   "receipt.cost.continuations": "自动续写",
+  "receipt.cost.route": "线路",
+  "receipt.cost.normalRoute": "「更快」用的服务商当时没能处理，这次回复有请求走了普通线路。",
   "receipt.chip.budgetStopped": "预算用完",
   "receipt.budgetRaise.stopped": "预算用完 · 上限 {cap}",
   "receipt.budgetRaise.action": "加预算继续（+{amount}）",
@@ -495,6 +497,9 @@ export const receiptEn = {
   "receipt.cost.exhausted": "Budget used up",
   "receipt.cost.childModels": "Subtask models",
   "receipt.cost.continuations": "Auto-continued",
+  "receipt.cost.route": "Route",
+  "receipt.cost.normalRoute":
+    "The providers “Faster” uses couldn’t answer, so this reply used the normal route for some requests.",
   "receipt.chip.budgetStopped": "Budget used up",
   "receipt.budgetRaise.stopped": "Budget used up · cap {cap}",
   "receipt.budgetRaise.action": "Add budget and continue (+{amount})",

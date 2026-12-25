@@ -298,37 +298,6 @@ export class ChannelConversationsRepo {
         canRemember: row.can_remember === 1,
       }));
   }
-  /**
-   * The approval a numbered reply in a private chat answers: the card it quotes, else the newest
-   * open card when nothing else was said in that chat since it was sent.
-   */
-  approvalCardForReply(
-    accountId: string,
-    platformChatId: string,
-    current: { messageId: string; replyTo?: string },
-  ): string | undefined {
-    const row = current.replyTo
-      ? this.db
-          .prepare(
-            `SELECT a.approval_id FROM channel_approval_cards a
-             JOIN channel_conversations c ON c.id = a.channel_conversation_id
-             WHERE c.account_id = ? AND c.platform_chat_id = ? AND c.kind = 'dm'
-               AND a.platform_message_id = ?`,
-          )
-          .get(accountId, platformChatId, current.replyTo)
-      : this.db
-          .prepare(
-            `SELECT a.approval_id FROM channel_approval_cards a
-             JOIN channel_conversations c ON c.id = a.channel_conversation_id
-             WHERE c.account_id = ? AND c.platform_chat_id = ? AND c.kind = 'dm'
-               AND NOT EXISTS (SELECT 1 FROM channel_messages m
-                 WHERE m.channel_conversation_id = a.channel_conversation_id
-                   AND m.created_at > a.created_at AND m.platform_message_id <> ?)
-             ORDER BY a.created_at DESC LIMIT 1`,
-          )
-          .get(accountId, platformChatId, current.messageId);
-    return row ? String((row as Row).approval_id) : undefined;
-  }
   /** One account's open approval cards, for the startup sweep of approvals that ended unseen. */
   approvalCardsForAccount(accountId: string) {
     return this.db

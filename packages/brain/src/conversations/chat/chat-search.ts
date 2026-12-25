@@ -8,6 +8,7 @@ import {
 } from "@pibot/protocol-base";
 import { ChatSearchIndex, ChatSearchRepo } from "@pibot/storage";
 import type { ToolRunContext } from "../../core/local-types.ts";
+import { messengerGroup, PRIVATE_TOPICS_LEFT_OUT } from "../../core/messenger-group.ts";
 import type { LocalService } from "../../local-service.ts";
 import { historyImport, historyReferenceText } from "./history-reference.ts";
 
@@ -73,10 +74,21 @@ export async function searchMessages(
 ) {
   const { botId, groupId } = context;
   const { db, redactor } = local.deps;
+  // Without a Pi Bot group the search covers private chats; a messenger group gets its own topics.
+  const shared = groupId ? undefined : messengerGroup(local, context)?.conversationIds;
   // A recognized secret in the query must not be a test for its presence in historical data.
-  const rows = redactor.contains(input.query).length
+  const found = redactor.contains(input.query).length
     ? []
-    : await new ChatSearchRepo(db).search(groupId ? { botId, groupId } : { botId }, input, signal);
+    : await new ChatSearchRepo(db).search(
+        groupId ? { botId, groupId } : { botId },
+        shared ? { ...input, limit: 500 } : input,
+        signal,
+      );
+  const rows = shared
+    ? found
+        .filter(({ conversationId }) => shared.includes(String(conversationId)))
+        .slice(0, input.limit ?? 10)
+    : found;
   revalidate();
   const items = searchItems(local, context, input.query, rows, signal);
   const result = ReadMessagesSearchResultSchema.parse({
@@ -102,11 +114,12 @@ export async function searchMessages(
   });
   const payload = JSON.stringify(result);
   output(payload);
+  const text = historyReferenceText(
+    payload,
+    items.some((item) => item.importedFrom),
+  );
   return {
-    text: historyReferenceText(
-      payload,
-      items.some((item) => item.importedFrom),
-    ),
+    text: shared ? `${text}\n${PRIVATE_TOPICS_LEFT_OUT}` : text,
     summary: "read_messages",
     details: { resultCount: items.length },
   };

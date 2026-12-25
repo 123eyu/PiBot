@@ -170,6 +170,14 @@ export async function createRemoteExecutionTarget(
       if (!(error instanceof RpcError && error.code === RpcErrorCodes.methodNotFound)) throw error;
       // The old host keeps its original coarse errors for the rest of this session.
     }
+    if (computerAvailable)
+      try {
+        await call("runner.computerResults.enable", {});
+      } catch (error) {
+        if (!(error instanceof RpcError && error.code === RpcErrorCodes.methodNotFound))
+          throw error;
+        // An older runner has only the plain answers.
+      }
   } catch (error) {
     retired = true;
     offCapabilities();

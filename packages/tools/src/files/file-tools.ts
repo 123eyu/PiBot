@@ -47,6 +47,7 @@ export async function executeFileTool(
     const result = await runtime.target.listDir({
       ...fileContext,
       ...input.args,
+      ...(prepared.closedFolder ? { closedFolder: prepared.closedFolder } : {}),
       path,
     } as Parameters<ToolRuntime["target"]["listDir"]>[0]);
     const count = result.entries.filter(

@@ -31,5 +31,6 @@ export function toolBinding(tool: LocalToolDefinition): string {
     // The discovery directory is scoped metadata; changing its available groups is not a new executor.
     description: tool.name === "tool_discover" ? tool.description.split("\n")[0] : tool.description,
     loadGroup: tool.loadGroup,
+    ...(tool.loadsGroups?.length ? { loadsGroups: tool.loadsGroups } : {}),
   });
 }

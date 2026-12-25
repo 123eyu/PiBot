@@ -51,6 +51,9 @@ export function notDelivered(
   });
 }
 
+/** A written value that the driver then read back as unchanged; `explainUiFailure` words it. */
+export const READ_UNCHANGED = "delivery_failed_unchanged";
+
 /** Overrides the default for a failure after the driver was handed the input (timeout, …). */
 export function deliveryUnknown(
   code: ComputerFailureCode,
@@ -84,7 +87,17 @@ export class ComputerError extends Error {
     detail?: string,
     diagnostic?: string,
     choices?: string[],
-    readonly recovery?: Pick<ComputerFailure, "windows" | "focusTargets">,
+    readonly recovery?: Pick<
+      ComputerFailure,
+      | "windows"
+      | "why"
+      | "focusTargets"
+      | "heldField"
+      | "sentBefore"
+      | "sliderAt"
+      | "nameNow"
+      | "unfilled"
+    >,
     /** Set where the error site knows whether its input reached the app. */
     readonly disposition?: ComputerFailureDisposition,
   ) {
@@ -95,6 +108,33 @@ export class ComputerError extends Error {
     this.diagnostic = diagnostic;
     this.choices = choices;
   }
+}
+
+/** The whole text went out and the field is still taking it in; nothing after it was sent. */
+export const STILL_ARRIVING = "text_still_arriving";
+/** The text of a step is in, or on its way, and the key after it never went out. */
+export const keyNeverSent = (detail: string | undefined) =>
+  detail === STILL_ARRIVING || !!detail?.startsWith("text_in_key_not_sent");
+
+/**
+ * The text of a step is in and the key after it failed. The key's own reason alone says "try
+ * again", which would type the text a second time, so what is missing is named first. `partly`:
+ * some of several keys went out.
+ */
+export function keyAfterText(error: ComputerError, partly = false): ComputerError {
+  // A stop, or input that may still be running: what these say comes before the missing key.
+  const own =
+    error.code === "cancelled" || /drain_unconfirmed|client_retired/.test(error.detail ?? "");
+  const held = !partly && (error.disposition ?? defaultDisposition(error.code)).delivered === "no";
+  const said = `text_in_key_${held ? "not_sent" : "unclear"}: ${error.detail ?? error.code}`;
+  return new ComputerError(
+    error.code,
+    own ? error.detail : said,
+    error.diagnostic,
+    undefined,
+    undefined,
+    { delivered: "yes", retry: "unsafe" },
+  );
 }
 
 /**
@@ -126,6 +166,14 @@ export function failure(error: unknown): ComputerFailure | undefined {
             .map((w) => ({ id: w.id.slice(0, 200), title: w.title.slice(0, 200) })),
         }
       : {}),
+    ...(error.recovery?.why ? { why: error.recovery.why } : {}),
+    ...(error.recovery?.heldField ? { heldField: error.recovery.heldField } : {}),
+    ...(error.recovery?.sentBefore ? { sentBefore: error.recovery.sentBefore } : {}),
+    ...(error.recovery?.unfilled ? { unfilled: error.recovery.unfilled } : {}),
+    ...(error.recovery?.sliderAt === undefined ? {} : { sliderAt: error.recovery.sliderAt }),
+    ...(error.recovery?.nameNow === undefined
+      ? {}
+      : { nameNow: error.recovery.nameNow.slice(0, 300) }),
     ...(error.recovery?.focusTargets
       ? {
           focusTargets: error.recovery.focusTargets

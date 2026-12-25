@@ -271,6 +271,7 @@ export async function executeBrowserRun(
       if (result.isError || result.details?.browserCheck) {
         failedAt = step.index;
         failure = failureOf(result);
+        if (failure.code === "handed_over") completed++;
         break;
       }
       completed++;
@@ -327,7 +328,14 @@ export async function executeBrowserRun(
   const failedStep = failedAt === undefined ? undefined : steps[failedAt];
   let text: string;
   let images: ToolResult["images"];
-  if (failure && failedAt !== undefined) {
+  if (failure?.code === "handed_over" && failedAt !== undefined)
+    // The page is where no browser step can follow; the Bot browser's own page is another one.
+    text = [
+      `browser_run ended after step ${failedAt + 1} of ${total}: its address was handed to the user's own browser, where a script cannot go on. That step is done, do not repeat it.${failedAt + 1 < total ? " The steps after it did not run." : ""}`,
+      ...(failure.detail ? [failure.detail] : []),
+      ...notes,
+    ].join("\n");
+  else if (failure && failedAt !== undefined) {
     const label = failedStep ? browserRunStepLabel(failedStep, "en") : "step";
     // The snapshot is context for continuing by hand; the stop is reported with or without it.
     const snapshot = await settledRead(
@@ -386,7 +394,9 @@ export async function executeBrowserRun(
     text,
     summary,
     ...(images?.length ? { images } : {}),
-    ...(failure ? { isError: true, details: { errorCode: failure.code } } : {}),
+    ...(failure && !(failure.code === "handed_over" && completed === total)
+      ? { isError: true, details: { errorCode: failure.code } }
+      : {}),
   };
 }
 

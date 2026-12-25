@@ -334,6 +334,31 @@ jobs:
             echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID"
             echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
           } >> "$GITHUB_ENV"
+      # Not in this repository. The packager checks both files against
+      # apps/desktop/scripts/package/input-guard.json and refuses a release without them.
+      - name: Fetch the native input engine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.INPUT_GUARD_TOKEN }}
+          GH_REPO: ${{ secrets.INPUT_GUARD_REPO }}
+          TARGET: darwin-arm64
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$GH_REPO" ]; then
+            echo "::error::INPUT_GUARD_TOKEN and INPUT_GUARD_REPO are required to fetch the native input engine."
+            exit 1
+          fi
+          commit=$(node -p 'JSON.parse(require("node:fs").readFileSync("apps/desktop/scripts/package/input-guard.json", "utf8")).commit')
+          folder=".cache/pibot-input-guard/$commit/$TARGET"
+          mkdir -p "$folder"
+          fetch() {
+            # gh's own words can hold the repository's address, and GitHub masks only the exact secret.
+            if ! gh release download "build-${commit:0:12}" --pattern "$1" --output "$folder/$2" >/dev/null 2>&1; then
+              echo "::error::Could not download $1 of build-${commit:0:12}. Check the token, the repository and the release."
+              exit 1
+            fi
+          }
+          fetch "skydive-$TARGET.node" skydive.node
+          fetch "NOTICES-$TARGET.md" NOTICES.md
       - name: Package macOS arm64 release
         run: pnpm --filter @pibot/desktop package -- --release --mac --arm64 --dmg
       # Every app, DMG and update zip must show "Notarized Developer ID": always for a stable
@@ -453,6 +478,31 @@ jobs:
             echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID"
             echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
           } >> "$GITHUB_ENV"
+      # Not in this repository. The packager checks both files against
+      # apps/desktop/scripts/package/input-guard.json and refuses a release without them.
+      - name: Fetch the native input engine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.INPUT_GUARD_TOKEN }}
+          GH_REPO: ${{ secrets.INPUT_GUARD_REPO }}
+          TARGET: darwin-x64
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$GH_REPO" ]; then
+            echo "::error::INPUT_GUARD_TOKEN and INPUT_GUARD_REPO are required to fetch the native input engine."
+            exit 1
+          fi
+          commit=$(node -p 'JSON.parse(require("node:fs").readFileSync("apps/desktop/scripts/package/input-guard.json", "utf8")).commit')
+          folder=".cache/pibot-input-guard/$commit/$TARGET"
+          mkdir -p "$folder"
+          fetch() {
+            # gh's own words can hold the repository's address, and GitHub masks only the exact secret.
+            if ! gh release download "build-${commit:0:12}" --pattern "$1" --output "$folder/$2" >/dev/null 2>&1; then
+              echo "::error::Could not download $1 of build-${commit:0:12}. Check the token, the repository and the release."
+              exit 1
+            fi
+          }
+          fetch "skydive-$TARGET.node" skydive.node
+          fetch "NOTICES-$TARGET.md" NOTICES.md
       - name: Package macOS x64 release
         run: pnpm --filter @pibot/desktop package -- --release --mac --x64 --dmg
       # Every app, DMG and update zip must show "Notarized Developer ID": always for a stable
@@ -502,6 +552,31 @@ jobs:
         with:
           name: desktop-work-location-pins
           path: apps/desktop/resources/work-location-assets
+      # Not in this repository. The packager checks both files against
+      # apps/desktop/scripts/package/input-guard.json and refuses a release without them.
+      - name: Fetch the native input engine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.INPUT_GUARD_TOKEN }}
+          GH_REPO: ${{ secrets.INPUT_GUARD_REPO }}
+          TARGET: win32-x64
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$GH_REPO" ]; then
+            echo "::error::INPUT_GUARD_TOKEN and INPUT_GUARD_REPO are required to fetch the native input engine."
+            exit 1
+          fi
+          commit=$(node -p 'JSON.parse(require("node:fs").readFileSync("apps/desktop/scripts/package/input-guard.json", "utf8")).commit')
+          folder=".cache/pibot-input-guard/$commit/$TARGET"
+          mkdir -p "$folder"
+          fetch() {
+            # gh's own words can hold the repository's address, and GitHub masks only the exact secret.
+            if ! gh release download "build-${commit:0:12}" --pattern "$1" --output "$folder/$2" >/dev/null 2>&1; then
+              echo "::error::Could not download $1 of build-${commit:0:12}. Check the token, the repository and the release."
+              exit 1
+            fi
+          }
+          fetch "skydive-$TARGET.node" skydive.node
+          fetch "NOTICES-$TARGET.md" NOTICES.md
       - name: Package Windows x64 release
         run: pnpm --filter @pibot/desktop package -- --release --win --x64
       - name: Ensure NSIS makensis is available for Runner installer
@@ -549,6 +624,31 @@ jobs:
           path: apps/desktop/resources/work-location-assets
       - name: Enable unprivileged user namespaces for Electron sandbox on Ubuntu 24.04
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Not in this repository. The packager checks both files against
+      # apps/desktop/scripts/package/input-guard.json and refuses a release without them.
+      - name: Fetch the native input engine
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.INPUT_GUARD_TOKEN }}
+          GH_REPO: ${{ secrets.INPUT_GUARD_REPO }}
+          TARGET: linux-x64
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$GH_REPO" ]; then
+            echo "::error::INPUT_GUARD_TOKEN and INPUT_GUARD_REPO are required to fetch the native input engine."
+            exit 1
+          fi
+          commit=$(node -p 'JSON.parse(require("node:fs").readFileSync("apps/desktop/scripts/package/input-guard.json", "utf8")).commit')
+          folder=".cache/pibot-input-guard/$commit/$TARGET"
+          mkdir -p "$folder"
+          fetch() {
+            # gh's own words can hold the repository's address, and GitHub masks only the exact secret.
+            if ! gh release download "build-${commit:0:12}" --pattern "$1" --output "$folder/$2" >/dev/null 2>&1; then
+              echo "::error::Could not download $1 of build-${commit:0:12}. Check the token, the repository and the release."
+              exit 1
+            fi
+          }
+          fetch "skydive-$TARGET.node" skydive.node
+          fetch "NOTICES-$TARGET.md" NOTICES.md
       - name: Package Linux x64 release
         run: xvfb-run -a pnpm --filter @pibot/desktop package -- --release --linux --x64
       - name: Install fpm for Linux Runner .deb

@@ -1,5 +1,6 @@
-import { MessagesRepo, RunsRepo } from "@pibot/storage";
+import { RunsRepo } from "@pibot/storage";
 import type { ToolRunContext } from "../../core/local-types.ts";
+import { personWords } from "../../core/person-words.ts";
 import type { LocalService } from "../../local-service.ts";
 import { resolvedConnectorCapabilities } from "../tools/connectors/capability-filter.ts";
 import { type LocalAppConnection, localAppNextStep } from "../tools/connectors/local-app-result.ts";
@@ -142,15 +143,9 @@ export function connectedLocalAppRestriction(
   });
   if (!apps.length) return;
   const run = new RunsRepo(local.deps.db).get(context.runId);
-  const message = run?.userMessageId
-    ? new MessagesRepo(local.deps.db).get(run.userMessageId)
-    : undefined;
   const request =
-    run?.botId === context.botId &&
-    run.conversationId === context.conversationId &&
-    message?.role === "user" &&
-    message.conversationId === context.conversationId
-      ? message.content
+    run?.botId === context.botId && run.conversationId === context.conversationId
+      ? personWords(local.deps.db, context.runId)
       : "";
   const blocked = apps.find((app) => !explicitlyOperateLocalApp(request, app));
   return blocked

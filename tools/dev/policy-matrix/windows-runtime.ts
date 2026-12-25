@@ -1,6 +1,7 @@
 import { win32 } from "node:path";
 import {
   applyWindowsCommandConsent,
+  BROAD_LISTING_CONFIRM,
   createPolicy,
   type EvaluationInput,
 } from "../../../packages/policy/src/index.ts";
@@ -164,10 +165,19 @@ export async function windowsRuntimeCases(dataDir: string) {
     ] as const) {
       const request = { category: "run_command", command } as const;
       const listing = { category: "list_dir", path } as const;
-      const direct = await evaluate(listing, false);
-      const scope = direct.grantScope;
-      if (direct.decision !== "ask" || scope?.kind !== "folder" || scope.path !== path)
-        throw new Error(`Expected a scoped listing approval for ${path}`);
+      // Asked every time: nothing to remember, and auto-approval does not answer it.
+      for (const consent of [false, true]) {
+        const direct = await evaluate(listing, consent);
+        if (
+          direct.decision !== "ask" ||
+          direct.reason !== BROAD_LISTING_CONFIRM ||
+          direct.canRemember ||
+          direct.grantScope
+        )
+          throw new Error(`Expected a listing approval that is not remembered for ${path}`);
+      }
+      // A folder grant kept from elsewhere still answers, for the listing alone.
+      const scope = { kind: "folder", path } as const;
       const grant = GrantSchema.parse({
         id: botId,
         botId,
@@ -201,15 +211,15 @@ export async function windowsRuntimeCases(dataDir: string) {
       const ask = await evaluate(request, false);
       if (
         ask.decision !== "ask" ||
-        ask.reason !== "windows_file_read_confirmation" ||
+        ask.reason !== BROAD_LISTING_CONFIRM ||
         ask.category !== "list_dir" ||
-        !ask.canRemember ||
-        JSON.stringify(ask.grantScope) !== JSON.stringify(scope) ||
+        ask.canRemember ||
+        ask.grantScope ||
         ask.command !== allowed.command ||
         ask.facts[0]?.value !== path
       )
-        throw new Error(`Expected the same listing approval for ${command}`);
-      await check(command, true, ["allow", "yolo", "normal"]);
+        throw new Error(`Expected a listing approval that is not remembered for ${command}`);
+      await check(command, true, ["ask", BROAD_LISTING_CONFIRM, "normal"]);
       if (
         /[~$]/.test(command) &&
         (allowed.command !== `get-childitem -LiteralPath '${path}'` ||
@@ -227,7 +237,7 @@ export async function windowsRuntimeCases(dataDir: string) {
       multi.facts.length !== 2
     )
       throw new Error("A compound read can't remember two folders as one grant");
-    await check(multiCommand, true, ["allow", "yolo", "normal"]);
+    await check(multiCommand, true, ["ask", BROAD_LISTING_CONFIRM, "normal"]);
     const write = "Set-Content -Path qa-out.txt -Value QA";
     await check(write, false, ["ask", "windows_unisolated", "normal"]);
     for (const ordinary of [write, "npm test", "node build.js"])

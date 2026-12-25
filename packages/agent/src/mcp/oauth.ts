@@ -53,11 +53,6 @@ export async function createConnectorOAuthProvider(
       throw new ConnectorAuthenticationError();
     }
   }
-  if (!interactive && !state.tokens?.access_token && !state.tokens?.refresh_token) {
-    // Non-interactive enable/reconnect must not perform OAuth discovery or dynamic client
-    // registration when no stored tokens exist; surface auth_required immediately instead.
-    throw new ConnectorAuthenticationError();
-  }
   if (interactive && (interactive.fresh || state.redirectUrl !== interactive.redirectUrl)) {
     // Dynamic registration is bound to its redirect URI; a fresh random port or an explicit
     // re-authorization consent flow must start without reusing cached tokens.
@@ -109,8 +104,16 @@ export async function createConnectorOAuthProvider(
       if (!state.verifier) throw new ConnectorAuthenticationError();
       return state.verifier;
     },
-    discoveryState: () =>
-      state.discovery as Awaited<ReturnType<NonNullable<OAuthClientProvider["discoveryState"]>>>,
+    discoveryState() {
+      // The SDK asks for this first once a server answers 401. Non-interactive enable/reconnect
+      // without stored tokens stops here, before OAuth discovery or dynamic client registration;
+      // a server that never asks for sign-in still connects.
+      if (!interactive && !state.tokens?.access_token && !state.tokens?.refresh_token)
+        throw new ConnectorAuthenticationError();
+      return state.discovery as Awaited<
+        ReturnType<NonNullable<OAuthClientProvider["discoveryState"]>>
+      >;
+    },
     async saveDiscoveryState(discovery) {
       state.discovery = z.record(z.string(), z.json()).parse(JSON.parse(JSON.stringify(discovery)));
       await persistIntermediate();

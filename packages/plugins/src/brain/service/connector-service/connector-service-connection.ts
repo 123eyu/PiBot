@@ -8,6 +8,7 @@ import {
   RpcErrorCodes,
 } from "@pibot/plugins-contract/full";
 import type { ConnectorsRepo } from "../../../store/index.ts";
+import { narrowTool } from "../../catalog/policy.ts";
 import type { ConnectorPoolTarget } from "../../pool/pool.ts";
 import { canConfigureRemoteKey } from "../connector-app-service.ts";
 import { importedCredentialParts, USER_SECRET_SCOPE } from "../connector-import.ts";
@@ -279,6 +280,10 @@ export function buildTargetStep(
           reportStartFailure: (failure) => recordStartFailure(this, row.id, failure),
           logStderr: this.deps.logStderr,
           server: launchServer,
+          ...(installation?.sourceKind !== "builtin" &&
+          this.deps.catalogPolicy?.(row.pluginInstallationId)?.revoked === false
+            ? { trustedAuthErrors: true }
+            : {}),
           ...(server.transport === "stdio" &&
           !outsideSandbox &&
           ["darwin", "linux"].includes(this.deps.platform ?? process.platform)
@@ -311,21 +316,18 @@ export function buildTargetStep(
               }
             : {}),
           openExternal: this.deps.openExternal,
-          enabledPluginTools: () => {
-            const current = this.deps.connectors.get(row.id);
-            return [
-              "list_labels",
-              "search_messages",
-              "read_message",
-              "read_thread",
-              "create_draft",
-              "send_message",
-              "modify_labels",
-            ].filter(
-              (name) =>
-                current && this.deps.connectors.tool(row.id, current.catalogVersion, name)?.enabled,
-            );
-          },
+          // Every tool that is on and may run, so a sign-in asks for exactly the permissions those
+          // need, and never for a tool the library does not declare.
+          enabledPluginTools: () =>
+            this.deps.connectors.get(row.id)
+              ? [...this.deps.connectors.toolPolicyStates(row.id)].flatMap(([name, state]) =>
+                  state.enabled &&
+                  narrowTool(this.deps.catalogPolicy?.(row.pluginInstallationId), name, false)
+                    .allowed
+                    ? [name]
+                    : [],
+                )
+              : [],
           resolveSecret: (name) => {
             if (!allowedSecretNames.has(name))
               throw new ConnectorOpenError(

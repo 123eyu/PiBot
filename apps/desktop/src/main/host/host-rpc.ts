@@ -17,6 +17,7 @@ import {
   type HostParams,
   type HostResults,
   type Params,
+  type PersonBrowser,
   type Port,
   type Result,
   RpcError,
@@ -45,7 +46,11 @@ export function registerHostRpc(
     redactor: Redactor;
     logger: Logger;
     updateProxy?(url: string | null | undefined): Promise<void>;
-    openExternal(url: string): Promise<void>;
+    openExternal(url: string, browser?: PersonBrowser): Promise<void>;
+    levels?(
+      params: HostParams["host.levels"],
+      signal: AbortSignal,
+    ): Promise<HostResults["host.levels"]>;
     trashPath?(
       params: HostParams["host.trashPath"],
       signal: AbortSignal,
@@ -272,6 +277,12 @@ export function registerHostRpc(
   });
   handle("host.readConnectorImport", (params) => imports().read(params));
   handle("host.materializeConnectorImport", (params) => imports().materialize(params));
+  handle("host.replaceConnectorImport", (params) => {
+    const host = imports();
+    if (!host.replaceMaterialize)
+      throw new RpcError(RpcErrorCodes.unsupported, "connector_import_unavailable");
+    return host.replaceMaterialize(params);
+  });
   handle("host.releaseConnectorImport", (params) => imports().release(params));
   handle("host.removeConnectorImport", (params) => imports().remove(params));
   handle("host.confirmConnectorCommand", (params, signal) => imports().confirm(params, signal));
@@ -356,6 +367,9 @@ export function registerHostRpc(
     await capabilities().revealPath(params);
     return null;
   });
+  handle("host.levels", async (params, signal) =>
+    options.levels ? options.levels(params, signal) : { failed: "unsupported" },
+  );
   handle("host.trashPath", (params, signal) => {
     const trash = options.trashPath;
     if (!trash) throw new RpcError(RpcErrorCodes.unsupported, "trash_unavailable");
@@ -448,8 +462,12 @@ export function registerHostRpc(
     return null;
   });
   handle("host.env.read", async ({ name }) => options.env.read(name) ?? null);
-  handle("host.openExternal", async ({ url }) => {
-    await openExternalUrl(url, options.openExternal, options.logger);
+  handle("host.openExternal", async ({ url, browser }) => {
+    await openExternalUrl(
+      url,
+      browser ? (href) => options.openExternal(href, browser) : options.openExternal,
+      options.logger,
+    );
     return null;
   });
   handle("host.setLoginItem", async ({ openAtLogin }) => {

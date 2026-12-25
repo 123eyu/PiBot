@@ -48,6 +48,7 @@ async function isolatedBackground(s: Startup) {
       commandHome: r.commandHome !== undefined,
       skillGroupId: input.skillGroupId,
       skillPackageIds: input.skillPackageIds,
+      attachmentFiles: input.attachmentFiles,
       skillEnvIds: input.skillEnv ? [input.skillEnv.id] : undefined,
       managedSkillPython: Boolean(input.skillEnv?.python),
       skillToolIds: input.skillToolIds,

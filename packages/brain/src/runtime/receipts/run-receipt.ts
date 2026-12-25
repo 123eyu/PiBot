@@ -280,6 +280,7 @@ export class RunReceiptService {
       },
       ...usedMemories(repo, run.messageId, this.local.deps.redactor),
       ...(facts.outputContinuations ? { outputContinuations: facts.outputContinuations } : {}),
+      ...(facts.fastRouteSkipped ? { fastRouteSkipped: true as const } : {}),
       ...(facts.delivery ? { delivery: facts.delivery } : {}),
       ...(facts.groupExecution ? { groupExecution: facts.groupExecution } : {}),
       ...budgetRaiseOffer(

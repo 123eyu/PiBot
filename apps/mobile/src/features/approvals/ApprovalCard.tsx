@@ -6,6 +6,7 @@ import {
   isolationReasonText,
   isWindowsDirectRunApproval,
   isWindowsRunDisclosureFact,
+  readFolderToRemember,
 } from "@pibot/client-core";
 import { pickLocalized } from "@pibot/i18n";
 import type { Approval } from "@pibot/protocol";
@@ -93,7 +94,12 @@ export function ApprovalCard({
   const plainDataExposure = plainSummary?.dataExposure
     ? pickLocalized(plainSummary.dataExposure, language)
     : undefined;
-  const rememberText = pi ? piRememberText(approval, shared) : t("remember");
+  const readFolder = readFolderToRemember(approval);
+  const rememberText = pi
+    ? piRememberText(approval, shared)
+    : readFolder
+      ? shared("approval.scope.readFolder", { folder: readFolder })
+      : t("remember");
   const decide = async (
     decision: "allow" | "deny",
     allowRun = false,

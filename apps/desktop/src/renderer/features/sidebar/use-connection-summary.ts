@@ -1,12 +1,18 @@
+import { pickLocalized } from "@pibot/i18n";
 import type { MethodResults } from "@pibot/protocol";
-import { type Peer, useT } from "@pibot/renderer-kit";
+import { type Peer, useSettings } from "@pibot/renderer-kit";
 import { useEffect, useState } from "react";
 
 type Connections = MethodResults["connectors.list"];
+type Withdrawn = MethodResults["connectorCatalog.get"]["entries"][number];
 
 export function useConnectionSummary(peer: Peer | null | undefined) {
-  const t = useT();
-  const [snapshot, setSnapshot] = useState<{ peer: Peer; connections: Connections }>();
+  const { t, language } = useSettings();
+  const [snapshot, setSnapshot] = useState<{
+    peer: Peer;
+    connections: Connections;
+    withdrawn?: Withdrawn;
+  }>();
   useEffect(() => {
     if (!peer) return;
     let request: AbortController | undefined;
@@ -15,9 +21,16 @@ export function useConnectionSummary(peer: Peer | null | undefined) {
       request?.abort();
       request = new AbortController();
       const { signal } = request;
-      void peer.call("connectors.list", { limit: 100 }, { signal, timeoutMs: 10_000 }).then(
-        (connections) => {
-          if (!signal.aborted) setSnapshot({ peer, connections });
+      void Promise.all([
+        peer.call("connectors.list", { limit: 100 }, { signal, timeoutMs: 10_000 }),
+        // Read from this computer only; without it the rest of the summary still stands.
+        peer
+          .call("connectorCatalog.get", undefined, { signal, timeoutMs: 10_000 })
+          .then((library) => library.entries.find((entry) => entry.state === "revoked"))
+          .catch(() => undefined),
+      ]).then(
+        ([connections, withdrawn]) => {
+          if (!signal.aborted) setSnapshot({ peer, connections, withdrawn });
         },
         () => {
           // The sidebar can still open Connections when the advisory summary is unavailable.
@@ -38,6 +51,14 @@ export function useConnectionSummary(peer: Peer | null | undefined) {
     };
   }, [peer]);
   if (!snapshot || snapshot.peer !== peer) return undefined;
+  // A withdrawn app is off, so nothing below would mention it.
+  if (snapshot.withdrawn)
+    return {
+      text: t("workspace.connectionWithdrawn", {
+        name: pickLocalized(snapshot.withdrawn.name, language),
+      }),
+      flagged: true,
+    };
   const active = snapshot.connections.items.filter((connector) => connector.enabled);
   const needsSignIn = active.find(
     (connector) =>

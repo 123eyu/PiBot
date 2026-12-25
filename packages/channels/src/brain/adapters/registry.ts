@@ -6,6 +6,7 @@ import { slackAdapter } from "./slack.ts";
 import { telegramAdapter } from "./telegram.ts";
 import type { ChannelAdapter } from "./types.ts";
 import { wecomAdapter } from "./wecom.ts";
+import { weixinAdapter } from "./weixin.ts";
 
 /**
  * Holds registered messaging-platform adapters keyed by `ChannelPlatform`.
@@ -45,6 +46,7 @@ export function defaultAdapters(): ChannelAdapter[] {
     dingtalkAdapter(),
     slackAdapter(),
     discordAdapter(),
+    weixinAdapter(),
   ];
 }
 

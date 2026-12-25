@@ -1,6 +1,6 @@
 {
   "name": "pibot",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
@@ -76,7 +76,11 @@
     "pibot-dev": "node --import ./tools/dev/ts-hooks.mjs tools/pibot-dev/index.ts",
     "role-catalog:build": "node --import ./tools/dev/ts-hooks.mjs tools/dev/role-catalog/build.ts",
     "role-catalog:sign": "node --import ./tools/dev/ts-hooks.mjs tools/dev/role-catalog/sign.ts",
-    "role-catalog:verify": "node --import ./tools/dev/ts-hooks.mjs tools/dev/role-catalog/verify.ts"
+    "role-catalog:verify": "node --import ./tools/dev/ts-hooks.mjs tools/dev/role-catalog/verify.ts",
+    "connector-catalog:build": "node --import ./tools/dev/ts-hooks.mjs tools/dev/connector-catalog/build.ts",
+    "connector-catalog:sign": "node --import ./tools/dev/ts-hooks.mjs tools/dev/connector-catalog/sign.ts",
+    "connector-catalog:verify": "node --import ./tools/dev/ts-hooks.mjs tools/dev/connector-catalog/verify.ts",
+    "connector-catalog:publish": "node --import ./tools/dev/ts-hooks.mjs tools/dev/connector-catalog/publish.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",

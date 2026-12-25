@@ -4,6 +4,7 @@ import {
   BOT_BROWSER_APP_ID,
   type ComputerStepAction,
   credentialSiteLabel,
+  type PersonBrowser,
   RpcError,
 } from "@pibot/protocol-base";
 import type { BrowserToolPort, ToolCallView } from "@pibot/tools/runtime";
@@ -13,13 +14,15 @@ import {
   FolderLockError,
   folderLockText,
 } from "../../../resources/workplaces/folder-write-lock.ts";
-import type { BrowserActionInput } from "../../browser/port.ts";
+import type { BrowserActionInput, BrowserActionResult } from "../../browser/port.ts";
 import { approveDerived } from "../derived-approval.ts";
 import type { LocalRun } from "../local-run.ts";
 import { readTemporaryBrowserPage } from "./browser-fetch.ts";
 import { accountChoice } from "./browser-login.ts";
 import { composerKey } from "./browser-publish.ts";
 import { browserRetryBoundary, stopBrowserRetries } from "./browser-retry-boundary.ts";
+import { browserName, chooseBrowser, chosenBrowser } from "./chosen-browser.ts";
+import { handedOverText, mayHandOver, spokenBrowser } from "./spoken-browser.ts";
 
 export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
   const { local, context } = run;
@@ -37,6 +40,49 @@ export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
       .trim()
       .slice(0, 80);
     return name ? { ...action, subject: name } : action;
+  };
+  // The step on its way went to the person's browser, so its record must not name the Bot's.
+  let handing: { browser?: PersonBrowser } | undefined;
+  /**
+   * No extension to open the page with: the address goes to the person's browser, after the host
+   * found it allowed by the same rules as any other. The system opens its default browser, and
+   * `named` starts another one; `browser` is what either is called, where that is known.
+   */
+  const handOver = async (
+    url: string,
+    signal: AbortSignal,
+    { named, browser = named }: { named?: PersonBrowser; browser?: PersonBrowser },
+  ): Promise<BrowserActionResult> => {
+    handing = { ...(browser ? { browser } : {}) };
+    const open = local.deps.host.openExternal;
+    if (!open) throw new RpcError(-32603, "browser_user_browser_unavailable");
+    signal.throwIfAborted();
+    try {
+      await (named ? open(url, signal, named) : open(url, signal));
+    } catch {
+      signal.throwIfAborted();
+      // Not another browser instead: the person says which one it should be.
+      if (named) throw new RpcError(-32603, `browser_not_started_${named}`);
+      throw new RpcError(-32603, "browser_hand_over_failed");
+    }
+    if (browser) chooseBrowser(local, context, browser);
+    const { hostname } = new URL(url);
+    local.approvals.audit.append({
+      botId: context.botId,
+      runId: context.runId,
+      kind: "exec.finished",
+      summary: browser
+        ? `Handed an address to ${browserName(browser)} / 已把网址交给 ${browserName(browser)}`
+        : "Handed an address to the default browser / 已把网址交给默认浏览器",
+      detail: {
+        actor: "automatic",
+        toolName: "browser_open",
+        target: hostname,
+        domain: hostname,
+        source: context.routineSource ?? context.auditSource ?? "chat",
+      },
+    });
+    return { text: handedOverText(url, browser), handedOver: true };
   };
   return {
     assertRun: () => service().assertRun(context),
@@ -90,9 +136,44 @@ export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
         context.browserFailures ??= {};
         context.browserFailures.userBrowserTried = true;
       };
-      if (input.tool === "browser_open" && input.args.userBrowser) triedUserBrowser();
-      const result = await service()
-        .action(context.botId, input as BrowserActionInput, signal, context.runId)
+      handing = undefined;
+      const act = (step: typeof input) =>
+        service().action(context.botId, step as BrowserActionInput, signal, context.runId);
+      // The browser named now, else the one this conversation used, else the default one.
+      const before = chosenBrowser(local, context);
+      let wanted: PersonBrowser | undefined;
+      if (input.tool === "browser_open") {
+        const { browser: named, ...args } = input.args;
+        if (args.userBrowser !== false) {
+          wanted = named === "default" ? undefined : (named ?? before);
+          if (named) chooseBrowser(local, context, wanted);
+        }
+        // Without `userBrowser` the setting decides alone; the choice here plays no part in it.
+        const browser = args.userBrowser ? (wanted ?? named) : undefined;
+        input = { ...input, args: { ...args, ...(browser ? { browser } : {}) } };
+      }
+      if (input.tool === "browser_open" && input.args.userBrowser) {
+        triedUserBrowser();
+        if (spokenBrowser(local, context))
+          input = { ...input, args: { ...input.args, handOver: true } };
+      }
+      const result = await act(input)
+        .catch((error: unknown) => {
+          // Typed: only once the extension could not be reached or started. Spoken asks at once.
+          if (
+            error instanceof RpcError &&
+            error.message === "browser_user_browser_unavailable" &&
+            input.tool === "browser_open" &&
+            input.args.userBrowser &&
+            !input.args.handOver &&
+            local.deps.host.openExternal &&
+            mayHandOver(local, context)
+          ) {
+            input = { ...input, args: { ...input.args, handOver: true } };
+            return act(input);
+          }
+          throw error;
+        })
         .catch((error: unknown) => {
           // The extension cannot do this step: computer use on that browser is the way on.
           if (
@@ -103,6 +184,28 @@ export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
             triedUserBrowser();
           throw error;
         });
+      if (input.tool === "browser_open" && input.args.handOver && result.handOver) {
+        if (result.handOver.allowed === true) {
+          const { browser, isDefault } = result.handOver;
+          try {
+            return await handOver(input.args.url, signal, {
+              ...(wanted && !isDefault ? { named: wanted } : {}),
+              ...(browser ? { browser } : {}),
+            });
+          } catch (error) {
+            // A browser that does not start is not what the conversation uses.
+            if (wanted) chooseBrowser(local, context, before === wanted ? undefined : before);
+            throw error;
+          }
+        }
+        handing = { ...(wanted ? { browser: wanted } : {}) };
+        return { text: result.text, blocked: [result.handOver.blocked] };
+      }
+      if (result.browser) {
+        chooseBrowser(local, context, result.browser);
+        const name = browserName(result.browser);
+        result.text += `\n在用户的 ${name} 里打开 / Opened in the user's ${name}`;
+      }
       if (["browser_network", "browser_request", "browser_secret"].includes(input.tool)) {
         const args = input.args as {
           origin?: string;
@@ -162,7 +265,15 @@ export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
         toolCallId: input.toolCallId,
         app: {
           id: BOT_BROWSER_APP_ID,
-          name: context.language === "zh" ? "Bot 浏览器" : "Bot browser",
+          name: handing
+            ? handing.browser
+              ? browserName(handing.browser)
+              : context.language === "zh"
+                ? "默认浏览器"
+                : "Default browser"
+            : context.language === "zh"
+              ? "Bot 浏览器"
+              : "Bot browser",
         },
         method: "browser",
         stage: "background",
@@ -189,7 +300,7 @@ export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
       });
     },
     authorizeBlocked: (call, entry, writeRoot, signal) =>
-      authorizeBlocked(run, call, entry, writeRoot, signal),
+      authorizeBlocked(run, call, entry, writeRoot, signal, !!handing),
     googleCompatibility: () => service().googleCompatibility(context.botId),
     observe: (page) => service().observe(context.botId, page),
     forgetPage: () => service().forgetPage(context.botId),
@@ -281,13 +392,23 @@ async function authorizeBlocked(
   entry: Parameters<BrowserToolPort["authorizeBlocked"]>[1],
   writeRoot: string | undefined,
   signal: AbortSignal,
+  handing: boolean,
 ): Promise<{ approved: boolean; note?: string }> {
   const { local, context } = run;
   if (entry.kind === "site" || entry.kind === "submit") {
     const submit = entry.kind === "submit";
+    // The card says whose browser it is; a typed task's card stays as it was with the extension.
+    const theirs =
+      call.tool === "browser_open" &&
+      call.input.userBrowser === true &&
+      (handing || spokenBrowser(local, context));
     const answer = await approveDerived(
       run,
-      { id: call.id, tool: "browser_open", input: { url: entry.url } },
+      {
+        id: call.id,
+        tool: "browser_open",
+        input: { url: entry.url, ...(theirs ? { userBrowser: true } : {}) },
+      },
       signal,
       {
         ...(submit

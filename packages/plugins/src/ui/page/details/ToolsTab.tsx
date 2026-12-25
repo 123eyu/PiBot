@@ -1,5 +1,5 @@
-import { toIntlLocale } from "@pibot/i18n";
-import type { Connector, ConnectorTool } from "@pibot/plugins-contract/full";
+import { pickLocalized, toIntlLocale } from "@pibot/i18n";
+import type { Connector, ConnectorAbility, ConnectorTool } from "@pibot/plugins-contract/full";
 import {
   type Peer,
   PopupMenu,
@@ -52,9 +52,11 @@ export function ToolsTab({
   disabled,
   canEditIdentity,
   note,
+  abilities = [],
   saveMode,
   saveIdentity,
   save,
+  saveAll,
 }: {
   tools: ToolPage;
   connector: Connector;
@@ -62,9 +64,12 @@ export function ToolsTab({
   disabled: boolean;
   canEditIdentity?: boolean;
   note?: ReactNode;
+  /** For an app from the library: its tools in groups that are switched together. */
+  abilities?: readonly ConnectorAbility[];
   saveMode(mode: Connector["confirmationMode"]): void;
   saveIdentity?(identity: Connector["identity"]): void;
   save(patch: ToolPatch): void;
+  saveAll(patches: ToolPatch[]): void;
 }) {
   const { t, language } = useSettings();
   const [expanded, setExpanded] = useState(false);
@@ -132,6 +137,42 @@ export function ToolsTab({
     if (!tool.readOnly && mode === "read_only") return t("connections.drawer.policyOff");
     if (!tool.readOnly || mode === "always_ask") return t("connections.drawer.policyAsk");
     return t("connections.drawer.policyDirect");
+  };
+
+  const renderAbilityRow = (ability: ConnectorAbility) => {
+    const own = items.filter((tool) => ability.tools.includes(tool.tool));
+    const [sample] = own;
+    if (!sample) return null;
+    const name = pickLocalized(ability.name, language);
+    const on = own.every((tool) => tool.enabled);
+    const partly = !on && own.some((tool) => tool.enabled);
+    const write = own.some((tool) => !tool.readOnly);
+    return (
+      <SettingsRow
+        key={ability.id}
+        icon={write ? "edit" : "search"}
+        tone={!on && !partly ? "neutral" : write ? "orange" : "blue"}
+        label={name}
+        note={
+          partly
+            ? t("connections.library.abilities.partly")
+            : policyText(own.find((tool) => !tool.readOnly) ?? sample)
+        }
+      >
+        <Switch
+          checked={on}
+          label={t("connections.drawer.toolSwitch", { name })}
+          disabled={disabled || tools.loading || !!tools.error}
+          onCheckedChange={(enabled) =>
+            saveAll(
+              own
+                .filter((tool) => tool.enabled !== enabled)
+                .map((tool) => ({ tool: tool.tool, enabled, readOnly: tool.readOnly })),
+            )
+          }
+        />
+      </SettingsRow>
+    );
   };
 
   const renderToolRow = (tool: ConnectorTool) => {
@@ -278,6 +319,11 @@ export function ToolsTab({
         </SettingsSection>
       )}
       {note}
+      {abilities.length > 0 && items.length > 0 && (
+        <SettingsSection title={t("connections.library.abilities")}>
+          {abilities.map(renderAbilityRow)}
+        </SettingsSection>
+      )}
       <SettingsSection title={t("connections.drawer.canDoCount", { count: items.length })}>
         {shownItems.map(renderToolRow)}
         {hiddenCount > 0 && (

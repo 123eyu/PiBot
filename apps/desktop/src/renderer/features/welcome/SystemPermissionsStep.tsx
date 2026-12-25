@@ -30,7 +30,7 @@ export function SystemPermissionsStep({
   const state = useSystemPermissions();
   const platform = state.data?.platform ?? hostPlatform() ?? "unknown";
   const items = (state.data?.items ?? []).filter(
-    (item) => platform === "darwin" || item.kind !== "automation",
+    (item) => item.kind !== "input" && (platform === "darwin" || item.kind !== "automation"),
   );
   const missingCore = items.filter((item) => item.kind !== "automation" && isMissing(item));
   const permissionIssue =
@@ -68,7 +68,8 @@ export function SystemPermissionsStep({
         ) && !state.data?.items.some((item) => item.kind === "automation" && isMissing(item))
       : Boolean(state.data?.available) &&
         (state.data?.items.every(
-          (item) => item.status === "granted" || item.status === "not_required",
+          (item) =>
+            item.kind === "input" || item.status === "granted" || item.status === "not_required",
         ) ??
           false));
 
@@ -141,6 +142,9 @@ export function SystemPermissionsStep({
                 <span className={styles.permText}>
                   <strong>{t(`computerUse.permission.${item.kind}`)}</strong>
                   <span>{t(`computerUse.permission.${item.kind}Note`)}</span>
+                  {platform === "darwin" && item.kind === "accessibility" && isMissing(item) && (
+                    <span>{t("computerUse.permission.accessibilityRenamed")}</span>
+                  )}
                 </span>
                 {granted ? (
                   <span className={styles.grantedPill}>

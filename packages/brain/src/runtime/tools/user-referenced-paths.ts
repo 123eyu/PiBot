@@ -7,28 +7,7 @@ import { MessagesRepo, RunsRepo, resolveAttachmentPath } from "@pibot/storage";
 import { abortable } from "../../core/abort.ts";
 import type { ToolRunContext } from "../../core/local-types.ts";
 import type { LocalService } from "../../local-service.ts";
-
-const MAX_REFERENCED_PATHS = 32;
-const TRAILING_PUNCTUATION = /[.,;:!?。，；：！？）】》」”"']+$/u;
-
-// Matches quoted or bare absolute POSIX / tilde paths and Windows drive paths in user prose.
-const QUOTED_PATH = /["'「“]((?:~\/|\/|[A-Za-z]:[\\/])[^"'」”\r\n]{1,4096})["'」”]/g;
-const BARE_POSIX_PATH = /(?:^|[\s([（【「“])((?:~\/|\/)[^\s"'`<>|*?\])）】」”]{1,4096})/g;
-const BARE_WIN_PATH = /(?:^|[\s([（【「“])([A-Za-z]:[\\/][^\s"'`<>|*?\])）】」”]{1,4096})/g;
-
-function extractRawPaths(text: string): string[] {
-  if (!text || text.length > 50_000) return [];
-  const found: string[] = [];
-  const add = (candidate: string | undefined) => {
-    if (!candidate || found.length >= MAX_REFERENCED_PATHS * 2) return;
-    const cleaned = candidate.trim().replace(TRAILING_PUNCTUATION, "");
-    if (cleaned.length >= 2) found.push(cleaned);
-  };
-  for (const match of text.matchAll(QUOTED_PATH)) add(match[1]);
-  for (const match of text.matchAll(BARE_POSIX_PATH)) add(match[1]);
-  for (const match of text.matchAll(BARE_WIN_PATH)) add(match[1]);
-  return found;
-}
+import { MAX_TYPED_PATHS, typedPaths } from "./typed-paths.ts";
 
 function isTooBroad(canonical: string, userHome: string): boolean {
   const parsed = parse(canonical);
@@ -36,6 +15,51 @@ function isTooBroad(canonical: string, userHome: string): boolean {
   if (userHome && samePathSpelling(canonical, userHome)) return true;
   if (userHome && samePathSpelling(canonical, dirname(userHome))) return true;
   return false;
+}
+
+/** The message this part of the reply answers: the run's own, or one sent while it was working. */
+function requestMessage(
+  local: LocalService,
+  context: ToolRunContext,
+  userMessageId: string | null | undefined,
+) {
+  const messages = new MessagesRepo(local.deps.db);
+  const reply = messages.get(context.messageId);
+  const segmented =
+    reply?.usage && typeof reply.usage === "object" && Object.hasOwn(reply.usage, "chatReplyTo");
+  const sourceId = segmented && reply ? chatReplyTo(reply) : userMessageId;
+  return sourceId ? messages.get(sourceId) : undefined;
+}
+
+/** Whether the person typed this turn's request in Pi Bot, here or on the paired phone. */
+export function typedByPerson(local: LocalService, context: ToolRunContext) {
+  const run = new RunsRepo(local.deps.db).get(context.runId);
+  const usage = requestMessage(local, context, run?.userMessageId)?.usage;
+  if (!usage || typeof usage !== "object" || Array.isArray(usage)) return false;
+  const { inputOrigin, botContact, channel } = usage as Record<string, unknown>;
+  return (inputOrigin === "user" || inputOrigin === "phone") && !botContact && !channel;
+}
+
+/**
+ * The paths a command may open without asking because the person named them: the list below, and
+ * only from words the person typed in Pi Bot (this computer or the paired phone). A message from
+ * another Bot is stored as a user message too, and a messaging app's turn can carry what others
+ * in the group wrote; a path named there is not the person's.
+ */
+export async function commandReferencedPaths(
+  local: LocalService,
+  context: ToolRunContext,
+  signal: AbortSignal,
+): Promise<readonly string[]> {
+  if (!typedByPerson(local, context)) return [];
+  // Not the run's cached list: another Bot's message may have started this run and filled it, and
+  // the file tools also take a name that may have been cut at a space.
+  return extractUserReferencedPaths(
+    local,
+    { ...context, userReferencedPaths: undefined },
+    signal,
+    true,
+  );
 }
 
 /**
@@ -47,6 +71,7 @@ export async function extractUserReferencedPaths(
   local: LocalService,
   context: ToolRunContext,
   signal: AbortSignal,
+  wholeNamesOnly = false,
 ): Promise<readonly string[]> {
   if (context.userReferencedPaths !== undefined) return context.userReferencedPaths;
   const empty: readonly string[] = [];
@@ -66,12 +91,7 @@ export async function extractUserReferencedPaths(
     context.userReferencedPaths = empty;
     return empty;
   }
-  const messages = new MessagesRepo(local.deps.db);
-  const reply = messages.get(context.messageId);
-  const segmented =
-    reply?.usage && typeof reply.usage === "object" && Object.hasOwn(reply.usage, "chatReplyTo");
-  const sourceId = segmented && reply ? chatReplyTo(reply) : run.userMessageId;
-  const source = sourceId ? messages.get(sourceId) : undefined;
+  const source = requestMessage(local, context, run.userMessageId);
   if (
     source?.role !== "user" ||
     source.conversationId !== run.conversationId ||
@@ -100,14 +120,20 @@ export async function extractUserReferencedPaths(
       candidates.push(resolveAttachmentPath(local.deps.dataDir, row.path));
     }
   }
-  for (const raw of extractRawPaths(messageVisibleText(source))) {
-    const expanded = raw.startsWith("~") ? expandHome(raw, local.deps.userHome) : raw;
-    if (isAbsolute(expanded)) candidates.push(resolve(expanded));
-  }
+  const typed = await typedPaths(messageVisibleText(source), {
+    absolute(value) {
+      const expanded = value.startsWith("~") ? expandHome(value, local.deps.userHome) : value;
+      return isAbsolute(expanded) ? resolve(expanded) : undefined;
+    },
+    home: local.deps.userHome,
+    signal,
+    wholeNamesOnly,
+  });
+  candidates.push(...typed);
   const resolved: string[] = [];
   const seen = new Set<string>();
   for (const candidate of candidates) {
-    if (resolved.length >= MAX_REFERENCED_PATHS) break;
+    if (resolved.length >= MAX_TYPED_PATHS) break;
     signal.throwIfAborted();
     const real = await abortable(
       realpath(candidate).catch(() => undefined),

@@ -66,6 +66,8 @@ export const ComputerStopKeySchema = z.string().regex(/^(?:[A-Z0-9.]|F(?:[1-9]|1
 export const ComputerSettingsSchema = z.strictObject({
   screenshotRetentionDays: z.number().int().min(1).max(30),
   stopKey: ComputerStopKeySchema.optional(),
+  /** Experimental (ADR-0092): window screenshots from a live capture. Absent means off. */
+  liveCapture: z.boolean().optional(),
 });
 
 // ---- Steps, live state and system permissions ---------------------------------------------
@@ -131,6 +133,8 @@ export const ComputerStepReasonSchema = z.union([
     "not_frontmost",
     // Background screenshot returned an empty or stale surface (e.g. a minimized window).
     "screenshot_stale",
+    // Held back: the person said something this task has not been given.
+    "words_unread",
   ]),
 ]);
 export type ComputerStepReason = z.infer<typeof ComputerStepReasonSchema>;
@@ -179,7 +183,8 @@ export const ComputerStateSchema = z.strictObject({
   runId: IdSchema.nullable(),
   state: ComputerRunStateSchema,
   app: ComputerAppSchema.nullable(),
-  pausedBy: z.enum(["user", "activity", "locked"]).nullable(),
+  // "voice": the person started talking in conversation mode; the window resumes when they stop.
+  pausedBy: z.enum(["user", "voice", "activity", "locked"]).nullable(),
   foreground: ComputerForegroundSchema.nullable(),
   // Activity is the HID idle clock minus the driver's own injections; locked rejects foreground.
   userActive: z.boolean(),
@@ -187,7 +192,13 @@ export const ComputerStateSchema = z.strictObject({
   stepCount: z.number().int().nonnegative().safe(),
   grant: ComputerGrantSchema.nullable(),
 });
-export const ComputerPermissionKindSchema = z.enum(["accessibility", "screen", "automation"]);
+// "input" (Input Monitoring) is optional: it only makes the user's takeover instant.
+export const ComputerPermissionKindSchema = z.enum([
+  "accessibility",
+  "screen",
+  "automation",
+  "input",
+]);
 export const ComputerPermissionsSchema = z.strictObject({
   platform: z.enum(["darwin", "win32", "linux"]),
   available: z.boolean(),
@@ -209,7 +220,11 @@ export const ComputerPermissionsSchema = z.strictObject({
         status: z.enum(["granted", "denied", "not_determined", "unknown", "not_required"]),
       }),
     )
-    .max(3),
+    .max(4),
+  // Shown for troubleshooting only in builds that carry the native engine (see ComputerStatus).
+  inputPath: z.enum(["engine", "fallback"]).optional(),
+  // Whether this build can take window screenshots from a live capture; the switch shows only then.
+  liveCaptureSupported: z.boolean().optional(),
 });
 
 /** Renderer view of `host.computer.installedApps`; `category` marks default suggestions. */

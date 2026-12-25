@@ -48,6 +48,7 @@ import {
 } from "./fixtures/computer.ts";
 import {
   connectorAppMethodCases,
+  connectorCatalogMethodCases,
   connectorEventCases,
   connectorHostCases,
   connectorMethodCases,
@@ -821,6 +822,7 @@ const methodCases = {
   ...workspaceMethodCases,
   ...connectorMethodCases,
   ...connectorAppMethodCases,
+  ...connectorCatalogMethodCases,
   ...knowledgeMethodCases,
   ...channelMethodCases,
   "execution.budget.get": {
@@ -4680,6 +4682,7 @@ const hostCases = {
         accessibility: "granted",
         screenRecording: "denied",
         automation: "ask_per_app",
+        inputMonitoring: "not_needed",
       },
       features: {
         backgroundClick: true,
@@ -4833,11 +4836,26 @@ const hostCases = {
     badParams: { token: computerToken, target: { kind: "file", path: "relative.txt" } },
     badResult: { ok: true, command: { argv: [] } },
   },
+  "host.computer.closeLists": {
+    params: { runId: id },
+    result: { closed: true },
+    badParams: { runId: id, extra: true },
+    badResult: { closed: "yes" },
+  },
   "host.computer.userActivity": {
     params: { token: computerToken },
     result: { ok: true, idleSeconds: 3.5, locked: false },
     badParams: { token: computerToken, extra: true },
     badResult: { ok: true, idleSeconds: -1, locked: false },
+  },
+  "host.levels": {
+    params: { action: "set_volume", volume: 30 },
+    result: {
+      before: { name: "Speakers", volume: 50, muted: false },
+      after: { name: "Speakers", volume: 30, muted: false },
+    },
+    badParams: { action: "set_volume", volume: 101 },
+    badResult: { failed: "refused" },
   },
   // The remote control's own keep-awake lease on the private host channel.
   "host.remote.keepAwake": {

@@ -1,4 +1,4 @@
-import { type Call, isBlocked, type ServiceContext } from "../core/context.ts";
+import { type Call, type DisplayCapture, isBlocked, type ServiceContext } from "../core/context.ts";
 import { ComputerError } from "../core/errors.ts";
 import type { AppInfo, Rect, WindowInfo } from "../core/types.ts";
 import { isBlockedWindow } from "../guard/blocklist.ts";
@@ -23,6 +23,21 @@ export function regionPixels(region: Rect, logical: Rect, image: RawImage): Rect
     width: region.width * sx,
     height: region.height * sy,
   };
+}
+
+/**
+ * A window the person did not grant, above the normal level, over a whole display. macOS puts one
+ * up while a notification banner shows; most of it is empty, but nothing here says which part.
+ */
+function spansDisplay(window: WindowInfo, display: Rect) {
+  const { x, y, width, height } = window.bounds;
+  return (
+    window.layer > 0 &&
+    x <= display.x + 1 &&
+    y <= display.y + 1 &&
+    x + width >= display.x + display.width - 1 &&
+    y + height >= display.y + display.height - 1
+  );
 }
 
 interface Snapshot {
@@ -67,11 +82,22 @@ async function snapshot(ctx: ServiceContext, call: Call): Promise<Snapshot> {
 
 /** Both window lists constrain visibility; an unstable frame is erased and never encoded. */
 export async function captureDisplay(ctx: ServiceContext, call: Call, index: number) {
-  if (!ctx.displays) throw new ComputerError("unsupported", "display_capture_unavailable");
+  const { displays } = ctx;
+  if (!displays) throw new ComputerError("unsupported", "display_capture_unavailable");
+  const capture = () => maskedDisplay(ctx, call, displays, index);
+  return displays.unobstructed ? displays.unobstructed(capture) : capture();
+}
+
+async function maskedDisplay(
+  ctx: ServiceContext,
+  call: Call,
+  displays: DisplayCapture,
+  index: number,
+) {
   for (let attempt = 0; attempt < 3; attempt++) {
     call.signal.throwIfAborted();
     const before = await snapshot(ctx, call);
-    const shot = await ctx.displays.capture(index, call.signal);
+    const shot = await displays.capture(index, call.signal);
     let accepted = false;
     try {
       const after = await snapshot(ctx, call);
@@ -83,7 +109,12 @@ export async function captureDisplay(ctx: ServiceContext, call: Call, index: num
       call.signal.throwIfAborted();
       if (before.signature !== after.signature) continue;
       accepted = true;
-      return { ...shot, masked: Math.max(first.masked, second.masked), keep: first.keep };
+      return {
+        ...shot,
+        masked: Math.max(first.masked, second.masked),
+        covered: first.covered || second.covered,
+        keep: first.keep,
+      };
     } finally {
       if (!accepted) shot.image.data.fill(0);
     }
@@ -96,16 +127,22 @@ function maskOutsideGrant(snapshot: Snapshot, image: RawImage, display: Rect) {
   const shown = (window: WindowInfo) => {
     return snapshot.allowed.has(window.id);
   };
-  const ordered = windows.every((w) => w.z !== undefined)
+  const stacked = windows.every((w) => w.z !== undefined);
+  const ordered = stacked
     ? windows
     : [...windows.filter(shown), ...windows.filter((w) => !shown(w))];
   const keep = new Uint8Array(image.width * image.height);
   let masked = 0;
+  // A granted window was there and such a window then hid it.
+  let granted = false;
+  let covered = false;
   for (const window of ordered) {
     const hit = intersect(window.bounds, display);
     if (!hit) continue;
     const show = shown(window);
     if (!show) masked++;
+    if (show) granted = true;
+    else if (stacked && granted && spansDisplay(window, display)) covered = true;
     const r = clampRect(
       regionPixels({ ...hit, x: hit.x - display.x, y: hit.y - display.y }, display, image),
       image,
@@ -115,5 +152,5 @@ function maskOutsideGrant(snapshot: Snapshot, image: RawImage, display: Rect) {
       keep.fill(show ? 1 : 0, start, start + r.width);
     }
   }
-  return { masked, keep };
+  return { masked, covered, keep };
 }

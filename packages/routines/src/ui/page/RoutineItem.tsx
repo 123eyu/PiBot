@@ -6,7 +6,13 @@ import {
   routineCheckWeeklySavingsLine,
 } from "@pibot/client-core";
 import { isIndefinitePause, type Routine } from "@pibot/protocol";
-import { BotAvatar, useRpc, useSettings } from "@pibot/renderer-kit";
+import {
+  BotAvatar,
+  goneModelText,
+  useMissingModel,
+  useRpc,
+  useSettings,
+} from "@pibot/renderer-kit";
 import { Button, Chip, Icon, StatusDot, Switch, type Tone } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
 import { CheckAccessAllowButton } from "../editor/CheckAccessAllowButton.tsx";
@@ -66,6 +72,10 @@ export function RoutineItem({
   const referencesUnsupported = bot?.category === "image" && !bot.imageScheduleAvailable;
   const enablingBlocked = !bot || referencesUnsupported || !!routine.authorizationError;
   const recent = state?.lastResult ?? state?.onceOutcome;
+  const goneModel = useMissingModel(
+    recent?.errorCode === "no_model" || recent?.errorCode === "model_not_configured",
+    [routine.botId],
+  );
   const checkSummary = state?.checkSummary;
   const checkSavings = checkSummary ? routineCheckWeeklySavingsLine(checkSummary, t) : null;
   const checkTotals = checkSummary ? routineCheckTotalsLine(checkSummary, t) : null;
@@ -146,7 +156,13 @@ export function RoutineItem({
   const failureReason = checkSummary?.failureNoticeActive
     ? routineCheckErrorText(checkSummary.lastErrorCode, checkSummary.lastErrorMessage, t)
     : recent?.errorCode
-      ? t(runFailureKey(recent.errorCode))
+      ? goneModel
+        ? goneModelText(t, {
+            provider: goneModel.bot.modelProvider,
+            model: goneModel.model,
+            bot: goneModel.bot.name,
+          })
+        : t(runFailureKey(recent.errorCode))
       : null;
 
   const lastRunSegment = !isFailed

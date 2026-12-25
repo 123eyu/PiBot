@@ -8,6 +8,7 @@ export const SETTINGS_SECTIONS = [
   "browser",
   "routines",
   "remote",
+  "voice",
   "dataNetwork",
 ] as const;
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number];

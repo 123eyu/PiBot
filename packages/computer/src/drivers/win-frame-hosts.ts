@@ -1,6 +1,7 @@
 import type { ChildProcessByStdio } from "node:child_process";
 import { win32 } from "node:path";
 import type { Readable, Writable } from "node:stream";
+import type { WindowKind } from "./win-combo-route.ts";
 import { spawnScriptHelper } from "./win-script-helper.ts";
 
 /*
@@ -47,6 +48,12 @@ export interface FrameHostAnswer {
    * window.
    */
   detached: Set<string>;
+  /**
+   * The shell's desktop windows (`pid:hwnd`, classes Progman and WorkerW). They belong to
+   * explorer.exe, the same process as File Explorer's folder windows, and their content is the
+   * person's desktop items: never a window of the app.
+   */
+  desktop?: Set<string>;
 }
 
 const QUERY_TIMEOUT_MS = 3000;
@@ -137,6 +144,34 @@ public static class PibotFrameHosts {
     }
     return found.ToArray();
   }
+  /** One window's class, process, whether a modern app's content is hosted below it, and whether it is in front. */
+  public static string Kind(long id) {
+    IntPtr h = new IntPtr(id);
+    bool modern = false;
+    EnumChildWindows(h, (c, l) => {
+      string cls = ClassOf(c);
+      modern = cls == "ApplicationFrameWindow" || cls == "WinUIDesktopWin32WindowClass" || cls == "Windows.UI.Core.CoreWindow" || cls == "Microsoft.UI.Content.DesktopChildSiteBridge";
+      return !modern;
+    }, IntPtr.Zero);
+    return "K " + id + " " + PidOf(h) + " " + (modern ? "1" : "0") + " " + (h == GetForegroundWindow() ? "1" : "0") + " " + B64(ClassOf(h));
+  }
+  public static string[] Desktops() {
+    var found = new List<string>();
+    EnumWindows((h, l) => {
+      string cls = ClassOf(h);
+      if (cls == "Progman" || cls == "WorkerW") found.Add("S " + PidOf(h) + " " + h.ToInt64());
+      return true;
+    }, IntPtr.Zero);
+    return found.ToArray();
+  }
+  public static string[] CloakedWindows() {
+    var found = new List<string>();
+    EnumWindows((h, l) => {
+      if (Cloaked(h)) found.Add("C " + PidOf(h) + " " + h.ToInt64());
+      return true;
+    }, IntPtr.Zero);
+    return found.ToArray();
+  }
 }
 '@
 [Console]::Out.WriteLine('ready')
@@ -145,6 +180,23 @@ while ($true) {
   $line = [Console]::In.ReadLine()
   if ($null -eq $line) { break }
   try {
+    if ($line.StartsWith('kind ')) {
+      $row = [PibotFrameHosts]::Kind([long]$line.Substring(5))
+      $proc = Get-Process -Id ([int]($row -split ' ')[2]) -ErrorAction SilentlyContinue
+      $path = '-'
+      if ($proc -and $proc.Path) { $path = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($proc.Path)) }
+      [Console]::Out.WriteLine($row + ' ' + $path)
+      [Console]::Out.WriteLine('end')
+      [Console]::Out.Flush()
+      continue
+    }
+    if ($line -eq 'cloaked') {
+      foreach ($row in [PibotFrameHosts]::CloakedWindows()) { [Console]::Out.WriteLine($row) }
+      [Console]::Out.WriteLine('end')
+      [Console]::Out.Flush()
+      continue
+    }
+    foreach ($row in [PibotFrameHosts]::Desktops()) { [Console]::Out.WriteLine($row) }
     $hosts = @(Get-Process ApplicationFrameHost | ForEach-Object { [int]$_.Id })
     if ($hosts.Count -gt 0) {
       foreach ($row in [PibotFrameHosts]::Frames([int[]]$hosts)) {
@@ -168,13 +220,22 @@ while ($true) {
 /** One answer: the pairings, or undefined when the helper could not answer. */
 export type FrameQuery = (signal?: AbortSignal) => Promise<FrameHostAnswer | undefined>;
 
+export interface FrameProbe {
+  query: FrameQuery;
+  /** What kind of window this is, or undefined when the helper could not say. */
+  kind?(windowId: string, signal?: AbortSignal): Promise<WindowKind | undefined>;
+  /** Every window (`pid:hwnd`) Windows keeps but does not draw; undefined without an answer. */
+  cloaked?(signal?: AbortSignal): Promise<Set<string> | undefined>;
+  stop(): void;
+}
+
 type Helper = ChildProcessByStdio<Writable, Readable, null>;
 
 /**
  * One resident PowerShell, started on the first query. A failed, timed-out or aborted query only
  * means "unknown", never "no store app is running"; the next query starts a fresh helper.
  */
-export function createResidentFrames(): { query: FrameQuery; stop(): void } {
+export function createResidentFrames(): FrameProbe {
   let child: Helper | undefined;
   let buffer = "";
   let ready = false;
@@ -182,7 +243,7 @@ export function createResidentFrames(): { query: FrameQuery; stop(): void } {
   let readyWaiters: Array<(ok: boolean) => void> = [];
   let pending:
     | {
-        resolve: (answer: FrameHostAnswer | undefined) => void;
+        resolve: (answer: string[] | undefined) => void;
         timer: ReturnType<typeof setTimeout>;
         signal?: AbortSignal;
         onAbort?: () => void;
@@ -199,7 +260,7 @@ export function createResidentFrames(): { query: FrameQuery; stop(): void } {
     for (const waiter of waiters) waiter(ok);
   };
 
-  const settle = (answer: FrameHostAnswer | undefined) => {
+  const settle = (answer: string[] | undefined) => {
     const current = pending;
     if (!current) return;
     pending = undefined;
@@ -209,7 +270,7 @@ export function createResidentFrames(): { query: FrameQuery; stop(): void } {
     current.resolve(answer);
   };
 
-  const finish = (failed: boolean, lines: string[]) => settle(failed ? undefined : parse(lines));
+  const finish = (failed: boolean, lines: string[]) => settle(failed ? undefined : lines);
 
   const stopChild = () => {
     markReady(false);
@@ -286,7 +347,7 @@ export function createResidentFrames(): { query: FrameQuery; stop(): void } {
       });
     });
 
-  const ask = async (signal?: AbortSignal): Promise<FrameHostAnswer | undefined> => {
+  const ask = async (request: string, signal?: AbortSignal): Promise<string[] | undefined> => {
     if (signal?.aborted) return undefined;
     let started: Helper;
     try {
@@ -299,7 +360,7 @@ export function createResidentFrames(): { query: FrameQuery; stop(): void } {
     }
     if (!(await waitReady(started, signal))) return undefined;
     if (signal?.aborted) return undefined;
-    return new Promise<FrameHostAnswer | undefined>((resolve) => {
+    return new Promise<string[] | undefined>((resolve) => {
       const timer = setTimeout(() => {
         // A helper that missed its deadline cannot be trusted for the next query either.
         if (child === started) stopChild();
@@ -312,7 +373,7 @@ export function createResidentFrames(): { query: FrameQuery; stop(): void } {
       pending = { resolve, timer, signal, onAbort, lines: [], failed: false };
       signal?.addEventListener("abort", onAbort, { once: true });
       try {
-        started.stdin.write("frames\n");
+        started.stdin.write(`${request}\n`);
       } catch {
         // The helper died between the check and the write; its exit handler settles the query.
         if (child === started) stopChild();
@@ -321,12 +382,31 @@ export function createResidentFrames(): { query: FrameQuery; stop(): void } {
     });
   };
 
+  // One query at a time: the helper answers in order, and two writers would mix lines.
+  const inTurn = (request: string, signal?: AbortSignal) => {
+    const next = queue.then(() => ask(request, signal));
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
   return {
-    query: (signal) => {
-      // One query at a time: the helper answers in order, and two writers would mix lines.
-      const next = queue.then(() => ask(signal));
-      queue = next.catch(() => undefined);
-      return next;
+    query: async (signal) => {
+      const lines = await inTurn("frames", signal);
+      return lines && parse(lines);
+    },
+    kind: async (windowId, signal) => {
+      if (!/^\d{1,18}$/.test(windowId)) return undefined;
+      return parseWindowKind((await inTurn(`kind ${windowId}`, signal)) ?? [], windowId);
+    },
+    cloaked: async (signal) => {
+      const lines = await inTurn("cloaked", signal);
+      if (!lines) return undefined;
+      return new Set(
+        lines.flatMap((line) => {
+          const [, pid, id] = CLOAKED.exec(line) ?? [];
+          return pid && id ? [`${Number(pid)}:${id}`] : [];
+        }),
+      );
     },
     stop: () => {
       settle(undefined);
@@ -341,6 +421,11 @@ export function createResidentFrames(): { query: FrameQuery; stop(): void } {
 const LINE =
   /^F (\d{1,10}) (\d{1,19}) (\d{1,10}) ([01]) ([01]) ([A-Za-z0-9+/]{0,4096}={0,2}) ([A-Za-z0-9+/]+={0,2}|-)$/;
 const DETACHED = /^D (\d{1,10}) (\d{1,19})$/;
+const CLOAKED = /^C (\d{1,10}) (\d{1,19})$/;
+/** `K hwnd pid modern front classB64 pathB64`: the answer about one window. */
+const KIND =
+  /^K (\d{1,19}) \d{1,10} ([01]) ([01]) ([A-Za-z0-9+/]{1,1024}={0,2}) ([A-Za-z0-9+/]+={0,2}|-)$/;
+const DESKTOP = /^S (\d{1,10}) (\d{1,19})$/;
 
 function decode(value: string | undefined): string | undefined {
   if (!value || value === "-") return undefined;
@@ -349,11 +434,36 @@ function decode(value: string | undefined): string | undefined {
   return !text || /[\p{Cc}]/u.test(text) ? undefined : text;
 }
 
+/** Only an answer about this very window counts, and only with its class. */
+export function parseWindowKind(
+  lines: readonly string[],
+  windowId: string,
+): WindowKind | undefined {
+  const match = lines
+    .map((line) => KIND.exec(line.trim()))
+    .find((found) => found?.[1] === windowId);
+  const className = decode(match?.[4]);
+  if (!match || !className) return undefined;
+  const program = decode(match[5]);
+  return {
+    className,
+    ...(program ? { program } : {}),
+    modern: match[2] === "1",
+    front: match[3] === "1",
+  };
+}
+
 function parse(lines: readonly string[]): FrameHostAnswer {
   const frames = new Map<string, FrameHostWindow>();
   const detached = new Set<string>();
+  const desktop = new Set<string>();
   for (const raw of lines) {
     const line = raw.trim();
+    const shell = DESKTOP.exec(line);
+    if (shell) {
+      if (Number(shell[1]) > 0) desktop.add(`${Number(shell[1])}:${shell[2]}`);
+      continue;
+    }
     const left = DETACHED.exec(line);
     if (left) {
       if (Number(left[1]) > 0) detached.add(`${Number(left[1])}:${left[2]}`);
@@ -378,7 +488,7 @@ function parse(lines: readonly string[]): FrameHostAnswer {
       appPath: decode(match[7]),
     });
   }
-  return { frames: [...frames.values()], detached };
+  return { frames: [...frames.values()], detached, desktop };
 }
 
 /**
@@ -393,7 +503,7 @@ export function isFrameHostApp(app: { name: string; launchPath?: string | null }
 const NO_ANSWER: FrameHostAnswer = { frames: [], detached: new Set() };
 
 /** Frame-host pairings, refreshed at most every second. */
-export function createWindowsFrameHosts(probe = createResidentFrames()) {
+export function createWindowsFrameHosts(probe: FrameProbe = createResidentFrames()) {
   let cached: { at: number; answer: Promise<FrameHostAnswer> } | undefined;
   const answer = (signal?: AbortSignal): Promise<FrameHostAnswer> => {
     const now = Date.now();
@@ -411,6 +521,10 @@ export function createWindowsFrameHosts(probe = createResidentFrames()) {
   return {
     answer,
     frames: async (signal?: AbortSignal) => (await answer(signal)).frames,
+    /** Asked anew each time: Windows gives a closed window's id to the next one. */
+    kind: async (windowId: string, signal?: AbortSignal) => probe.kind?.(windowId, signal),
+    /** Asked anew each time: the Start menu comes on screen without a new window. */
+    cloaked: async (signal?: AbortSignal) => probe.cloaked?.(signal),
     release: () => probe.stop(),
   };
 }

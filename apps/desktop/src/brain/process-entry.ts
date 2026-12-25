@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createRequire, flushCompileCache } from "node:module";
 import { join } from "node:path";
-import { sanitizeBrainEnv } from "@pibot/agent/env";
+import { COMPUTER_SPEED_UPS, computerSpeedUp, sanitizeBrainEnv } from "@pibot/agent/env";
 import { createLogger } from "@pibot/observability";
 import {
   BackgroundBrainRequestSchema,
@@ -372,6 +372,14 @@ export function startBrainProcess(
           module: "startup",
           event: "host_rpc_ready",
           method: "host.backgroundState",
+        }),
+      );
+      // Read by owner-smoke: a build that starts without them would only show as slower tasks.
+      logger.info(
+        JSON.stringify({
+          module: "startup",
+          event: "computer_speed_ups",
+          on: COMPUTER_SPEED_UPS.filter(computerSpeedUp),
         }),
       );
       development =

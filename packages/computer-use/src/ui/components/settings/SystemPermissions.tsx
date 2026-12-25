@@ -8,7 +8,7 @@ import {
   useT,
 } from "@pibot/renderer-kit";
 import { Button, Chip, type IconName, IconTile, type Tone } from "@pibot/ui";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import styles from "../computer.module.css";
 import { computerErrorKey } from "../presentation.ts";
 import { PermissionResetPanel, usePermissionReset } from "./PermissionResetAction.tsx";
@@ -19,8 +19,11 @@ const LOOK: Record<string, [IconName, Tone]> = {
   accessibility: ["hand", "pink"],
   screen: ["image", "violet"],
   automation: ["bolt", "blue"],
+  input: ["cursor", "green"],
 };
-const missing = (item: Item) => item.status === "denied" || item.status === "not_determined";
+const optional = (item: Item) => item.kind === "input";
+const missing = (item: Pick<Item, "status">) =>
+  item.status === "denied" || item.status === "not_determined";
 
 /** Re-reads when the window regains focus, i.e. after the user comes back from System Settings. */
 export function useSystemPermissions(enabled = true) {
@@ -69,20 +72,56 @@ export function useSystemPermissions(enabled = true) {
   return { data, error, reload, open, opening, openError, connected: !!peer };
 }
 
-const statusTone = (item: Item) =>
+const statusTone = (item: Pick<Item, "status">) =>
   item.status === "granted" || item.status === "not_required"
     ? "ok"
     : missing(item)
       ? "danger"
       : undefined;
 
-function StatusTag({ item }: { item: Item }) {
+function StatusTag({ item }: { item: Pick<Item, "status"> }) {
   const t = useT();
   const tone = statusTone(item);
   return (
     <span className={styles.tag} data-tone={tone}>
       {t(`computerUse.permissionStatus.${item.status}`)}
     </span>
+  );
+}
+
+/**
+ * One system permission in a settings list. Exported so that a permission another feature needs
+ * (voice input's microphone) looks the same, in this list and on that feature's own page.
+ */
+export function SystemPermissionRow({
+  icon,
+  tone,
+  label,
+  note,
+  status,
+  disabled,
+  onOpen,
+}: {
+  icon: IconName;
+  tone: Tone;
+  label: string;
+  note: ReactNode;
+  status: Item["status"];
+  disabled?: boolean;
+  /** Absent where the system has no settings page to open. */
+  onOpen?(): void;
+}) {
+  const t = useT();
+  return (
+    <SettingsRow icon={icon} tone={tone} label={label} note={note}>
+      {missing({ status }) && onOpen ? (
+        <Button variant="secondary" disabled={disabled} onClick={onOpen}>
+          {t("computerUse.permission.open")}
+        </Button>
+      ) : (
+        <StatusTag item={{ status }} />
+      )}
+    </SettingsRow>
   );
 }
 
@@ -94,10 +133,19 @@ export function SystemPermissionRows({
   compact = false,
   onboarding,
   onIssuesChange,
+  onLiveCaptureSupported,
+  otherRows,
 }: {
   compact?: boolean;
   onboarding?: { onReady(ready: boolean): void };
   onIssuesChange?(count: number): void;
+  /** Shared with the screenshot section, so the page asks the host for its status only once. */
+  onLiveCaptureSupported?(supported: boolean): void;
+  /**
+   * Permissions other features need, listed after these on the settings page. They are not needed
+   * to operate the computer, so they never count as missing here.
+   */
+  otherRows?: ReactNode;
 }) {
   const t = useT();
   const state = useSystemPermissions();
@@ -106,10 +154,14 @@ export function SystemPermissionRows({
   // Maintainers 2026-11-13: onboarding shows all three macOS grants, Automation included. Elsewhere
   // Automation is always "not needed" and its text names System Events and Finder, which only
   // misleads on Windows and Linux (v0.0.2 Linux test).
-  const items = (state.data?.items ?? []).filter(
-    (item) => platform === "darwin" || item.kind !== "automation",
+  const items = (state.data?.items ?? []).filter((item) =>
+    optional(item)
+      ? platform === "darwin" && !compact && !onboarding
+      : platform === "darwin" || item.kind !== "automation",
   );
-  const missingCore = items.filter((item) => item.kind !== "automation" && missing(item));
+  const missingCore = items.filter(
+    (item) => !optional(item) && item.kind !== "automation" && missing(item),
+  );
   const permissionIssue =
     missingCore.length > 0 || state.data?.unavailableReason === "permission_missing";
   const issues = state.error
@@ -118,6 +170,10 @@ export function SystemPermissionRows({
   useEffect(() => {
     onIssuesChange?.(issues);
   }, [issues, onIssuesChange]);
+  const liveCapture = state.data?.liveCaptureSupported === true;
+  useEffect(() => {
+    onLiveCaptureSupported?.(liveCapture);
+  }, [liveCapture, onLiveCaptureSupported]);
   const preferredPane: "accessibility" | "screen" =
     missingCore[0]?.kind === "screen" ? "screen" : "accessibility";
   const reset = usePermissionReset({
@@ -137,11 +193,13 @@ export function SystemPermissionRows({
             data.items.some((item) => item.kind === kind && item.status === "granted"),
           ) && !data.items.some((item) => item.kind === "automation" && missing(item))
         : data.available &&
-          data.items.every((item) => item.status === "granted" || item.status === "not_required"));
+          data.items.every(
+            (item) => optional(item) || item.status === "granted" || item.status === "not_required",
+          ));
     onReady?.(ready);
   }, [state.data, state.error, onReady]);
   if (compact) {
-    const needed = items.filter((item) => item.kind !== "automation" && missing(item));
+    const needed = missingCore;
     if (!needed.length) return null;
     return (
       <>
@@ -275,26 +333,39 @@ export function SystemPermissionRows({
         </SettingsLine>
       )}
       {items.map((item) => (
-        <SettingsRow
+        <SystemPermissionRow
+          key={item.kind}
           icon={LOOK[item.kind]?.[0] ?? "shield"}
           tone={LOOK[item.kind]?.[1] ?? "pink"}
-          key={item.kind}
           label={t(`computerUse.permission.${item.kind}`)}
-          note={t(`computerUse.permission.${item.kind}Note`)}
-        >
-          {missing(item) && canOpenSettings ? (
-            <Button
-              variant="secondary"
-              disabled={state.opening}
-              onClick={() => void state.open(item.kind)}
-            >
-              {t("computerUse.permission.open")}
-            </Button>
-          ) : (
-            <StatusTag item={item} />
-          )}
-        </SettingsRow>
+          note={
+            <>
+              {t(`computerUse.permission.${item.kind}Note`)}
+              {platform === "darwin" && item.kind === "accessibility" && missing(item) && (
+                <>
+                  <br />
+                  {t("computerUse.permission.accessibilityRenamed")}
+                </>
+              )}
+            </>
+          }
+          status={item.status}
+          disabled={state.opening}
+          onOpen={canOpenSettings ? () => void state.open(item.kind) : undefined}
+        />
       ))}
+      {otherRows}
+      {/* Troubleshooting aid: reports of slow takeover first need to know which path ran. Only
+          builds that carry the native engine report a path. */}
+      {state.data?.inputPath && (
+        <SettingsLine>
+          {t(
+            state.data.inputPath === "fallback" && platform !== "darwin"
+              ? "computerUse.permissions.inputPath.fallbackOther"
+              : `computerUse.permissions.inputPath.${state.data.inputPath}`,
+          )}
+        </SettingsLine>
+      )}
       {/* macOS ties these grants to the app's signature, so a reinstalled build can look enabled
           in System Settings yet still be untrusted until it is removed and added again. */}
       {platform === "darwin" && permissionIssue && (

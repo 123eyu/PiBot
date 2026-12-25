@@ -128,6 +128,28 @@ export class ToolLoadout {
     for (const name of names) this.loaded.add(name);
     this.synchronizeCatalog(definitions);
   }
+  /**
+   * Groups a successful call loads by itself (`loadsGroups`, set by the brain): the same tools
+   * tool_discover would load, limited to what this run registered with an unchanged binding.
+   */
+  activateGroups(groups: readonly string[]) {
+    this.ports.signal.throwIfAborted();
+    if (this.failure) throw new AgentError(this.failure);
+    if (this.mode !== "grouped" || !groups.length) return;
+    const definitions = this.currentDefinitions();
+    let added = false;
+    for (const tool of definitions)
+      if (
+        tool.loadGroup &&
+        groups.includes(tool.loadGroup.id) &&
+        !this.loaded.has(tool.name) &&
+        this.registered.get(tool.name) === toolBinding(tool)
+      ) {
+        this.loaded.add(tool.name);
+        added = true;
+      }
+    if (added) this.synchronizeCatalog(definitions);
+  }
   private changed(): never {
     this.failure = "tool_catalog_changed";
     throw new AgentError(this.failure);

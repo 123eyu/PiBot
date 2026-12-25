@@ -53,6 +53,18 @@ export const continuationPromptsPrompts = {
     item2:
       "[Pi Bot 断线续答] 回复途中与模型的连接断了。上面已经输出的部分保留，用户已经看到；从断开处接着写，不要重复。当时正在发起的工具调用没有执行，仍需要就重新调用。这是同一运行的续写。",
   },
+  repeatedFailureContinuation: {
+    item1:
+      "[Pi Bot repeated failure] The same tool call has failed three times, so the turn was stopped. Do not make that call again. If the user or a permission refused it, do not reach the same result another way; say that it was refused. If another way can still finish the user's request, take it; look at the present state first, because an earlier call may have worked, and do not repeat anything that may already have gone out. Otherwise answer the user now: what is done, what is not done (for example, not saved), and what stopped you. Do not say that something is done unless you have seen it.",
+    item2:
+      "[Pi Bot 重复失败] 同一个工具调用已经失败三次，这一轮被停下。不要再发这个调用。如果是用户或权限拒绝了它，不要换别的办法达到同样的结果，直接说明被拒绝了。如果换一条路还能完成用户的请求，就换；先看现在的状态，因为前面的调用可能已经起了作用，可能已经发出去的不要重复。做不到就现在回答用户：哪些做好了，哪些没做（例如没有保存），卡在哪里。没有亲眼看到结果，不要说已经做好。",
+    last: {
+      item1:
+        "[Pi Bot repeated failure] A tool call has failed three times again. Call no more tools. If the user or a permission refused it, do not reach the same result another way; say that it was refused. Answer the user now in a few plain sentences: what is done, what is not done (for example, not saved), and what stopped you. Do not say that something is done unless you have seen it.",
+      item2:
+        "[Pi Bot 重复失败] 又有工具调用失败了三次。不要再调用任何工具。如果是用户或权限拒绝了它，不要换别的办法达到同样的结果，直接说明被拒绝了。现在用几句话回答用户：哪些做好了，哪些没做（例如没有保存），卡在哪里。没有亲眼看到结果，不要说已经做好。",
+    },
+  },
   deliveryFileReminder: {
     item1:
       "[Pi Bot delivery rule] The document above is a deliverable, but no file was written in this run. Write it as a file with the write_file / office_create tool inside the working folder (.pibot/out/<topic>/), and in the chat leave only a short summary and the file path. This is the only automatic reminder for this reply; it shares the existing session, budget, permissions and cancellation. Then answer from the actual write result.",

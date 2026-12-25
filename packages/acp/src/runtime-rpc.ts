@@ -1,6 +1,7 @@
 import type { KernelMethodParams, KernelMethodResults } from "@pibot/protocol-base";
 import type {
   AcpBot,
+  AcpComputerState,
   AcpDefaultModel,
   AcpGroup,
   AcpGroupRunReceipt,
@@ -112,6 +113,23 @@ export interface AcpRpcMethods {
     params: { id: string; decision: "allow" | "deny"; remember: false; allowSession?: true };
     result: unknown;
   };
+  "computer.foreground.resolve": {
+    params: { requestId: string; allow: boolean };
+    result: unknown;
+  };
+  "computer.grant.resolve": {
+    params:
+      | {
+          approvalId: string;
+          decision: "allow";
+          apps: string[];
+          duration: "task";
+          foregroundAsk: true;
+          allowCoordinates: boolean;
+        }
+      | { approvalId: string; decision: "deny" };
+    result: unknown;
+  };
   "plugins.previewImport": {
     params: { source: { kind: "json"; text: string } };
     result: {
@@ -144,7 +162,9 @@ type Overloads<T> = (T extends unknown ? (call: T) => void : never) extends (
 ) => void
   ? Calls
   : never;
-type RpcEvents = { [Event in AcpRuntimeEvent as Event["method"]]: Event["payload"] };
+type RpcEvents = { [Event in AcpRuntimeEvent as Event["method"]]: Event["payload"] } & {
+  "computer.state": AcpComputerState;
+};
 type RpcSubscriptions = {
   [K in keyof RpcEvents]: (method: K, listener: (payload: RpcEvents[K]) => void) => () => void;
 }[keyof RpcEvents];

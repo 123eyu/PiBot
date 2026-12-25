@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readFile, readlink } from "node:fs/promises";
 import { createConnection, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -36,6 +36,11 @@ export async function startBrowserNativeEntry(options: {
   });
   const app = await launchingApp();
   socket.write(`${JSON.stringify({ auth: token, ...(app ? { app } : {}) })}\n`);
+  // Windows takes about a second to say it, so nothing waits for the answer there.
+  if (process.platform === "win32")
+    void windowsLauncher().then((id) => {
+      if (id && !socket.destroyed) socket.write(`${JSON.stringify({ event: "app", app: id })}\n`);
+    });
   let buffer = "";
   socket.setEncoding("utf8");
   socket.on("data", (chunk: string) => {
@@ -62,19 +67,54 @@ export async function startBrowserNativeEntry(options: {
   }
 }
 
-const output = (file: string, args: string[]) =>
+const output = (file: string, args: string[], timeout = 2000) =>
   new Promise<string>((resolve, reject) =>
-    execFile(file, args, { timeout: 2000, maxBuffer: 64 * 1024 }, (error, stdout) =>
+    execFile(file, args, { timeout, maxBuffer: 64 * 1024, windowsHide: true }, (error, stdout) =>
       error ? reject(error) : resolve(stdout.trim()),
     ),
   );
 
 /**
+ * The app id (as on macOS) for a browser's program. Only the last folders count: the person's own
+ * folder may be called anything. Unknown programs stay unknown.
+ */
+export function browserAppOf(program: string): string | undefined {
+  const path = program.toLowerCase().split(/[\\/]/).slice(-4).join("/");
+  if (/msedge|microsoft-edge|microsoft\/edge/.test(path)) return "com.microsoft.edgemac";
+  if (path.includes("brave")) return "com.brave.browser";
+  if (path.includes("chromium")) return "org.chromium.chromium";
+  if (/google-chrome|google\/chrome/.test(path)) return "com.google.chrome";
+  return undefined;
+}
+
+/** The browser starts our .cmd through cmd.exe, so it is one or two processes up. */
+async function windowsLauncher(): Promise<string | undefined> {
+  // Only this number of ours goes into the command text.
+  const script = `$p=${Math.trunc(process.ppid)};1..3|%{$x=Get-CimInstance Win32_Process -Filter "ProcessId=$p";if($x){$x.ExecutablePath;$p=$x.ParentProcessId}}`;
+  try {
+    const paths = await output(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      8000,
+    );
+    for (const path of paths.split(/\r?\n/)) {
+      const app = browserAppOf(path.trim());
+      if (app) return app;
+    }
+  } catch {
+    // Not known then, as before: the hello still names the engine.
+  }
+  return undefined;
+}
+
+/**
  * The bundle id of the browser that started this host (the launcher execs us, so our parent is
- * the browser). ego lite runs Chrome's extension and reads Chrome's host manifest, so this is the
- * only way Pi Bot can tell the two apart when both are open. Only macOS has ego lite.
+ * the browser). Edge, Brave and ego lite run Chrome's extension, so this is the only way Pi Bot
+ * can tell them apart when several are open.
  */
 async function launchingApp(): Promise<string | undefined> {
+  if (process.platform === "linux")
+    return readlink(`/proc/${process.ppid}/exe`).then(browserAppOf, () => undefined);
   if (process.platform !== "darwin") return undefined;
   try {
     const path = await output("/bin/ps", ["-o", "comm=", "-p", String(process.ppid)]);

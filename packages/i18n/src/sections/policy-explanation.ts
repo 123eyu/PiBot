@@ -68,6 +68,14 @@ export const policyExplanationZh = {
   "policy.reason.dispatch_model_confirmation": "派发到其他模型服务商需要当次确认",
   "policy.reason.dispatch_folder_confirmation": "在派发的话题中使用指定目录需要当次确认",
   "policy.reason.project_notes_confirmation": "更新项目说明需要逐次确认（含新建文件）",
+  "policy.reason.broad_listing_confirmation":
+    "列出或搜索整个主目录、它的上级文件夹或磁盘根目录每次都要确认",
+  "policy.reason.personal_file_read_confirmation":
+    "读取「桌面」「文稿」「下载」这类个人文件夹里你没提到的文件，或到主目录的其他文件夹里运行命令，要先问你，可以记住那个文件夹",
+  "policy.reason.person_value_confirmation": "改动你自己填写的内容每次都要确认",
+  "policy.reason.outward_step_confirmation":
+    "不是你本人发起的任务要发送、提交、购买或删除时，每次都要确认",
+  "policy.reason.repeat_press_confirmation": "把已经发出过的内容再发一次，每次都要确认",
   "policy.reason.project_notes_reviewed": "已在导入预览中确认这份项目说明的差异",
   "policy.reason.project_notes_review_changed": "项目说明的目标或内容已变化，需要重新查看差异",
   "policy.reason.consent_scope_narrowed": "本次授权仅限当前操作，不能扩大记住范围",
@@ -141,6 +149,7 @@ export const policyExplanationZh = {
     "要访问你内网或本地网络里的这个地址（包括解析到内网 IP 的内部域名、路由器或局域网设备）。Bot 浏览器可仅允许本次任务，或记住该地址并随时撤销",
   "policy.reason.private_network_run_approved": "这次任务里你已允许访问这个本地网络地址",
   "policy.reason.private_network_only": "ping 只能用于本地网络里的设备",
+  "policy.reason.device_levels": "只看或调这台电脑的音量，随时可以调回来",
   "policy.reason.network_state_read": "只读取本机的网卡、路由、DNS 和 Wi-Fi 状态，不改任何设置",
   "policy.reason.dangerous_operation": "操作包含危险步骤，需要本次确认",
   "policy.reason.command_network_confirmation":
@@ -153,6 +162,10 @@ export const policyExplanationZh = {
   "policy.reason.outside_read_offline":
     "只读查看了命令里写明的工作文件夹外的文件，这条命令不能联网",
   "policy.reason.outside_file_read": "只读查看了工作文件夹外的文件，没有改动",
+  "policy.reason.routine_key_read_confirmation":
+    "这个例行任务由外部内容触发，要读取一个看起来像密钥的文件；自动批准不包括这一步，每次都要确认",
+  "policy.reason.messenger_group_private_confirmation":
+    "这次的回答会发到群聊，群里所有人都能看到；读取私聊每次都要确认，自动批准和始终允许不包括这一步",
   "policy.reason.outside_read_network_confirmation":
     "这条命令既要看你的个人文件夹，又要联网，可能把里面的内容发出去",
   "policy.reason.outside_share_confirmation":
@@ -247,7 +260,7 @@ export const policyExplanationZh = {
   "policy.reason.computer_permission_missing":
     "操作电脑还没授权：请到「设置 › 操作电脑」，按提示在系统设置里打开「辅助功能」和「屏幕录制」；如果系统设置里 Pi Bot 已经是打开的（更新后系统可能还记着旧版的授权），请在列表里选中它点「−」移除，再点「+」加回来",
   "policy.reason.computer_wayland_session":
-    "当前桌面会话是 Wayland，Pi Bot 在这里看不到也操作不了其他应用。注销后在登录界面选 X11 会话（Ubuntu 上叫「Ubuntu on Xorg」）就可以使用",
+    "当前桌面会话是 Wayland，Pi Bot 在这里还看不到也操作不了其他应用。登录界面如果有 X11（Xorg）会话，注销后选它登录就可以使用。较新的 Ubuntu（25.10 起）和 Fedora（43 起）的 GNOME 桌面已经没有这种会话，在那里暂时不能操作电脑；聊天、文件、命令和用 Pi Bot 浏览器插件操作网页不受影响",
   "policy.reason.computer_browser_extension_first":
     "这个浏览器装了 Pi Bot 插件，先改用插件操作网页，不用操作电脑",
   "policy.reason.routine_preauth": "这次操作匹配当前任务的预授权",
@@ -274,6 +287,8 @@ export const policyExplanationZh = {
     "脚本每一步都单独核验；这张卡片只批准列出的步骤，不会记住",
   "policy.reason.managed_image_consent": "仅授权本次受管图片操作",
   "policy.reason.image_single_file_consent": "仅授权保存这一张图片，不记住目录权限",
+  "policy.reason.draft_network_blocked": "发送失败：连接要访问的网站没有被允许，或没有及时得到回答",
+  "policy.reason.draft_service_failed": "发送失败：连接或对方服务报告了错误",
   "policy.reason.draft_automatic_authorized": "当前草稿的自动发送授权仍有效",
   "policy.reason.draft_confirmation_required": "发送草稿还需要独立确认",
   "policy.reason.derived_consent_required": "派生操作需要单独确认",
@@ -468,6 +483,16 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
     "Using the specified folder in the dispatched topic requires confirmation",
   "policy.reason.project_notes_confirmation":
     "Project instructions require confirmation for every write, including creation",
+  "policy.reason.broad_listing_confirmation":
+    "Listing or searching your whole home folder, a folder above it or a disk root asks every time",
+  "policy.reason.personal_file_read_confirmation":
+    "Reading a file you did not mention in a personal folder such as Desktop, Documents or Downloads, or running a command in another folder in your home, asks first; that folder can be remembered",
+  "policy.reason.person_value_confirmation":
+    "Replacing what you typed into a field yourself asks every time",
+  "policy.reason.outward_step_confirmation":
+    "Sending, submitting, buying or deleting in a task you did not start yourself asks every time",
+  "policy.reason.repeat_press_confirmation":
+    "Sending once more what already went out asks every time",
   "policy.reason.project_notes_reviewed":
     "This project instructions diff was confirmed in the import preview",
   "policy.reason.project_notes_review_changed":
@@ -564,6 +589,8 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.private_network_run_approved":
     "You allowed this local-network address earlier in this task",
   "policy.reason.private_network_only": "ping only reaches devices on the local network",
+  "policy.reason.device_levels":
+    "Only reads or changes this computer's volume, which can be changed back at any time",
   "policy.reason.network_state_read":
     "Only reads this computer's interfaces, routes, DNS and Wi-Fi state; changes no settings",
   "policy.reason.dangerous_operation": "This operation contains risky steps and needs approval",
@@ -582,6 +609,10 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.outside_read_offline":
     "Reads a file outside the working folders that the command names; this command has no network",
   "policy.reason.outside_file_read": "Reads a file outside the working folders without changing it",
+  "policy.reason.routine_key_read_confirmation":
+    "This routine was started by something from outside and wants to read a file that looks like a key; automatic approval does not cover it, so it asks every time",
+  "policy.reason.messenger_group_private_confirmation":
+    'This answer goes to a messenger group where everybody can read it; reading a private chat asks every time, and automatic approval or "always allow" does not cover it',
   "policy.reason.outside_read_network_confirmation":
     "This command reads a personal folder and also uses the network, so its contents could be sent out",
   "policy.reason.outside_share_confirmation":
@@ -699,7 +730,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.computer_permission_missing":
     "Computer use is not permitted yet: open Settings › Computer use and turn on Accessibility and Screen Recording in System Settings as prompted; if Pi Bot is already on there (after an update, macOS may still remember the old version's permission), select it in the list, click − to remove it, then click + to add it back",
   "policy.reason.computer_wayland_session":
-    "This desktop session is Wayland, where Pi Bot can't see or operate other apps. Log out and choose an X11 session on the login screen (“Ubuntu on Xorg” on Ubuntu) to use it",
+    "This desktop session is Wayland, where Pi Bot can't see or operate other apps yet. If the login screen offers an X11 (Xorg) session, log out and choose it. GNOME on newer Ubuntu (from 25.10) and Fedora (from 43) no longer has one, so computer use isn't available there yet. Chats, files, commands and web pages through the Pi Bot browser extension aren't affected",
   "policy.reason.computer_browser_extension_first":
     "This browser has the Pi Bot extension, so the page is handled through the extension first instead of computer use",
   "policy.reason.routine_preauth": "This operation matches the routine's preauthorization",
@@ -739,6 +770,10 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.managed_image_consent": "Permission covers only this managed image operation",
   "policy.reason.image_single_file_consent":
     "Permission covers this image save without remembering folder access",
+  "policy.reason.draft_network_blocked":
+    "Send failed: a website the connection needs was not allowed, or the question was not answered in time",
+  "policy.reason.draft_service_failed":
+    "Send failed: the connection or the service reported an error",
   "policy.reason.draft_automatic_authorized":
     "Automatic sending permission for this draft remains valid",
   "policy.reason.draft_confirmation_required": "Sending this draft requires separate approval",

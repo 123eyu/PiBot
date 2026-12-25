@@ -5,9 +5,13 @@ import { prepareCuaDaemon } from "./prepare-cua-daemon.mjs";
 import { prepareMinGit } from "./prepare-mingit.mjs";
 import { prepareNodeHelper } from "./prepare-node-helper.mjs";
 import { prepareVcRedist } from "./prepare-vcredist.mjs";
+import { prepareVoiceEngine } from "./prepare-voice-engine.mjs";
 
-/** @param {import("app-builder-lib").BeforePackContext} context */
-export default async function prepareM1Resources(context) {
+/**
+ * @param {import("app-builder-lib").BeforePackContext} context
+ * @param {import("./package-options.ts").PackageMode} mode
+ */
+export default async function prepareM1Resources(context, mode = "test") {
   const desktop = context.packager.projectDir;
   const execRequire = createRequire(join(desktop, "../../packages/execution/package.json"));
   const policyRequire = createRequire(join(desktop, "../../packages/policy/package.json"));
@@ -50,7 +54,7 @@ export default async function prepareM1Resources(context) {
       { cause },
     );
   }
-  if (context.electronPlatformName === "darwin") await prepareCuaDaemon(desktop, arch);
+  if (context.electronPlatformName === "darwin") await prepareCuaDaemon(desktop, arch, mode);
   const wasm = policyRequire.resolve("web-tree-sitter/web-tree-sitter.wasm");
   const bash = policyRequire.resolve("tree-sitter-bash/tree-sitter-bash.wasm");
   for (const [source, target] of [
@@ -79,6 +83,12 @@ export default async function prepareM1Resources(context) {
     "out/native-resources",
     `${context.packager.platform.buildConfigurationKey}-${arch}`,
     "bin",
+  );
+  await prepareVoiceEngine(
+    desktop,
+    context.electronPlatformName,
+    arch,
+    context.packager.platform.buildConfigurationKey,
   );
   // Child Node workloads run on this helper, never on Pi Bot's executable.
   await prepareNodeHelper(desktop, context.electronPlatformName, arch, binDirectory);

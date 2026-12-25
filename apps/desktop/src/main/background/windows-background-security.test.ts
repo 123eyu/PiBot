@@ -33,14 +33,17 @@ describe("windowsBackgroundSecurityScript owner check", () => {
   it("rejects a listener row owned by another process", () => {
     const script = ownerScript();
     expect(script).toContain(
-      "$foreign = @($listener | Where-Object { $p = [int]$_['OwningProcess']; $p -ne $processId -and $p -ne 0 -and $p -ne 4 })",
+      "$foreign = @($listener | Where-Object { [int]$_['OwningProcess'] -ne $processId })",
     );
     expect(script).toContain("if ($foreign.Count -gt 0) { throw 'listener_identity_changed' }");
   });
 
   it("tolerates rows owned by the System Idle/System process", () => {
-    // A TIME_WAIT leftover from a dead predecessor is reported under PID 0 or 4.
-    expect(ownerScript()).toContain("$p -ne 0 -and $p -ne 4");
+    // A TIME_WAIT leftover from a dead predecessor is reported under PID 0 or 4; such rows are
+    // dropped before counting, so they alone read as listener_missing, not an identity change.
+    expect(ownerScript()).toContain(
+      ".Get() | Where-Object { $p = [int]$_['OwningProcess']; $p -ne 0 -and $p -ne 4 })",
+    );
   });
 
   it("still reports a missing listener when the query returns no rows", () => {

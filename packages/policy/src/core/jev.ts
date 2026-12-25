@@ -42,6 +42,7 @@ const LEVEL_1_REASONS = new Set([
   "review_note_readonly",
   "own_memory_read",
   "network_state_read",
+  "device_levels",
   "plugin_install",
   "scoped_tool_metadata",
   "bot_routines_readonly",

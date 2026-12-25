@@ -9,6 +9,7 @@ import {
 } from "../store/index.ts";
 import { splitText } from "./adapters/markdown.ts";
 import type { ChannelConnection, InboundMessage, OutboundMessage } from "./adapters/types.ts";
+import { bareNumber, type CardCodes } from "./card-codes.ts";
 import type { ChannelChatPort, ChannelKernelPort, ChannelLog, ChannelRepos } from "./context.ts";
 import type { ReplyDelivery } from "./delivery.ts";
 import type { ChannelDirectory } from "./directory.ts";
@@ -64,6 +65,8 @@ export class InboundHandler {
       person: ChannelPersonRecord,
       m: InboundMessage,
     ) => Promise<boolean>,
+    /** Platforms without buttons only: undefined where buttons answer cards. */
+    private readonly codes: (accountId: string) => CardCodes | undefined,
     private readonly connection: (accountId: string) => ChannelConnection | undefined,
     private readonly changed: () => void,
     private readonly log: ChannelLog,
@@ -230,7 +233,19 @@ export class InboundHandler {
 
     // Numbered approval/picker answers must work even when the Bot directory is unavailable.
     const numbered = /^\s*\d+\s*$/.test(m.text);
-    if (numbered) {
+    const codes = this.codes(account.id);
+    if (codes) {
+      // "30" may be the answer in own words to "How many rows?", unless it could be meant for an
+      // approval or a picker. An option's number is never taken here: that needs the code.
+      if (
+        bareNumber(m.text) !== undefined &&
+        !codes.live("approval", account.id, m.chatId) &&
+        !codes.live("picker", account.id, m.chatId) &&
+        (await this.tryCardReply(account, person, m))
+      )
+        return;
+      if (await codes.tryReply(account, person, m)) return;
+    } else if (numbered) {
       if (await this.tryCardReply(account, person, m)) return;
       if (await this.picker.tryNumberedReply(account.id, m)) return;
     }
@@ -519,7 +534,8 @@ export class InboundHandler {
       return;
     if (!this.allowed(latest, target, pi))
       return this.reply(account, m, t["channels.im.notAllowed"].replace("{name}", name));
-    this.reply(account, m, switchCard(name, commands, language));
+    const withButtons = this.connection(account.id)?.capabilities.buttons !== false;
+    this.reply(account, m, switchCard(name, commands, language, withButtons));
     const connection = this.connection(account.id);
     if (connection)
       await this.menus.sync({

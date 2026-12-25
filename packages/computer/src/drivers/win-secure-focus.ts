@@ -308,6 +308,84 @@ while ($true) {
       [Console]::Out.WriteLine("sel $done $stole")
       [Console]::Out.Flush()
       continue
+    } elseif ($parts[0] -eq 'reveal') {
+      # Scrolls the control at that rect into view. Same rect conversion as above, and only a
+      # control whose rect coincides with it: scrolling to a neighbour would help nobody.
+      $top = [IntPtr][int64]$parts[1]
+      $bLeft = [double]$parts[2]; $bTop = [double]$parts[3]
+      $bRight = [double]$parts[4]; $bBottom = [double]$parts[5]
+      $scale = DpiScaleOf $top
+      $done = 0; $best = 990; $hit = $null
+      $root = [System.Windows.Automation.AutomationElement]::FromHandle($top)
+      if ($root) {
+        $pc = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsScrollItemPatternAvailableProperty, $true)
+        foreach ($c in $root.FindAll([System.Windows.Automation.TreeScope]::Subtree, $pc)) {
+          $b = $c.Current.BoundingRectangle
+          if ($b.IsEmpty) { continue }
+          foreach ($k in @($scale, 1.0, (1.0 / $scale))) {
+            $s = EdgeScore @(($bLeft * $k), ($bTop * $k), ($bRight * $k), ($bBottom * $k)) @($b.Left, $b.Top, $b.Right, $b.Bottom)
+            if ($s -gt $best) { $best = $s; $hit = $c }
+          }
+        }
+      }
+      if ($hit) {
+        try { $hit.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView(); $done = 1 } catch { $done = 0 }
+      }
+      [Console]::Out.WriteLine("sel $done 0")
+      [Console]::Out.Flush()
+      continue
+    } elseif ($parts[0] -eq 'field') {
+      # What the text field at that rect holds, read from the control itself ("" when it is
+      # empty), and with two more parts a write: only if it still holds the first one, so that
+      # nothing the person typed a moment ago is written over. Texts travel as base64 (UTF-8).
+      $top = [IntPtr][int64]$parts[1]
+      $bLeft = [double]$parts[2]; $bTop = [double]$parts[3]
+      $bRight = [double]$parts[4]; $bBottom = [double]$parts[5]
+      $scale = DpiScaleOf $top
+      $best = 990; $hit = $null; $same = 0
+      $root = [System.Windows.Automation.AutomationElement]::FromHandle($top)
+      if ($root) {
+        $types = @([System.Windows.Automation.ControlType]::Edit, [System.Windows.Automation.ControlType]::Document, [System.Windows.Automation.ControlType]::ComboBox) | ForEach-Object { New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, $_) }
+        $pc = New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.OrCondition([System.Windows.Automation.Condition[]]$types)), (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::IsValuePatternAvailableProperty, $true)))
+        foreach ($c in $root.FindAll([System.Windows.Automation.TreeScope]::Subtree, $pc)) {
+          $b = $c.Current.BoundingRectangle
+          if ($b.IsEmpty) { continue }
+          $score = 0
+          foreach ($k in @($scale, 1.0, (1.0 / $scale))) {
+            $s = EdgeScore @(($bLeft * $k), ($bTop * $k), ($bRight * $k), ($bBottom * $k)) @($b.Left, $b.Top, $b.Right, $b.Bottom)
+            if ($s -gt $score) { $score = $s }
+          }
+          if ($score -gt $best) { $best = $score; $hit = $c; $same = 1 } elseif ($score -gt 990 -and $score -eq $best) { $same++ }
+        }
+      }
+      $answer = 'none'
+      if ($hit -and $same -eq 1) {
+        if ($hit.Current.IsPassword) { $answer = 'val 3 =' } else {
+          $utf8 = [System.Text.Encoding]::UTF8
+          $pattern = $hit.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+          $now = [string]$pattern.Current.Value
+          $status = 0
+          if ($parts.Length -gt 7) {
+            $was = $utf8.GetString([Convert]::FromBase64String($parts[6].TrimStart('.')))
+            $text = $utf8.GetString([Convert]::FromBase64String($parts[7].TrimStart('.')))
+            if ($pattern.Current.IsReadOnly -or -not $hit.Current.IsEnabled) { $status = 4 }
+            elseif (($now -replace '\\r\\n?', [string][char]10).Trim() -cne ($was -replace '\\r\\n?', [string][char]10).Trim()) { $status = 2 }
+            else {
+              $status = 1
+              $pattern.SetValue($text)
+              for ($i = 0; $i -lt 10; $i++) {
+                $now = [string]$pattern.Current.Value
+                if ($now.Trim() -ceq $text.Trim()) { break }
+                Start-Sleep -Milliseconds 15
+              }
+            }
+          }
+          $answer = "val $status =" + [Convert]::ToBase64String($utf8.GetBytes($now))
+        }
+      }
+      [Console]::Out.WriteLine($answer)
+      [Console]::Out.Flush()
+      continue
     } elseif ($parts[0] -eq 'element') {
       # A covered window cannot be asked about the point under the element: that point belongs
       # to whatever covers it. Look the element up by the rect the tree reported instead, and
@@ -439,6 +517,12 @@ interface FocusAnswer {
   win32: Source;
 }
 
+/** What {@link ComputerDriver.textField} found; `value` is the field's text now. */
+export interface FieldAnswer {
+  status: "read" | "written" | "changed" | "secure" | "read_only";
+  value: string;
+}
+
 /**
  * One answer line. The password verdict is two sources about one control; the selection query
  * answers a different question, so the two are told apart instead of sharing a shape.
@@ -450,7 +534,8 @@ type ProbeAnswer =
       selection: "unsupported" | "confirmed" | "unverified";
       /** The selection itself moved the foreground window. */
       foregroundChanged: boolean;
-    };
+    }
+  | { kind: "field"; field: FieldAnswer };
 
 /** One query line the resident helper understands ("point x y", "focus windowId", "element …", "select …"). */
 type ProbeQuery = (line: string, signal?: AbortSignal) => Promise<ProbeAnswer | undefined>;
@@ -515,6 +600,17 @@ function createResidentProbe(): { probe: ProbeQuery; stop(): void } {
         selection:
           selected[1] === "2" ? "unverified" : selected[1] === "1" ? "confirmed" : "unsupported",
         foregroundChanged: selected[2] === "1",
+      });
+    const field = /^val ([01234]) =([A-Za-z0-9+/=]*)$/.exec(text);
+    if (field)
+      return settle({
+        kind: "field",
+        field: {
+          status: (["read", "written", "changed", "secure", "read_only"] as const)[
+            Number(field[1])
+          ] as FieldAnswer["status"],
+          value: Buffer.from(field[2] ?? "", "base64").toString("utf8"),
+        },
       });
     const match =
       /^ok (\d{1,10}) ([01]) ([01]) (\d{1,20}) (\d{1,10}) ([01]) ([01]) (\d{1,20})$/.exec(text);
@@ -775,6 +871,39 @@ export function createWindowsSecureFocus(probe = createResidentProbe()) {
       if (found.selection === "unverified") return "selected_unverified";
       if (found.selection === "unsupported") return "unsupported";
       return found.foregroundChanged ? "selected_foreground" : "selected";
+    },
+    /** Scrolls the element at that rect into view; the pointer and the foreground stay put. */
+    async revealElement(window: WindowInfo, frame: Rect, signal?: AbortSignal): Promise<boolean> {
+      if (!handleable(window.id) || frame.width <= 0 || frame.height <= 0) return false;
+      const edges = [frame.x, frame.y, frame.x + frame.width, frame.y + frame.height];
+      const found = await probe.probe(
+        `reveal ${window.id} ${edges.map(Math.round).join(" ")}`,
+        signal,
+      );
+      return found?.kind === "select" && found.selection === "confirmed";
+    },
+    /**
+     * The text field at that rect, straight from the control: what it holds ("" when empty,
+     * which a tree read leaves out), and with `write` the new text, put in only while the field
+     * still holds `write.was`. Reading and writing in one step leaves the person no moment to
+     * type in between. Undefined when no single field there can be read.
+     */
+    async textField(
+      window: WindowInfo,
+      frame: Rect,
+      write?: { was: string; value: string },
+      signal?: AbortSignal,
+    ): Promise<FieldAnswer | undefined> {
+      if (!handleable(window.id) || frame.width <= 0 || frame.height <= 0) return undefined;
+      const edges = [frame.x, frame.y, frame.x + frame.width, frame.y + frame.height];
+      const coded = write
+        ? ` .${Buffer.from(write.was).toString("base64")} .${Buffer.from(write.value).toString("base64")}`
+        : "";
+      const found = await probe.probe(
+        `field ${window.id} ${edges.map(Math.round).join(" ")}${coded}`,
+        signal,
+      );
+      return found?.kind === "field" ? found.field : undefined;
     },
     release: () => probe.stop(),
   };

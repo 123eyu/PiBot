@@ -39,6 +39,10 @@ export interface DesktopBrainHost extends BrainHost {
     signal?: AbortSignal,
   ): Promise<HostResults["host.notify"]>;
   revealPath(params: HostParams["host.revealPath"], signal?: AbortSignal): Promise<void>;
+  levels(
+    params: HostParams["host.levels"],
+    signal?: AbortSignal,
+  ): Promise<HostResults["host.levels"]>;
   trashPath(
     params: HostParams["host.trashPath"],
     signal?: AbortSignal,
@@ -48,6 +52,14 @@ export interface DesktopBrainHost extends BrainHost {
 
 // Above the host's own per-step bounds (Cua 15 s, browser wait 25 s, page loads) plus queueing.
 const HOST_ACTION_TIMEOUT_MS = 60_000;
+/** Calls into one app, which the host runs one at a time and may still hold when we give up. */
+const APP_CALLS: ReadonlySet<string> = new Set([
+  "host.computer.bringToFront",
+  "host.computer.uiTree",
+  "host.computer.uiAction",
+  "host.computer.pointer",
+  "host.computer.keys",
+]);
 // Bounded (5 s in all) so one credential read cannot stall a run through a whole login grace;
 // the callers' own retries (remote setup backoff, the next request) cover the rest of it.
 const SESSION_PENDING_WAITS_MS = [500, 1000, 1500, 2000];
@@ -144,6 +156,8 @@ export function createBrainHost(
       read: (params) => peer.call("host.readConnectorImport", params, { timeoutMs: 125 * 60_000 }),
       materialize: (params) =>
         peer.call("host.materializeConnectorImport", params, { timeoutMs: 125 * 60_000 }),
+      replaceMaterialize: (params) =>
+        peer.call("host.replaceConnectorImport", params, { timeoutMs: 125 * 60_000 }),
       release: (params) => peer.call("host.releaseConnectorImport", params),
       remove: (params) => peer.call("host.removeConnectorImport", params),
     },
@@ -185,8 +199,11 @@ export function createBrainHost(
     updateProxy: async (url) => {
       await peer.call("host.updates.proxy", { url });
     },
-    openExternal: async (url, signal) => {
-      await cancellable(() => peer.call("host.openExternal", { url }), signal);
+    openExternal: async (url, signal, browser) => {
+      await cancellable(
+        () => peer.call("host.openExternal", { url, ...(browser ? { browser } : {}) }),
+        signal,
+      );
     },
     pickFolder: (signal, options) =>
       cancellable(
@@ -246,6 +263,8 @@ export function createBrainHost(
     revealPath: async (params, signal) => {
       await cancellable(() => peer.call("host.revealPath", params), signal);
     },
+    levels: (params, signal) =>
+      cancellable(() => peer.call("host.levels", params, { timeoutMs: 25_000 }), signal),
     trashPath: (params, signal) =>
       cancellable(() => peer.call("host.trashPath", params, { timeoutMs: 25_000 }), signal),
     attachments: {
@@ -291,7 +310,22 @@ export function createBrainHost(
     },
     computer: {
       call: (method, params, signal) =>
-        peer.call(method, params, { signal, timeoutMs: HOST_ACTION_TIMEOUT_MS }),
+        peer.call(
+          method,
+          // This channel carries no cancel: without the time, a step we reported as failed could
+          // still go out later, on top of what was done instead.
+          APP_CALLS.has(method)
+            ? ({
+                ...params,
+                // A step with a shorter limit has set its own end.
+                until: Math.min(
+                  (params as { until?: number }).until ?? Number.POSITIVE_INFINITY,
+                  Date.now() + HOST_ACTION_TIMEOUT_MS,
+                ),
+              } as typeof params)
+            : params,
+          { signal, timeoutMs: HOST_ACTION_TIMEOUT_MS },
+        ),
     },
     browser: {
       call: (method, params, signal) =>

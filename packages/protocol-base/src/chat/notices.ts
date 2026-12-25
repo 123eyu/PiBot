@@ -35,6 +35,17 @@ export const ComputerHandoffMessageSchema = z.enum([
   "window_covered",
   "window_other",
   "retry_limit",
+  // The Bot asked for it: a login, phone confirmation, code or prompt only the person can do.
+  "user_step",
+]);
+/** What a `user_step` card asks the person to do; it picks the card's fixed "what to do" line. */
+export const ComputerUserStepNeedSchema = z.enum([
+  "phone",
+  "login",
+  "code",
+  "captcha",
+  "permission",
+  "other",
 ]);
 export const ComputerHandoffStatusSchema = z.enum([
   "pending",
@@ -60,6 +71,26 @@ export const ComputerHandoffNoticeSchema = z.strictObject({
   /** The host's machine hint (never screen text); kept for the record, not shown as is. */
   detail: z.string().max(500).optional(),
   message: ComputerHandoffMessageSchema,
+  /**
+   * `user_step` only: what the person has to do, and the Bot's own short words for why and what
+   * it does after (capped, redacted, never a field value). `avoid` is the blocking dialog's
+   * bounds in global points, so the island can stay off it.
+   */
+  ask: z
+    .strictObject({
+      need: ComputerUserStepNeedSchema,
+      reason: z.string().min(1).max(80).optional(),
+      next: z.string().min(1).max(80).optional(),
+      avoid: z
+        .strictObject({
+          x: z.number().finite(),
+          y: z.number().finite(),
+          width: z.number().finite().positive(),
+          height: z.number().finite().positive(),
+        })
+        .optional(),
+    })
+    .optional(),
   platform: z.enum(["darwin", "win32", "linux"]),
   status: ComputerHandoffStatusSchema,
   /** When an unanswered card counts as "not handled" (10 min in chat, the routine's wait). */
@@ -324,4 +355,5 @@ export const ChatNoticeEvents = {
 export type ChatNotice = z.infer<typeof ChatNoticeSchema>;
 export type ComputerHandoffNotice = z.infer<typeof ComputerHandoffNoticeSchema>;
 export type ComputerHandoffMessage = z.infer<typeof ComputerHandoffMessageSchema>;
+export type ComputerUserStepNeed = z.infer<typeof ComputerUserStepNeedSchema>;
 export type ComputerHandoffStatus = z.infer<typeof ComputerHandoffStatusSchema>;

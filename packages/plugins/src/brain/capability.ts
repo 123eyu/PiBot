@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { createConnectorConnectionFactory } from "@pibot/agent";
 import {
   abortable,
@@ -5,21 +6,25 @@ import {
   type BrainCapability,
   type ConnectorsPort,
   type PluginSkillsHost,
+  resolvePersonaLanguage,
   type SkillsPort,
 } from "@pibot/brain/kit";
 import type { Plugin } from "@pibot/plugin-sdk";
 import {
   CONNECTION_HEALTH_PORT,
+  CONNECTOR_CATALOG_RELEASE_KEYS,
+  CONNECTOR_CATALOG_TEST_KEYS,
   type ConnectionHealthPort,
   type Connector,
   ConnectorManifestSchema,
+  connectorAuditEvents,
   type FailedConnection,
   DiscoverySourceIdSchema as OriginToolSchema,
   RpcError,
   RpcErrorCodes,
 } from "@pibot/plugins-contract/full";
 import { dangerousReasons } from "@pibot/policy";
-import { BotsRepo, DiagnosticsRepo, transaction } from "@pibot/storage";
+import { BotsRepo, DiagnosticsRepo, SettingsRepo, transaction } from "@pibot/storage";
 import { restoreFirstUseConfirmation } from "../store/connection-confirmation-restore.ts";
 import { migrateConnectionAccess } from "../store/connection-migration.ts";
 import {
@@ -36,6 +41,9 @@ import {
   skillCopyTargets,
   syncKnowledgeAccess,
 } from "../store/index.ts";
+import { ConnectorCatalogService } from "./catalog/connector-catalog.ts";
+import { startDailyCheck } from "./catalog/daily-check.ts";
+import { withdrawnNotice } from "./catalog/withdrawn-notice.ts";
 import { defaultBuiltinPluginDir, loadBuiltinPlugins } from "./declarative-loader.ts";
 import { DiscoveryService } from "./discovery/service.ts";
 import { ImportedSkillCopies } from "./imported-skill-copies.ts";
@@ -68,7 +76,16 @@ import { registerPluginInstall } from "./service/plugin-install.ts";
  * and unattended pre-authorization all ask the port, never the repositories.
  */
 export function pluginsCapability(
-  options: { plugins?: readonly Plugin[]; builtinDir?: string; includeLocalGmail?: boolean } = {},
+  options: {
+    plugins?: readonly Plugin[];
+    builtinDir?: string;
+    includeLocalGmail?: boolean;
+    /**
+     * Development builds only: trust the staging key and optionally read another library host.
+     * A release build passes nothing and trusts only the compiled-in release keys.
+     */
+    connectorCatalog?: { trustTestKeys?: boolean; baseUrl?: string };
+  } = {},
 ): BrainCapability {
   return {
     id: "plugins",
@@ -163,7 +180,10 @@ export function pluginsCapability(
         }
       };
       const knowledge = new KnowledgeRepo(db);
+      // Created after the service it installs through; the service asks it for library rules.
+      let library: ConnectorCatalogService | undefined;
       const service = new ConnectorService({
+        catalogPolicy: (installationId) => library?.policy(installationId),
         commitInteractiveOAuth: (id, commit) =>
           transaction(db, () => {
             commit();
@@ -259,6 +279,68 @@ export function pluginsCapability(
         actorBotId: mainBot.id,
       });
       registerPluginInstall(ctx, service);
+      library = new ConnectorCatalogService({
+        dataDir: ctx.dataDir,
+        appVersion: ctx.version.split(":")[0] ?? ctx.version,
+        platform: local.deps.platform,
+        fetch: ctx.fetch,
+        signal: local.shutdown.signal,
+        publicKeys: [
+          ...CONNECTOR_CATALOG_RELEASE_KEYS,
+          ...(options.connectorCatalog?.trustTestKeys ? CONNECTOR_CATALOG_TEST_KEYS : []),
+        ],
+        ...(options.connectorCatalog?.baseUrl ? { baseUrl: options.connectorCatalog.baseUrl } : {}),
+        install: (path, applicationId, signal, startOff) =>
+          service.installCatalogPackage(path, applicationId, signal, startOff),
+        revoke: (installationId) => service.revokeCatalogInstallation(installationId),
+        tell: async (apps) => {
+          const language = resolvePersonaLanguage(
+            new SettingsRepo(db).get().language,
+            Intl.DateTimeFormat().resolvedOptions().locale,
+          );
+          // Not shown while Pi Bot is in front or on a host without notifications: the sidebar and
+          // the app's own row say it there, so it still counts as told.
+          await ctx.host.notify?.(
+            { title: "Pi Bot", body: withdrawnNotice(apps, language), botId: mainBot.id },
+            local.shutdown.signal,
+          );
+        },
+        exists: (installationId) => plugins.get(installationId) !== undefined,
+        audit: (reasonCode, target) =>
+          audit.append({
+            botId: mainBot.id,
+            kind: "plugin.changed",
+            summary: connectorAuditEvents.library,
+            detail: { actor: "user", reasonCode, ...(target ? { target } : {}) },
+          }),
+      });
+      try {
+        await library.load();
+      } catch {
+        // An unreadable library state must not stop the brain; library packages then keep the
+        // ordinary imported-package policy until the next check.
+        ctx.logger.warn(
+          JSON.stringify({ module: "plugins", event: "connector_library_load_failed" }),
+        );
+      }
+      const catalogService = library;
+      ctx.rpc.handle("connectorCatalog.get", () => catalogService.state());
+      const tellWithdrawn = () =>
+        catalogService.tellWithdrawn().catch(() => {
+          // Tried again at the next check or start; the app's row shows it meanwhile.
+          if (!local.shutdown.signal.aborted)
+            ctx.logger.warn(
+              JSON.stringify({ module: "plugins", event: "connector_withdrawal_notice_failed" }),
+            );
+        });
+      ctx.rpc.handle("connectorCatalog.check", async () => {
+        const state = await catalogService.check();
+        void tellWithdrawn();
+        return state;
+      });
+      ctx.rpc.handle("connectorCatalog.install", (params, context) =>
+        catalogService.install(params, context.signal),
+      );
       const originOf = (installationId: string) => {
         const tool = OriginToolSchema.safeParse(installationOrigin(db, installationId));
         return tool.success ? { originTool: tool.data } : {};
@@ -300,6 +382,7 @@ export function pluginsCapability(
       const port: ConnectorsPort = {
         commandCandidates: (target) => service.commandCandidates(target),
         availability: (...args) => service.availability(...args),
+        named: (...args) => service.named(...args),
         unavailable: (target) => service.unavailable(target),
         get: (id) => connectors.get(id),
         access: (id) => connectors.access(id),
@@ -606,6 +689,21 @@ export function pluginsCapability(
       return {
         start() {
           scheduleOrphanCleanup();
+          // Withdrawals found in the saved catalog while starting, or not yet told last time.
+          void tellWithdrawn();
+          startDailyCheck({
+            file: join(ctx.dataDir, "connector-catalog", "next-check.json"),
+            signal: local.shutdown.signal,
+            wanted: () => catalogService.hasInstalled(),
+            check: async () => {
+              await catalogService.checkQuietly();
+              await tellWithdrawn();
+            },
+            failed: () =>
+              ctx.logger.warn(
+                JSON.stringify({ module: "plugins", event: "connector_library_check_failed" }),
+              ),
+          });
           migrationWork = new Promise<void>((resolve) => setTimeout(resolve, 0))
             .then(() => skillCopies.migrate())
             .catch(() => {

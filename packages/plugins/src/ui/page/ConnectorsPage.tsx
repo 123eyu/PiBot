@@ -3,9 +3,11 @@ import type {
   BringOverResult,
   BuiltinApp,
   Connector,
+  ConnectorCatalogEntry,
   PluginInstallation,
   PluginSummary,
 } from "@pibot/plugins-contract/full";
+import { connectionsZh } from "@pibot/plugins-contract/i18n";
 import {
   hostPlatform,
   type Peer,
@@ -27,6 +29,8 @@ import { ConnectorFeedback } from "./ConnectorFeedback.tsx";
 import { ConnectorPanel, ConnectorPanelHost } from "./ConnectorPanel.tsx";
 import { runsOutsideSandbox } from "./connection-state.ts";
 import { type AddChoice, AddMenu } from "./connections/AddMenu.tsx";
+import { AppTile } from "./connections/AppTile.tsx";
+import { appLine, secretFields } from "./connections/app-words.ts";
 import {
   BringBar,
   type BringOverAssignmentTargets,
@@ -39,6 +43,11 @@ import {
 import { ConnectionPanel, needsKey } from "./connections/ConnectionPanel.tsx";
 import styles from "./connections/connections.module.css";
 import { Faces, letterTone, monogram, resolveAccess } from "./connections/Faces.tsx";
+import { FamilySheet } from "./connections/FamilySheet.tsx";
+import { type Family, installedName } from "./connections/families.ts";
+import { InstallSheet } from "./connections/InstallSheet.tsx";
+import { LibraryView } from "./connections/LibraryView.tsx";
+import library from "./connections/library.module.css";
 import { localText } from "./connections/local-text.ts";
 import type { PackagedSkillRow } from "./connections/packaged-skills.ts";
 import {
@@ -50,6 +59,7 @@ import { PackageActions, SkillPackage } from "./connections/SkillPackage.tsx";
 import { SkillsTab } from "./connections/SkillsTab.tsx";
 import { TokensDialog, type TokensSlot } from "./connections/TokensDialog.tsx";
 import { offeredIn, useDiscovery } from "./connections/use-discovery.ts";
+import { useLibrary } from "./connections/use-library.ts";
 import {
   type SkillEditorSlot,
   type SkillExtrasSlot,
@@ -65,6 +75,7 @@ type Tab = "apps" | ListKind | "knowledge";
 // their skills under 技能. Complete imported packages also get an app card below so a user can
 // find and manage a service made by 小匠 without knowing that it is backed by MCP.
 // Knowledge sources are connections too, but they are read-only mounts, hence their own tab.
+// The signed connector library is a view inside Apps: installing from it adds an app there.
 const TABS: readonly Tab[] = ["apps", "mcp", "skills", "knowledge"];
 const TAB_KEY = "pibot.connections.tab";
 
@@ -79,14 +90,22 @@ function rememberedTab(): Tab {
   }
 }
 
+/** The library used to be its own tab; a computer that last had it open lands in the same place. */
+function rememberedLibrary() {
+  try {
+    return localStorage.getItem(TAB_KEY) === "library" ? {} : undefined;
+  } catch {
+    // As in rememberedTab: without storage the default applies.
+    return undefined;
+  }
+}
+
 function Row({
   name,
   description,
   open,
   right,
   status,
-  card,
-  who,
 }: {
   name: string;
   description: ReactNode;
@@ -94,12 +113,7 @@ function Row({
   right: ReactNode;
   /** A status chip shown inline beside the name. */
   status?: ReactNode;
-  /** Apps tab: a card in a grid with a 谁能用 strip at the bottom. */
-  card?: boolean;
-  /** The right side is the faces that can use it, so the strip gets its label. */
-  who?: boolean;
 }) {
-  const { t } = useSettings();
   const content = (
     <>
       <span className={styles.icon} data-tone={letterTone(name)} aria-hidden="true">
@@ -111,48 +125,104 @@ function Row({
       </span>
     </>
   );
-  const opener = open ? (
-    <button type="button" className={styles.rowOpen} onClick={open}>
-      {content}
-    </button>
-  ) : (
-    <span className={styles.rowOpen}>{content}</span>
-  );
-  if (card)
-    return (
-      <div className={styles.appCard}>
-        <div className={styles.cardTop}>
-          {opener}
-          {status}
-        </div>
-        <div className={styles.cardFoot}>
-          {who && <span className={styles.who}>{t("connections.panel.who")}</span>}
-          {right}
-        </div>
-      </div>
-    );
   return (
     <div className={styles.row}>
-      {opener}
+      {open ? (
+        <button type="button" className={styles.rowOpen} onClick={open}>
+          {content}
+        </button>
+      ) : (
+        <span className={styles.rowOpen}>{content}</span>
+      )}
       {status}
       {right}
     </div>
   );
 }
 
-function connectorTone(connector: Connector) {
-  if (connector.status === "error") return "danger" as const;
-  if (connector.status === "needs_auth" || connector.status === "needs_setup")
-    return "warn" as const;
-  if (connector.status === "ready" || connector.status === "idle") return "ok" as const;
-  return "neutral" as const;
+/**
+ * One app: what it is, one sentence on what it does, and on the right either who can use it or
+ * the single thing the person has to do.
+ */
+function AppRow({
+  tile,
+  name,
+  line,
+  attention,
+  badge,
+  who,
+  action,
+  open,
+}: {
+  tile: ReactNode;
+  name: string;
+  line: string;
+  attention?: boolean;
+  badge?: ReactNode;
+  who?: ReactNode;
+  action?: ReactNode;
+  open?(): void;
+}) {
+  const content = (
+    <>
+      {tile}
+      <span className={`${styles.rowText} ${library.line}`} data-attention={attention || undefined}>
+        <b>{name}</b>
+        <div>{line}</div>
+      </span>
+    </>
+  );
+  return (
+    <div className={styles.row}>
+      {open ? (
+        <button type="button" className={styles.rowOpen} onClick={open}>
+          {content}
+          {badge}
+          {who}
+          {!action && <Icon name="chevronRight" size={16} className={library.chevron} />}
+        </button>
+      ) : (
+        <span className={styles.rowOpen}>
+          {content}
+          {badge}
+        </span>
+      )}
+      {action}
+    </div>
+  );
+}
+
+/**
+ * The Apps tab's way into Pi Bot's online library. When this build cannot use the library, the
+ * same row says so instead of leading to an empty view.
+ */
+function LibraryEntry({ usable, open }: { usable: boolean | undefined; open(): void }) {
+  const { t } = useSettings();
+  return (
+    <button
+      type="button"
+      className={library.entry}
+      disabled={!usable}
+      onClick={open}
+      data-library-open=""
+    >
+      <Icon name="search" size={20} />
+      <span>
+        <b>{t("connections.library.open")}</b>
+        <small>
+          {t(usable === false ? "connections.library.untrusted" : "connections.library.entryNote")}
+        </small>
+      </span>
+      {usable !== false && <Icon name="chevronRight" size={16} className={library.chevron} />}
+    </button>
+  );
 }
 
 /**
  * What the Bots can use on this computer — apps, plugins, MCP and skills —
  * with one thing on the right of each row: the faces that can use it when all is well, or the
  * single action that is needed. Other AI tools' items are brought over from the strip or the
- * empty state; there is no online catalog. Keys moved to the footer.
+ * empty state, and Pi Bot's signed apps come from the library opened inside Apps.
  */
 export function ConnectorsPage({
   secrets,
@@ -191,6 +261,16 @@ export function ConnectorsPage({
   const [selectedTab, setTabState] = useState<Tab>(() =>
     skillLink ? "skills" : knowledgeLink ? "knowledge" : rememberedTab(),
   );
+  // Where the library view is open, and what it opens on; Apps shows its own list otherwise.
+  const [libraryView, setLibraryView] = useState<{ query?: string } | undefined>(rememberedLibrary);
+  // The platform whose way to connect is being chosen.
+  const [choosing, setChoosing] = useState<Family>();
+  // The library app being installed, updated or finished, in its own sheet.
+  const [installing, setInstalling] = useState<{
+    entry: ConnectorCatalogEntry;
+    resume?: string;
+    auto?: boolean;
+  }>();
   const tab = skillLink ? "skills" : knowledgeLink ? "knowledge" : selectedTab;
   const setTab = (next: Tab) => {
     cancelSetup();
@@ -199,6 +279,7 @@ export function ConnectorsPage({
     // A details panel belongs to the tab it was opened from (second-Mac test).
     setPanel(undefined);
     setRemovedName(undefined);
+    setLibraryView(undefined);
     try {
       localStorage.setItem(TAB_KEY, next);
     } catch {
@@ -226,6 +307,7 @@ export function ConnectorsPage({
   useRpcEvent("groups.changed", changed);
   useRpcEvent("knowledge.changed", changed);
   const operations = useConnectorOperations(changed);
+  const catalog = useLibrary(snapshot);
   const apps = useConnectorRead(
     useCallback((peer: Peer, signal: AbortSignal) => peer.call("apps.list", {}, { signal }), []),
   );
@@ -359,7 +441,15 @@ export function ConnectorsPage({
   useEffect(() => {
     if (tokensLink) return;
     if (link?.connectorId) setManage(link.connectorId);
-    else if (link && apps.value) setAdding(apps.value.items.find((app) => app.id === link.id));
+    else if (link && apps.value) {
+      const app = apps.value.items.find((item) => item.id === link.id);
+      setAdding(app);
+      // Not one of the apps that ship with Pi Bot: it can only come from the library.
+      if (!app) {
+        setTabState("apps");
+        setLibraryView({ query: link.id.replace(/^pibot[-.]/, "") });
+      }
+    }
   }, [link, tokensLink, apps.value]);
   const appItems = apps.value?.items ?? [];
   const summaries = summariesRead.value?.items ?? [];
@@ -433,8 +523,17 @@ export function ConnectorsPage({
     },
   );
   const summaryById = new Map(summaries.map((summary) => [summary.installationId, summary]));
+  // The person's own apps on this computer (calendar, contacts) are always listed; anything else
+  // that ships with Pi Bot is an offer, listed here only once it has been set up.
+  const connectorOf = (app: BuiltinApp) => connectors.find((row) => row.appId === app.id);
+  const isLocalApp = (app: BuiltinApp) =>
+    app.supported && app.modes.length > 0 && app.modes.every((mode) => mode.auth === "system");
+  const shownApps = appItems.filter((app) => isLocalApp(app) || connectorOf(app));
+  const offeredApps = appItems.filter((app) => app.supported && !shownApps.includes(app));
+  const catalogOf = (installationId: string) =>
+    catalog.state?.entries.find((entry) => entry.installationId === installationId);
   const counts: Record<Tab, number | undefined> = {
-    apps: apps.value ? appItems.length + pluginAppItems.length : undefined,
+    apps: apps.value ? shownApps.length + pluginAppItems.length : undefined,
     plugins: undefined,
     mcp: summariesRead.value ? mcpItems.length : undefined,
     // The tab counts what the list shows: the catalog plus the packaged skills nobody has yet.
@@ -589,134 +688,185 @@ export function ConnectorsPage({
       <Faces bots={resolved.bots} groups={resolved.groups} />
     ) : undefined;
   };
-  const unsupportedText = (reason: string | null) => {
-    const key =
-      reason === "eds_driver_unavailable" ||
-      reason === "douyin_linux_pending" ||
-      reason === "douyin_device_sdk_unsupported" ||
-      reason === "douyin_platform_unsupported"
-        ? (`connectors.unsupportedReason.${reason}` as const)
-        : ("connectors.appUnsupported" as const);
-    return t(key);
+  // Who can use an app: faces as on the other tabs, and said in words when that is everyone.
+  const whoCanUse = (installationId: string) => {
+    const value = access(installationId);
+    if (!value) return undefined;
+    const { bots: named, groups: named2 } = resolveAccess(value, bots, groups);
+    return (
+      <span className={library.who}>
+        {value.mode === "selected" ? (
+          named.length + named2.length > 0 ? (
+            <Faces bots={named} groups={named2} />
+          ) : (
+            <small>{t("connections.apps.nobody")}</small>
+          )
+        ) : (
+          <small>{t("connections.apps.everyone")}</small>
+        )}
+      </span>
+    );
   };
-  const appRow = (app: BuiltinApp) => {
-    const connector = connectors.find((row) => row.appId === app.id);
-    const connected = !!connector && (connector.enabled || connector.status === "stopping");
+  type AppGroup = "attention" | "using" | "off" | "local";
+  const live = (rows: readonly Connector[]) =>
+    rows.some((row) => row.enabled || row.status === "stopping");
+  /** What a connection needs from the person before a Bot can use it again. */
+  const problem = (row: Connector) =>
+    row.status === "needs_auth" || row.signInStatus === "reauth_required"
+      ? { line: t("connections.apps.line.signIn"), action: t("connections.apps.action.signIn") }
+      : row.status === "needs_setup"
+        ? { line: t("connections.apps.line.setup"), action: t("connections.apps.action.setup") }
+        : row.status === "error"
+          ? { line: t("connections.apps.line.error"), action: t("connections.action.check") }
+          : undefined;
+  const fix = (label: string, onClick: () => void) => (
+    <Button className={styles.addButton} disabled={!peer} onClick={onClick}>
+      {label}
+    </Button>
+  );
+  const outsideBadge = <Chip tone="warn">{t("connectors.outsideSandbox.badge")}</Chip>;
+  const appRow = (app: BuiltinApp): { group: AppGroup; row: ReactNode } => {
+    const connector = connectorOf(app);
+    const on = !!connector && live([connector]);
+    const wrong = on && connector ? problem(connector) : undefined;
+    const known = `connections.apps.line.${app.id}`;
+    const own = Object.hasOwn(connectionsZh, known)
+      ? t(known as keyof typeof connectionsZh)
+      : builtinAppDescription(app, language, t);
+    const open = on ? () => setManage(connector.id) : () => setAdding(app);
     const outside =
       app.outsideSandbox === "always" ||
       (!!connector && runsOutsideSandbox(connector, hostPlatform()));
-    const signInStatus = connected && connector ? connector.signInStatus : undefined;
-    const right = !app.supported ? (
-      <span className={styles.note}>{unsupportedText(app.unsupportedReason)}</span>
-    ) : connected && connector && needsKey(connector) ? (
-      <Button variant="secondary" onClick={() => setManage(connector.id)}>
-        {t(connector.signInStatus ? "connectors.signIn.action.start" : "connections.action.check")}
-      </Button>
-    ) : connected && connector ? (
-      (faces(connector.pluginInstallationId) ?? (
-        <Button variant="secondary" onClick={() => setManage(connector.id)}>
-          {t("connections.action.give")}
-        </Button>
-      ))
-    ) : (
-      <Button variant="secondary" disabled={!peer} onClick={() => setAdding(app)}>
-        {t("connections.action.connect")}
-      </Button>
-    );
-    const shownFaces =
-      connected && connector && !needsKey(connector)
-        ? faces(connector.pluginInstallationId)
-        : undefined;
-    const statusChip = signInStatus ? (
-      <Chip
-        tone={
-          signInStatus === "signed_in"
-            ? "ok"
-            : signInStatus === "reauth_required"
-              ? "warn"
-              : "neutral"
-        }
-      >
-        {t(`connectors.signIn.status.${signInStatus}`)}
-      </Chip>
-    ) : connected && connector ? (
-      <Chip tone={connectorTone(connector)}>{t(`connectors.status.${connector.status}`)}</Chip>
-    ) : undefined;
-    const badges =
-      outside || statusChip ? (
-        <span className={styles.cardBadges}>
-          {outside && <Chip tone="warn">{t("connectors.outsideSandbox.badge")}</Chip>}
-          {statusChip}
-        </span>
-      ) : undefined;
-    return (
-      <Row
-        key={app.id}
-        card
-        who={!!shownFaces}
-        status={badges}
-        name={builtinAppName(app, language, t)}
-        description={builtinAppDescription(app, language, t)}
-        open={
-          connected && connector
-            ? () => setManage(connector.id)
-            : app.supported
-              ? () => setAdding(app)
-              : undefined
-        }
-        right={right}
-      />
-    );
+    return {
+      group: wrong ? "attention" : on ? "using" : isLocalApp(app) ? "local" : "off",
+      row: (
+        <AppRow
+          key={app.id}
+          tile={<AppTile builtin={app.id} category={app.category} />}
+          name={builtinAppName(app, language, t)}
+          line={
+            wrong?.line ??
+            (on || !isLocalApp(app)
+              ? own
+              : [own, t("connections.apps.line.local")].join(language === "zh" ? "。" : " "))
+          }
+          attention={!!wrong}
+          badge={outside ? outsideBadge : undefined}
+          who={on && !wrong && connector ? whoCanUse(connector.pluginInstallationId) : undefined}
+          action={
+            wrong ? (
+              fix(wrong.action, open)
+            ) : on ? undefined : (
+              <Button variant="secondary" disabled={!peer} onClick={open}>
+                {t("connections.action.give")}
+              </Button>
+            )
+          }
+          open={open}
+        />
+      ),
+    };
   };
-  const pluginAppRow = (summary: PluginSummary) => {
+  const pluginAppRow = (summary: PluginSummary): { group: AppGroup; row: ReactNode } => {
     const rows = connectorsOf(summary.installationId);
-    const missing = rows.find(needsKey);
-    const failed = rows.find((connector) => connector.status === "error");
-    const outside = rows.some((connector) => runsOutsideSandbox(connector, hostPlatform()));
+    const entry = catalogOf(summary.installationId);
+    const details = () => openInstallation(summary.installationId);
+    const blocked = rows.find(problem);
+    const wrong = blocked && problem(blocked);
+    const update = entry?.state === "update" ? entry : undefined;
+    const widens =
+      !!update && Object.values(update.changes ?? {}).some((added) => added.length > 0);
     const supported =
       summary.applicationPlatforms.length === 0 ||
       summary.applicationPlatforms.includes(hostPlatform() as "darwin" | "win32" | "linux");
-    const right = missing ? (
-      <Button variant="secondary" onClick={() => setManage(missing.id)}>
-        {t("connections.action.addKey")}
-      </Button>
-    ) : failed ? (
-      <Button variant="secondary" onClick={() => setManage(failed.id)}>
-        {t("connections.action.check")}
-      </Button>
-    ) : !supported ? (
-      <span className={styles.note}>{t("connectors.appUnsupported")}</span>
-    ) : (
-      (faces(summary.installationId) ?? (
-        <Button variant="secondary" onClick={() => openInstallation(summary.installationId)}>
-          {t("connections.action.give")}
-        </Button>
-      ))
-    );
-    const active = rows.find((connector) => connector.enabled || connector.status === "stopping");
-    return (
-      <Row
-        key={`plugin-app:${summary.installationId}`}
-        card
-        who={!!faces(summary.installationId)}
-        status={
-          outside ? (
-            <Chip tone="warn">{t("connectors.outsideSandbox.badge")}</Chip>
-          ) : active ? (
-            <Chip tone={connectorTone(active)}>{t(`connectors.status.${active.status}`)}</Chip>
-          ) : undefined
-        }
-        name={localText(pickLocalized(summary.name, language), language)}
-        description={[
-          t("connections.fromPackage"),
-          localText(pickLocalized(summary.description, language), language),
-        ]
-          .filter(Boolean)
-          .join(" · ")}
-        open={() => openInstallation(summary.installationId)}
-        right={right}
-      />
-    );
+    const [secret, ...more] = entry ? secretFields(entry) : [];
+    const attention =
+      entry?.state === "revoked"
+        ? {
+            line: entry.revokedReason
+              ? t("connections.library.revokedReason", {
+                  reason: pickLocalized(entry.revokedReason, language),
+                })
+              : t("connections.library.state.revoked"),
+            action: entry.fix
+              ? fix(t("connections.library.action.fix", { version: entry.version }), () =>
+                  setInstalling({ entry, auto: !entry.fix?.needsConsent }),
+                )
+              : fix(t("connections.library.action.open"), details),
+          }
+        : wrong && blocked
+          ? blocked.status !== "error" && entry && secret
+            ? {
+                // A key that never came, or one the service refused: both are fixed at its step.
+                line: t(
+                  blocked.status === "needs_setup"
+                    ? "connections.apps.line.key"
+                    : "connections.apps.line.keyRefused",
+                  {
+                    key: more.length
+                      ? t("connections.library.key.generic")
+                      : pickLocalized(secret.title, language),
+                  },
+                ),
+                action: fix(
+                  t(
+                    blocked.status === "needs_setup"
+                      ? "connections.apps.action.setup"
+                      : "connections.apps.action.rekey",
+                  ),
+                  () => setInstalling({ entry, resume: summary.installationId }),
+                ),
+              }
+            : { line: wrong.line, action: fix(wrong.action, () => setManage(blocked.id)) }
+          : update && widens
+            ? {
+                line: t("connections.apps.line.update"),
+                action: fix(t("connections.apps.action.update"), () =>
+                  setInstalling({ entry: update }),
+                ),
+              }
+            : undefined;
+    const on = live(rows);
+    return {
+      group: attention ? "attention" : on ? "using" : "off",
+      row: (
+        <AppRow
+          key={`plugin-app:${summary.installationId}`}
+          tile={<AppTile entry={entry} />}
+          name={
+            entry
+              ? installedName(entry, catalog.state?.entries ?? [], (value) =>
+                  pickLocalized(value, language),
+                )
+              : localText(pickLocalized(summary.name, language), language)
+          }
+          line={
+            attention?.line ??
+            (!supported
+              ? t("connectors.appUnsupported")
+              : entry
+                ? appLine(entry, language, t)
+                : localText(pickLocalized(summary.description, language), language))
+          }
+          attention={!!attention}
+          badge={
+            rows.some((connector) => runsOutsideSandbox(connector, hostPlatform()))
+              ? outsideBadge
+              : undefined
+          }
+          who={on && !attention ? whoCanUse(summary.installationId) : undefined}
+          action={
+            attention?.action ??
+            (update ? (
+              <Button variant="secondary" onClick={() => setInstalling({ entry: update })}>
+                {t("connections.library.action.update")}
+              </Button>
+            ) : undefined)
+          }
+          open={details}
+        />
+      ),
+    };
   };
   const installationRow = (summary: PluginSummary) => {
     const rows = connectorsOf(summary.installationId);
@@ -778,6 +928,17 @@ export function ConnectorsPage({
       </>
     );
   };
+  const installEntry = (entry: ConnectorCatalogEntry) =>
+    setInstalling({
+      entry,
+      ...(entry.fix
+        ? { auto: !entry.fix.needsConsent }
+        : entry.installationId && entry.state !== "update"
+          ? { resume: entry.installationId }
+          : {}),
+    });
+  // A build that cannot use the library never lands on an empty view of it.
+  const showLibrary = tab === "apps" && !!libraryView && catalog.usable !== false;
   // Each tab reports only the reads it needs, so one broken list cannot hide the rest.
   const tabReads =
     tab === "apps"
@@ -826,15 +987,17 @@ export function ConnectorsPage({
           </PageHeading>
           <p>{t("connections.subtitle")}</p>
         </div>
-        {/* Tokens sit beside 添加 and open as a dialog (maintainers 2026-10-31). */}
         <div className={styles.headerActions}>
-          <Button variant="secondary" onClick={() => openTokens()}>
-            <Icon name="key" size={14} />
-            {t("connections.tokens.title")}
-          </Button>
           <AddMenu
             choose={choose}
+            openTokens={() => openTokens()}
             disabled={!peer}
+            offered={offeredApps.map((app) => ({
+              id: app.id,
+              name: builtinAppName(app, language, t),
+              description: builtinAppDescription(app, language, t),
+            }))}
+            connect={(id) => setAdding(appItems.find((app) => app.id === id))}
             notionInstalled={
               knowledgeTab &&
               (detected.value?.notion.installed ?? false) &&
@@ -899,36 +1062,37 @@ export function ConnectorsPage({
           )}
           <ConnectorFeedback loading={tabLoading} error={tabError} retry={reloadTab} />
           {tab === "apps" &&
+            !showLibrary &&
             (() => {
-              const isConnectedApp = (app: BuiltinApp) => {
-                const connector = connectors.find((row) => row.appId === app.id);
-                return !!connector && (connector.enabled || connector.status === "stopping");
-              };
-              const isConnectedPluginApp = (summary: PluginSummary) =>
-                connectorsOf(summary.installationId).some(
-                  (connector) => connector.enabled || connector.status === "stopping",
-                );
-              const connectedApps = appItems.filter(isConnectedApp);
-              const availableApps = appItems.filter((app) => !isConnectedApp(app));
-              const connectedPluginApps = pluginAppItems.filter(isConnectedPluginApp);
-              const availablePluginApps = pluginAppItems.filter(
-                (summary) => !isConnectedPluginApp(summary),
-              );
+              const placed = [...pluginAppItems.map(pluginAppRow), ...shownApps.map(appRow)];
+              const order: readonly AppGroup[] = ["attention", "using", "off", "local"];
               const expiredConnectors = connectors.filter(
                 (row) =>
+                  // An app says it on its own row; this line is for connections on other tabs.
+                  !row.appId &&
+                  !pluginAppItems.some(
+                    (summary) => summary.installationId === row.pluginInstallationId,
+                  ) &&
                   row.enabled &&
                   (row.signInStatus === "reauth_required" || row.status === "needs_auth"),
               );
-              const expiredNames = expiredConnectors.map((row) => {
-                const app = row.appId ? appItems.find((item) => item.id === row.appId) : undefined;
-                if (app) return builtinAppName(app, language, t);
-                return row.name;
-              });
+              const expiredNames = expiredConnectors.map((row) => row.name);
               const firstExpired = expiredConnectors[0];
-              const hasConnected = connectedApps.length > 0 || connectedPluginApps.length > 0;
-              const hasAvailable = availableApps.length > 0 || availablePluginApps.length > 0;
               return (
                 <div className={styles.appSections}>
+                  <LibraryEntry usable={catalog.usable} open={() => setLibraryView({})} />
+                  {apps.value && summariesRead.value && !placed.length && (
+                    <div className={styles.empty}>
+                      <b>{t("connections.apps.empty")}</b>
+                      <span>
+                        {t(
+                          catalog.usable
+                            ? "connections.apps.emptyLibrary"
+                            : "connections.apps.emptyAdd",
+                        )}
+                      </span>
+                    </div>
+                  )}
                   {firstExpired && (
                     <div className={styles.reauthBanner} role="alert">
                       <Icon name="warning" size={16} />
@@ -949,33 +1113,48 @@ export function ConnectorsPage({
                       </Button>
                     </div>
                   )}
-                  {hasConnected && (
-                    <section
-                      className={styles.appSection}
-                      aria-label={t("connections.apps.connected")}
-                    >
-                      <h2 className={styles.appSectionTitle}>{t("connections.apps.connected")}</h2>
-                      <div className={styles.cards}>
-                        {connectedApps.map(appRow)}
-                        {connectedPluginApps.map(pluginAppRow)}
-                      </div>
-                    </section>
-                  )}
-                  {hasAvailable && (
-                    <section
-                      className={styles.appSection}
-                      aria-label={t("connections.apps.available")}
-                    >
-                      <h2 className={styles.appSectionTitle}>{t("connections.apps.available")}</h2>
-                      <div className={styles.cards}>
-                        {availableApps.map(appRow)}
-                        {availablePluginApps.map(pluginAppRow)}
-                      </div>
-                    </section>
-                  )}
+                  {order.map((group) => {
+                    const rows = placed.filter((item) => item.group === group);
+                    return (
+                      rows.length > 0 && (
+                        <section key={group} className={library.group}>
+                          <h2>{t(`connections.apps.group.${group}`)}</h2>
+                          <div
+                            className={styles.rows}
+                            data-attention={group === "attention" || undefined}
+                          >
+                            {rows.map((item) => item.row)}
+                          </div>
+                        </section>
+                      )
+                    );
+                  })}
                 </div>
               );
             })()}
+          {showLibrary && (
+            <LibraryView
+              key={libraryView?.query}
+              library={catalog}
+              initialQuery={libraryView?.query}
+              included={(needle) =>
+                needle
+                  ? offeredApps
+                      .filter((app) =>
+                        [app.id, ...Object.values(app.name), ...Object.values(app.description)]
+                          .join(" ")
+                          .toLowerCase()
+                          .includes(needle),
+                      )
+                      .map((app) => appRow(app).row)
+                  : []
+              }
+              back={() => setTab("apps")}
+              choose={installEntry}
+              chooseWay={setChoosing}
+              openInstallation={openInstallation}
+            />
+          )}
           {tab === "mcp" && listTab("mcp")}
           {tab === "skills" && (
             <SkillsTab
@@ -1039,9 +1218,6 @@ export function ConnectorsPage({
               detecting={detected.loading}
             />
           )}
-          <div className={styles.foot}>
-            {tab === "apps" && <p className={styles.note}>{t("connections.appsFoot")}</p>}
-          </div>
         </div>
       </div>
       {skillLink && (
@@ -1075,6 +1251,7 @@ export function ConnectorsPage({
             id={manage}
             initialSection={link?.section}
             requestedTarget={link?.target}
+            abilities={manageSummary && catalogOf(manageSummary.installationId)?.family?.abilities}
             autoSignIn={autoSignInId === manage}
             justConnected={justConnectedId === manage}
             apps={appItems}
@@ -1107,6 +1284,42 @@ export function ConnectorsPage({
           />
         )}
       </ConnectorPanelHost>
+      {choosing && !installing && !tokens && (
+        <FamilySheet
+          key={choosing.id}
+          family={choosing}
+          choose={(entry) => {
+            setChoosing(undefined);
+            installEntry(entry);
+          }}
+          openInstallation={(installationId) => {
+            setChoosing(undefined);
+            openInstallation(installationId);
+          }}
+          close={() => setChoosing(undefined)}
+        />
+      )}
+      {installing && !tokens && (
+        <InstallSheet
+          key={installing.entry.id}
+          entry={installing.entry}
+          resume={installing.resume}
+          auto={installing.auto}
+          finished={() => {
+            changed();
+            void catalog.refresh();
+          }}
+          close={() => {
+            setInstalling(undefined);
+            setTab("apps");
+          }}
+          openDetails={(installationId) => {
+            setInstalling(undefined);
+            setTab("apps");
+            openInstallation(installationId);
+          }}
+        />
+      )}
       {importing && (
         <ImportPlugin
           openDeepSeekAgent={openDeepSeekAgent}

@@ -5,13 +5,18 @@ import { rememberableSystemService } from "@pibot/execution";
 import {
   ACP_CREATE_CONFIRM,
   applyYolo,
+  BROAD_LISTING_CONFIRM,
   createGrantScope,
   DISPATCH_AUTO_APPROVE_OFFER,
   explainPolicyResult,
   LANGUAGE_PACK_CONFIRM,
   OUTSIDE_SANDBOX_REASON,
+  OUTWARD_STEP_CONFIRM,
+  PERSON_VALUE_CONFIRM,
+  PERSONAL_FILE_READ_CONFIRM,
   type PolicyResult,
   PROJECT_TRUST_REASON,
+  REPEAT_PRESS_CONFIRM,
   SETTINGS_SECURITY_CONFIRM,
   WINDOWS_FILE_READ_CONFIRMATION,
   yoloMustAsk,
@@ -50,7 +55,13 @@ import {
   transaction,
 } from "@pibot/storage";
 import { abortable } from "./abort.ts";
-import { approvalDisplay, buildApprovalPlainSummary } from "./approval-display.ts";
+import {
+  approvalDisplay,
+  broadListingText,
+  buildApprovalPlainSummary,
+  personalFileText,
+  wholeFolderNote,
+} from "./approval-display.ts";
 import type {
   ApprovalFolderChange,
   PreparedApprovalFolderChange,
@@ -66,6 +77,7 @@ import { auditLeaf, auditText, auditToolFields } from "./audit-fields.ts";
 import { CommandConsents } from "./command-consent.ts";
 import { isolationView } from "./isolation-view.ts";
 import type { LocalDependencies, ToolRunContext } from "./local-types.ts";
+import { messengerGroupText } from "./messenger-group.ts";
 import { resolvePersonaLanguage } from "./personas/language.ts";
 import { PhoneConsents } from "./phone-consent.ts";
 import { redactValue } from "./privacy.ts";
@@ -341,9 +353,46 @@ export class ApprovalService {
       const pending = this.repo.pendingForRecovery({ limit: 200 });
       if (!pending.length) break;
       transaction(this.deps.db, () => {
-        for (const value of pending) this.expire(value, "system");
+        for (const value of pending) {
+          this.expire(value, "system");
+          if (value.explanation?.some((step) => step.code === OUTWARD_STEP_CONFIRM))
+            this.tellNotSent(value);
+        }
       });
     }
+  }
+  /**
+   * A task that waited for the person before an outward step ended with the program. Said where the
+   * task came from, or they would believe that it still waits, or that it was sent.
+   */
+  private tellNotSent(value: Approval) {
+    const runs = new RunsRepo(this.deps.db);
+    const conversations = new ConversationsRepo(this.deps.db);
+    const seen = new Set<string>();
+    let place: { conversationId: string; botId: string } | undefined;
+    let id: string | null | undefined = value.runId;
+    while (id && !seen.has(id) && seen.size < 16) {
+      seen.add(id);
+      const run = runs.get(id);
+      if (!run) break;
+      // A task given by another Bot runs out of sight; the first run is the one the person knows.
+      if (run.conversationId && conversations.get(run.conversationId))
+        place = { conversationId: run.conversationId, botId: run.botId };
+      id = run.parentRunId;
+    }
+    if (!place) return;
+    const { zh, en } = value.localized ?? {};
+    new MessagesRepo(this.deps.db).create({
+      ...place,
+      role: "assistant",
+      status: "done",
+      markUnread: true,
+      content: [
+        `Pi Bot 重新启动时，有一步还在等你确认，所以没有执行，什么都没有发出${zh ? `：${zh.title}` : ""}。需要的话，让我再做一次。`,
+        `Pi Bot restarted while a step was waiting for your answer, so it was not done and nothing was sent${en ? `: ${en.title}` : ""}. Ask me again if you still want it.`,
+      ].join("\n"),
+      usage: { systemEvent: true, trigger: "outward_step_restart" },
+    });
   }
   /**
    * The same expiry as startup recovery, for one card no live run waits on while the brain keeps
@@ -417,7 +466,15 @@ export class ApprovalService {
       release();
     }
   }
-  request(
+  /** Set by the computer runtime: a list the run left open must not lie over what is asked. */
+  beforeCard?: (runId: string) => Promise<void> | undefined;
+  /** Every card, of any tool, waits for that; the caller bounds it. */
+  request(...args: Parameters<ApprovalService["ask"]>): Promise<ApprovalFinalStatus> {
+    const ready = this.beforeCard?.(args[0].runId);
+    return ready ? ready.then(() => this.ask(...args)) : this.ask(...args);
+  }
+  /** `request` without the wait. */
+  ask(
     context: ToolRunContext,
     call: LocalToolCall,
     result: PolicyResult,
@@ -540,12 +597,29 @@ export class ApprovalService {
       !context.routineRunId
         ? localRead
         : undefined;
+    const topicId = call.tool === "read_messages" ? call.input.conversationId : undefined;
+    const privateTopic =
+      result.messengerGroup !== undefined && typeof topicId === "string"
+        ? auditText(new ConversationsRepo(deps.db).get(topicId)?.title ?? "", deps.redactor, 80) ||
+          undefined
+        : undefined;
     // The card is written in both languages so it follows a later language switch;
     // `title` / `facts` keep the language of the moment (audit, notifications, older readers).
     const textFor = (
       language: "zh" | "en",
     ): { title: string; shown: string; lead?: string; facts: ApprovalFact[] } => {
       const zh = language === "zh";
+      const shared =
+        result.messengerGroup === undefined
+          ? undefined
+          : messengerGroupText(
+              call.tool,
+              auditText(result.messengerGroup, deps.redactor, 120),
+              privateTopic,
+              botName,
+              context.routineSource === "routine",
+              language,
+            );
       const described = card?.text?.(language);
       if (described) {
         const facts = described.facts.map((fact) => ({
@@ -557,7 +631,15 @@ export class ApprovalService {
         return {
           title,
           shown: title,
-          ...(described.lead ? { lead: auditText(described.lead, deps.redactor, 1000) } : {}),
+          ...(described.lead || shared
+            ? {
+                lead: auditText(
+                  [shared?.lead, described.lead].filter(Boolean).join(zh ? "" : " "),
+                  deps.redactor,
+                  1000,
+                ),
+              }
+            : {}),
           facts,
         };
       }
@@ -570,7 +652,16 @@ export class ApprovalService {
                 fact.kind !== "read" ||
                 (fact.value !== connector.id && fact.value !== card?.connector?.tool),
             )
-          : (card?.facts ?? result.facts),
+          : (card?.facts ?? result.facts).filter(
+              // "Permission cannot be remembered" beside the offer to remember the folder.
+              (fact) =>
+                !(
+                  result.reason === PERSONAL_FILE_READ_CONFIRM &&
+                  result.canRemember &&
+                  fact.kind === "warning" &&
+                  fact.value === "incomplete_analysis"
+                ),
+            ),
         language,
         botName,
         {
@@ -590,6 +681,34 @@ export class ApprovalService {
             : {}),
         },
       );
+      // A command has no single path: the card names the first place it would read.
+      const broadTarget = result.path?.path ?? result.shownFolders?.[0] ?? result.outsideReads?.[0];
+      if (result.reason === BROAD_LISTING_CONFIRM && broadTarget) {
+        const broad = broadListingText(
+          call.tool,
+          broadTarget,
+          deps.userHome,
+          deps.platform,
+          botName,
+          language,
+        );
+        display.title = broad.title;
+        display.facts.push({ kind: "warning", value: broad.note });
+      }
+      const folder = result.grantScope?.kind === "folder" ? result.grantScope.path : undefined;
+      if (result.reason === PERSONAL_FILE_READ_CONFIRM && folder) {
+        const personal = personalFileText(
+          call.tool,
+          result.shownFolders ? [] : (result.outsideReads ?? []),
+          folder,
+          botName,
+          language,
+        );
+        display.title = personal.title;
+        display.facts.push({ kind: "warning", value: personal.note });
+      }
+      if (result.wholePersonalFolder && result.canRemember && folder)
+        display.facts.push({ kind: "warning", value: wholeFolderNote(folder, language) });
       if (result.secretUses?.length)
         display.facts.push({
           kind: "warning",
@@ -681,6 +800,19 @@ export class ApprovalService {
           value: `${zh ? "记住授权的实际范围" : "Actual scope of remembered permission"}: ${deviceScope ? `${deviceScope} · ` : ""}${description}`,
         });
       }
+      if (shared)
+        return {
+          title: shared.title,
+          shown: context.routineName
+            ? `${context.routineName} (${zh ? "例行任务" : "routine"}) · ${shared.title}`.slice(
+                0,
+                200,
+              )
+            : shared.title,
+          lead: shared.lead,
+          // The topic is named in the title; its internal id is not for people.
+          facts: call.tool === "read_messages" ? [] : display.facts,
+        };
       const sent = () =>
         result.facts
           .filter((f) => f.kind === "read")
@@ -820,7 +952,14 @@ export class ApprovalService {
       !card?.login &&
       !card?.preflightItems?.length &&
       category !== "send_out" &&
-      category !== "settings_change"
+      category !== "settings_change" &&
+      result.messengerGroup === undefined &&
+      // "Allow all" over a batch would answer the home or disk listing without its own card.
+      result.reason !== BROAD_LISTING_CONFIRM &&
+      result.reason !== PERSONAL_FILE_READ_CONFIRM &&
+      result.reason !== PERSON_VALUE_CONFIRM &&
+      result.reason !== OUTWARD_STEP_CONFIRM &&
+      result.reason !== REPEAT_PRESS_CONFIRM
         ? context.runId
         : undefined;
     const input = {

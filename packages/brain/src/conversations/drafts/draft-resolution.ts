@@ -2,6 +2,7 @@ import { effectiveLevel } from "@pibot/policy";
 import {
   ConnectorCallError,
   ConnectorNetworkBlockedError,
+  connectorOutcomeUnknown,
   DraftContentSchema,
   type DraftResolve,
   type DraftView,
@@ -254,10 +255,16 @@ export async function resolveDraft(
           },
           authorize,
           actor === "user" && desktopSend,
+          actor === "user" ? view.approvalId : undefined,
         ),
       ),
       signal,
     );
+    if (connectorOutcomeUnknown(reply)) {
+      // The package's own advice (where to look first) goes to the Bot with the receipt.
+      deps.sent?.(view.approvalId, reply);
+      throw new ConnectorCallError("unknown");
+    }
     let toolRemembered = false;
     let canRemember = input.rememberTarget === true;
     if (canRemember) {
@@ -348,7 +355,10 @@ export async function resolveDraft(
           ...(deps.local.approvals.repo.get(view.approvalId)?.explanation ?? []),
           {
             axis: "grant",
-            code: "changed",
+            code:
+              error instanceof ConnectorNetworkBlockedError
+                ? "draft_network_blocked"
+                : "draft_service_failed",
             effect: "deny",
           },
         ]);

@@ -60,6 +60,9 @@ export const ChatEvents = {
       messageId: IdSchema,
       phase: z.literal("waiting_model"),
       readingWindow: z.boolean().optional(),
+      // No first token / no progress for a while (model), or the request was sent again after a
+      // failure (network) or because nothing came back (resent).
+      slow: z.enum(["model", "network", "resent"]).optional(),
     }),
     z.strictObject({
       botId: IdSchema,
@@ -71,6 +74,7 @@ export const ChatEvents = {
       phase: z.literal("preparing_tool"),
       tool: z.string().min(1).max(200),
       characters: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+      slow: z.enum(["model", "network", "resent"]).optional(),
     }),
     z.strictObject({
       botId: IdSchema,

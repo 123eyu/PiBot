@@ -224,6 +224,8 @@ export function registerAppRpc(ctx: StartupContext) {
         AbortSignal.any([ctx.providerTests.signal, AbortSignal.timeout(25_000)]),
       );
     ctx.peer.emit("settings.changed", value.settings);
+    // The model list names the version the alias stands for, which this switch decides.
+    if (patch.fastRoute !== undefined) ctx.models().changed();
     if (patch.backgroundCommandLimitMinutes !== undefined)
       ctx.capabilities.background.refreshLimits();
     // Whether and which commands may leave the sandbox is a security decision too.

@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { extractFile, listPackage } from "@electron/asar";
 import { unzipSync } from "fflate";
+import { verifyCuaLibrary, verifyCuaNotice } from "./cua-program.ts";
+import { verifyInputGuard } from "./input-guard.ts";
 import { appRun, linuxLauncher } from "./linux-launcher.mjs";
 import { packagedElectron, verifyPackageFuses } from "./package-fuses.ts";
 import {
@@ -17,6 +19,7 @@ import { MINGIT_DIGESTS } from "./prepare-mingit.mjs";
 import { VCREDIST_ASSETS } from "./prepare-vcredist.mjs";
 import { verifyChildNode } from "./verify-child-node.ts";
 import { verifyNativePrebuilds } from "./verify-native-prebuilds.ts";
+import { verifyNotices } from "./verify-notices.ts";
 import { verifyCodeMapGrammars, verifySemanticLibraries } from "./verify-semantic-libraries.ts";
 import { verifyTargetBinary } from "./verify-target-binary.ts";
 
@@ -36,6 +39,7 @@ export async function verifyTargetPackage(
   assert.equal(pkgMeta.pibotBuildMode, mode, "Wrong package mode");
   if (platform === "linux")
     assert.equal(pkgMeta.desktopName, "pi-bot.desktop", "Missing Linux desktopName");
+  verifyInputGuard(resources, platform as "win32" | "linux", arch, mode);
   const files = new Set(
     listPackage(archive, { isPack: false }).map((file) => file.replaceAll("\\", "/")),
   );
@@ -79,6 +83,12 @@ export async function verifyTargetPackage(
     assert(existsSync(join(resources, "licenses", "mingit.md")), "Missing MinGit notice");
     assert(existsSync(join(resources, "licenses", "vcredist.md")), "Missing VC++ runtime notice");
   }
+  // Voice input's engine: the target's addon and ONNX Runtime, with their notice.
+  for (const name of win
+    ? ["sherpa-onnx.node", "sherpa-onnx-c-api.dll", "onnxruntime.dll"]
+    : ["sherpa-onnx.node", "libsherpa-onnx-c-api.so", "libonnxruntime.so"])
+    verifyTargetBinary(join(resources, "voice-engine", name), platform, arch);
+  assert(existsSync(join(resources, "licenses", "voice-engine.md")), "Missing voice engine notice");
   verifyCodeMapGrammars(join(resources, "wasm", "codemap"));
   for (const name of ["web-tree-sitter.wasm", "tree-sitter-bash.wasm"])
     assert(
@@ -102,6 +112,8 @@ export async function verifyTargetPackage(
     : ["libcua_driver_sdk.so", "cua_driver_node_runtime.node"])
     assert(existsSync(join(cua, name)), `Missing target Cua file: ${name}`);
   assert(existsSync(join(resources, "licenses", "MPL-2.0.txt")), "Missing native license");
+  verifyNotices(resources, directory);
+  if (!win) verifyCuaNotice(resources, verifyCuaLibrary(resources, arch, mode));
   assert(existsSync(join(resources, "app-update.yml")), "Missing app-update.yml");
   console.info(
     `Verified packaged entries and resources: ${platform}-${arch}. Target OS runtime acceptance is still required.`,

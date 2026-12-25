@@ -57,6 +57,8 @@ export const ConnectorBlockedSiteSchema = z.strictObject({
 });
 export type ConnectorBlockedSite = z.infer<typeof ConnectorBlockedSiteSchema>;
 export interface ConnectorNetworkApproval {
+  /** What the person started: one message, or one click on Send. */
+  attempt: string;
   available(): boolean;
   request(input: {
     host: string;

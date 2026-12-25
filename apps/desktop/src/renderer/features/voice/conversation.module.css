@@ -1,0 +1,73 @@
+/* Conversation mode band above the composer: status dot, what was heard, mute, quiet, off. */
+.bar {
+  flex-wrap: nowrap;
+  padding-block: 4px;
+}
+.text {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+/* One line beside a long notice; only the longer states are cut short. */
+.state {
+  overflow: hidden;
+  min-inline-size: 2em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.heard {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.problem {
+  display: inline-flex;
+  min-inline-size: 0;
+  gap: 8px;
+  align-items: center;
+  color: var(--warn);
+}
+.problem > button {
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text);
+  font-size: var(--font-size-small);
+}
+.action {
+  flex: none;
+}
+/* The listening light: steady while waiting, pulsing while it hears or speaks, grey when muted. */
+.dot {
+  flex: none;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  background: var(--ink-blue);
+}
+.dot[data-state="hearing"],
+.dot[data-state="speaking"] {
+  animation: conversationPulse 1s var(--ease-out) infinite;
+}
+.dot[data-state="hearing"] {
+  background: var(--avatar-green, var(--ink-blue));
+}
+.dot[data-state="muted"],
+.dot[data-state="off"] {
+  background: var(--muted);
+}
+@keyframes conversationPulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(1.35);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot[data-state] {
+    animation: none;
+  }
+}

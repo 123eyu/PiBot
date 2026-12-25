@@ -263,6 +263,8 @@ export function approvalPausesAtDeadline(approval: Approval) {
     !approval.routineRunId &&
     !approval.draft &&
     !approval.connectorNetworkSite &&
+    // Without an answer this step is not done; its run ends instead of waiting on.
+    !approval.explanation?.some((step) => step.code === "outward_step_confirmation") &&
     approval.category !== "settings_change"
   );
 }

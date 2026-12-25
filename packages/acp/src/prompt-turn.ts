@@ -7,12 +7,18 @@ import { setTimeout as pause } from "node:timers/promises";
 import { RequestError, type SessionUpdate } from "@agentclientprotocol/sdk";
 import { bridgeApproval, pibotConfirmationUpdate } from "./approval.ts";
 import { createApprovalRequests } from "./approval-requests.ts";
+import { bridgeForeground, foregroundPermissionId } from "./foreground.ts";
 import { runGroupPromptTurn } from "./group-prompt-turn.ts";
 import { stopReason } from "./messages.ts";
 import { createQuestionForwarder } from "./question-forwarder.ts";
 import { waitForResponse } from "./request-wait.ts";
 import type { AcpAgentOptions, SessionState } from "./state.ts";
-import type { AcpClientPort, AcpGroupSnapshot, AcpRuntimeEvent } from "./types.ts";
+import type {
+  AcpClientPort,
+  AcpComputerState,
+  AcpGroupSnapshot,
+  AcpRuntimeEvent,
+} from "./types.ts";
 
 export interface PromptTurnContext {
   options: AcpAgentOptions;
@@ -130,6 +136,8 @@ export async function runPromptTurn(context: PromptTurnContext): Promise<PromptT
       );
     } else if (event.method === "chat.tool") {
       const phase = event.payload.phase;
+      if (phase === "start") runningTool = event.payload.toolCallId;
+      else if (phase === "end" && runningTool === event.payload.toolCallId) runningTool = undefined;
       if (phase === "start")
         await notify(
           state.id,
@@ -204,6 +212,38 @@ export async function runPromptTurn(context: PromptTurnContext): Promise<PromptT
     }
   };
   let unsubscribe = () => {};
+  let unsubscribeComputer = () => {};
+  /** The tool call a foreground confirmation belongs to: the one still running. */
+  let runningTool: string | undefined;
+  /** Foreground confirmations of this run already shown to the editor. */
+  const foregroundAsks = new Set<string>();
+  const receiveComputer = (computer: AcpComputerState) => {
+    if (turnSignal.aborted || !targetRun || computer.runId !== targetRun) return;
+    const ask = computer.foreground?.status === "asking" ? computer.foreground : undefined;
+    // Answered on the desktop, timed out or moved on: the editor's card goes away.
+    for (const requestId of foregroundAsks)
+      if (requestId !== ask?.requestId) {
+        foregroundAsks.delete(requestId);
+        permissions.resolved(foregroundPermissionId(requestId));
+      }
+    if (!ask || foregroundAsks.has(ask.requestId)) return;
+    foregroundAsks.add(ask.requestId);
+    permissions.track(foregroundPermissionId(ask.requestId));
+    // Outside the output queue: the desktop card answers the same step, so an editor that cannot
+    // show the card must not stall or fail the turn.
+    void bridgeForeground(
+      {
+        clientPort: clientPort(),
+        permissions,
+        runtime: options.runtime,
+        sessionId: state.id,
+        locale: locale(),
+        turnSignal,
+      },
+      ask,
+      runningTool,
+    ).catch(() => undefined);
+  };
   const receive = (event: AcpRuntimeEvent) => {
     if (turnSignal.aborted) return;
     if (event.method === "approval.resolved") {
@@ -263,6 +303,7 @@ export async function runPromptTurn(context: PromptTurnContext): Promise<PromptT
   turnSignal.addEventListener("abort", abortTurn, { once: true });
   try {
     unsubscribe = options.runtime.onEvent(receive);
+    unsubscribeComputer = options.runtime.onComputerState?.(receiveComputer) ?? (() => {});
     // A prompt the caller cancelled before dispatch must not start a run; the
     // same signal still aborts the run if the cancellation arrives after sendPrompt returned.
     turnSignal.throwIfAborted();
@@ -348,6 +389,7 @@ export async function runPromptTurn(context: PromptTurnContext): Promise<PromptT
     turnSignal.removeEventListener("abort", abortTurn);
     turn.abort();
     unsubscribe();
+    unsubscribeComputer();
     questions.dispose();
     permissions.dispose();
     try {

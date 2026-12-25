@@ -820,6 +820,7 @@ export class LocalService {
     useModel(input: readonly string[], maxTokens?: number): void;
     toolGroups: LocalRun["toolGroups"];
     connectionInstruction(): string | undefined;
+    preloadedToolsInstruction(): string | undefined;
     modelToolCalls: LocalRun["modelToolCalls"];
     successfulFileWrites: LocalRun["successfulFileWrites"];
     successfulFileSends: LocalRun["successfulFileSends"];
@@ -827,6 +828,8 @@ export class LocalService {
     reply(): string | undefined;
     setMessage(messageId: string): void;
     runSynthetic: LocalRun["runSynthetic"];
+    startsWithComputer: LocalRun["startsWithComputer"];
+    toolArguments: LocalRun["toolArguments"];
     reuseCheck: LocalRun["reuseCheck"];
     finish(): void;
   } {

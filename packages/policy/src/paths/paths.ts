@@ -4,6 +4,7 @@ import { posix, win32 } from "node:path";
 import { SCRIPT_MAX_BYTES } from "../commands/scripts.ts";
 import { PolicyTargetError } from "../core/errors.ts";
 import type { FileSystem, PathContext, Platform, ResolvedPath } from "../core/types.ts";
+import { isKeynote } from "./keynote.ts";
 import { windowsReadEntries } from "./windows-read-tree.ts";
 
 /**
@@ -55,6 +56,17 @@ export const nodeFileSystem = {
     // is kept so the text encodes back to exactly these bytes (the digest execution re-checks).
     return strictUtf8(bytes);
   },
+  async isFile(path, signal) {
+    signal.throwIfAborted();
+    try {
+      return (await stat(path)).isFile();
+    } catch {
+      signal.throwIfAborted();
+      // Missing or unreadable: not known to be a file.
+      return false;
+    }
+  },
+  isKeynote,
   async listNames(directory, signal) {
     signal.throwIfAborted();
     const names: string[] = [];
@@ -100,6 +112,8 @@ export function decisionFileSystem(platform: Platform): FileSystem {
     },
     readScript: (path, signal) => nodeFileSystem.readScript(path, signal),
     listNames: (directory, signal) => nodeFileSystem.listNames(directory, signal),
+    isFile: (path, signal) => nodeFileSystem.isFile(path, signal),
+    isKeynote,
     isSymbolicLink(path, signal) {
       signal.throwIfAborted();
       const current = links.get(path);

@@ -45,21 +45,27 @@ export class ExtensionHost {
     private readonly send: (message: unknown) => Promise<void>,
     private readonly events: ExtensionEvents,
     /** Bundle id of the app that started the native host, when the host could tell (macOS). */
-    private readonly app?: string,
+    private app?: string,
   ) {}
 
   /**
-   * The browser as Pi Bot names it. ego lite runs the Chrome Web Store build, which says hello as
-   * "chrome"; only the launching app tells them apart.
+   * The browser as Pi Bot names it. Edge, Brave and ego lite run the Chrome build, which says
+   * hello as "chrome"; only the launching app tells them apart.
    */
-  get id() {
-    return this.app?.toLowerCase().includes("citrolabs.ego") ? "ego" : this.browser;
+  get id(): string | undefined {
+    const identity = this.identity;
+    return identity?.exact ? identity.browser : this.browser;
+  }
+
+  /** On Windows the launching app is known a moment after the connection. */
+  startedBy(app: string) {
+    this.app ??= app;
   }
 
   /**
    * The browser the extension runs in, as precisely as known. The Chrome build says hello as
-   * "chrome" in Edge, Brave and other Chromium browsers too; on macOS the launching app tells
-   * them apart, elsewhere only the engine family is known (`exact: false`).
+   * "chrome" in Edge, Brave and other Chromium browsers too; the launching app tells them apart.
+   * Where that is not known, only the engine family is (`exact: false`).
    */
   get identity():
     | { browser: "chrome" | "edge" | "brave" | "chromium" | "firefox" | "ego"; exact: boolean }

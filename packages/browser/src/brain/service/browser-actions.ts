@@ -1,9 +1,11 @@
 import type { BrowserActionInput as BrowserInput, HostCall } from "@pibot/brain/kit";
 import type {
+  BrowserHandOver,
   BrowserHostMethods,
   BrowserPage,
   BrowserTarget,
   ImageContent,
+  PersonBrowser,
 } from "@pibot/browser-contract/full";
 import { resolveTarget } from "./browser-target.ts";
 
@@ -40,6 +42,10 @@ export interface BrowserActionResult {
   text: string;
   image?: ImageContent;
   localFile?: { relativePath: string; extension: string };
+  /** browser_open: no page; whether the address may go to the person's browser instead. */
+  handOver?: BrowserHandOver;
+  /** browser_open: the person's browser the page is in, where that is known. */
+  browser?: PersonBrowser;
   /** browser_wait: whether the awaited thing appeared. A script stops when it did not. */
   matched?: boolean;
   /** browser_type: whether the field reads back the typed text (absent when unreadable). */
@@ -115,10 +121,17 @@ function hostAction(
             ...(typeof input.args.userBrowser === "boolean"
               ? { userBrowser: input.args.userBrowser }
               : {}),
+            ...(input.args.handOver ? { handOver: true } : {}),
+            ...(input.args.browser ? { browser: input.args.browser } : {}),
           },
           signal,
         )
-        .then(({ localFile, ...page }) => ({ page, text: pageText(page), localFile }));
+        .then((opened) => {
+          if ("handOver" in opened)
+            return { text: "没有打开网页 / The page was not opened", handOver: opened.handOver };
+          const { localFile, browser, ...page } = opened;
+          return { page, text: pageText(page), localFile, ...(browser ? { browser } : {}) };
+        });
     case "browser_snapshot":
       return host
         .call(

@@ -32,6 +32,11 @@ export interface ScriptInputs {
   files?: ReadonlyMap<string, ScriptSource>;
   /** Entry names of the command's working directory (`python3 -c` imports from there first). */
   cwdNames?: readonly string[];
+  /**
+   * Known shell variables. Set only to find the folders a command shows (core/shown-folders.ts):
+   * the analysis then follows them, `~`, globs and every `cd`, and only its `reads` are used.
+   */
+  names?: Readonly<Record<string, string>>;
 }
 /** `safePath`: `python3 -I` / `-P` keep the script's directory and the cwd off `sys.path`. */
 export type ScriptRun =

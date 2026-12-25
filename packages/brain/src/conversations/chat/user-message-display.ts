@@ -26,6 +26,8 @@ export interface UserMessageDisplay {
   /** "channel": typed in a messaging app; never treated as someone at this computer. */
   inputOrigin?: "user" | "acp" | "phone" | "channel";
   phoneDeviceId?: string;
+  /** Said in conversation mode at this computer (`spokenRun`); dictated text sent by hand is not. */
+  spoken?: true;
   /** Which messaging app, and whether the owner or an authorized person sent it (source badge). */
   channel?: {
     platform: string;
@@ -61,6 +63,7 @@ export function userMessageUsage(quote: MessageQuote | undefined, display?: User
   const usage = {
     ...(display?.phoneDeviceId ? { phoneDeviceId: display.phoneDeviceId } : {}),
     ...(display?.inputOrigin ? { inputOrigin: display.inputOrigin } : {}),
+    ...(display?.spoken ? { spoken: true } : {}),
     ...(display?.channel ? { channel: display.channel } : {}),
     ...(quote ? { messageQuote: quote } : {}),
     ...(display?.forward ? { forward: display.forward } : {}),

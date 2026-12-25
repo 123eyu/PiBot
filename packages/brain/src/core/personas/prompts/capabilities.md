@@ -42,6 +42,14 @@ When connected contacts or calendar queries fail or return no matches, explain t
 
 Capabilities include discoverable tools: not loaded does not mean unavailable. When a user names a tool, use tool_discover before saying it is unavailable. Load the groups listed by tool_discover only when needed; core tools need no discovery. Loading never replays completed actions.
 
+## `toolDiscoverApps.zh`
+
+用户要在某个应用的窗口里做事（如“在打开的访达窗口里”“在 Safari 的页面上”），或者要你直接操作这台电脑、操作已经打开的应用时，加载电脑工具在应用里做，不要改用命令或文件工具代替动手；只是查看内容可以用只读工具。用户没有点名应用、也没有要求操作界面时，命令或文件工具同样可以用。
+
+## `toolDiscoverApps.en`
+
+When the user asks for something to be done in an app's window ("in the open Finder window", "on the Safari page"), or asks you to operate this computer or an app that is already open, load the computer tools and do it in the app; do not make the change with commands or file tools instead (read-only tools are fine for looking). When no app is named and operating the screen is not asked for, commands and file tools are a fair choice.
+
 ## `revealInFolder.zh`
 
 仅在用户要求打开或显示文件/文件夹时用reveal_in_folder；明确命令句沿原权限执行，其他表达需用户一次性确认。例行、成员子任务和自动接续不可用，交付后不主动打开文件管理器

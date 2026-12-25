@@ -242,6 +242,7 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "setup.nameRequired": "Enter complete connection details and select at least one model.",
   "setup.ollama": "Ollama",
   "setup.lmstudio": "LM Studio",
+  "setup.omlx": "oMLX",
   "setup.vllm": "vLLM",
   "setup.api": "API Key",
   "setup.headerRemove": "Remove header",
@@ -370,6 +371,15 @@ export const providersEn: { [K in keyof typeof providersZh]: string } = {
   "models.auxiliaryUnavailable":
     "The selected auxiliary model is unavailable. Auxiliary operations will use their respective main models.",
   "models.auxiliarySaved": "Auxiliary model updated",
+  "models.fastRoute": "Faster",
+  "models.fastRoute.cost":
+    "For DeepSeek Flash Latest and DeepSeek V4.1 Flash 1214 on OpenRouter; other models are not affected. Off by default. While on, both use the fixed version {model}: Latest does not move to newer versions until you turn this off. It usually costs more: in our computer tasks, a request cost about 4 times as much as with this off (list prices, December 2026).",
+  "models.fastRoute.notice":
+    "“Faster” is on: DeepSeek Flash requests, including what Pi Bot reads from the screen, go to Fireworks or Particle AI first. Replies come sooner but usually cost more. Turn it off in Settings › Models & API keys.",
+  "models.fastRoute.unused":
+    "The current default model, {model}, does not use “Faster”; its requests take the normal route.",
+  "models.fastRoute.privacy":
+    "With this on, conversations that use either choice, including what Pi Bot reads from the screen, are processed by Fireworks or Particle AI, through OpenRouter. If neither can answer, the request goes over OpenRouter’s normal route, where OpenRouter chooses the provider, and the reply’s details say so. You can turn this off at any time.",
   "models.defaultNote":
     "New Bots and imported team Bots use this default; each Bot can be changed separately in its own profile.",
   "models.groups": "Provider groups",

@@ -118,6 +118,7 @@ export function listProviderCatalog(): ProviderCatalogEntry[] {
     [MAGPIE_PROVIDER.id, MAGPIE_PROVIDER.name],
     ["ollama", "Ollama"],
     ["lmstudio", "LM Studio"],
+    ["omlx", "oMLX"],
     ["vllm", "vLLM"],
     ["custom", "Custom"],
   ]) {

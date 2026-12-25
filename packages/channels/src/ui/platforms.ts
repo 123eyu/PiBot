@@ -8,11 +8,12 @@ export interface PlatformVisual {
   letterEn: string;
 }
 
-/** Visual metadata for the 6 messaging platforms shipped in this release. */
+/** Visual metadata for the messaging platforms shipped in this release. */
 export const PLATFORM_VISUALS: readonly PlatformVisual[] = [
   { platform: "telegram", tone: "blue", letterZh: "T", letterEn: "T" },
   { platform: "feishu", tone: "teal", letterZh: "飞", letterEn: "F" },
   { platform: "dingtalk", tone: "blue", letterZh: "钉", letterEn: "D" },
+  { platform: "weixin", tone: "green", letterZh: "微", letterEn: "W" },
   { platform: "wecom", tone: "green", letterZh: "企", letterEn: "W" },
   { platform: "slack", tone: "violet", letterZh: "S", letterEn: "S" },
   { platform: "discord", tone: "violet", letterZh: "D", letterEn: "D" },

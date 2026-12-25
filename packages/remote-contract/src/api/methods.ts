@@ -137,6 +137,8 @@ export const RemoteMethods = {
         phoneFallback: z.union([z.literal(1), z.literal(2)]).optional(),
         // The phone shows the resident host's Bot browser state (ready / download / unavailable).
         residentBrowser: z.literal(1).optional(),
+        // The phone knows `slow` in `chat.activity`; an older one drops an event carrying it.
+        slowActivity: z.literal(1).optional(),
       })
       .optional(),
     result: z.strictObject({

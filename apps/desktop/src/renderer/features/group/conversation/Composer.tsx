@@ -12,7 +12,14 @@ import {
   resolveGroupMentions,
   slashHelpRequest,
 } from "@pibot/protocol";
-import { BotAvatar, LayoutHint, useNavigation, useT, useWorkspace } from "@pibot/renderer-kit";
+import {
+  BotAvatar,
+  FastRouteNote,
+  LayoutHint,
+  useNavigation,
+  useT,
+  useWorkspace,
+} from "@pibot/renderer-kit";
 import { Button, Icon, IconButton } from "@pibot/ui";
 import { type MutableRefObject, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import chatStyles from "../../chat/chat.module.css";
@@ -53,6 +60,7 @@ import {
   type OfflineReceipt,
   useOfflineSends,
 } from "../../global-state/offline-sends.tsx";
+import { VoiceButton } from "../../voice/VoiceButton.tsx";
 import type { PublicRun } from "../data.ts";
 import styles from "../group.module.css";
 import type { useGroupExecutionMode } from "../tasks/use-group-execution-mode.ts";
@@ -558,6 +566,7 @@ export function GroupComposer({
           </p>
         )}
         <LayoutHint kind="composer" />
+        <FastRouteNote />
         <AdditionQueueStrip
           messages={messages}
           target={{
@@ -690,6 +699,15 @@ export function GroupComposer({
             {topicTools}
             <YoloBadgeHost className={chatStyles.composerYolo} />
             <div className={chatStyles.composerActions} data-composer-actions>
+              <VoiceButton
+                disabled={disabled || attachments.reading}
+                input={textarea}
+                text={text}
+                edit={(value) => {
+                  nextReply.dismiss();
+                  history.edit(value);
+                }}
+              />
               {pendingAddition ? (
                 <IconButton
                   type="button"

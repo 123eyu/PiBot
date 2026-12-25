@@ -30,6 +30,14 @@ const acpMethodNames = Object.freeze([
   "execution.question.pendingForRun",
   "execution.question.answer",
   "approvals.resolve",
+  // A computer card needs its choice (apps, duration) to mint a grant; through approvals.resolve
+  // an editor's "Allow once" was refused and the turn stopped. The brain narrows an ACP answer
+  // to this task and the apps the card offered.
+  "computer.grant.resolve",
+  // A step that needs the person's mouse and keyboard asks on the desktop; an ACP-driven run also
+  // asks the editor, or it waited minutes on a card nobody at the editor could see. The brain
+  // takes an ACP answer for this step only (no "don't ask again").
+  "computer.foreground.resolve",
   "plugins.previewImport",
   "plugins.import",
   "plugins.cancelPreview",
@@ -55,6 +63,8 @@ const acpEventNames = Object.freeze([
   "chat.error",
   "approval.requested",
   "approval.resolved",
+  // Carries the foreground confirmation above; the turn picks out its own run.
+  "computer.state",
 ]);
 
 export function businessPorts(

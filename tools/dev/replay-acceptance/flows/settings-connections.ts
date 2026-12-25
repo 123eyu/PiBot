@@ -494,7 +494,7 @@ export default async function settingsConnections(
     for (const key of [
       "builtinApps.calendar.name",
       "builtinApps.contacts.name",
-      "connections.appsFoot",
+      "connections.library.open",
     ])
       await page.waitFor(key);
     if (await page.has("connectors.available"))
@@ -515,7 +515,8 @@ export default async function settingsConnections(
   });
   await step("connections-secrets-form", async () => {
     await tab("apps");
-    await click("connections.tokens.title");
+    await click("connections.add", 'button[aria-haspopup="menu"]');
+    await click("connections.tokens.title", '[role="menuitem"]');
     await page.waitFor("connectors.secrets.subtitle");
     await click("connectors.secrets.new", "dialog[open] button", true);
     await fill("connectors.secrets.name", "bad name");

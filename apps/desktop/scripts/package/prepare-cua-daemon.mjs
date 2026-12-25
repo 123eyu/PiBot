@@ -13,6 +13,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { installCuaProgram } from "./cua-program.ts";
 import { verifyTargetBinary } from "./verify-target-binary.ts";
 
 export const CUA_DAEMON_VERSION = "0.71.1";
@@ -33,10 +34,21 @@ export function verifyCuaArchive(bytes, arch) {
     throw new Error("Cua daemon release checksum mismatch");
 }
 
-/** Build-time only. No downloads, PATH lookup or fallback installation at application runtime. */
-export async function prepareCuaDaemon(desktop, arch) {
+/**
+ * Build-time only. No downloads, PATH lookup or fallback installation at application runtime.
+ * Pi Bot's own program where the manifest pins one (cua-program.ts), the official one otherwise.
+ */
+export async function prepareCuaDaemon(desktop, arch, mode = "test") {
   const asset = CUA_DAEMON_ASSETS[arch];
   if (!asset) throw new Error("Unsupported macOS Cua daemon architecture");
+  const destination = join(desktop, "out/native-resources", `mac-${arch}`);
+  const own = await installCuaProgram({
+    workspace: join(desktop, "..", ".."),
+    destination: join(destination, "cua-driver"),
+    arch,
+    mode,
+  });
+  if (own) return;
   const name = `cua-driver-rs-${CUA_DAEMON_VERSION}-darwin-${asset.cpu}`;
   const cache = join(desktop, ".cache", "cua-driver", CUA_DAEMON_VERSION);
   await mkdir(cache, { recursive: true });
@@ -81,7 +93,6 @@ export async function prepareCuaDaemon(desktop, arch) {
     const source = join(temporary, member);
     if (!(await lstat(source)).isFile()) throw new Error("Cua daemon must be a regular file");
     verifyTargetBinary(source, "darwin", arch);
-    const destination = join(desktop, "out/native-resources", `mac-${arch}`);
     await mkdir(destination, { recursive: true });
     await copyFile(source, join(destination, "cua-driver"));
     await chmod(join(destination, "cua-driver"), 0o755);

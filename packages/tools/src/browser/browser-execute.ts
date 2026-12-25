@@ -1,4 +1,4 @@
-import { RpcError } from "@pibot/protocol-base";
+import { PERSON_BROWSER_NAMES, PersonBrowserSchema, RpcError } from "@pibot/protocol-base";
 import type {
   BrowserToolInput,
   PreparedToolView,
@@ -52,6 +52,9 @@ const errors: Record<string, string> = {
   browser_reveal_field:
     "密码、验证码和银行卡字段不能用 browser_type 输入。用户在 Pi Bot 设置 → 权限 → 密码里为这个网站保存了账号时，用 browser_login 登录（看不到它就先 tool_discover 打开 browser 组）：账号和密码都由它自己填，包括先填账号、点继续再出现密码框的两步登录。不要告诉用户你不能填密码，也不要让用户自己输入已保存的密码；只有验证码、人机验证、银行卡或没有保存账号时才请用户接管 / Passwords, codes and card fields cannot be typed with browser_type. If the user saved an account for this site in Pi Bot (Settings → Permissions → Passwords), use browser_login (load it with tool_discover, group browser, if it is not visible): it fills the account and the password itself, two-step logins included. Never tell the user you cannot fill their saved password and never ask them to type it; ask the user to take over only for a code, a human check, a card or when no account is saved",
   browser_user_browser_unavailable: `没连上用户浏览器里的 Pi Bot 插件（没装、没开或浏览器不支持），没有改用 Bot 浏览器打开。${COMPUTER_INSTEAD} / The Pi Bot extension in the user's browser is not connected (not installed, not running or unsupported); nothing was opened in the Bot browser.`,
+  browser_open_unconfirmed:
+    "网址已经发给用户的浏览器，紧接着和 Pi Bot 插件的连接断了：网页可能已经打开，也可能没有。不要再打开一次，也不要说已经打开好。先用电脑工具看一眼那个浏览器的窗口（没有加载时先用 tool_discover 选 computer 组）；确认没打开才重新打开，看不了就告诉用户网页可能已经打开 / The address was sent to the user's browser, and then the connection to the Pi Bot extension broke: the page may or may not have opened. Do not open it again and do not say that it is open. Look at that browser's window with the computer tools first (load group computer with tool_discover if they are not there); open it again only when you see that it did not open. If you cannot look, tell the user that the page may already be open.",
+  browser_hand_over_failed: `没能把网址交给用户的默认浏览器，也没有改用 Bot 浏览器打开。${COMPUTER_INSTEAD} / The address could not be handed to the user's default browser, and it was not opened in the Bot browser either.`,
   browser_extension_needs_approval: `浏览器更新了 Pi Bot 插件，正等用户在浏览器扩展页点「重新启用」同意新权限；对话里已提示用户。${COMPUTER_INSTEAD} / The browser updated the Pi Bot extension and is waiting for the user to re-enable it and accept its new permission; the user has been told in the chat.`,
   browser_extension_update_required: `用户浏览器里的 Pi Bot 插件太旧，做不了这一步（按键、上传或等待请求）；对话里已提示用户更新。其他网页步骤仍可用 browser_* 在那里做。${COMPUTER_INSTEAD} / The Pi Bot extension in the user's browser is too old for this step (keys, upload or request wait); the user has been told to update it. Other page steps still work there with browser_* tools.`,
   // A timeout is a moment, not a verdict on the extension: without saying so the model avoided
@@ -128,8 +131,15 @@ const errors: Record<string, string> = {
 // The host names a refused secret field this way; the model gets the same guidance.
 errors.browser_secret_field = errors.browser_reveal_field as string;
 
+const notStarted = (name: string) =>
+  `用户电脑上的 ${name} 打不开（没有安装，或启动不了），网页没有打开，也没有换成别的浏览器。告诉用户是 ${name} 打不开，问用哪个浏览器打开；用户回答之前不要自己换浏览器，也不要用电脑工具去开别的浏览器 / ${name} on the user's computer could not be started (not installed, or it does not run). The page was not opened, and no other browser was used instead. Tell the user that it is ${name}, and ask which browser to use; until they answer, do not pick another one yourself, and do not open one with computer tools either.`;
+
 function hostError(error: unknown): string | undefined {
   if (!(error instanceof RpcError)) return undefined;
+  const missing = PersonBrowserSchema.safeParse(
+    /^browser_not_started_(\w+)$/.exec(error.message)?.[1],
+  );
+  if (missing.success) return notStarted(PERSON_BROWSER_NAMES[missing.data]);
   const text = errors[error.message] ?? "网页操作失败 / The browser action failed";
   // Target candidates are snapshot lines: page content, so marked as untrusted.
   const candidates = (error.data as { candidates?: unknown } | undefined)?.candidates;
@@ -243,14 +253,9 @@ export async function executeBrowser(
     let result = await attempt();
     if (input.tool === "browser_secret") return { text: result.text };
     const notes: string[] = [];
-    if (result.page) {
-      const asked = await handleBlocked(
-        browser,
-        prepared.call,
-        result.page.blocked,
-        writeRoot,
-        signal,
-      );
+    const blocked = result.page?.blocked ?? result.blocked;
+    if (blocked) {
+      const asked = await handleBlocked(browser, prepared.call, blocked, writeRoot, signal);
       notes.push(...asked.notes);
       if (asked.approved) {
         await configure();
@@ -259,8 +264,8 @@ export async function executeBrowser(
           !(input.tool === "browser_click" && "screenshotId" in input.args)
         ) {
           result = await attempt();
-          if (result.page?.blocked.length)
-            notes.push(...result.page.blocked.map((entry) => blockedNote(entry)));
+          const again = result.page?.blocked ?? result.blocked;
+          if (again?.length) notes.push(...again.map((entry) => blockedNote(entry)));
         } else notes.push("已获允许，可重试刚才的操作 / Allowed; you can retry the last step");
       }
     }
@@ -285,7 +290,11 @@ export async function executeBrowser(
       // Recorded as "post": the step thumbnail is follow-up work, not the page action itself.
       const endPost = runtime.timing?.(prepared.call.id)?.enter("post");
       try {
-        await step("done", result.image ?? (await picture(result.page)), result.page);
+        await step(
+          result.blocked ? "denied" : "done",
+          result.image ?? (await picture(result.page)),
+          result.page,
+        );
       } finally {
         endPost?.();
       }
@@ -295,11 +304,15 @@ export async function executeBrowser(
         ? ("wait_not_matched" as const)
         : result.verified === false
           ? ("type_not_verified" as const)
-          : undefined;
+          : result.handedOver
+            ? ("handed_over" as const)
+            : undefined;
     return {
       text: [result.text, ...notes].join("\n"),
       ...(result.image ? { images: [result.image] } : {}),
       ...(browserCheck ? { details: { browserCheck } } : {}),
+      // Nothing was opened, so a script must not go on as if it had been.
+      ...(result.blocked ? { isError: true, details: { errorCode: "browser_not_allowed" } } : {}),
     };
   } catch (error) {
     let text = hostError(error);

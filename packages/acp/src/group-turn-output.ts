@@ -1,8 +1,14 @@
 import { bridgeApproval, pibotConfirmationUpdate } from "./approval.ts";
 import { createApprovalRequests } from "./approval-requests.ts";
+import { bridgeForeground, foregroundPermissionId } from "./foreground.ts";
 import type { PromptTurnContext, PromptTurnResult } from "./prompt-turn.ts";
 import { waitForResponse } from "./request-wait.ts";
-import type { AcpGroupRunReceipt, AcpGroupSnapshot, AcpRuntimeEvent } from "./types.ts";
+import type {
+  AcpComputerState,
+  AcpGroupRunReceipt,
+  AcpGroupSnapshot,
+  AcpRuntimeEvent,
+} from "./types.ts";
 
 /** Snapshot membership authorizes output; group/topic hints only select a bounded holding buffer. */
 export function groupTurnOutput(
@@ -181,8 +187,35 @@ export function groupTurnOutput(
     waitingBytes += size;
     if (event.method === "approval.requested") waitingApprovals.add(event.payload.id);
   };
+  // Foreground confirmations of the group's runs, by run: see `prompt-turn.ts`.
+  const foregroundAsks = new Map<string, string>();
+  const computer = (state: AcpComputerState) => {
+    if (signal.aborted || !state.runId || !known.has(state.runId)) return;
+    const ask = state.foreground?.status === "asking" ? state.foreground : undefined;
+    const shown = foregroundAsks.get(state.runId);
+    if (shown && shown !== ask?.requestId) {
+      foregroundAsks.delete(state.runId);
+      permissions.resolved(foregroundPermissionId(shown));
+    }
+    if (!ask || shown === ask.requestId) return;
+    foregroundAsks.set(state.runId, ask.requestId);
+    permissions.track(foregroundPermissionId(ask.requestId));
+    void bridgeForeground(
+      {
+        clientPort: context.clientPort(),
+        permissions,
+        runtime: context.options.runtime,
+        sessionId: context.state.id,
+        locale: context.locale(),
+        turnSignal: signal,
+      },
+      ask,
+      undefined,
+    ).catch(() => undefined);
+  };
   return {
     receive,
+    computer,
     members(ids: string[]) {
       if (ids.length > 1024) {
         fail("capacity");

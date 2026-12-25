@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { resolveLanguage } from "@pibot/i18n";
+import { resolveLanguage, toBuiltinLanguage } from "@pibot/i18n";
 import type { Logger } from "@pibot/observability";
 import {
   type BackgroundControlSchema,
@@ -14,6 +14,7 @@ import {
   RpcErrorCodes,
   type Settings,
   type UiNavigation,
+  type VoicePresence,
 } from "@pibot/protocol";
 import { createRoutineHost, routineOutbox, type TrayState } from "@pibot/routines/host";
 import type { Redactor } from "@pibot/secrets";
@@ -33,6 +34,7 @@ import { createLiveIsland } from "../island/live-island.ts";
 import { grantIslandForeground } from "../island/windows-island-foreground.ts";
 import type { MainStartupTiming } from "../startup-timing.ts";
 import { createUpdateProxy } from "../updates/update-proxy.ts";
+import { createVoiceQuiet } from "../voice/voice-quiet.ts";
 import { isAppUrl, parseAppUrl } from "../window/app-url.ts";
 import { desktopLaunchEnvironment, loginItemSyncEnabled } from "../window/login-item-scope.ts";
 import type { ProviderLinkInbox } from "../window/provider-link-inbox.ts";
@@ -53,6 +55,7 @@ import { createBackgroundSleepOwner } from "./background-sleep-owner.ts";
 import { createKeyringRecovery, createKeyringSessionGate } from "./keyring-recovery.ts";
 import { watchKeyringSession } from "./keyring-session.ts";
 import { watchMainLoop } from "./main-loop-watch.ts";
+import { mockKeychainArgument } from "./mock-keychain.ts";
 import { createProviderImportReview } from "./provider-import-review.ts";
 import { createWindowsBackgroundSecurity } from "./windows-background-security.ts";
 
@@ -126,6 +129,18 @@ export async function startBackgroundOwner(options: {
     foreground = focused;
     island?.foreground(focused);
   };
+  const quiet = createVoiceQuiet(async (signal) => {
+    if (!brain || !childReady) throw new Error("background_not_ready");
+    return brain.openCards(signal);
+  });
+  // The window whose microphone is open; the island drops it with that window's connection.
+  let voiceClient: string | undefined;
+  const setVoice = (client: string, presence: VoicePresence | null) => {
+    if (!presence && voiceClient !== client) return;
+    voiceClient = presence ? client : undefined;
+    island?.voice(presence);
+    quiet.presence(presence);
+  };
   let pendingNavigation: UiNavigation | undefined;
   let preferences = BackgroundPreferencesSchema.parse({});
   let lifecycle: IndependentBackgroundState["lifecycle"] = "starting";
@@ -170,6 +185,11 @@ export async function startBackgroundOwner(options: {
   // them; they are asked to restart instead if recovery keeps waiting.
   const restartHeld = () =>
     stopped || !storage.restartable() || clients.size > 0 || hostWork > 0 || requestTimers.size > 0;
+  const tellKeyring = () => {
+    if (keyringNotice && !keyringNotified && !stopped && !quiet.active())
+      keyringNotified = notifyKeyringRestart(language);
+  };
+  quiet.onChange(tellKeyring);
   const recovery = createKeyringRecovery({
     attempt:
       priorAttempt.length <= 1 && Number.isInteger(parsedAttempt) && parsedAttempt >= 0
@@ -187,7 +207,7 @@ export async function startBackgroundOwner(options: {
     notice: (needed) => {
       keyringNotice = needed;
       tray?.updateKeyringNotice(needed);
-      if (needed && !keyringNotified && !stopped) keyringNotified = notifyKeyringRestart(language);
+      tellKeyring();
     },
     restart: async (next, current) => {
       if (!sleepOwner) return "unsupported";
@@ -354,6 +374,8 @@ export async function startBackgroundOwner(options: {
   const launchGui = (argument?: string) => {
     const args = options.dev ? [app.getAppPath()] : [];
     if (argument) args.push(argument);
+    // This window may have to start the next background.
+    args.push(...mockKeychainArgument(process.argv));
     const env = desktopLaunchEnvironment(
       { dev: options.dev, env: options.originalEnv },
       options.dataDir,
@@ -655,6 +677,7 @@ export async function startBackgroundOwner(options: {
       disconnected: async (client, pid) => {
         providerImport.dismiss(client);
         setForeground(client, false);
+        setVoice(client, null);
         islandOpen.detach(client);
         await clients.disconnected(client, pid);
         syncTray();
@@ -710,6 +733,11 @@ export async function startBackgroundOwner(options: {
                 at: new Date().toISOString(),
               }),
           );
+        if (control.type === "voice") {
+          // Only the indicator: it neither wakes the brain nor waits behind it.
+          setVoice(client, control.presence);
+          return Promise.resolve(null);
+        }
         if (control.type === "island-reset-position") {
           island?.resetPosition();
           return Promise.resolve({ ok: true });
@@ -761,6 +789,7 @@ export async function startBackgroundOwner(options: {
             case "detach":
               providerImport.dismiss(client);
               setForeground(client, false);
+              setVoice(client, null);
               islandOpen.detach(client);
               await clients.detach(client, control.stop === true);
               syncTray();
@@ -959,6 +988,8 @@ export async function startBackgroundOwner(options: {
       logger: options.logger,
       redactor: options.redactor,
       foreground: () => foreground,
+      quiet,
+      language: () => toBuiltinLanguage(language),
       gui: {
         call: (method, params, options) => {
           if (!clients.size) throw new RpcError(RpcErrorCodes.unsupported, "gui_offline");
@@ -966,9 +997,11 @@ export async function startBackgroundOwner(options: {
         },
       },
       openApproval: (approvalId) => navigate({ view: "inbox", approvalId }),
+      openInbox: () => navigate({ view: "inbox" }),
       focusBot: (botId, tab, target) => navigate(target ?? { botId, tab }),
     });
     lifetime.own(() => capabilities?.dispose());
+    lifetime.own(() => quiet.dispose());
     // Lives with the brain, like the run indicator, so it also shows with no desktop window.
     const ownedIsland = createLiveIsland({
       dataDir: options.dataDir,
@@ -1000,6 +1033,11 @@ export async function startBackgroundOwner(options: {
       },
     });
     island = ownedIsland;
+    ownedIsland.onVoiceAction((action) => {
+      void ownedServer
+        .gui("gui.voice.act", { action })
+        .catch(() => options.logger.warn("Live island voice action unavailable"));
+    });
     lifetime.own(() => {
       island = undefined;
       ownedIsland.dispose();
@@ -1012,13 +1050,10 @@ export async function startBackgroundOwner(options: {
       logger: options.logger,
       outputDir: options.outputDir,
       createWindow: (input) => ownedIsland.createGuardWindow(input),
-      createOverlay: (input) =>
-        createAgentOverlayWindow({
-          outputDir: options.outputDir,
-          logger: options.logger,
-          onAction: input.onAction,
-        }),
+      createOverlay: () =>
+        createAgentOverlayWindow({ outputDir: options.outputDir, logger: options.logger }),
       visibilityChanged: () => tray?.refresh(),
+      liveCaptureChanged: (enabled) => computer.setLiveCapture(enabled),
     });
     guardControl = computerGuard;
     lifetime.own(() => {
@@ -1027,11 +1062,14 @@ export async function startBackgroundOwner(options: {
     });
     const computer = createComputerHost({
       logger: options.logger,
+      dataDir: options.dataDir,
       outputDir: options.outputDir,
       blocked: computerGuard.blocked,
       officeBlocked: computerGuard.listed,
       withHiddenOverlay: (fn) =>
         computerGuard.withOverlayHidden(() => ownedIsland.withHiddenForScreenshot(fn)),
+      withOverlayHidden: (fn, points) =>
+        computerGuard.withOverlayHidden(() => ownedIsland.withHiddenAt(points, fn)),
       acted: (runId, target) => computerGuard.acted(runId, target),
       withEscapeReleased: (fn) => computerGuard.withEscapeReleased(fn),
     });

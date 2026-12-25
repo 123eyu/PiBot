@@ -47,6 +47,9 @@ export const computerUseZh = {
   "computerUse.permission.accessibility": "辅助功能",
   "computerUse.permission.screen": "屏幕录制",
   "computerUse.permission.automation": "自动化",
+  "computerUse.permission.input": "输入监控",
+  "computerUse.permission.inputNote": "可选：你动鼠标或键盘时，Pi Bot 可以停下正在前台做的步骤",
+  "computerUse.permission.accessibilityRenamed": "较新的 macOS 上，这一项叫「系统与App保护覆盖」",
   "computerUse.permission.accessibilityNote": "按界面点按钮、填内容；截图点击时移动鼠标",
   "computerUse.permission.screenNote": "截图（只裁到你允许的应用窗口）",
   "computerUse.permission.automationNote":
@@ -93,10 +96,16 @@ export const computerUseZh = {
   "computerUse.permissions.noteWin32": "Windows 不需要额外授权；以管理员身份运行的窗口不能操作。",
   "computerUse.permissions.noteLinux": "X11 会话不需要额外授权；Wayland 会话暂不支持操作电脑。",
   "computerUse.permissions.none": "这台电脑不需要额外的系统授权。",
+  "computerUse.permissions.inputPath.engine":
+    "接管与输入：原生引擎。你动鼠标或键盘时，它可以停下正在前台做的步骤；后台步骤可能会继续。要完全停下，请点「停止」。",
+  "computerUse.permissions.inputPath.fallback":
+    "接管与输入：内置方式。打开「输入监控」和「辅助功能」后会改用原生引擎，接管更快。",
+  "computerUse.permissions.inputPath.fallbackOther":
+    "接管与输入：内置方式。这个版本的原生引擎没有加载，或当前会话不支持（例如 Wayland）。",
   "computerUse.unavailable.unsupported_platform": "这台电脑的系统暂不支持操作电脑。",
   "computerUse.unavailable.non_interactive_session": "当前会话没有桌面，不能操作电脑。",
   "computerUse.unavailable.wayland_limited":
-    "当前桌面会话是 Wayland，Bot 在这里看不到也操作不了其他应用。注销后在登录界面选 X11 会话（Ubuntu 上叫「Ubuntu on Xorg」）就可以使用。",
+    "当前桌面会话是 Wayland，Bot 在这里还看不到也操作不了其他应用。登录界面如果有 X11（Xorg）会话，注销后选它登录就可以使用。较新的 Ubuntu（25.10 起）和 Fedora（43 起）的 GNOME 桌面已经没有这种会话，在那里暂时不能操作电脑；聊天、文件、命令和用 Pi Bot 浏览器插件操作网页不受影响。",
   "computerUse.unavailable.driver_missing": "操作电脑的组件没有装好，请重新安装 Pi Bot。",
   "computerUse.unavailable.helper_unavailable": "读取应用列表所需的系统组件暂时无法启动。",
   "computerUse.unavailable.permission_missing": "请在系统设置中开启辅助功能和屏幕录制权限。",
@@ -169,6 +178,7 @@ export const computerUseZh = {
   "computerUse.stepReason.still_failing_in_front": "窗口已拉到前面，这一步仍然做不了",
   "computerUse.stepReason.not_frontmost": "目标窗口没能切到最前面，这一步没有发出去",
   "computerUse.stepReason.screenshot_stale": "截图是旧的或空的",
+  "computerUse.stepReason.words_unread": "先看你刚说的话，还没提交",
   "computerUse.foreground.skip": "跳过这步",
   "computerUse.foreground.skipApp": "以后在「{app}」里不用问",
   "computerUse.foreground.asking": "等你同意在「{app}」里用一下鼠标",
@@ -214,6 +224,10 @@ export const computerUseZh = {
   "computerUse.retention.label": "保留多久",
   "computerUse.retention.note": "步骤里的截图存在各 Bot 自己的文件夹，过期自动删除",
   "computerUse.retention.days": "{count} 天",
+  "computerUse.liveCapture.title": "实验功能",
+  "computerUse.liveCapture.label": "用实时画面截图",
+  "computerUse.liveCapture.note":
+    "窗口截图更快更稳，只采集 Bot 正在操作的那个窗口。Bot 操作电脑期间，菜单栏会一直显示录屏图标；一分钟没有截图就自动停止。",
 
   "computerUse.profile.follow": "跟随全局：{level}",
   "computerUse.profile.always": "总是允许",
@@ -290,6 +304,11 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.permission.accessibility": "Accessibility",
   "computerUse.permission.screen": "Screen Recording",
   "computerUse.permission.automation": "Automation",
+  "computerUse.permission.input": "Input Monitoring",
+  "computerUse.permission.inputNote":
+    "Optional: lets Pi Bot stop a step in front when you use the mouse or keyboard",
+  "computerUse.permission.accessibilityRenamed":
+    "On newer macOS this is called “System & App Protection Override”",
   "computerUse.permission.accessibilityNote":
     "Press buttons and fill in fields; moves the mouse for screenshot clicks",
   "computerUse.permission.screenNote": "Screenshots (cropped to the apps you allow)",
@@ -342,12 +361,18 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.permissions.noteLinux":
     "An X11 session needs no extra permission. Computer use isn't supported in a Wayland session yet.",
   "computerUse.permissions.none": "This computer needs no extra system permission.",
+  "computerUse.permissions.inputPath.engine":
+    "Takeover and input: native engine. It can stop a step in front when you use the mouse or keyboard; background steps may go on. To stop the Bot completely, press Stop.",
+  "computerUse.permissions.inputPath.fallback":
+    "Takeover and input: built-in path. Turn on Input Monitoring and Accessibility to use the native engine, which hands back control faster.",
+  "computerUse.permissions.inputPath.fallbackOther":
+    "Takeover and input: built-in path. The native engine isn't loaded in this build, or this session doesn't support it (for example Wayland).",
   "computerUse.unavailable.unsupported_platform":
     "Computer control isn't supported on this system yet.",
   "computerUse.unavailable.non_interactive_session":
     "This session has no desktop, so the computer can't be controlled.",
   "computerUse.unavailable.wayland_limited":
-    "This desktop session is Wayland, where Bots can't see or operate other apps. Log out and choose an X11 session on the login screen (“Ubuntu on Xorg” on Ubuntu) to use it.",
+    "This desktop session is Wayland, where Bots can't see or operate other apps yet. If the login screen offers an X11 (Xorg) session, log out and choose it. GNOME on newer Ubuntu (from 25.10) and Fedora (from 43) no longer has one, so computer use isn't available there yet. Chats, files, commands and web pages through the Pi Bot browser extension aren't affected.",
   "computerUse.unavailable.driver_missing":
     "The computer control component is missing. Reinstall Pi Bot.",
   "computerUse.unavailable.permission_missing":
@@ -428,6 +453,7 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.stepReason.not_frontmost":
     "Couldn't bring the window to the front; nothing was sent",
   "computerUse.stepReason.screenshot_stale": "The screenshot was stale or empty",
+  "computerUse.stepReason.words_unread": "Your last words come first; nothing was submitted",
   "computerUse.foreground.skip": "Skip this step",
   "computerUse.foreground.skipApp": "Don't ask again for {app}",
   "computerUse.foreground.asking": "Waiting for you to allow mouse use in {app}",
@@ -480,6 +506,10 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.retention.note":
     "Stored in each Bot's own folder and deleted automatically when they expire",
   "computerUse.retention.days": "{count} days",
+  "computerUse.liveCapture.title": "Experimental",
+  "computerUse.liveCapture.label": "Take screenshots from live capture",
+  "computerUse.liveCapture.note":
+    "Faster, steadier window screenshots, capturing only the window the Bot is working in. The menu bar shows the recording icon while the Bot operates the computer; capture stops after a minute without screenshots.",
 
   "computerUse.profile.follow": "Global: {level}",
   "computerUse.profile.always": "Always allow",

@@ -106,6 +106,24 @@ function issueText(issue: z.core.$ZodIssue): string {
   return hint ? `${base}; ${hint}` : base;
 }
 
+/** Ids come from the host; a name the model wrote is not repeated here. */
+function twoActions(params: Record<string, unknown> | undefined): string {
+  const named = Array.isArray(params?.named) ? params.named : [];
+  const [outer = "?", ...inner] = named.map((id) =>
+    typeof id === "string" && /^[\w.|:-]{1,80}$/.test(id) ? id : "?",
+  );
+  const list = inner.slice(0, 5).join(", ");
+  // The two as a plan, with the ids and actions given; what is to be typed is not repeated.
+  const actions = Array.isArray(params?.actions) ? params.actions : [];
+  const steps = [outer, ...inner].slice(0, 3).map((id, at) => ({
+    action: /^\w{1,20}$/.test(String(actions[at])) ? String(actions[at]) : "?",
+    ...(id === "?" ? {} : { elementId: id }),
+    ...(actions[at] === "keys" ? { text: "…" } : actions[at] === "setValue" ? { value: "…" } : {}),
+  }));
+  const form = JSON.stringify({ action: "batch", actions: steps });
+  return `外层的动作（元素 ${outer}）和 actions 里的（元素 ${list}）不一样，不知道该执行哪个，什么都没有执行。先看清要操作的是哪个元素，再只写一处：单个操作只写外层，几步都要做就写成 ${form} / the outer action (element ${outer}) and the one in actions (element ${list}) differ, so it is unclear which is meant and nothing was run. Check which element you mean, then give only one: a single action on the outside, or, if all of them are meant, ${form}`;
+}
+
 function baseIssueText(issue: z.core.$ZodIssue): string {
   switch (issue.code) {
     case "invalid_type":
@@ -124,6 +142,7 @@ function baseIssueText(issue: z.core.$ZodIssue): string {
     case "unrecognized_keys":
       return `unrecognized_keys ${issue.keys.slice(0, 5).map(keyText).join(", ")}; remove them`;
     case "custom": {
+      if (issue.message === "ui_action_single_forbids_actions") return twoActions(issue.params);
       // Only these schema-authored codes have public wording; other custom messages may contain data.
       const expected: Record<string, string> = {
         todo_pause_question_reason:
@@ -142,14 +161,35 @@ function baseIssueText(issue: z.core.$ZodIssue): string {
           "只用一种方式：要么 ref（来自最新的 browser_snapshot），要么 screenshotId 加 x、y（来自最新的 browser_screenshot），不要同时给 / Use one target: either ref from the latest browser_snapshot, or screenshotId with x and y from the latest browser_screenshot, not both",
         keys_text_or_combo_required:
           '需要 text（要输入的文字）或 combo（快捷键，如 ["cmd","s"]），也可以两个都给 / Provide text (characters to type), combo (a shortcut, e.g. ["cmd","s"]), or both',
+        keys_repeat_needs_combo:
+          'repeat 只用于 combo（要重复按的键），如 combo ["right"], repeat 10；输入文字不用 repeat / repeat only applies to combo (the key to press again), e.g. combo ["right"], repeat 10; omit it when typing text',
         ui_action_batch_actions_required:
-          'action "batch" 需要 actions:[{elementId,action,value?}]（1–10 个） / action "batch" requires actions:[{elementId,action,value?}] (1–10)',
+          'action "batch" 需要 actions（1–16 步）：每步 {elementId 或 target,action,value?}，或输入/按键 {action:"keys",text?,combo?,repeat?} / action "batch" requires actions (1–16 steps): each {elementId or target,action,value?}, or for typing/keys {action:"keys",text?,combo?,repeat?}',
         ui_action_batch_forbids_field:
-          'action "batch" 只接受 actions:[{elementId,action,value?}]，删除顶层的这个字段 / action "batch" takes only actions:[{elementId,action,value?}]; remove this top-level field',
-        ui_action_single_forbids_actions:
-          'actions 只用于 action "batch"；单个操作给 elementId（菜单给 path），删除 actions / actions is only for action "batch"; a single action gives elementId (path for menu), so remove actions',
+          'action "batch" 只接受 actions，删除顶层的这个字段（每步自己带 elementId） / action "batch" takes only actions; remove this top-level field (each step carries its own elementId)',
+        ui_action_batch_plan_or_actions:
+          "plan 和 actions 不是同样的步骤，不知道该执行哪个。删除 plan，把步骤只写在 actions 里再发一次 / plan and actions are not the same steps, so it is unclear which is meant. Remove plan and send the call again with the steps in actions only",
+        ui_action_batch_one_target:
+          "elementId 和 target 只给一个 / Give either elementId or target, not both",
+        ui_action_batch_targets_select_only:
+          'targets（多行）只用于 action "select" 的步；其他步用 target / targets (several rows) is only for a step with action "select"; use target for the others',
+        ui_action_batch_targets_alone:
+          "给了 targets 就不要再给 elementId、target 或 value / With targets, leave out elementId, target and value",
+        ui_action_batch_target_required:
+          "press、setValue、select 等元素步骤和 drag 需要 elementId 或 target:{name}；check 需要 target 或 contains / Element steps and drag need elementId or target:{name}; check needs target or contains",
+        ui_action_batch_drag_to_required:
+          "drag 需要 to，里面给 elementId 或 target 其中一个 / drag needs to, with either elementId or target",
+        ui_action_batch_open_app_required: "open 步需要 app / An open step needs app",
+        ui_action_batch_keys_forbids_value:
+          "keys 步用 text（要输入的文字）或 combo（按键），不用 value / A keys step uses text (to type) or combo (keys), not value",
+        ui_action_batch_step_keys_only:
+          'text、combo、repeat 只用于 action "keys" 的步；元素操作只给 elementId、action、value / text, combo and repeat are only for steps with action "keys"; element actions take elementId, action and value',
         ui_action_menu_path_required:
           'action "menu" 需要 path（菜单标题），如 ["Edit","Delete"] / action "menu" requires path (menu titles), e.g. ["Edit","Delete"]',
+        ui_action_wait_forbids_field:
+          '什么都没有做，也没有叫用户：action "wait_for_user" 不接受 elementId、path 或 actions。要执行步骤就只发 action "batch" 加 actions（不带 need、next）；真要用户亲自做一件事，就单独发 wait_for_user，在 value 里写明要用户做什么 / Nothing was done and the person was not called: action "wait_for_user" takes no elementId, path or actions. To run steps send action "batch" with actions only (no need or next); if the person really has to do something, send wait_for_user on its own and say in value what they have to do',
+        ui_action_wait_only_field:
+          'need 和 next 只用于 action "wait_for_user"，删除这个字段 / need and next are only for action "wait_for_user"; remove this field',
         ui_action_menu_forbids_field:
           'action "menu" 只用 path，删除这个字段（elementId / value） / action "menu" uses only path; remove this field (elementId / value)',
         ui_action_element_id_required:

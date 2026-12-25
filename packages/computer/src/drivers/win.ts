@@ -12,9 +12,11 @@ import {
   windowsAppId,
   windowsLaunchPath,
 } from "./win-app-names.ts";
+import { assertComboArrives } from "./win-combo-route.ts";
 import { createWindowsFrameHosts, isFrameHostApp } from "./win-frame-hosts.ts";
 import { createWindowsProcessPaths } from "./win-process-paths.ts";
 import { createWindowsSecureFocus } from "./win-secure-focus.ts";
+import { windowsSelectedFiles } from "./win-shell-names.ts";
 import { createWindowsStartApps } from "./win-start-apps.ts";
 import { restoreWindowsWindow } from "./win-window-foreground.ts";
 
@@ -99,6 +101,13 @@ export function createWindowsDriver(options: {
   };
   const detachedOut = (detached: ReadonlySet<string>) => (window: WindowInfo) =>
     !detached.has(`${window.pid}:${window.id}`);
+  /**
+   * The desktop is explorer.exe's own window: listed with File Explorer's folders, a read of
+   * "File Explorer" could land on it and send the person's desktop item names to the model.
+   * "Program Manager" is Progman's fixed title, for when the helper could not answer.
+   */
+  const desktopOut = (desktop: ReadonlySet<string> | undefined) => (window: WindowInfo) =>
+    !desktop?.has(`${window.pid}:${window.id}`) && window.title !== "Program Manager";
 
   /**
    * The frame host row names no app the user can grant ("applicationframehost.exe"). Each frame it
@@ -126,6 +135,17 @@ export function createWindowsDriver(options: {
 
   const driver: ComputerDriver = {
     ...cua.driver,
+    async keys(window, step, signal) {
+      if (step.delivery !== "foreground")
+        await assertComboArrives(step.combo, async () => {
+          const kind = await frames.kind(window.id, signal);
+          // A cancelled question has no answer either, but the step was stopped, not refused.
+          signal?.throwIfAborted();
+          return kind;
+        });
+      signal?.throwIfAborted();
+      return cua.driver.keys(window, step, signal);
+    },
     // Cua cannot tell whether the focused control is a password field; UI Automation can.
     secureFocus: secure.secureFocus,
     async listApps(signal) {
@@ -155,7 +175,9 @@ export function createWindowsDriver(options: {
       const answer = await frames.answer(signal);
       const own = answer.frames.filter((frame) => frame.appPid === pid);
       if (!own.length)
-        return (await cua.driver.windows(pid, signal)).filter(detachedOut(answer.detached));
+        return (await cua.driver.windows(pid, signal))
+          .filter(detachedOut(answer.detached))
+          .filter(desktopOut(answer.desktop));
       const hostPid = own[0]?.hostPid;
       if (hostPid === undefined) return [];
       const listed = await cua.driver.windows(hostPid, signal);
@@ -179,15 +201,29 @@ export function createWindowsDriver(options: {
     async onScreenWindows(signal) {
       const listed = await cua.driver.onScreenWindows(signal);
       const answer = await frames.answer(signal);
-      if (!answer.frames.length && !answer.detached.size) return listed;
+      // Windows keeps the closed Start menu, search and input panels, and windows on another
+      // desktop, as visible windows that it does not draw ("cloaked"), and Cua lists them. Above
+      // the operated window they had it painted over in a display shot; one of a granted app would
+      // unmask whatever is there. Only what Windows itself calls cloaked right now is left out;
+      // without an answer every window counts.
+      const hidden = (await frames.cloaked(signal)) ?? answer.detached;
       const byWindow = new Map(
         answer.frames.map((frame) => [`${frame.hostPid}:${frame.windowId}`, frame]),
       );
-      // A cloaked leftover is not on screen; counting it would unmask its area in a display shot.
-      return listed.filter(detachedOut(answer.detached)).map((window) => {
+      return listed.filter(detachedOut(hidden)).map((window) => {
         const frame = byWindow.get(`${window.pid}:${window.id}`);
         return frame ? { ...window, pid: frame.appPid, hostPid: frame.hostPid } : window;
       });
+    },
+    /**
+     * For the Bot overlay's visibility poll: the window it is stacked on must still be shown.
+     * Minimized windows and windows on another virtual desktop (cloaked) leave Cua's on-screen
+     * list; without this check the overlay kept the step's snapshot and could glow over the
+     * person's app after they switched desktops.
+     */
+    async windowOnScreen(window, signal) {
+      const listed = await cua.driver.onScreenWindows(signal);
+      return listed.some((w) => w.id === window.id && !w.minimized);
     },
     async captureWindow(window, signal) {
       const shot = await cua.driver.captureWindow(window, signal);
@@ -246,6 +282,9 @@ export function createWindowsDriver(options: {
     // Selecting a row goes through UI Automation rather than Cua's "pick" click, which moved the
     // real pointer onto the row and back.
     selectElement: secure.selectElement,
+    revealElement: secure.revealElement,
+    textField: secure.textField,
+    selectedFiles: windowsSelectedFiles,
     async release() {
       // The resident PowerShell helpers and off-thread app-list worker outlive a single call; stop them with the driver.
       frames.release();
@@ -258,7 +297,9 @@ export function createWindowsDriver(options: {
       const id = resolveWindowsAppName(name, [...apps], options.windowsProgramFiles, start);
       // A partial list proves a match but not a miss: the app may only be in the list that failed.
       if (!id && failure) throw failure;
-      return id;
+      if (id) return id;
+      const newer = await appList.afterMiss(signal);
+      return newer && resolveWindowsAppName(name, newer, options.windowsProgramFiles, start);
     },
     async installedApps(limit, signal) {
       const [rows, start] = await installedRows(signal);
@@ -269,7 +310,7 @@ export function createWindowsDriver(options: {
         // The installed (AppsFolder) row names a packaged app by its package; its running process
         // row shares the id but may carry the bare exe name. The Start menu's own name ("计算器"
         // rather than the package's "Windows 计算器") is what the user and the model know it by.
-        const launcher = !!app.launchPath && windowsPackagedAppId(app.launchPath) === key;
+        const launcher = !!app.launchPath && !!windowsPackagedAppId(app.launchPath);
         if (!apps.has(key) || launcher)
           apps.set(key, { id, name: start.get(key) ?? (app.name || id) });
       }

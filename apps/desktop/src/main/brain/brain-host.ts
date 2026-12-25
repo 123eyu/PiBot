@@ -42,6 +42,7 @@ import {
   shell,
 } from "electron";
 import { resolveStallDetectEnabled } from "../../shared/stall-detect.ts";
+import { browserExtensionPlatform } from "../browser-extension/platform/index.ts";
 import { createUserBrowser } from "../browser-extension/user-browser.ts";
 import { registerHostRpc } from "../host/host-rpc.ts";
 import { trashKnowledgeNote } from "../host/knowledge-trash.ts";
@@ -49,6 +50,7 @@ import { trashOnLinux } from "../host/linux-trash.ts";
 import { memoryOllamaApplication } from "../host/ollama-application.ts";
 import { trashHostPath } from "../host/trash-path.ts";
 import { createLinkBridge } from "../link-bridge/index.ts";
+import type { OpenCard } from "../voice/voice-quiet.ts";
 import { desktopRegistrationSkipReason } from "../window/login-item-scope.ts";
 import { createBackgroundControl } from "./background-control.ts";
 import { forkBrainProcess } from "./brain-process.ts";
@@ -134,6 +136,7 @@ export function startBrainHost(options: BrainHostOptions) {
     storage,
     env,
     officeRender,
+    levels,
     attachments,
     capabilities,
     connectorImports,
@@ -220,13 +223,15 @@ export function startBrainHost(options: BrainHostOptions) {
     },
   );
   const userBrowserPort: UserBrowser = {
-    extension: () => userBrowser?.extension(),
+    extension: (browser) => userBrowser?.extension(browser),
+    defaultBrowser: async () => (await userBrowserReady)?.defaultBrowser?.(),
     browserId: () => userBrowser?.browserId?.(),
-    connection: () => userBrowser?.connection?.(),
+    connection: (browser) => userBrowser?.connection?.(browser),
     needsApproval: () => userBrowser?.needsApproval?.() ?? false,
     record: (input) =>
       mainPeer?.call("browserExtension.record", input).then(() => undefined) ?? Promise.resolve(),
-    ensureConnected: (signal) => userBrowser?.ensureConnected?.(signal) ?? Promise.resolve(false),
+    ensureConnected: (signal, browser) =>
+      userBrowser?.ensureConnected?.(signal, browser) ?? Promise.resolve(false),
     reconnect: async (signal, options) =>
       (await (await userBrowserReady)?.reconnect?.(signal, options)) ?? false,
     supported: () => userBrowser?.supported() ?? false,
@@ -459,10 +464,13 @@ export function startBrainHost(options: BrainHostOptions) {
         if (options.gui) await options.gui.call("gui.updates.proxy", { url });
         else await options.updateProxy?.(url);
       },
-      openExternal: async (url) => {
-        if (options.gui) await options.gui.call("gui.openExternal", { url });
+      openExternal: async (url, browser) => {
+        if (options.gui)
+          await options.gui.call("gui.openExternal", { url, ...(browser ? { browser } : {}) });
+        else if (browser) await browserExtensionPlatform().open(browser, url);
         else await shell.openExternal(url);
       },
+      levels: levels.levels,
       trashPath: (params, signal) =>
         trashHostPath(
           params,
@@ -936,6 +944,21 @@ export function startBrainHost(options: BrainHostOptions) {
         throw new Error("brain_unavailable");
       await mainPeer.call("computer.openSystemSettings", { pane });
     },
+    /** Cards that wait for the person, for the one notice after a conversation. */
+    async openCards(signal: AbortSignal): Promise<OpenCard[]> {
+      if (state !== "ready" || stopped || replacing || !mainPeer)
+        throw new Error("brain_unavailable");
+      const items = await mainPeer.call("inbox.list", { limit: 200 }, { signal });
+      return items.flatMap((item): OpenCard[] => {
+        const at = Date.parse(item.cursor.split("|")[0] ?? "");
+        if (item.kind === "approval" || item.kind === "routine_approval") {
+          const { id, routineRunId } = item.approval;
+          return [{ at, approvalId: id, routineRunId: routineRunId ?? undefined }];
+        }
+        if (item.kind === "computer_handoff") return [{ at, handoffBotId: item.notice.botId }];
+        return item.kind === "user_question" ? [{ at }] : [];
+      });
+    },
     async trayInbox(signal: AbortSignal) {
       if (state !== "ready" || stopped || replacing || !mainPeer)
         throw new Error("brain_unavailable");
@@ -1096,6 +1119,7 @@ export function startBrainHost(options: BrainHostOptions) {
       await Promise.all([attachments.dispose(), officeRender.dispose()]);
       await login.settled();
       disposePorts();
+      levels.dispose();
       frames.dispose();
       browsers.dispose();
       toolbars.dispose();

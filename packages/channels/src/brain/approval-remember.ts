@@ -107,7 +107,13 @@ export function rememberHint(approval: RememberFields, language: "zh" | "en") {
                     })
                   : category === "write_file"
                     ? t("approval.rememberWrite")
-                    : t("approval.rememberFolder");
+                    : approval.explanation?.some(
+                          (step) =>
+                            step.code === "personal_file_read_confirmation" ||
+                            step.code === "windows_file_read_confirmation",
+                        ) && category === "read_file"
+                      ? t("approval.rememberReadFolder")
+                      : t("approval.rememberFolder");
   const where =
     scope?.kind === "workplace" || scope?.kind === "programs"
       ? scope.root

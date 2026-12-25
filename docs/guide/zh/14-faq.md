@@ -29,8 +29,8 @@ Pi Bot 是一款在自己电脑上运行的多 Bot 协作桌面应用，支持 m
 **有 iOS 版吗？**
 有，目前是公开测试版，通过 TestFlight 安装：先在 iPhone 上安装 Apple 的 TestFlight，再打开 [https://testflight.apple.com/join/uUHRmfsu](https://testflight.apple.com/join/uUHRmfsu)。iPhone 可以配对电脑、和 Bot 聊天、用面容 ID 审批并接收任务通知，配对方法和安卓版一样。App Store 上没有上架；有 Mac 和 Xcode 也可以自己编译。参见 [11 · 手机 App](11-phone-app.md#iphone公开测试testflight)。
 
-**能在 Telegram、飞书、企业微信、钉钉、Slack 或 Discord 里直接找 Bot 吗？**
-可以。在「设置 › 远程访问 › 通讯软件」接入以上 6 个平台后，就能在聊天里直接找 Pi 和别的 Bot、用 `/` 切换 Bot 或群、收发图片文件、顺手点审批卡。连接从你的电脑直接连向对应平台服务器，不经过 Pi Bot 中继，且只有主人本人能点审批。参见 [17 · 通讯软件](17-messaging-apps.md)。
+**能在 Telegram、微信、飞书、企业微信、钉钉、Slack 或 Discord 里直接找 Bot 吗？**
+可以。在「设置 › 远程访问 › 通讯软件」接入以上 7 个平台后，就能在聊天里直接找 Pi 和别的 Bot、用 `/` 切换 Bot 或群、收发图片文件、顺手点审批卡（微信限制更多，见指南）。连接从你的电脑直接连向对应平台服务器，不经过 Pi Bot 中继，且只有主人本人能点审批。参见 [17 · 通讯软件](17-messaging-apps.md)。
 
 ## 下载与安装
 
@@ -139,3 +139,5 @@ macOS 和 Linux 上没装 Git 时会出现这张卡片。点「安装」按提�
 
 **提示系统密钥库不可用。**
 Pi Bot 用系统密钥库加密保存 Key。Linux 上需要一个运行中的密钥环服务（如 GNOME Keyring 或 KWallet）；确认已登录桌面会话后重启 Pi Bot。
+
+如果系统密钥库本身正常，也可能是 设置 › 模型与密钥 里某一个已保存的 Key 读不出来了（例如损坏）。Bot 可能因此无法回复，保存 Key 也会暂时失败。等 30 秒，或在有「再试一次」的提示上点它，然后重新填写这个 Key。不再使用的服务，可以在同一页删除它的配置，不会影响其他 Key。

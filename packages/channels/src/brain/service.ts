@@ -5,6 +5,7 @@ import {
   ChannelCredentialsSchema,
   type ChannelFailure,
   type ChannelPlatform,
+  type PastedChannelCredentials,
 } from "@pibot/channels-contract";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { RpcError, RpcErrorCodes } from "@pibot/protocol-base";
@@ -23,6 +24,7 @@ import {
   type SuggestionQuery,
 } from "./adapters/types.ts";
 import { ApprovalCards } from "./approvals.ts";
+import { CardCodes } from "./card-codes.ts";
 import type { ChannelChatPort, ChannelKernelPort, ChannelLog, ChannelRepos } from "./context.ts";
 import { ReplyDelivery, type ReplyFile } from "./delivery.ts";
 import { ChannelDirectory } from "./directory.ts";
@@ -33,6 +35,7 @@ import { OutboundQueue } from "./outbound.ts";
 import { PickerCards } from "./picker.ts";
 import { QuestionCards } from "./questions.ts";
 import { channelHello, menuCommands } from "./switch-card.ts";
+import { type WeixinCredentials, WeixinSignIn, WeixinSignInError } from "./weixin-sign-in.ts";
 
 const SECRET_SCOPE = "channel-credentials";
 const CONNECT_TIMEOUT_MS = 20_000;
@@ -72,6 +75,11 @@ export interface ChannelServiceDeps {
   fetch: typeof fetch;
   /** Optional API base URL override for local fake-server tests; never set in production. */
   apiBaseUrl?: string;
+  appVersion?: string;
+  /** Prepares the database for WeChat, once, after the first confirmed scan. Throws when busy. */
+  prepareWeixin?: () => void;
+  /** Registers a value that must never appear in logs. */
+  hideSecret?: (secret: string) => void;
   /** Optional timing overrides for deterministic local tests. */
   clock?: () => Date;
   quietCheckMs?: number;
@@ -87,6 +95,8 @@ interface Live {
   status: ChannelAccount["status"];
   failure: ChannelFailure | null;
   connectedAt: string | null;
+  /** Reply-only platforms: the latest reply may not have arrived. */
+  undelivered?: boolean;
   connection?: ChannelConnection;
   abort: AbortController;
   retry?: ReturnType<typeof setTimeout>;
@@ -94,6 +104,8 @@ interface Live {
 }
 
 export class ChannelsService {
+  /** Desktop only: the page that shows the code drives it. */
+  readonly weixinSignIn: WeixinSignIn;
   private readonly registry: ChannelAdapterRegistry;
   private readonly live = new Map<string, Live>();
   private readonly refreshingNames = new Set<string>();
@@ -108,6 +120,7 @@ export class ChannelsService {
   private readonly picker: PickerCards;
   private readonly questions: QuestionCards;
   private readonly inbound: InboundHandler;
+  private readonly codes: CardCodes;
   private readonly channelRuns = new Set<string>();
   private readonly chats = new Map<string, Promise<void>>();
   private commandSyncTimer?: ReturnType<typeof setTimeout>;
@@ -115,10 +128,20 @@ export class ChannelsService {
 
   constructor(private readonly d: ChannelServiceDeps) {
     this.registry = Array.isArray(d.adapters) ? createAdapterRegistry(d.adapters) : d.adapters;
+    this.weixinSignIn = new WeixinSignIn({
+      fetch: d.fetch,
+      connect: (credentials, signIn) => this.connectSignedIn(credentials, signIn),
+      log: d.log,
+      ...(d.apiBaseUrl ? { apiBaseUrl: d.apiBaseUrl } : {}),
+      ...(d.appVersion ? { appVersion: d.appVersion } : {}),
+      ...(d.hideSecret ? { hide: d.hideSecret } : {}),
+    });
     const signal = this.lifetime.signal;
     const connection = (id: string) => this.live.get(id)?.connection;
     const language = () => d.chat.language();
     const nowMs = () => (d.clock ? d.clock().getTime() : Date.now());
+    const capabilities = (accountId: string) => this.capabilities(accountId);
+    const takesNotices = (accountId: string) => !capabilities(accountId)?.repliesOnly;
     const ownerTargetsForAccount = (accountId: string): ChannelConversationRecord[] => {
       const sameAccount = d.repos.conversations
         .ownerDms()
@@ -135,6 +158,7 @@ export class ChannelsService {
       d.log,
       signal,
       ({ accountId, channelConversationId, botId, length }) => {
+        this.undelivered(accountId, false);
         const platform = d.repos.accounts.get(accountId)?.platform;
         if (platform)
           d.audit({
@@ -149,6 +173,22 @@ export class ChannelsService {
       },
       (runId) => this.rememberRun(runId),
       d.replyFiles,
+      (accountId) => this.undelivered(accountId, true),
+    );
+    this.codes = new CardCodes(
+      this.outbound,
+      connection,
+      {
+        approval: (account, person, m, card, number) =>
+          this.approvals.answerByCode(account.id, person, m, card, number),
+        question: (account, person, m, card, number) =>
+          this.questions.answerByCode(account, person, m, card, number),
+        picker: (_account, _person, m, card, number) => this.picker.answerByCode(m, card, number),
+      },
+      language,
+      d.log,
+      signal,
+      nowMs,
     );
     this.approvals = new ApprovalCards(
       d.repos,
@@ -169,6 +209,8 @@ export class ChannelsService {
             detail: { approvalId, decision, personId: d.repos.people.owner(accountId)?.id },
           });
       },
+      this.codes,
+      takesNotices,
       d.remindBeforeMs,
     );
     this.notices = new Notices(
@@ -178,6 +220,7 @@ export class ChannelsService {
       connection,
       this.outbound,
       () => this.approvals.targets(),
+      takesNotices,
       (runId) => this.channelRuns.has(runId) || d.repos.replyRoutes.isChannelInput(runId),
       () => d.chat.openedConversationId(),
       language,
@@ -216,6 +259,7 @@ export class ChannelsService {
       language,
       d.log,
       signal,
+      this.codes,
       nowMs,
     );
     this.picker = new PickerCards(
@@ -225,6 +269,7 @@ export class ChannelsService {
       (pending, chosen) => this.inbound.deliverPicked(pending, chosen),
       d.log,
       signal,
+      this.codes,
       nowMs,
     );
     this.inbound = new InboundHandler(
@@ -241,10 +286,9 @@ export class ChannelsService {
       this.outbound,
       this.onboarding,
       this.picker,
-      // A number answering an approval card is never a message to a Bot (spec §6a).
-      async (account, person, m) =>
-        (await this.approvals.tryNumberedReply(account.id, person, m)) ||
-        this.questions.tryTextReply(account, person, m),
+      (account, person, m) => this.questions.tryTextReply(account, person, m),
+      // A number answering a card is never a message to a Bot (spec §6a).
+      (accountId) => (capabilities(accountId)?.buttons === false ? this.codes : undefined),
       connection,
       () => d.changed(),
       d.log,
@@ -261,6 +305,17 @@ export class ChannelsService {
   private remember<T extends { runId: string }>(result: T) {
     this.rememberRun(result.runId);
     return result;
+  }
+  private capabilities(accountId: string) {
+    const platform = this.d.repos.accounts.get(accountId)?.platform;
+    return platform && this.registry.get(platform)?.capabilities;
+  }
+  /** Where only replies are sent, a lost one is shown in Settings instead of only in the log. */
+  private undelivered(accountId: string, lost: boolean) {
+    const live = this.live.get(accountId);
+    if (!live || !!live.undelivered === lost || !this.capabilities(accountId)?.repliesOnly) return;
+    live.undelivered = lost;
+    this.d.changed(this.d.repos.accounts.get(accountId)?.platform);
   }
   private platformName(accountId: string) {
     const platform = this.d.repos.accounts.get(accountId)?.platform ?? "telegram";
@@ -323,6 +378,7 @@ export class ChannelsService {
   }
   async stop() {
     this.off?.();
+    this.weixinSignIn.stop();
     clearTimeout(this.commandSyncTimer);
     this.lifetime.abort();
     await Promise.allSettled(this.accountChanges.values());
@@ -333,6 +389,7 @@ export class ChannelsService {
     this.notices.dispose();
     this.onboarding.dispose();
     this.picker.dispose();
+    this.codes.dispose();
     this.questions.dispose();
     this.inbound.dispose();
   }
@@ -348,6 +405,7 @@ export class ChannelsService {
       failure: account.enabled ? (live?.failure ?? null) : null,
       connectedAt: live?.connectedAt ?? null,
       createdAt: account.createdAt,
+      ...(account.enabled && live?.undelivered ? { undelivered: true as const } : {}),
     };
   }
   list() {
@@ -417,7 +475,7 @@ export class ChannelsService {
   }
 
   /** Keep the existing connection and credentials live while a replacement is verified. */
-  connect(credentials: ChannelCredentials, signal: AbortSignal): Promise<ChannelAccount> {
+  connect(credentials: PastedChannelCredentials, signal: AbortSignal): Promise<ChannelAccount> {
     return this.changeAccount(credentials.platform, async () => {
       const adapter = this.adapter(credentials.platform);
       const replacement = AbortSignal.any([signal, this.lifetime.signal]);
@@ -445,8 +503,75 @@ export class ChannelsService {
     });
   }
 
+  /**
+   * A confirmed scan. Another account than the connected one is refused before anything changes:
+   * its owner could otherwise be replaced by whoever scans next.
+   */
+  private connectSignedIn(credentials: WeixinCredentials, signal: AbortSignal) {
+    const { platform, botId, userId } = credentials;
+    const repos = this.d.repos;
+    return this.changeAccount(platform, async () => {
+      signal.throwIfAborted();
+      const existing = repos.accounts.byPlatform(platform);
+      const owner = existing && repos.people.owner(existing.id);
+      if (owner && owner.platformUserId !== userId) throw new WeixinSignInError("other_person");
+      try {
+        this.d.prepareWeixin?.();
+      } catch {
+        this.d.log.warn({ module: "channels.weixin", code: "database_not_prepared" });
+        throw new WeixinSignInError("not_saved");
+      }
+      const value = JSON.stringify(credentials);
+      const store = async (id: string, secret: string) => {
+        await this.d.secrets.set(SECRET_SCOPE, id, secret).catch(() => {
+          throw new WeixinSignInError("secrets_unavailable");
+        });
+      };
+      let account: ChannelAccountRecord;
+      if (!existing) {
+        account = repos.accounts.signIn(platform, botId, userId);
+        try {
+          await store(account.id, value);
+          // Storing can wait long for the system to unlock; the page may be closed by now.
+          signal.throwIfAborted();
+        } catch (error) {
+          this.d.secrets.remove(SECRET_SCOPE, account.id);
+          repos.accounts.remove(account.id);
+          throw error;
+        }
+      } else {
+        const previous = await this.d.secrets.get(SECRET_SCOPE, existing.id).catch(() => {
+          throw new WeixinSignInError("secrets_unavailable");
+        });
+        signal.throwIfAborted();
+        const restore = async () => {
+          if (previous === undefined) this.d.secrets.remove(SECRET_SCOPE, existing.id);
+          else await store(existing.id, previous);
+        };
+        await store(existing.id, value);
+        if (signal.aborted) {
+          await restore();
+          signal.throwIfAborted();
+        }
+        await this.close(existing.id);
+        try {
+          account = repos.accounts.signIn(platform, botId, userId);
+        } catch (error) {
+          await restore();
+          if (existing.enabled) void this.open(existing);
+          this.d.changed(platform);
+          throw error;
+        }
+      }
+      this.d.audit({ kind: "channels.connected", platform });
+      void this.open(account);
+      this.d.changed(platform);
+      return this.view(account);
+    });
+  }
+
   private async saveCredentials(
-    credentials: ChannelCredentials,
+    credentials: PastedChannelCredentials,
     identity: Pick<ChannelConnection, "label" | "platformAccountId">,
     signal: AbortSignal,
   ) {
@@ -596,6 +721,7 @@ export class ChannelsService {
       signal,
       cursor: account?.cursor ?? null,
       platformAccountId: account?.platformAccountId ?? null,
+      ...(this.d.appVersion ? { appVersion: this.d.appVersion } : {}),
       ...(this.d.apiBaseUrl ? { apiBaseUrl: this.d.apiBaseUrl } : {}),
     };
   }
@@ -631,6 +757,7 @@ export class ChannelsService {
       if (!active()) return;
       if (!saved) return fail("credentials_invalid");
       credentials = ChannelCredentialsSchema.parse(JSON.parse(saved));
+      if (credentials.platform === "weixin") this.d.hideSecret?.(credentials.token);
     } catch {
       return fail("secrets_unavailable");
     }
@@ -661,6 +788,14 @@ export class ChannelsService {
       enqueueChat(m.chatId, async () => {
         const current = this.d.repos.accounts.get(account.id);
         if (!current?.enabled) return;
+        if (
+          this.capabilities(current.id)?.ownerBySignIn &&
+          this.d.repos.people.find(current.id, m.sender.id)?.role !== "owner"
+        ) {
+          // Nobody is paired here. Without an owner only a new sign-in can name one.
+          if (!this.d.repos.people.owner(current.id)) fail("session_expired");
+          return;
+        }
         if (!m.sender.isBot) this.rememberPersonName(current, m.sender);
         await this.inbound.handle(current, m);
       });
@@ -762,7 +897,12 @@ export class ChannelsService {
       const failure = error instanceof ChannelError ? error.failure : "internal";
       fail(failure);
       // Wrong credentials stay wrong until the person reconnects in Settings.
-      if (failure === "credentials_invalid" || failure === "taken_by_other_computer") return;
+      if (
+        failure === "credentials_invalid" ||
+        failure === "taken_by_other_computer" ||
+        failure === "session_expired"
+      )
+        return;
       live.retry = setTimeout(() => {
         live.retry = undefined;
         if (!active()) return;

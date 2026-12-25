@@ -3,8 +3,12 @@ Third-Party Notices
 
 Pi Bot includes, adapts or modifies the third-party software listed below.
 Each component remains under its own license. All other dependencies are
-installed from npm and carry their own license files; packaged builds of the
-desktop app ship the licenses of every bundled dependency.
+installed from npm and carry their own license files there; the desktop app
+carries their license texts in licenses/THIRD_PARTY_LICENSES.txt.
+
+Paths below are those of the source repository. In the desktop app this file
+and the license texts named "licenses/..." are in the folder "licenses" of the
+app's resources.
 
 -------------------------------------------------------------------------------
 Code adapted into this repository
@@ -30,10 +34,10 @@ Code adapted into this repository
 npm dependencies modified by patches/ (applied at install time)
 -------------------------------------------------------------------------------
 
-3. @earendil-works/pi-ai 1.10.0
-   (patches/@earendil-works__pi-ai@1.10.0.patch)
-4. @earendil-works/pi-coding-agent 1.10.0
-   (patches/@earendil-works__pi-coding-agent@1.10.0.patch)
+3. @earendil-works/pi-ai 1.11.0
+   (patches/@earendil-works__pi-ai@1.11.0.patch)
+4. @earendil-works/pi-coding-agent 1.11.0
+   (patches/@earendil-works__pi-coding-agent@1.11.0.patch)
    Source:  https://github.com/earendil-works/pi
    License: MIT
    Copyright (c) Mario Zechner
@@ -41,7 +45,8 @@ npm dependencies modified by patches/ (applied at install time)
 5. @anthropic-ai/sandbox-runtime 0.0.81
    (patches/@anthropic-ai__sandbox-runtime@0.0.81.patch)
    Source:  https://github.com/anthropics/sandbox-runtime
-   License: Apache License, Version 2.0 (text in LICENSE)
+   License: Apache License, Version 2.0 (text in LICENSE; in the desktop app
+            licenses/Apache-2.0.txt)
    The patch marks the files it changes, as Section 4(b) requires.
 
 6. react-native-webrtc 155.0.1
@@ -51,25 +56,26 @@ npm dependencies modified by patches/ (applied at install time)
    Copyright (c) 2017-present React Native WebRTC Community
    Copyright (c) 2015-2017 Howard Yang
 
-10. @google/genai 3.6.1
-    (patches/@google__genai@3.6.1.patch)
-    Source:  https://github.com/googleapis/js-genai
-    License: Apache License, Version 2.0
-    The patch marks its changes in the generated JavaScript files.
+7. @google/genai 3.6.1
+   (patches/@google__genai@3.6.1.patch)
+   Source:  https://github.com/googleapis/js-genai
+   License: Apache License, Version 2.0
+   The patch marks its changes in the generated JavaScript files.
 
 -------------------------------------------------------------------------------
-Additional dependencies bundled with pi 1.10.0
+Additional dependencies bundled with pi 1.11.0
 -------------------------------------------------------------------------------
 
-11. @earendil-works/pi-schema 1.10.0
-    Source:  https://github.com/earendil-works/pi/tree/v1.10.0/packages/schema
-    License: MIT (see the package's license file)
+8. @earendil-works/pi-schema 1.11.0
+   Source:  https://github.com/earendil-works/pi/tree/v1.11.0/packages/schema
+   License: MIT (see the package's license file)
 
-12. @isaacs/nonrecursive-glob-match 1.1.0
-    Source:  https://www.npmjs.com/package/@isaacs/nonrecursive-glob-match
-    License: Blue Oak Model License 1.0.0
+9. @isaacs/nonrecursive-glob-match 1.1.0
+   Source:  https://www.npmjs.com/package/@isaacs/nonrecursive-glob-match
+   License: Blue Oak Model License 1.0.0,
+            https://blueoakcouncil.org/license/1.0.0
 
-13. lovely-mermaid 0.3.3
+10. lovely-mermaid 0.3.3
     Source:  https://github.com/xl0/lovely-mermaid
     License: Apache License, Version 2.0
 
@@ -77,32 +83,86 @@ Additional dependencies bundled with pi 1.10.0
 Bundled binaries and assets
 -------------------------------------------------------------------------------
 
-7. Cua Driver 0.71.1 and its Node runtime (bundled unmodified in the desktop app)
-   License: MIT (Cua Driver, Copyright (c) Cua AI, Inc.) and MPL-2.0 (the N-API
-   runtime from uniffi-bindgen-react-native); MPL-2.0 applies to those files
-   only. Details, sources and the MPL-2.0 text:
-   apps/desktop/resources/licenses/
+11. Cua Driver 0.71.1 and its Node runtime (bundled in the desktop app; unmodified,
+    except that the macOS daemon and the Linux library may be built with Pi
+    Bot's own changes; the app's licenses/cua-driver.md says which file and
+    names the commit)
+    License: MIT (Cua Driver, Copyright (c) Cua AI, Inc.) and MPL-2.0 (the N-API
+    runtime from uniffi-bindgen-react-native); MPL-2.0 applies to those files
+    only. Details, sources and the MPL-2.0 text: licenses/cua-driver.md and
+    licenses/MPL-2.0.txt (source: apps/desktop/resources/licenses/)
 
-8. MinGit (Git for Windows) 2.56.1 (bundled unmodified in the Windows desktop
-   app only, as the release zip in resources/bin/mingit/)
-   Source:  https://github.com/git-for-windows/git/releases/tag/v2.56.1.windows.1
-   License: GNU General Public License, version 2 (Git), plus the licenses of
-            its bundled components; full texts ship in resources/bin/mingit/LICENSE.txt
-            and inside the zip.
-   Pi Bot runs it as a separate program; the GPL does not apply to the rest of
-   Pi Bot. Details and corresponding source: apps/desktop/resources/licenses/mingit.md
+12. MinGit (Git for Windows) 2.56.1 (bundled unmodified in the Windows desktop
+    app only, as the release zip in resources/bin/mingit/)
+    Source:  https://github.com/git-for-windows/git/releases/tag/v2.56.1.windows.1
+    License: GNU General Public License, version 2 (Git), plus the licenses of
+             its bundled components; full texts ship in resources/bin/mingit/LICENSE.txt
+             and inside the zip.
+    Pi Bot runs it as a separate program; the GPL does not apply to the rest of
+    Pi Bot. Details and corresponding source: licenses/mingit.md
 
-9. External agent logos (packages/external-agents/assets/logos/)
-   Codex, Claude, Cursor and OpenCode marks are trademarks of their owners and
-   are used only to identify the user's own installed agent. Sources are listed
-   in packages/external-agents/assets/logos/NOTICE.md. These marks are not
-   licensed under the Apache License, Version 2.0.
+13. Electron 44.9.1 with Chromium and Node.js (the desktop app's runtime)
+    Source:  https://github.com/electron/electron
+    License: MIT (Electron) and the licenses of Chromium's components; full
+             texts: LICENSE.electron.txt and LICENSES.chromium.html, beside the
+             program on Windows and Linux, in licenses/ on macOS.
+
+14. Node.js 26.11.1 (helper program for child processes; bundled as bin/node,
+    on Windows bin/node.exe)
+    Source:  https://nodejs.org
+    License: MIT and the licenses of its bundled components; full text in
+             bin/node-LICENSE.
+
+15. ripgrep 15.0.0 (bin/rg, on Windows bin/rg.exe), from the npm package
+    @vscode/ripgrep 1.18.0
+    Source:  https://github.com/BurntSushi/ripgrep,
+             https://github.com/microsoft/vscode-ripgrep
+    License: ripgrep: MIT or Unlicense; the npm package: MIT
+    Copyright (c) 2015 Andrew Gallant
+    Copyright (c) Microsoft Corporation
+    The program contains PCRE2 and Rust libraries and, on Linux, jemalloc and
+    the musl C library. Licenses and texts: licenses/ripgrep.txt
+
+16. Speech engine: sherpa-onnx 2.0.4 and ONNX Runtime
+    License: Apache License, Version 2.0 (sherpa-onnx) and MIT (ONNX Runtime).
+    Details and texts: licenses/voice-engine.md
+
+17. Native input engine of Pi Bot
+    The Rust libraries it links and their license texts: licenses/input-guard.md
+
+18. Microsoft Visual C++ runtime, vcruntime140.dll (Windows only, unmodified)
+    License: Microsoft Visual Studio redistributable license. Details:
+             licenses/vcredist.md
+
+19. web-tree-sitter 0.27.1 and the tree-sitter grammars for Bash, C, C#, C++,
+    Go, Java, JavaScript, PHP, Python, Ruby, Rust and TypeScript (WebAssembly)
+    Source:  https://github.com/tree-sitter
+    License: MIT
+    web-tree-sitter: Copyright (c) 2018 Max Brunsfeld
+    Bash:            Copyright (c) 2017 Max Brunsfeld
+    C, C++, Go, JavaScript: Copyright (c) 2014 Max Brunsfeld
+    C#:              Copyright (c) 2014-2023 Max Brunsfeld, Damien Guard,
+                     Amaan Qureshi, and contributors.
+    Java:            Copyright (c) 2017 Ayman Nadeem
+    PHP:             Copyright (c) 2017 Josh Vera, GitHub
+                     Copyright (c) 2019 Max Brunsfeld, Amaan Qureshi,
+                     Christian Frøystad, Caleb White
+    Python:          Copyright (c) 2016 Max Brunsfeld
+    Ruby:            Copyright (c) 2016 Rob Rix
+    Rust:            Copyright (c) 2017 Maxim Sokolov
+    TypeScript, TSX: Copyright (c) 2017 Max Brunsfeld
+
+20. External agent logos (packages/external-agents/assets/logos/)
+    Codex, Claude, Cursor and OpenCode marks are trademarks of their owners and
+    are used only to identify the user's own installed agent. Sources are listed
+    in packages/external-agents/assets/logos/NOTICE.md. These marks are not
+    licensed under the Apache License, Version 2.0.
 
 -------------------------------------------------------------------------------
 Downloaded only with the user's consent (not bundled)
 -------------------------------------------------------------------------------
 
-14. blink-multilingual-64M-int8 (static embedding model for "find memories by
+21. blink-multilingual-64M-int8 (static embedding model for "find memories by
     meaning"; Pi Bot downloads it from its own mirror at
     https://pibot.space/downloads/0.1.4/ after the user agrees, unmodified,
     and checks its SHA-256)
@@ -111,7 +171,7 @@ Downloaded only with the user's consent (not bundled)
     Copyright (c) Minish (https://minish.ai)
 
 -------------------------------------------------------------------------------
-MIT License (applies to items 1, 2, 3, 4, 6 and 14 with their copyright notices above)
+MIT License (applies to items 1, 2, 3, 4, 6, 15, 19 and 21 with their copyright notices above)
 -------------------------------------------------------------------------------
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -50,6 +50,7 @@ export const executionZh = {
   "execution.questionNoModel": "没有可用模型，请先检查此 Bot 的模型设置，再重试。",
   "execution.questionSecrets": "系统密钥库暂不可用，请恢复后重试。已填内容保留。",
   "execution.questionAnswered": "已回复：{answer}",
+  "execution.questionPassedOver": "没有选：你接着说了别的，这个问题已关闭。",
   "execution.questionSubmitting": "正在提交选择…",
 
   "execution.taskCurrentStep": "当前步骤",
@@ -241,6 +242,8 @@ export const executionEn: Record<keyof typeof executionZh, string> = {
   "execution.questionSecrets":
     "The system secret store is unavailable. Your input is retained; retry after it recovers.",
   "execution.questionAnswered": "Answered: {answer}",
+  "execution.questionPassedOver":
+    "No choice made: you went on to something else, so this is closed.",
   "execution.questionSubmitting": "Submitting choice…",
   "execution.taskCurrentStep": "Current step",
   "execution.checkpointDetails": "Recovery record",

@@ -257,9 +257,7 @@ export function renderConnectedChat(screen: ChatScreenModel) {
       <GlobalStatus
         conversationId={state.conversationId}
         keychainError={state.requestError === "secrets_unavailable"}
-        onRetry={() => {
-          if (state.retryText !== undefined) void screen.send(state.retryText);
-        }}
+        onRetry={() => void screen.resend()}
       />
       {messageFocus.notice && (
         <p className={styles.focusNotice} role="status">

@@ -5,7 +5,13 @@ import { PolicyTargetError } from "./errors.ts";
 import type { PolicyTrace } from "./explain.ts";
 import { outsideReadApplies, sharedTempPath } from "./outside-read.ts";
 import { prepareRequestFacts, type RequestFacts } from "./request-facts.ts";
-import type { CommandAnalysis, EvaluationInput, PathContext, PolicyOptions } from "./types.ts";
+import type {
+  CommandAnalysis,
+  EvaluationInput,
+  PathContext,
+  PolicyOptions,
+  PolicyResult,
+} from "./types.ts";
 
 export async function preparePolicyFacts(
   input: EvaluationInput,
@@ -115,5 +121,23 @@ export async function preparePolicyFacts(
   // mistaken for a command that ends by itself.
   if (input.request.category === "run_command" && input.request.background)
     prepared.result.facts.push({ kind: "warning", value: "background_command" });
+  await noteKeynoteFiles(input, prepared.result, context);
   return prepared;
+}
+
+/** Keynote presentations end in `.key` like keys do; what is in the file tells them apart. */
+async function noteKeynoteFiles(
+  input: EvaluationInput,
+  result: PolicyResult,
+  { fs, signal }: PathContext,
+) {
+  if (!input.outsideReads || !fs.isKeynote || result.decision === "deny") return;
+  const paths = [
+    ...(result.path?.exists ? [result.path.path] : []),
+    ...(result.outsideReads ?? []),
+  ];
+  const found: string[] = [];
+  for (const path of new Set(paths))
+    if (/\.key$/i.test(path) && (await fs.isKeynote(path, signal))) found.push(path);
+  if (found.length) result.keynoteFiles = found;
 }

@@ -1,4 +1,5 @@
 import type { ConnectorCallContext, ConnectorNetworkApproval } from "@pibot/plugins-contract/full";
+import type { ToolsStartingOff } from "../catalog/policy.ts";
 import {
   finalizeConnectorPreview,
   importSavedKeys,
@@ -90,7 +91,7 @@ import { sourceLayouts } from "../discovery/locations.ts";
 import { broughtOverId, entryDescription, entryManifest } from "../discovery/mcp.ts";
 import { itemKey, readMcpFile } from "../discovery/scan.ts";
 import type { ConnectorPoolTarget } from "../pool/pool.ts";
-import { connectionAvailability } from "./connection-availability.ts";
+import { connectionAvailability, namedConnection } from "./connection-availability.ts";
 import { ConnectorAppService, canConfigureRemoteKey } from "./connector-app-service.ts";
 import { ConnectorPreviewStore } from "./connector-import.ts";
 import { sourceUpdate } from "./connector-source-update.ts";
@@ -160,6 +161,19 @@ export class ConnectorService {
     tool?: string,
   ) {
     return connectionAvailability(
+      { ...this.deps, registry: this.registry, platform: this.deps.platform ?? process.platform },
+      target,
+      connection,
+      tool,
+    );
+  }
+
+  named(
+    target: import("@pibot/plugins-contract/full").ConnectionTarget,
+    connection: string,
+    tool?: string,
+  ) {
+    return namedConnection(
       { ...this.deps, registry: this.registry, platform: this.deps.platform ?? process.platform },
       target,
       connection,
@@ -367,6 +381,196 @@ export class ConnectorService {
     }
   }
 
+  /**
+   * Installs or updates a package the signed connector library verified and unpacked at `path`.
+   * Like a package a Bot built, it must be a complete application; unlike one, it must be the
+   * application the catalog names, and an update keeps the person's plain settings, saved keys and
+   * which connections were on.
+   */
+  async installCatalogPackage(
+    path: string,
+    applicationId: string,
+    signal: AbortSignal,
+    startOff: ToolsStartingOff = { tools: [] },
+  ) {
+    if (this.buildingPlugin) throw new RpcError(-32602, "plugin_install_busy");
+    this.buildingPlugin = true;
+    const work = this.installCatalogPackageStep(path, applicationId, signal, startOff);
+    const drained = work.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.jobs.add(drained);
+    try {
+      return await work;
+    } finally {
+      this.jobs.delete(drained);
+      this.buildingPlugin = false;
+    }
+  }
+
+  private async installCatalogPackageStep(
+    path: string,
+    applicationId: string,
+    signal: AbortSignal,
+    startOff: ToolsStartingOff,
+  ) {
+    const host = this.deps.importHost;
+    if (!host?.adopt) throw new RpcError(-32602, "plugin_import_host_unavailable");
+    const selection = await host.adopt({ path });
+    let previewId: string | undefined;
+    const stopped: string[] = [];
+    let swapped = false;
+    try {
+      // The host binds a selection to the first destination it is read for, so an update must
+      // name the existing installation on the only preview.
+      const previous = this.deps.plugins.findBuiltPlugin("", applicationId);
+      if (previous && !host.replaceMaterialize)
+        throw new RpcError(-32602, "plugin_update_unavailable");
+      const preview = await this.previewImport(
+        {
+          kind: "selection",
+          selectionId: selection.selectionId,
+          ...(previous ? { installationId: previous.id } : {}),
+        },
+        signal,
+      );
+      previewId = preview.previewId;
+      const raw = this.previews.peek(previewId);
+      if (
+        !raw.plugin?.application ||
+        !raw.plugin.applicationCard ||
+        raw.plugin.applicationId !== applicationId ||
+        !raw.manifest.servers.length ||
+        raw.plugin.skills.length
+      )
+        throw new RpcError(-32602, "connector_catalog_package_mismatch");
+      if (
+        !(raw.plugin.applicationCard.platforms as readonly string[]).includes(
+          this.deps.platform ?? process.platform,
+        )
+      )
+        throw new RpcError(-32602, "pibot_application_unsupported_platform");
+      // An update carries the plain settings the person chose; keys stay in the keychain.
+      const plain = new Set(
+        raw.plugin.config.filter((field) => !field.sensitive).map((field) => field.key),
+      );
+      const config = previous
+        ? Object.fromEntries(
+            Object.entries(this.deps.plugins.importSettings(previous.id)?.config ?? {}).filter(
+              ([key]) => plain.has(key),
+            ),
+          )
+        : {};
+      const validated = finalizeConnectorPreview(raw, config, {}, true);
+      if (validated.secrets.length) throw new RpcError(-32602, "plugin_sensitive_config_forbidden");
+      const pending =
+        !previous && raw.plugin.config.some((field) => field.sensitive && field.required);
+      const windows = (this.deps.platform ?? process.platform) === "win32";
+      const wasOn = previous
+        ? this.deps.plugins.connections(previous.id).some((connector) => connector.enabled)
+        : false;
+      if (previous)
+        for (const connector of this.deps.plugins.connections(previous.id)) {
+          signal.throwIfAborted();
+          if (!connector.enabled) continue;
+          const operation = this.deps.operations.request(
+            { id: connector.id, expectedRevision: connector.revision, kind: "disable" },
+            this.deps.actorBotId,
+          );
+          stopped.push(connector.id);
+          await this.runStop(operation);
+        }
+      const receipt = await this.import(
+        {
+          previewId,
+          expectedDigest: preview.digest,
+          config,
+          enable: !windows && (previous ? wasOn : !pending),
+          botInstall: true,
+          skillTargets: { bots: [], groups: [] },
+          // A new library app starts with the main Bot alone; the person adds others. Set with
+          // the install, so an app that needs no key is never briefly open to every Bot. An
+          // update keeps the access the person chose.
+          accessBots: [this.deps.actorBotId],
+          startOff,
+          swapped: () => {
+            swapped = true;
+          },
+        },
+        signal,
+      );
+      if (pending) this.deps.plugins.pendingBuiltSettings(receipt.installation.id);
+      this.deps.audit.append({
+        botId: this.deps.actorBotId,
+        kind: "plugin.changed",
+        summary: "plugin_install",
+        detail: {
+          installationId: receipt.installation.id,
+          pluginInstall: {
+            name: raw.plugin.name,
+            version: raw.plugin.version,
+            components: raw.plugin.components.length,
+            domains: [
+              ...new Set(raw.manifest.servers.flatMap((server) => server.networkDomains)),
+            ].slice(0, 100),
+          },
+        },
+      });
+      return { installationId: receipt.installation.id, needsSetup: pending };
+    } finally {
+      // The version that ran before is still there, so it runs again. Once its files are replaced
+      // it stays off after a failure: nobody has agreed to run the new ones under the old record.
+      if (!swapped) for (const id of stopped) this.startAgain(id);
+      try {
+        if (previewId) await this.cancelPreview({ previewId });
+      } finally {
+        await host.release(selection);
+      }
+    }
+  }
+
+  /** Turns a connection an unfinished update stopped back on; one changed meanwhile is left alone. */
+  private startAgain(id: string) {
+    const connector = this.deps.connectors.get(id);
+    if (!connector || connector.enabled) return;
+    try {
+      const operation = this.deps.operations.request(
+        { id, expectedRevision: connector.revision, kind: "enable" },
+        this.deps.actorBotId,
+      );
+      this.emitOperation(operation);
+      this.spawn(() => this.runStart(operation), id);
+    } catch {
+      // The update's own failure is what the person has to hear.
+    }
+  }
+
+  /** A library version was withdrawn: stop its connections and turn the package off. */
+  async revokeCatalogInstallation(installationId: string) {
+    const installation = this.deps.plugins.get(installationId);
+    if (!installation) return false;
+    let wasOn = false;
+    for (const connector of this.deps.plugins.connections(installationId)) {
+      if (!connector.enabled) continue;
+      wasOn = true;
+      const operation = this.deps.operations.request(
+        { id: connector.id, expectedRevision: connector.revision, kind: "disable" },
+        this.deps.actorBotId,
+      );
+      this.emitOperation(operation);
+      await this.runStop(operation);
+    }
+    const current = this.deps.plugins.get(installationId);
+    if (current?.enabled)
+      this.setPluginEnabled({
+        installationId,
+        expectedRevision: current.revision,
+        enabled: false,
+      });
+    return wasOn;
+  }
+
   cancelPreview(input: { previewId: string } | { selectionId: string }) {
     return cancelPreviewStep.call(this.operationContext(), input);
   }
@@ -384,6 +588,10 @@ export class ConnectorService {
       networkDomains?: Record<string, string[]>;
       broughtOver?: { tool: string; key: string; name?: string };
       sourcePath?: string;
+      accessBots?: readonly string[];
+      startOff?: ToolsStartingOff;
+      /** An update's new files are in place; what fails after this is no longer the old version. */
+      swapped?: () => void;
     },
     signal?: AbortSignal,
   ) {
@@ -553,7 +761,7 @@ export class ConnectorService {
               )
               .map((site) => ({
                 ...site,
-                sessionDenied: this.deniedNetworkSites.has(`${id}/${site.host}`),
+                sessionDenied: this.deniedNetworkSites.get(`${id}/${site.host}`) === "denied",
               })),
             canEditNetworkDomains:
               this.deps.plugins.get(connector.pluginInstallationId)?.sourceKind !== "builtin",
@@ -570,8 +778,8 @@ export class ConnectorService {
       canUpdateFromSource: Boolean(
         this.deps.plugins.origin(connector.pluginInstallationId) &&
           this.deps.importHost &&
-          (installation?.sourceKind === "json" ||
-            (this.deps.importHost.adopt && this.deps.importHost.replaceMaterialize)),
+          // Not offered for a package folder yet: that way has not been tried in the app.
+          installation?.sourceKind === "json",
       ),
       sharedSecretNames: server.auth.secretNames.filter((name) => !name.startsWith("IMPORT_")),
       bundledNode:
@@ -1521,7 +1729,7 @@ export class ConnectorService {
   }
 
   // Keep live access to private state: an awaited step must observe later cancellation and scope changes.
-  private readonly deniedNetworkSites = new Map<string, "denied" | "timeout">();
+  private readonly deniedNetworkSites = new Map<string, "denied" | { unanswered: string }>();
   private readonly networkPrompts = new Map<string, { live: boolean; started: number[] }>();
 
   resolveBlockedWebsite(input: Parameters<typeof resolveBlockedWebsite>[1]) {

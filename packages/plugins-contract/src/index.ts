@@ -1,5 +1,6 @@
 import type { Params, Payload, Result } from "@pibot/protocol-base";
 import { ConnectorActivityMethods } from "./api/activity.ts";
+import { ConnectorCatalogMethods } from "./api/connector-catalog.ts";
 import { DiscoveryMethods } from "./api/discovery.ts";
 import { type KnowledgeEvents, KnowledgeMethods } from "./api/knowledge.ts";
 import {
@@ -11,6 +12,7 @@ import {
 
 export * from "./api/activity.ts";
 export * from "./api/audit-events.ts";
+export * from "./api/connector-catalog.ts";
 export * from "./api/discovery.ts";
 export * from "./api/knowledge.ts";
 export * from "./api/methods.ts";
@@ -24,6 +26,7 @@ export const PluginContractMethods = {
   ...ConnectorAppMethods,
   ...ConnectorImportMethods,
   ...ConnectorActivityMethods,
+  ...ConnectorCatalogMethods,
   ...DiscoveryMethods,
   ...KnowledgeMethods,
 } as const;

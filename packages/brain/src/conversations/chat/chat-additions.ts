@@ -43,7 +43,11 @@ interface Dependencies {
   isStopping(): boolean;
 }
 
-type AppendParams = KernelMethodParams["chat.append"] & { groupId?: string; targetBotId?: string };
+type AppendParams = KernelMethodParams["chat.append"] & {
+  groupId?: string;
+  targetBotId?: string;
+  fromPhone?: true;
+};
 type StatusParams = KernelMethodParams["chat.appendStatus"] & { groupId?: string };
 
 // Shares ordinary send's preflight and retirement lock, without owning a second run loop.
@@ -316,6 +320,8 @@ export class ChatAdditionService {
           usage: {
             chatAddition: { requestId, mode, state: "queued" },
             appendFingerprint: fingerprint,
+            ...(params.spoken ? { spoken: true } : {}),
+            ...(params.fromPhone ? { fromPhone: true } : {}),
           },
         });
         this.deps.attachments.persist(

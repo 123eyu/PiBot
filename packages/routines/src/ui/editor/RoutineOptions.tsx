@@ -286,6 +286,11 @@ function webhookFailureText(
   result: { httpStatus: number | null; errorCode: string | null },
   t: ReturnType<typeof useSettings>["t"],
 ) {
+  // Feishu and DingTalk refuse with HTTP 200 and a number of their own.
+  if (result.errorCode?.startsWith("refused_"))
+    return t("routines.webhookDelivery.error.refused", {
+      code: result.errorCode.slice("refused_".length),
+    });
   switch (result.errorCode) {
     case "private_address_denied":
     case "cloud_metadata_denied":

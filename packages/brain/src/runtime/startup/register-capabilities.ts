@@ -92,7 +92,11 @@ export async function registerCapabilities(ctx: StartupContext) {
     };
     const registered = await capability.register({
       computer: {
-        runtime: computerRuntime(ctx.capabilities, (id) => ctx.chat.abort(id)),
+        runtime: computerRuntime(
+          ctx.capabilities,
+          (id) => ctx.chat.abort(id),
+          (id) => ctx.chat.withdrawSpoken(id),
+        ),
         handoffWaitMs: ctx.capabilities.deps.computerHandoffWaitMs,
         provide(port) {
           if (ctx.capabilities.computerUse) throw new Error("Computer use port already provided");

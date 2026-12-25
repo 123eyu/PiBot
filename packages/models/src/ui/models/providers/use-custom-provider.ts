@@ -187,25 +187,30 @@ export function useCustomProvider(
       const rows: Array<{ rowId: string; id: string }> = JSON.parse(modelIds);
       const ids = [...new Set(rows.map((row) => row.id))];
       if (!ids.length) return;
-      void peer.call("customProviders.resolveModels", { models: ids.map((id) => ({ id })) }).then(
-        ({ models }) => {
-          if (!active) return;
-          const capabilities = new Map(models.map((model) => [model.id, model.capabilities]));
-          setForm((current) => ({
-            ...current,
-            models: current.models.map((row) => applyCapabilities(row, capabilities.get(row.id))),
-          }));
-        },
-        () => {
-          if (active) setCapabilitiesError(true);
-        },
-      );
+      void peer
+        .call("customProviders.resolveModels", {
+          models: ids.map((id) => ({ id })),
+          providerId: id,
+        })
+        .then(
+          ({ models }) => {
+            if (!active) return;
+            const capabilities = new Map(models.map((model) => [model.id, model.capabilities]));
+            setForm((current) => ({
+              ...current,
+              models: current.models.map((row) => applyCapabilities(row, capabilities.get(row.id))),
+            }));
+          },
+          () => {
+            if (active) setCapabilitiesError(true);
+          },
+        );
     }, 250);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [peer, modelIds, capabilitiesAttempt]);
+  }, [peer, id, modelIds, capabilitiesAttempt]);
 
   function setField<K extends keyof FormState>(field: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [field]: value }));

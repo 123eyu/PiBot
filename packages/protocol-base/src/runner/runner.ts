@@ -568,6 +568,11 @@ export const runnerMethods = {
     params: z.strictObject({}),
     result: z.null(),
   },
+  /** The desktop reads every field of a computer answer; until then the runner sends 0.3.0's. */
+  "runner.computerResults.enable": {
+    params: z.strictObject({}),
+    result: z.null(),
+  },
   "runner.info": {
     params: z.strictObject({}),
     result: z.strictObject({

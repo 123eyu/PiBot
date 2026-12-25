@@ -12,6 +12,7 @@ import {
 } from "@pibot/protocol";
 import type { Redactor } from "@pibot/secrets";
 import { BrowserWindow, dialog, Notification, shell } from "electron";
+import type { VoiceQuiet } from "../voice/voice-quiet.ts";
 import { allowedFile, selectedFolder } from "./host-paths.ts";
 import { revealFile } from "./reveal-file.ts";
 import { teamExportFilename } from "./team-file-io.ts";
@@ -57,14 +58,30 @@ export function folderDialogOptions(
   };
 }
 
+export interface NoticeActions {
+  locale: "zh" | "en";
+  answer(decision: "allow" | "deny"): Promise<void>;
+}
+interface Held {
+  params: HostParams["host.notify"];
+  actions?: NoticeActions | undefined;
+}
+/** How long a banner stays; one closed by a conversation belongs to a card no older than this. */
+const BANNER_MS = 600_000;
+
 export function createHostCapabilities(options: {
   window?: BrowserWindow;
   takeSkillDrop?(params: { dropId: string }): string[] | null;
   gui?: Pick<Peer<typeof GuiHostMethods, Record<string, never>>, "call">;
   foreground?(): boolean;
+  /** Conversation mode: nothing is shown meanwhile, and one notice after it if cards still wait. */
+  quiet?: VoiceQuiet;
   openApproval?(id: string): void;
+  openInbox?(): void;
   redactor: Redactor;
   logger: Logger;
+  /** For the one notice after a conversation. */
+  language?(): "zh" | "en";
   focusBot(
     botId: string,
     tab: NonNullable<HostParams["host.notify"]["tab"]>,
@@ -72,7 +89,18 @@ export function createHostCapabilities(options: {
   ): void;
 }) {
   const shutdown = new AbortController();
-  const notices = new Map<string, { dispose(): void }>();
+  const notices = new Map<string, Held & { dispose(): void }>();
+  // Cards that came up, or whose banner was closed, while the person was talking.
+  const held = new Map<string, Held>();
+  /** Not lost when it isn't shown: an approval, and what its sender says waits for the person. */
+  const keep = (notice: Held) => {
+    missed = notice.params.botId;
+    const { approvalId, routineRunId, attention, botId } = notice.params;
+    if (approvalId || attention) held.set(approvalId ?? routineRunId ?? botId, notice);
+  };
+  /** The Bot of a notice that was not shown, and since when that may have been. */
+  let missed: string | undefined;
+  let since = 0;
   let picking = false;
   let pickerAbort: AbortController | undefined;
   const cancelPicker = () => {
@@ -118,7 +146,68 @@ export function createHostCapabilities(options: {
       return result.canceled ? null : (result.filePath ?? null);
     },
   });
-  return {
+  const offQuiet: (() => void) | undefined = options.quiet?.onChange((quiet) => {
+    if (!quiet) {
+      void tellOpen().catch(() => options.logger.warn("system notification unavailable"));
+      return;
+    }
+    if (!missed) since = Date.now() - BANNER_MS;
+    for (const notice of [...notices.values()]) {
+      notice.dispose();
+      keep(notice);
+    }
+  });
+  /** After a conversation: one notice for everything that came up during it and still waits. */
+  const tellOpen = async () => {
+    if (!missed) return;
+    const listed = await options.quiet?.openCards().catch(() => {
+      options.logger.warn("open cards unavailable after a conversation");
+      return undefined;
+    });
+    // They are talking again: it is told after that.
+    if (!missed || shutdown.signal.aborted || options.quiet?.active()) return;
+    const kept = [...held.values()];
+    const botId = missed;
+    held.clear();
+    missed = undefined;
+    const isCard = ({ params }: Held) => !!params.approvalId || !params.routineRunId;
+    const cards = listed?.filter(({ at }) => at >= since) ?? [];
+    // A routine that ended needing the person has no card. Without the list what was kept counts.
+    const others = kept.filter((notice) =>
+      listed
+        ? !isCard(notice) &&
+          !listed.some(({ routineRunId }) => routineRunId === notice.params.routineRunId)
+        : true,
+    );
+    const count = cards.length + others.length;
+    if (!count) return;
+    const [card] = cards;
+    // The only one is told in its own words, if there were any.
+    const own =
+      count > 1
+        ? undefined
+        : (others[0] ??
+          kept.find(
+            ({ params: { approvalId, routineRunId, botId } }) =>
+              (!!approvalId && approvalId === card?.approvalId) ||
+              (!approvalId && !routineRunId && botId === card?.handoffBotId),
+          ));
+    if (own) {
+      await host.notify(own.params, own.actions);
+      return;
+    }
+    const t = createTranslator(options.language?.() ?? "en");
+    await host.notify(
+      {
+        title: "Pi Bot",
+        body: t("globalNotice.waitingAfterVoice", { count: String(count) }),
+        botId,
+      },
+      undefined,
+      options.openInbox,
+    );
+  };
+  const host = {
     teams,
     async takeSkillDrop(params: HostParams["host.skills.takeDrop"]) {
       check();
@@ -290,7 +379,8 @@ export function createHostCapabilities(options: {
     },
     async notify(
       params: HostParams["host.notify"],
-      actions?: { locale: "zh" | "en"; answer(decision: "allow" | "deny"): Promise<void> },
+      actions?: NoticeActions,
+      openInstead?: () => void,
     ): Promise<HostResults["host.notify"]> {
       check();
       const target = BotNavigationSchema.parse({
@@ -303,6 +393,11 @@ export function createHostCapabilities(options: {
         return { shown: false, reason: "foreground" };
       if (!Notification.isSupported()) return { shown: false, reason: "unsupported" };
       const noticeId = params.approvalId ?? params.botId;
+      // The person is with Pi Bot, only not in its window: the nearest of the known reasons.
+      if (options.quiet?.active()) {
+        keep({ params, actions });
+        return { shown: false, reason: "foreground" };
+      }
       if (params.approvalId && notices.has(noticeId)) return { shown: true };
       notices.get(noticeId)?.dispose();
       // Bound retained native handles even when a future multi-Bot caller produces many notices.
@@ -327,7 +422,8 @@ export function createHostCapabilities(options: {
         (process.platform === "darwin" || process.platform === "win32");
       const open = () => {
         if (shutdown.signal.aborted || options.window?.isDestroyed()) return;
-        if (params.approvalId && options.openApproval) options.openApproval(params.approvalId);
+        if (openInstead) openInstead();
+        else if (params.approvalId && options.openApproval) options.openApproval(params.approvalId);
         else options.focusBot(target.botId, target.tab, target);
       };
       try {
@@ -374,8 +470,8 @@ export function createHostCapabilities(options: {
           options.logger.warn("system notification unavailable");
           dispose();
         });
-        notices.set(noticeId, { dispose });
-        timer = setTimeout(dispose, 600_000);
+        notices.set(noticeId, { params, actions, dispose });
+        timer = setTimeout(dispose, BANNER_MS);
         notification.show();
         return { shown: true };
       } catch {
@@ -386,8 +482,10 @@ export function createHostCapabilities(options: {
     },
     closeApproval(id: string) {
       notices.get(id)?.dispose();
+      held.delete(id);
     },
     dispose() {
+      offQuiet?.();
       shutdown.abort();
       teams.dispose();
       options.window?.off("close", cancelPicker);
@@ -395,4 +493,5 @@ export function createHostCapabilities(options: {
       for (const notice of notices.values()) notice.dispose();
     },
   };
+  return host;
 }

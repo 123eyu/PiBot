@@ -116,6 +116,15 @@ const rows: SettingsSearchResult[] = [
   ["remote", "channels.tab.messaging", undefined, "messaging"],
   ["remote", "settings.remotePrivacy", undefined, "remote-privacy"],
   ["remote", "settings.remoteAdvanced", undefined, "remote-advanced"],
+  ["voice", "voice.enable", "voice.searchDictation", undefined, "settings-voice-input"],
+  ["voice", "voice.recognition", "voice.modelsNote", undefined, "settings-voice-input"],
+  [
+    "voice",
+    "voice.conversation.title",
+    "voice.searchConversation",
+    undefined,
+    "settings-voice-input",
+  ],
   ["dataNetwork", "network.title", "network.short", "network-proxy", "network-proxy-settings"],
   ["dataNetwork", "settings.data", "settings.dataLocationNote", undefined, "settings-storage"],
   [

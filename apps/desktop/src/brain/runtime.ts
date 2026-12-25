@@ -33,6 +33,18 @@ export function startDesktopBrain(options: BrainOptions): ReturnType<typeof star
   return startBrain({
     ...options,
     ...(options.dev ? { embeddingArtifact: process.env.PIBOT_DEV_MEMORY_EMBEDDING_ARTIFACT } : {}),
+    // The connector library's staging key and host are for development builds only; a packaged
+    // app trusts only the release keys and reads only the production host.
+    ...(options.dev
+      ? {
+          connectorCatalog: {
+            trustTestKeys: true,
+            ...(process.env.PIBOT_DEV_CONNECTOR_CATALOG_URL
+              ? { baseUrl: process.env.PIBOT_DEV_CONNECTOR_CATALOG_URL }
+              : {}),
+          },
+        }
+      : {}),
     pluginDir: options.dev
       ? fileURLToPath(new URL("../plugins/", import.meta.url))
       : join(options.resourcesDir, "plugins"),

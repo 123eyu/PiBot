@@ -35,6 +35,75 @@ const RETIRED: Readonly<Record<string, ReadonlySet<string>>> = {
   ]),
 };
 
+/** What the provider itself names instead, and the day the model goes when that is still ahead. */
+interface Retirement {
+  replacement?: string;
+  from?: string;
+}
+
+/**
+ * Models Pi Bot 0.3.0 offered that their provider has shut down since, with the replacement the
+ * provider's own page names. Checked 2026-12-23: OpenAI's deprecations page (shut down 2026-12-11
+ * and 2026-10-23), Microsoft Foundry's retirement schedule (2026-11-19), Anthropic's model
+ * deprecations (2026-11-30), Z.ai's Coding Plan FAQ (only GLM-5.4, GLM-5.3 and GLM-5.3-Flash can
+ * be called) and Together's deprecations. Gateways pass OpenAI's and Anthropic's models on.
+ */
+const RETIREMENTS: Readonly<Record<string, Readonly<Record<string, Retirement>>>> = {
+  openai: {
+    "gpt-5": { replacement: "gpt-6.2-sol" },
+    "gpt-5-mini": { replacement: "gpt-6.1-terra" },
+    "gpt-5-nano": { replacement: "gpt-6-luna" },
+    "gpt-5-pro": { replacement: "gpt-6.2-sol" },
+    o3: { replacement: "gpt-6.2-sol" },
+    "o3-pro": { replacement: "gpt-6.2-sol" },
+  },
+  azure: {
+    o3: { replacement: "gpt-5.6-sol" },
+    "o3-pro": { replacement: "gpt-5.6-sol" },
+  },
+  "cloudflare-ai-gateway": {
+    "gpt-5": { replacement: "gpt-6.2-sol" },
+    "gpt-5-mini": { replacement: "gpt-6.1-terra" },
+    "gpt-5-nano": { replacement: "gpt-6-luna" },
+    "gpt-4.1-nano": { replacement: "gpt-5.6-luna" },
+    o3: { replacement: "gpt-6.2-sol" },
+    "o3-mini": { replacement: "gpt-5.6-sol" },
+    "o4-mini": { replacement: "gpt-5.6-terra" },
+    // Anthropic names claude-sonnet-5-6, which this gateway does not list yet.
+    "claude-sonnet-4-5": {},
+  },
+  "vercel-ai-gateway": {
+    "openai/o1": { replacement: "openai/gpt-5.6-sol" },
+    "openai/o4-mini": { replacement: "openai/gpt-5.6-terra" },
+  },
+  zai: {
+    "glm-4.7": {},
+    "glm-5-turbo": {},
+    "glm-5.2": {},
+    "glm-5.2-highspeed": {},
+    "glm-5.3-highspeed": {},
+  },
+  together: {
+    "Qwen/Qwen3.6-Plus": { from: "2027-01-04" },
+    "Qwen/Qwen3.7-Max": { from: "2027-01-04" },
+    "Qwen/Qwen3.7-Plus": { from: "2027-01-04" },
+    "Qwen/Qwen3.8-Flash": { from: "2027-01-04" },
+    "Qwen/Qwen4-Max": { from: "2027-01-04" },
+  },
+};
+
+function retirement(provider: string, id: string): Retirement | undefined {
+  const models = Object.hasOwn(RETIREMENTS, provider) ? RETIREMENTS[provider] : undefined;
+  return models && Object.hasOwn(models, id) ? models[id] : undefined;
+}
+
 export function isRetiredModel(provider: string, id: string): boolean {
-  return RETIRED[provider]?.has(id) ?? false;
+  if (RETIRED[provider]?.has(id)) return true;
+  const known = retirement(provider, id);
+  return !!known && (!known.from || Date.parse(known.from) <= Date.now());
+}
+
+/** The provider's own suggestion for a model it shut down. Only ever shown, never switched to. */
+export function retiredModelReplacement(provider: string, id: string): string | undefined {
+  return retirement(provider, id)?.replacement;
 }

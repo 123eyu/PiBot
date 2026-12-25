@@ -14,6 +14,7 @@ import {
   isThirdPartyRuntimeDependency,
   thirdPartyDependencies,
 } from "./scripts/package/third-party-dependencies.ts";
+import { thirdPartyLicenses } from "./scripts/package/third-party-licenses.ts";
 
 const source = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const workspacePackages = Object.keys(
@@ -135,6 +136,10 @@ export default defineConfig(({ command }) => ({
           writeFileSync(
             source("out/third-party-dependencies.json"),
             JSON.stringify(thirdPartyDependencies(source("package.json"))),
+          );
+          writeFileSync(
+            source("out/third-party-licenses.txt"),
+            thirdPartyLicenses(source("package.json")),
           );
         },
       },

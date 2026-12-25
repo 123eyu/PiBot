@@ -7,6 +7,7 @@ import {
   AgentError,
   type AgentRuntime,
   type BotSession,
+  computerSpeedUp,
   forkRetrySession,
   inspectRetrySession,
   mapAgentError,
@@ -41,6 +42,7 @@ import {
 } from "@pibot/storage";
 import { ChatReplies } from "../../conversations/chat/chat-replies.ts";
 import { initialImportedHistory } from "../../conversations/chat/imported-history.ts";
+import { instantTurns } from "../../conversations/chat/instant-turns.ts";
 import { abortable } from "../../core/abort.ts";
 import { channelUntrustedContext } from "../../core/external-request.ts";
 import type { ToolRunContext } from "../../core/local-types.ts";
@@ -72,20 +74,25 @@ import {
 import { deliveryOnlyInReply } from "../continuation/delivery-reply.ts";
 import { promisedWithoutTools } from "../continuation/execution-observation.ts";
 import { attachNamedOutputs } from "../continuation/named-outputs.ts";
+import { pastRepeatedFailure } from "../continuation/repeated-failure.ts";
 import { textToolCallCorrection, textToolCallMarker } from "../continuation/text-tool-call.ts";
 import {
   awaitPendingMemberReplies,
   TodoFollowThrough,
 } from "../continuation/todo-follow-through.ts";
 import { failAgentRun } from "../external-agents/unavailable-run.ts";
+import { instantLevel } from "../levels/device-levels.ts";
+import { mentionsLevels } from "../levels/level-words.ts";
 import { detectDeliveredFileEdits } from "../memory/delivered-file-edits.ts";
 import { memoryProjectPath } from "../memory/project.ts";
 import { restrictRunMemory } from "../memory/run-privacy.ts";
 import { DispatchRunModel, dispatchStartupFailure } from "../models/dispatch-run-model.ts";
 import { runModelOverride, validateModelOverride, withModelOverride } from "../models/run-model.ts";
 import { runProjectNotes } from "../notes/project-notes.ts";
+import { spokenChoicesFact } from "../questions/spoken-choices.ts";
 import { reviewerBrain, taskReviewer } from "../review/review-reviewer.ts";
 import { workQualityFacts, workQualityReceipt } from "../review/work-quality-run.ts";
+import { spokenBrowserFact } from "../tools/browser/spoken-browser.ts";
 import { commandScanGuidance } from "../tools/command-guidance.ts";
 import { unavailableConnectionSummary } from "../tools/connectors/connection-summary.ts";
 import { groupAuthorization } from "../tools/local-prepare.ts";
@@ -105,6 +112,7 @@ import { workflowPipeline } from "../workflows/workflow-pipeline.ts";
 import type { WorkflowRun } from "../workflows/workflow-prepare.ts";
 import { workflowSkillText, workflowSystemBlock } from "../workflows/workflow-text.ts";
 import { chatMemoryRecall } from "./chat-memory-recall.ts";
+import { createModelSlowWatch, type ModelSlow } from "./model-slow.ts";
 import { routineTopicReference } from "./routine-topic-reference.ts";
 import { abortRun } from "./run-queue-shared.ts";
 import { runStateFacts } from "./run-state-facts.ts";
@@ -132,6 +140,10 @@ export interface ChatRun {
   routine?: {
     id: string;
     source: "routine" | "trial";
+    /** False when the event that started it put text from outside into the request. */
+    ownWords: boolean;
+    /** The messenger group that gets the result. */
+    audience?: string;
     name: string;
     approvalWaitMs: number;
     sessionFile: string;
@@ -311,24 +323,41 @@ export async function generateRun(
   let activityPhase = "";
   let activityAt = 0;
   let activityTimer: ReturnType<typeof setTimeout> | undefined;
-  let pendingActivity:
-    | {
-        messageId: string;
-        activity:
-          | { phase: "waiting_model" }
-          | { phase: "preparing_tool"; tool: string; characters: number }
-          | { phase: "executing_tool"; tool: string };
-      }
-    | undefined;
+  type RunActivity =
+    | { phase: "waiting_model"; slow?: ModelSlow }
+    | { phase: "preparing_tool"; tool: string; characters: number; slow?: ModelSlow }
+    | { phase: "executing_tool"; tool: string };
+  let pendingActivity: { messageId: string; activity: RunActivity } | undefined;
+  let shownActivity: { messageId: string; activity: RunActivity | { phase: "clear" } } | undefined;
+  // "Model is slow…" / "Network is slow…" on the activity row (and the island, through it).
+  const modelSlow = createModelSlowWatch((slow) => {
+    if (!shownActivity) return;
+    const { messageId, activity } = shownActivity;
+    publishRunActivity(
+      messageId,
+      activity.phase === "preparing_tool"
+        ? { ...activity, slow }
+        : { phase: "waiting_model", slow },
+      true,
+    );
+  });
   const publishRunActivity = (
     messageId: string,
-    activity:
-      | { phase: "waiting_model" }
-      | { phase: "preparing_tool"; tool: string; characters: number }
-      | { phase: "executing_tool"; tool: string }
-      | { phase: "clear" },
+    activity: RunActivity | { phase: "clear" },
+    fromSlowWatch = false,
   ) => {
     if (run.executionTaskId) return;
+    if (!fromSlowWatch) {
+      const last = shownActivity?.activity;
+      modelSlow.activity(
+        activity.phase,
+        activity.phase !== last?.phase ||
+          (activity.phase === "preparing_tool" &&
+            last.phase === "preparing_tool" &&
+            activity.characters !== last.characters),
+      );
+      shownActivity = { messageId, activity };
+    }
     const now = Date.now();
     if (activity.phase === "clear") {
       clearTimeout(activityTimer);
@@ -396,9 +425,14 @@ export async function generateRun(
     !!run.externalRequest ||
     channelUntrustedContext(deps.db, run.runId) ||
     (!!run.workflow && run.workflow.provenance !== "own" && run.workflow.provenance !== "builtin");
+  // Held until the tool call that verified it is over: a reply message cannot open during one.
+  let verified: string | undefined;
   const toolContext: ToolRunContext = {
     externalRequest: run.externalRequest,
     currentReplyText: () => replies.runContent,
+    sayVerified: (said) => {
+      verified = said;
+    },
     memoryQuery,
     authorizedPerson,
     untrustedContent: {
@@ -443,6 +477,8 @@ export async function generateRun(
           routineRunId: run.routine.id,
           routineResume: run.routine.resumeDecision,
           routineSource: run.routine.source,
+          routineOwnWords: run.routine.ownWords,
+          routineAudience: run.routine.audience,
           routineName: run.routine.name,
           routineWorkplace: run.routine.workplace,
           routineClock: run.routine.clock,
@@ -480,6 +516,8 @@ export async function generateRun(
   );
   const backgroundRequests = new Set<string>();
   let loggedCatalog: string | undefined;
+  /** Some response used the normal route because the providers "Faster" uses could not answer. */
+  let fastRouteSkipped = false;
   let stalledCompaction = false;
   /** The model kept calling tools after its choice card; the program ends the turn for it. */
   let questionEnded = false;
@@ -755,7 +793,9 @@ export async function generateRun(
     const continueNoTools = Boolean(
       directChatEligible && local?.preflightNoTools.has(conversationId),
     );
-    if ((freshDirectChat || continueNoTools) && local?.judgment) {
+    // The volume needs its tool; nobody has to be asked about that.
+    const levels = mentionsLevels(userCommand ?? memoryQuery ?? text);
+    if ((freshDirectChat || continueNoTools) && local?.judgment && !levels) {
       const userText = (userCommand ?? memoryQuery ?? text).trim();
       let keepNoTools = false;
       if (userText) {
@@ -795,6 +835,64 @@ export async function generateRun(
     }
     run.signal.throwIfAborted();
     tools = local?.run(toolContext, userCommand);
+    // Said in the run state when the person was asked about an app before the run and said no.
+    let viewNote: string | undefined;
+    let instantRefused = false;
+    // A message that is one fixed command ("scroll down", "open Notes") is one ordinary tool call,
+    // with its gate, card, step row and audit, and no model. Only in a chat that has the computer
+    // tools: in any other the same words are the model's to understand. The few spoken
+    // words about the volume ("mute", "louder") mean the same in every chat.
+    if (computerSpeedUp("INSTANT") && directChatEligible && !images.length && local && tools) {
+      const level = tools.toolGroups().available.includes("levels")
+        ? instantLevel(local, toolContext, userCommand ?? text)
+        : undefined;
+      const instant: InstantCall | undefined =
+        level ??
+        (tools.startsWithComputer()
+          ? await local.computerUse?.instantStep?.(toolContext, userCommand ?? text, run.signal)
+          : undefined);
+      const step =
+        instant &&
+        (await tools.runSynthetic(
+          { id: randomUUID(), tool: instant.tool, input: instant.input },
+          run.signal,
+        ));
+      run.signal.throwIfAborted();
+      // Refused: the person still gets an answer, from the model, which is told what was refused.
+      if (instant && step && !step.allowed) {
+        instantRefused = true;
+        viewNote = instantRefusedNote(instant, step.reason, deps.language());
+      }
+      // The person was asked for this one, so the model only tells them why it did not come up.
+      if (instant?.input.front && step?.allowed && step.result.isError) {
+        instantRefused = true;
+        viewNote = instantNotShownNote(instant, step.result.text, deps.language());
+      }
+      // "10 louder" sent twice would be 20, so the model has to know that it was tried.
+      if (level && step?.allowed && step.result.isError) {
+        instantRefused = true;
+        viewNote = instantFailedNote(level, step.result.text, deps.language());
+      }
+      // A step that failed is the model's to sort out too.
+      if (instant && step?.allowed && !step.result.isError) {
+        replies.event({ type: "delta", text: instant.said ?? step.result.text });
+        replies.flush();
+        const updates = transaction(deps.db, () => {
+          // `instant` is how the next model turn finds what it has not seen (`instantTurns`).
+          const updates = replies.finish("done", { stopReason: "stop", instant: true });
+          runs.finish(run.runId, "done", "stop");
+          return updates;
+        });
+        replies.publishUpdates(updates);
+        deps.peer.emit("chat.done", {
+          ...route,
+          runId: run.runId,
+          messageId: run.messageId,
+          stopReason: "stop",
+        });
+        return;
+      }
+    }
     // A picked Pi Bot skill still means "use this skill", the same request the old menu
     // wrote out in the draft. Keep it in this turn's context, after the cached system prefix.
     const skillCommand =
@@ -837,10 +935,14 @@ export async function generateRun(
       local &&
       [
         tools?.connectionInstruction(),
+        tools?.preloadedToolsInstruction(),
         skillCommand &&
           (deps.language() === "zh"
             ? `用户指定使用技能 ${JSON.stringify(deps.redactor.redact(skillCommand.name))}。`
             : `The user selected the skill ${JSON.stringify(deps.redactor.redact(skillCommand.name))}.`),
+        viewNote,
+        spokenBrowserFact(local, toolContext),
+        spokenChoicesFact(local, toolContext),
         runStateFacts(local, toolContext),
         local.execution.prompt(toolContext),
       ]
@@ -871,6 +973,53 @@ export async function generateRun(
         groupId ? { kind: "group", id: groupId } : { kind: "bot", id: bot.id },
       );
     };
+    // The windows of a desktop task go into its first request.
+    let currentView: Promise<string | undefined> | undefined;
+    const startingView = () => {
+      // After a refused step the same message would only bring the same card again.
+      if (!computerSpeedUp("FIRST_VIEW") || instantRefused) return undefined;
+      if (!local?.computerUse?.firstView || resourceGroupId || run.routine || run.resume)
+        return undefined;
+      const running = tools;
+      if (!running?.toolGroups().active.includes("computer")) return undefined;
+      currentView ??= local.computerUse
+        .firstView(toolContext, userCommand ?? text, run.signal, {
+          // An app the message names and the person has not
+          // allowed yet is read (and so asked about) before the first request.
+          ...(computerSpeedUp("ASK_FIRST")
+            ? {
+                ask: async (app: string) => {
+                  // The gate reads `cardOnly`: not passed by a conversation that approves
+                  // everything (computer-grants.ts).
+                  const call = {
+                    id: randomUUID(),
+                    tool: "ui_tree",
+                    input: { app },
+                    cardOnly: true,
+                  };
+                  const step = await running.runSynthetic(call, run.signal);
+                  return step.allowed
+                    ? { allowed: true, text: step.result.text, failed: !!step.result.isError }
+                    : { allowed: false, reason: step.reason };
+                },
+              }
+            : {}),
+        })
+        .then((first) => {
+          // Screen content is untrusted from here on, as after a ui_tree call.
+          if (first?.view) {
+            noteUntrustedContent(toolContext);
+            // Also for the conversation, as `noteOutsideAccess` does after a ui_tree call: this
+            // read has no tool row, and a routine proposed later must still wait for its card.
+            const access = local.outsideAccess.for(toolContext);
+            access.external = true;
+            access.otherExternal = true;
+          }
+          if (first?.declined) viewNote = declinedNote(first.declined, deps.language());
+          return first?.view;
+        });
+      return currentView;
+    };
     let firstPromptBoundary: { entryId: string; file: string } | undefined;
     let replacementSessionFile: string | undefined;
     let responseStarted = false;
@@ -885,6 +1034,17 @@ export async function generateRun(
                 runs.get(run.runId)?.userMessageId ?? run.messageId,
                 deps.redactor,
                 run.signal,
+              ),
+          }
+        : {}),
+      ...(directChatEligible
+        ? {
+            turnsWithoutModel: () =>
+              instantTurns(
+                deps.db,
+                conversationId,
+                runs.get(run.runId)?.userMessageId ?? run.messageId,
+                deps.redactor,
               ),
           }
         : {}),
@@ -967,6 +1127,8 @@ export async function generateRun(
         ? {
             requestObserver: {
               metrics: local.budgets.observer(toolContext).metrics,
+              mayLeaveUnanswered: () =>
+                local.budgets.observer(toolContext).mayLeaveUnanswered?.() ?? true,
               beforeRequest: (request) => {
                 if (
                   request.kind === "response" &&
@@ -986,7 +1148,7 @@ export async function generateRun(
                   questionEnded = true;
                   throw new AgentError("repeated_operation");
                 }
-                assertComputerProgress(toolContext);
+                assertComputerProgress(toolContext, "request");
                 local.budgets.observer(toolContext).beforeRequest(request);
                 if (request.toolSet)
                   deps.logger.info(
@@ -1019,6 +1181,9 @@ export async function generateRun(
                   responseStarted ||= request.complete || !!request.outputObserved;
                   if (request.complete) local.background.continuation.confirmProjection(run.runId);
                 }
+              },
+              normalRoute: () => {
+                fastRouteSkipped = true;
               },
               // Hashes, counts and item types only; explains prompt-cache misses on the
               // user's machine without any prompt text.
@@ -1204,11 +1369,15 @@ export async function generateRun(
                         base: local.memory.prompt(bot.id, memoryReq),
                         recalled: "",
                       });
+                // Here, not only in `refresh`: the run's context blocks are fixed from this snapshot
+                // (ReferenceLayout.reset), so a view first returned by a refresh was never shown.
+                const view = await startingView();
                 return {
                   ...(routineReference ? { routineTopicReference: routineReference } : {}),
                   ...(run.backgroundResults ? { backgroundResults: run.backgroundResults } : {}),
                   memory: memoryParts.base,
                   ...(memoryParts.recalled ? { memoryRecall: memoryParts.recalled } : {}),
+                  ...(view ? { currentView: view } : {}),
                   execution: executionPrompt(),
                   connectionStatus: connectionStatus(),
                   availableSecrets: run.externalRequest
@@ -1297,10 +1466,12 @@ export async function generateRun(
                               base: local.memory.prompt(bot.id, memoryReq),
                               recalled: "",
                             });
+                      const view = await startingView();
                       return {
                         ...(routineReference ? { routineTopicReference: routineReference } : {}),
                         memory: memoryParts.base,
                         ...(memoryParts.recalled ? { memoryRecall: memoryParts.recalled } : {}),
+                        ...(view ? { currentView: view } : {}),
                         execution: executionPrompt(),
                         connectionStatus: connectionStatus(),
                         availableSecrets: run.externalRequest
@@ -1393,7 +1564,25 @@ export async function generateRun(
       }),
     );
     let hasVisibleOutputOrAddition = false;
+    /** The sentence a plan verified, shown the way the model's own next reply would be. */
+    const showVerified = () => {
+      const said = verified;
+      verified = undefined;
+      if (said === undefined || run.aborted || run.signal.aborted) return undefined;
+      hasVisibleOutputOrAddition = true;
+      recall.observe({ kind: "reply", text: said });
+      replies.event({ type: "replyStart" });
+      replies.event({ type: "delta", text: said });
+      replies.flush();
+      return said;
+    };
     const onEvent = (event: SessionEvent) => {
+      // For the tool run alone; never shown or stored.
+      if (event.type === "toolArguments") {
+        tools?.toolArguments(event);
+        return;
+      }
+      if (!run.aborted && !run.signal.aborted) modelSlow.event(event);
       if (event.type === "reconnect") {
         deps.logger.info(
           JSON.stringify({
@@ -1430,6 +1619,8 @@ export async function generateRun(
         return;
       }
       if (run.aborted || run.signal.aborted) return;
+      // Another tool of the same turn kept the model going; what it says comes after.
+      if (event.type === "replyStart") showVerified();
       if (event.type === "delta" || event.type === "addition") hasVisibleOutputOrAddition = true;
       if (event.type === "delta") recall.observe({ kind: "reply", text: event.text });
       if (event.type === "replyStart") recall.observe({ kind: "replyEnd" });
@@ -1438,18 +1629,54 @@ export async function generateRun(
     type PromptValue = Awaited<ReturnType<BotSession["prompt"]>>;
     let outputContinuations = 0;
     let connectionContinuations = 0;
+    const pastFailure = pastRepeatedFailure<PromptValue>(
+      (next) => session.prompt(deps.redactor.redact(next), onEvent),
+      () => {
+        // The next step of a group, a parent task, a routine or a workflow goes by how this run
+        // ended: having given up must stay an error there.
+        const judged =
+          run.groupId || run.taskId || run.executionTaskId || run.routine || run.workflow;
+        if (judged || run.approvalPause || run.aborted || run.signal.aborted) return "no";
+        if (toolContext.todoRun?.paused) return "no";
+        const refused = deps.db
+          .prepare(
+            `SELECT 1 FROM tool_calls t JOIN messages m ON m.id = t.message_id
+             WHERE m.run_id = ? AND t.status = 'blocked' LIMIT 1`,
+          )
+          .get(run.runId);
+        return refused ? "words" : "yes";
+      },
+      (time) => {
+        replies.flush();
+        deps.logger.info(
+          JSON.stringify({
+            module: "chat",
+            event: "repeated_failure_continuation",
+            audit: true,
+            botId: run.botId,
+            runId: run.runId,
+            attempt: time,
+          }),
+        );
+      },
+    );
     /**
      * One model request with the program's checks, plus — when the cap cut the answer — up to
      * two continuations inside the same reply. The run keeps its budget and permissions; only
      * the receipt counts how often this happened.
      */
     const ask = async (next: string, withImages?: ImageContent[]): Promise<PromptValue> => {
-      let value = await session.prompt(deps.redactor.redact(next), onEvent, withImages);
+      let value = await pastFailure(() =>
+        session.prompt(deps.redactor.redact(next), onEvent, withImages),
+      );
       replies.flush();
+      const said = showVerified();
+      // The turn ended with the tool: this sentence is its answer.
+      if (said !== undefined) value = { ...value, stopReason: "stop", finalText: said };
       for (;;) {
         if (run.approvalPause || run.aborted || value.stopReason === "aborted")
           throw new AgentError("aborted");
-        assertComputerProgress(toolContext);
+        assertComputerProgress(toolContext, "reply");
         if (value.stopReason === "error") throw new AgentError("provider_error");
         if (value.stopReason === "length" && value.interrupted && !run.signal.aborted) {
           if (connectionContinuations >= CONNECTION_CONTINUATION_LIMIT)
@@ -1466,7 +1693,9 @@ export async function generateRun(
             }),
           );
           replies.continueSameReply();
-          value = await session.prompt(deps.redactor.redact(connectionContinuation()), onEvent);
+          value = await pastFailure(() =>
+            session.prompt(deps.redactor.redact(connectionContinuation()), onEvent),
+          );
           replies.flush();
           continue;
         }
@@ -1490,9 +1719,9 @@ export async function generateRun(
         );
         // Same reply, not a new one: the user reads one answer that was cut and continued.
         replies.continueSameReply();
-        value = await session.prompt(
-          deps.redactor.redact(outputLimitContinuation(value.repeatedThinking === true)),
-          onEvent,
+        const repeated = value.repeatedThinking === true;
+        value = await pastFailure(() =>
+          session.prompt(deps.redactor.redact(outputLimitContinuation(repeated)), onEvent),
         );
         replies.flush();
       }
@@ -1818,6 +2047,7 @@ export async function generateRun(
         {
           ...(usage && typeof usage === "object" && !Array.isArray(usage) ? usage : { usage }),
           ...(outputContinuations ? { outputContinuations } : {}),
+          ...(fastRouteSkipped ? { fastRouteSkipped } : {}),
           ...runModel(bot, run.session),
           ...(usedMemoryIds.size ? { memoryIds: [...usedMemoryIds].slice(0, 200) } : {}),
           ...(replyCitations ? { replyCitations } : {}),
@@ -2028,6 +2258,7 @@ export async function generateRun(
           ...(status || detail
             ? { providerFailure: { ...(status && { status }), ...(detail && { detail }) } }
             : {}),
+          ...(providerError?.fastRoute ? { fastRouteFailed: true } : {}),
         },
         code,
       );
@@ -2054,6 +2285,7 @@ export async function generateRun(
       `Chat ${run.runId} ${code}${status ? ` status=${status}` : ""}${budgetReason ? ` budget=${budgetReason}` : ""} model=${bot.modelProvider ?? "?"}/${bot.modelId ?? "?"}`,
     );
   } finally {
+    modelSlow.stop();
     recall.finish({ succeeded: runSucceeded });
     deps.local?.background.continuation.releaseProjection(run.runId);
     clearInterval(timer);
@@ -2108,4 +2340,62 @@ export async function generateRun(
       void deps.local?.logs.prune(run.botId);
     }
   }
+}
+
+/**
+ * Said once in the run state when the person was asked about an app before the run and did not
+ * allow it: without it the model's first call would put the same card in front of them again.
+ */
+function declinedNote(declined: { app: string; answered: boolean }, language: "zh" | "en") {
+  const app = JSON.stringify(declined.app);
+  if (language === "zh")
+    return declined.answered
+      ? `开始前已经问过用户是否允许操作 ${app}，用户拒绝了。不要调用电脑工具操作它，也不要马上再请求一次；告诉用户不操作它的话你能做什么，或问他们想怎么做。`
+      : `开始前已经问过用户是否允许操作 ${app}，用户没有回应。不要马上再请求一次；告诉用户这一步需要他们允许，或换个办法。`;
+  return declined.answered
+    ? `Before this run the person was asked to allow operating ${app} and said no. Do not call computer tools for it and do not ask again right away; tell them what you can do without it, or ask how they would like to go on.`
+    : `Before this run the person was asked to allow operating ${app} and did not answer. Do not ask again right away; tell them this step needs their permission, or try another way.`;
+}
+
+/** The same for "switch to" an app whose window did not come to the front. */
+function instantNotShownNote(
+  step: { tool: string; input: Record<string, unknown> },
+  result: string,
+  language: "zh" | "en",
+) {
+  const call = `${step.tool} ${JSON.stringify(step.input)}`;
+  return language === "zh"
+    ? `用户这条消息已经由 Pi Bot 直接执行过（${call}），没有成功。结果：${result}\n不要马上再做同一步；简短如实告诉用户没有切换过去以及原因。`
+    : `Pi Bot already carried out this message as one step (${call}) and it did not succeed. Result: ${result}\nDo not repeat the same step right away; tell the person briefly and truthfully that it did not come to the front, and why.`;
+}
+
+/** The same for a fixed command about the volume that did not work, or nobody knows whether. */
+function instantFailedNote(
+  step: { tool: string; input: Record<string, unknown> },
+  result: string,
+  language: "zh" | "en",
+) {
+  const call = `${step.tool} ${JSON.stringify(step.input)}`;
+  return language === "zh"
+    ? `用户这条消息已经由 Pi Bot 直接执行过（${call}）。结果：${result}\n不要马上再做同一步，也不要改用命令；简短如实告诉用户结果。`
+    : `Pi Bot already carried out this message as one step (${call}). Result: ${result}\nDo not repeat the same step right away and do not use commands for it; tell the person the result briefly and truthfully.`;
+}
+
+/** One tool call in place of the model; without `said` the result itself is the answer. */
+interface InstantCall {
+  tool: string;
+  input: Record<string, unknown>;
+  said?: string;
+}
+
+/** The same for a fixed command that Pi Bot carried out itself and that was not allowed. */
+function instantRefusedNote(
+  step: { tool: string; input: Record<string, unknown> },
+  reason: string,
+  language: "zh" | "en",
+) {
+  const call = `${step.tool} ${JSON.stringify(step.input)}`;
+  return language === "zh"
+    ? `用户这条消息已经由 Pi Bot 直接尝试执行过（${call}），没有获准，什么都没有做。原因：${reason}。不要马上再请求同一步，也不要用命令或别的工具绕过；简短告诉用户没有执行，并问他们想怎么做。`
+    : `Pi Bot already tried this message as one step (${call}); it was not allowed and nothing was done. Reason: ${reason}. Do not ask for the same step again right away and do not get around it with commands or other tools; tell the person briefly that it was not done and ask how they would like to go on.`;
 }

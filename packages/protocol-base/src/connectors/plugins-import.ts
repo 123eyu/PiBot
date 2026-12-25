@@ -128,6 +128,11 @@ export const ConnectorImportHostMethods = {
     params: selection.extend({ installationId: IdSchema, expectedDigest: digest }),
     result: ok,
   },
+  /** Swaps an installed package's files for the selection's; on failure the old files are back. */
+  "host.replaceConnectorImport": {
+    params: selection.extend({ installationId: IdSchema, expectedDigest: digest }),
+    result: ok,
+  },
   /**
    * The brain found a plugin folder of another AI tool (never a renderer-supplied path)
    * and the user chose to bring it over; the host turns it into the same short-lived selection a

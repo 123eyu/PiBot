@@ -13,6 +13,7 @@ import {
   LIVE_ISLAND_STATE,
 } from "../../shared/live-island.ts";
 import { islandState } from "./island-state.ts";
+import { ISLAND_VOICE_STYLE } from "./island-voice.ts";
 
 const PARTITION = "pibot-island";
 // The first frame before the preload reports the pill's laid-out size.
@@ -29,6 +30,8 @@ const FADE = process.platform === "darwin";
 const SUPPORTS_CONTENT_PROTECTION = process.platform === "darwin" || process.platform === "win32";
 
 export type IslandPriority = "normal" | "guard";
+// Space between a dialog the island moves off and the island.
+const AVOID_GAP = 12;
 
 // The page colours invert (--prim pill, --bg text), paused computer-use uses --warn, finished uses
 // --ok, expanded cards use --card / --text. Every colour and duration comes from the shared theme
@@ -185,6 +188,7 @@ body[data-dragging="true"] .pill{cursor:grabbing}
 @keyframes island-fade-out{from{opacity:var(--island-opacity,1)}to{opacity:0}}
 @keyframes fade-in{from{opacity:0}to{opacity:1}}
 @keyframes fade-out{from{opacity:1}to{opacity:0}}
+${ISLAND_VOICE_STYLE}
 </style></head><body><div id="host" role="status" aria-live="polite"></div></body></html>`;
 
 /**
@@ -262,7 +266,37 @@ export function createIslandWindow(options: {
       height: clampedHeight,
     };
   };
-  const bounds = () => {
+  /**
+   * Keeps the island off a dialog the person has to answer (a "needs you" card names it): below
+   * the dialog when there is room on its display, else above it, else where it was. The island's
+   * own place is not changed; it returns there once the card is gone.
+   */
+  const offDialog = (rect: Electron.Rectangle): Electron.Rectangle => {
+    const avoid = latest?.items.find(
+      (item) => item.card?.cardType === "handoff" && item.card.avoid,
+    )?.card;
+    const box = avoid?.cardType === "handoff" ? avoid.avoid : undefined;
+    if (!box) return rect;
+    const overlaps =
+      rect.x < box.x + box.width &&
+      box.x < rect.x + rect.width &&
+      rect.y < box.y + box.height &&
+      box.y < rect.y + rect.height;
+    if (!overlaps) return rect;
+    const area = screen.getDisplayMatching({
+      x: Math.round(box.x),
+      y: Math.round(box.y),
+      width: Math.max(1, Math.round(box.width)),
+      height: Math.max(1, Math.round(box.height)),
+    }).workArea;
+    const below = Math.round(box.y + box.height + AVOID_GAP);
+    if (below + rect.height <= area.y + area.height) return { ...rect, y: below };
+    const above = Math.round(box.y - AVOID_GAP - rect.height);
+    if (above >= area.y) return { ...rect, y: above };
+    return rect;
+  };
+  const bounds = () => offDialog(placed());
+  const placed = () => {
     if (customPosition) {
       const refWidth = anchorWidth ?? size.width;
       const x = customPosition.x + Math.round((refWidth - size.width) / 2);
@@ -557,6 +591,30 @@ export function createIslandWindow(options: {
         hideTimer = undefined;
         if (!latest && window === target && !target.isDestroyed()) applyHiddenVisual(target);
       }, HIDE_ANIMATION_MS);
+    },
+    /**
+     * Steps aside while a Bot presses, drags or scrolls at a point the island covers (macOS): it
+     * floats above every app and can be put anywhere, so it would take the click itself, and the
+     * input guard refuses the step. Anywhere else it stays, with its stop button in reach.
+     */
+    async withHiddenAt<T>(points: { x: number; y: number }[], fn: () => Promise<T>): Promise<T> {
+      const target = window;
+      if (!FADE || !target || target.isDestroyed() || !target.isVisible()) return fn();
+      const at = target.getBounds();
+      const covered = points.some(
+        (p) => p.x >= at.x && p.x < at.x + at.width && p.y >= at.y && p.y < at.y + at.height,
+      );
+      if (!covered) return fn();
+      suppressedCount++;
+      clearHideTimer();
+      applyHiddenVisual(target);
+      try {
+        return await fn();
+      } finally {
+        suppressedCount = Math.max(0, suppressedCount - 1);
+        if (suppressedCount === 0 && !target.isDestroyed() && latest && canShow)
+          applyVisibleVisual(target);
+      }
     },
     async withHiddenForScreenshot<T>(fn: () => Promise<T>): Promise<T> {
       // On macOS and Windows with OS content protection active, screen captures already exclude

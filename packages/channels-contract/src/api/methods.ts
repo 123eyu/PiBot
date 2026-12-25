@@ -4,12 +4,13 @@ import {
   ChannelAccountSchema,
   ChannelAliasSchema,
   ChannelConversationSchema,
-  ChannelCredentialsSchema,
   ChannelNotifySettingsSchema,
   ChannelPairingSchema,
   ChannelPersonSchema,
   ChannelPlatformSchema,
   ChannelTargetSchema,
+  PastedChannelCredentialsSchema,
+  WeixinSignInStateSchema,
 } from "./entities.ts";
 
 const page = z.strictObject({
@@ -30,10 +31,31 @@ export const ChannelMethods = {
    */
   "channels.connect": {
     params: z.strictObject({
-      credentials: ChannelCredentialsSchema,
+      credentials: PastedChannelCredentialsSchema,
       disclosureAccepted: z.literal(true),
     }),
     result: ChannelAccountSchema,
+  },
+  /**
+   * Connects WeChat by scanning a code. A new attempt replaces the open one; the page asks for the
+   * state while it is shown, and nothing is stored once it stopped asking.
+   */
+  "channels.weixin.signIn": {
+    params: z.strictObject({ disclosureAccepted: z.literal(true) }),
+    result: WeixinSignInStateSchema,
+  },
+  "channels.weixin.signIn.state": {
+    params: z.strictObject({ id: IdSchema }),
+    result: WeixinSignInStateSchema,
+  },
+  /** The digits the phone shows. */
+  "channels.weixin.signIn.pin": {
+    params: z.strictObject({ id: IdSchema, pin: z.string().regex(/^\d{1,12}$/) }),
+    result: WeixinSignInStateSchema,
+  },
+  "channels.weixin.signIn.cancel": {
+    params: z.strictObject({ id: IdSchema }),
+    result: z.null(),
   },
   "channels.setEnabled": {
     params: z.strictObject({ id: IdSchema, enabled: z.boolean() }),

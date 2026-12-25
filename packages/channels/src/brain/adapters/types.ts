@@ -17,6 +17,13 @@ export interface ChannelAdapterCapabilities {
   suggestions: "inline" | "autocomplete" | "modal" | "card_menu" | "none";
   /** Supports group chats or channels. */
   groups: boolean;
+  /**
+   * The platform only lets Pi answer someone who wrote first: it never receives notices, routine
+   * results or cards of tasks that did not start in that chat.
+   */
+  repliesOnly?: true;
+  /** Whoever signed in is the owner and the only one it answers: no pairing codes, no contacts. */
+  ownerBySignIn?: true;
 }
 
 export type InboundAttachmentErrorCode =
@@ -175,6 +182,8 @@ export interface ChannelAdapterOptions {
   cursor: string | null;
   /** Platform identity that owns the saved cursor, if it was previously verified. */
   platformAccountId?: string | null;
+  /** This app's version, for platforms that ask which client is calling. */
+  appVersion?: string;
   /** Manual proxy URL from network settings, for adapters using WebSocket or platform SDKs. */
   proxyUrl?: string;
   /** API base URL override for local fake-server tests; never set in production. */
@@ -254,6 +263,18 @@ export interface ChannelAdapter {
     options: ChannelAdapterOptions,
   ): Promise<ChannelConnection>;
 }
+
+const REFUSALS: ReadonlySet<ChannelFailure> = new Set([
+  "credentials_invalid",
+  "permission_missing",
+  "rate_limited",
+  "session_expired",
+  "taken_by_other_computer",
+  "unsupported",
+]);
+/** The platform said no. After any other failure (a timeout, say) the message may have arrived. */
+export const wasRefused = (error: unknown) =>
+  error instanceof ChannelError && REFUSALS.has(error.failure);
 
 /** Fixed failure codes only: a platform's own error text can echo tokens or addresses. */
 export class ChannelError extends Error {

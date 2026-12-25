@@ -518,6 +518,7 @@ export const connectorsZh = {
   "connectors.failure.invalid_arguments": "工具参数无效",
   "connectors.failure.internal": "内部错误",
   ...connectorSandboxZh,
+  "connectors.audit.library": "连接库已检查、安装或停用应用",
 } as const;
 
 export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
@@ -1094,4 +1095,5 @@ export const connectorsEn: Record<keyof typeof connectorsZh, string> = {
   "connectors.failure.invalid_arguments": "Invalid tool arguments",
   "connectors.failure.internal": "Internal error",
   ...connectorSandboxEn,
+  "connectors.audit.library": "Connector library checked, installed or turned off an app",
 };

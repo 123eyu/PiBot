@@ -285,8 +285,8 @@ export interface HostSshTarget {
 }
 
 /**
- * OrbStack writes `User lin@kali` for its machines, so one @ is accepted. The value still reaches
- * ssh as a single -l argument, never as a host or option.
+ * OrbStack writes `User name@machine` for its machines, so one @ is accepted. The value still
+ * reaches ssh as a single -l argument, never as a host or option.
  */
 const SSH_USER = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}(?:@[A-Za-z0-9_][A-Za-z0-9_.-]{0,63})?$/;
 

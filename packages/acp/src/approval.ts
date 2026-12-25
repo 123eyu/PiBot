@@ -84,11 +84,24 @@ export async function bridgeApproval(bridge: ApprovalBridge, approval: AcpApprov
         outcome.outcome.outcome === "selected" ? outcome.outcome.optionId : undefined;
       // Only an option this card offered counts; anything else from the editor is a denial.
       const session = selected === "allow_always" && approval.editorSession === true;
+      // A computer card grants the apps it suggested (never a blocked one) for this task; the
+      // generic resolve carries no choice and the brain refuses it, which stopped the turn.
+      const apps = approval.computer?.apps
+        .filter((app) => app.suggested && !app.blocked)
+        .map((app) => app.id);
       await bridge.runtime.resolveApproval(
         {
           id: approval.id,
           decision: selected === "allow_once" || session ? "allow" : "deny",
           ...(session ? { allowSession: true as const } : {}),
+          ...(approval.computer && apps?.length
+            ? {
+                computer: {
+                  apps,
+                  allowCoordinates: approval.computer.coordinatesRequested,
+                },
+              }
+            : {}),
         },
         turnSignal,
       );

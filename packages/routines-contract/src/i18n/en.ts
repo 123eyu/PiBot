@@ -884,4 +884,6 @@ export const routinesEn = {
   "routines.webhookDelivery.error.unsupported_url": "only http:// and https:// addresses work",
   "routines.webhookDelivery.error.network_failed": "couldn’t connect to this address",
   "routines.webhookDelivery.error.http": "the server refused it with HTTP {status}",
+  "routines.webhookDelivery.error.refused":
+    "the group robot refused it with code {code}; check its keywords, and leave signing off",
 } as const;

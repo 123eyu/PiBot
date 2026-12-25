@@ -68,12 +68,15 @@ export function createComputerGuard(options: {
   }): GuardWindow;
   platform?: NodeJS.Platform;
   /**
-   * A click-through window over the operated app's window for the glow, cursor and pill.
+   * A click-through window over the operated app's window for the glow, cursor and avatar.
    * Undefined (or returning undefined) keeps every row in the island.
    */
-  createOverlay?(input: { onAction(raw: unknown): void }): AgentOverlayWindow | undefined;
+  createOverlay?(): AgentOverlayWindow | undefined;
+  reducedMotion?(): boolean;
   /** The indicator appeared or went away (other top-of-screen UI steps aside while it shows). */
   visibilityChanged?(visible: boolean): void;
+  /** The user's live-capture switch changed, or the brain that vouched for it is gone (off). */
+  liveCaptureChanged?(enabled: boolean): void;
 }) {
   const platform = options.platform ?? process.platform;
   let shortcut = shortcutFor(platform);
@@ -120,7 +123,7 @@ export function createComputerGuard(options: {
   };
   const overlays = createOverlayPresenter({
     ...(options.createOverlay ? { createOverlay: options.createOverlay } : {}),
-    onAction: accept,
+    ...(options.reducedMotion ? { reducedMotion: options.reducedMotion } : {}),
   });
   const syncEscape = () => {
     const want = escapeWanted && escapeSuspended === 0;
@@ -214,7 +217,7 @@ export function createComputerGuard(options: {
         const app = entry.apps[0]?.trim() ?? "";
         const step = entry.step?.trim() ?? "";
         const vars = { bot: entry.botName, app, step, count: entry.stepCount ?? 0 };
-        const text =
+        const line =
           entry.mode === "done"
             ? app
               ? t(vars.count === 1 ? "computerGuard.done.one" : "computerGuard.done", vars)
@@ -228,22 +231,31 @@ export function createComputerGuard(options: {
                     ? "computerGuard.pausedActivity"
                     : entry.pausedBy === "locked"
                       ? "computerGuard.pausedLocked"
-                      : "computerGuard.pausedUser",
+                      : entry.pausedBy === "voice"
+                        ? "computerGuard.pausedVoice"
+                        : "computerGuard.pausedUser",
                   vars,
                 )
-              : entry.mode === "waiting"
-                ? step
-                  ? t("computerGuard.waiting", vars)
-                  : app
-                    ? t("computerGuard.waitingNoStep", vars)
-                    : t("computerGuard.operatingGeneric", vars)
-                : app && step
-                  ? t("computerGuard.operatingStep", vars)
-                  : app
-                    ? t("computerGuard.operating", vars)
-                    : step
-                      ? t("computerGuard.operatingGenericStep", vars)
-                      : t("computerGuard.operatingGeneric", vars);
+              : entry.unread
+                ? t("computerGuard.unread", vars)
+                : entry.mode === "waiting"
+                  ? step
+                    ? t("computerGuard.waiting", vars)
+                    : app
+                      ? t("computerGuard.waitingNoStep", vars)
+                      : t("computerGuard.operatingGeneric", vars)
+                  : app && step
+                    ? t("computerGuard.operatingStep", vars)
+                    : app
+                      ? t("computerGuard.operating", vars)
+                      : step
+                        ? t("computerGuard.operatingGenericStep", vars)
+                        : t("computerGuard.operatingGeneric", vars);
+        // Also while it waits or is paused: that is when the person decides whether to stop.
+        const text =
+          entry.plan && entry.mode !== "done"
+            ? `${line} · ${entry.plan.step}/${entry.plan.of}`
+            : line;
         const color =
           entry.botColor && AVATAR_COLORS.has(entry.botColor) ? entry.botColor : undefined;
         const avatar = entry.avatar ?? {
@@ -264,7 +276,7 @@ export function createComputerGuard(options: {
           ...(entry.pausedAt ? { pausedAt: entry.pausedAt } : {}),
           ...(entry.target ? { target: entry.target } : {}),
           canPause: entry.mode !== "paused" && entry.mode !== "done",
-          canResume: entry.pausedBy === "user",
+          canResume: entry.pausedBy === "user" || entry.pausedBy === "voice",
           showEscHint: entry.mode === "foreground" && escapeWanted && escapeAvailable,
           showBackgroundHint: entry.mode === "background",
           confirm: entry.confirm
@@ -314,7 +326,7 @@ export function createComputerGuard(options: {
 
   /**
    * Live Island is the single control center for all active computer-use rows; the operated
-   * window receives only the glow, cursor and compact stop button (never expands).
+   * window receives only the glow, cursor and avatar, and takes no click for them.
    */
   function paint() {
     if (!entries.length) {
@@ -416,6 +428,12 @@ export function createComputerGuard(options: {
         );
         return null;
       },
+      "host.computerGuard.liveCapture": async () => {
+        options.liveCaptureChanged?.(
+          (params as HostComputerGuardParams["host.computerGuard.liveCapture"]).enabled,
+        );
+        return null;
+      },
     };
     if (!table[method]) throw new RpcError(RpcErrorCodes.unsupported, "computer_guard_method");
     return table[method]() as Promise<HostComputerGuardResults[K]>;
@@ -424,6 +442,7 @@ export function createComputerGuard(options: {
   /** The brain that drove the indicator is gone: hide it and let pending polls return. */
   function reset() {
     blocked = new Set(["*"]);
+    options.liveCaptureChanged?.(false);
     entries = [];
     actions.length = 0;
     registerShortcut(false, false);
@@ -436,10 +455,16 @@ export function createComputerGuard(options: {
   return {
     handle,
     reset,
-    /** A run is about to act in this window at this point: move its overlay there. */
+    /**
+     * A run is about to act in this window at this point: move its overlay there. Returns how long
+     * the cursor still travels.
+     */
     acted(runId: string, target: OverlayTarget) {
       overlays.acted(runId, target);
-      if (entries.some((entry) => entry.runId === runId && entry.mode !== "done")) paint();
+      const entry = entries.find((item) => item.runId === runId && item.mode !== "done");
+      if (!entry) return 0;
+      paint();
+      return overlays.travels(runId, entry.botId);
     },
     /** Stops every active computer-use run (e.g. from the tray menu emergency stop). */
     stopAll() {

@@ -33,6 +33,8 @@ export const connectorAuditEvents = {
   secretBackfillFailed: "Plugin secret reference backfill requires reconfiguration",
   /** One item brought over from another AI tool (tool, kind, name and outcome only). */
   broughtOver: "Brought over from another AI tool",
+  /** The signed connector library was checked, installed from or withdrew a version (codes only). */
+  library: "Connector library updated",
 } as const;
 export type ConnectorAuditEvent = keyof typeof connectorAuditEvents;
 

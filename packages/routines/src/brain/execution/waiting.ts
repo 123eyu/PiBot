@@ -9,7 +9,7 @@ import {
   routineOperationMatches,
   routineWorkplace,
 } from "@pibot/brain/kit";
-import { RoutineResumeVerificationSchema, RpcError } from "@pibot/protocol";
+import { RoutineResumeVerificationSchema, type RoutineRun, RpcError } from "@pibot/protocol";
 import {
   ApprovalsRepo,
   ConversationsRepo,
@@ -26,6 +26,8 @@ export function routineWaitingAdapter(
   local: LocalService,
   authorization: RoutineAuthorization,
   ledger: Pick<RoutineLedger, "workplace">,
+  ownWords: (run: RoutineRun) => boolean,
+  audience: (run: RoutineRun) => string | undefined,
 ) {
   const runs = new RoutineRunsRepo(local.deps.db),
     approvals = new ApprovalsRepo(local.deps.db);
@@ -94,6 +96,9 @@ export function routineWaitingAdapter(
     const previousPeriod = local.unattended?.temporaryPaths?.(r.id) ?? [];
     const context: ToolRunContext = {
       routineRunId: r.id,
+      // Judged like the run that asked: another answer here would drop the waiting card.
+      routineOwnWords: ownWords(r),
+      routineAudience: audience(r),
       botId: r.botId,
       runId: c.runId,
       messageId: c.messageId,

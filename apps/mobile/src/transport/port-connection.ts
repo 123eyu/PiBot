@@ -159,8 +159,23 @@ export function portConnection(input: {
             compactionParts: 1,
             inheritedModels: 1,
             phoneFallback: 2,
+            slowActivity: 1,
           },
           options,
+        )
+        .catch(
+          // A computer from before 0.3.1 does not say why a model is slow.
+          fallback({
+            extendedThinking: 1,
+            residentHost: 1,
+            residentBrowser: 1,
+            runOrigin: 2,
+            groupEvidence: 1,
+            memoryLayers: 1,
+            compactionParts: 1,
+            inheritedModels: 1,
+            phoneFallback: 2,
+          }),
         )
         .catch(
           // A computer from before the Jev phone fallback still knows the resident browser.

@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { ProxyAddressSchema } from "../app/network-proxy.ts";
+import { VoiceActionSchema, VoicePresenceSchema } from "../app/voice-presence.ts";
 import { UiNavigationSchema } from "../bots/navigation.ts";
+import { PersonBrowserSchema } from "../browser/host.ts";
 import { AbsolutePathSchema } from "../core/boundaries.ts";
 import { IdSchema } from "../core/ids.ts";
 import { WebUrlSchema } from "../core/values.ts";
@@ -20,6 +22,11 @@ export const FileDialogFilterSchema = z.strictObject({
 export type FileDialogFilter = z.infer<typeof FileDialogFilterSchema>;
 
 export const GuiHostMethods = {
+  /** The live island's mute / unmute / off for conversation mode, which runs in the window. */
+  "gui.voice.act": {
+    params: z.strictObject({ action: VoiceActionSchema }),
+    result: z.null(),
+  },
   "gui.updates.proxy": {
     params: z.strictObject({ url: ProxyAddressSchema.nullable().optional() }),
     result: z.null(),
@@ -64,7 +71,10 @@ export const GuiHostMethods = {
   },
   "gui.openPath": { params: z.strictObject({ path: AbsolutePathSchema }), result: z.null() },
   "gui.revealPath": { params: z.strictObject({ path: AbsolutePathSchema }), result: z.null() },
-  "gui.openExternal": { params: z.strictObject({ url: WebUrlSchema }), result: z.null() },
+  "gui.openExternal": {
+    params: z.strictObject({ url: WebUrlSchema, browser: PersonBrowserSchema.optional() }),
+    result: z.null(),
+  },
 } as const;
 
 export const BackgroundPreferencesSchema = z.strictObject({
@@ -240,6 +250,8 @@ export const BackgroundControlSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("detach"), stop: z.boolean().optional() }),
   z.strictObject({ type: z.literal("focus"), at: z.iso.datetime() }),
   z.strictObject({ type: z.literal("blur") }),
+  /** Conversation mode in this window; null once it is off. */
+  z.strictObject({ type: z.literal("voice"), presence: VoicePresenceSchema.nullable() }),
   z.strictObject({ type: z.literal("brain-state") }),
   z.strictObject({ type: z.literal("diagnostics") }),
   z.strictObject({ type: z.literal("ui-ready") }),

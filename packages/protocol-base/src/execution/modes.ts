@@ -103,7 +103,14 @@ export const TodoPauseSchema = z
 
 export const ExecutionMethods = {
   "execution.question.dismiss": {
-    params: z.strictObject({ messageId: IdSchema }),
+    params: z.strictObject({
+      messageId: IdSchema,
+      /**
+       * Said in conversation mode: also a new card, which otherwise is only closed once it is
+       * obsolete, and one the person has already sent another message after.
+       */
+      spoken: z.literal(true).optional(),
+    }),
     result: z.strictObject({ ok: z.literal(true) }),
   },
   "execution.question.pendingForRun": {
@@ -112,7 +119,12 @@ export const ExecutionMethods = {
   },
   "execution.question.answer": {
     timeoutMs: 95_000,
-    params: z.strictObject({ messageId: IdSchema, reply: UserQuestionReplySchema }),
+    params: z.strictObject({
+      messageId: IdSchema,
+      reply: UserQuestionReplySchema,
+      /** Chosen in conversation mode: the task that goes on is a spoken one. */
+      spoken: z.literal(true).optional(),
+    }),
     result: z.strictObject({
       ok: z.literal(true),
       continuation: z.strictObject({ runId: IdSchema, assistantMessageId: IdSchema }).optional(),

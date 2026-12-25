@@ -33,6 +33,7 @@ export type ComputerRunContext = Pick<
   | "permissionGroupId"
   | "routineRunId"
   | "routineSource"
+  | "delegatedHumanApproval"
   | "routineApprovalWaitMs"
   | "routineClock"
   | "executionClock"
@@ -41,8 +42,10 @@ export type ComputerRunContext = Pick<
   | "browserFailures"
   | "computerProgress"
   | "computerHandoffDeclined"
+  | "computerCombosTold"
   | "computerShots"
   | "modelAcceptsImages"
+  | "sayVerified"
 >;
 export interface ComputerStepInput {
   toolCallId: string;
@@ -88,6 +91,12 @@ export interface ComputerRuntime {
   ): string | undefined;
   permissionScope(context: ComputerRunContext): string | undefined;
   isYolo(context: ComputerRunContext): boolean;
+  /** Whether the person whose message started this run is there to answer a card. */
+  attended(context: ComputerRunContext): boolean;
+  /** Whether another Bot or somebody outside started this run. */
+  startedByOthers(context: ComputerRunContext): boolean;
+  /** One card for one outward step; the run waits for the person's answer. */
+  askOutward: import("./outward-wait.ts").AskOutward;
   grants(botId: string, context: ComputerRunContext): Grant[];
   evaluate(
     context: ComputerRunContext,
@@ -122,6 +131,8 @@ export interface ComputerRuntime {
   ): Promise<string | undefined>;
   observeStep(context: ComputerRunContext, step: ComputerStep, sharedPath?: string): void;
   abortRun(runId: string): Promise<void>;
+  /** Speech waiting behind this run is not to start after the person stopped the computer. */
+  withdrawSpoken?(runId: string): Promise<void>;
   providerName(botId: string): string | null;
 }
 export interface ComputerGrantPort {
@@ -158,6 +169,41 @@ export interface ComputerUsePort {
     input: ComputerInput,
     signal: AbortSignal,
   ): Promise<LocalToolResult>;
+  /**
+   * Starts a plan whose call the model is still writing: steps are handed over as they are read
+   * and run under the same per-step gate as any plan; `execute` for the finished call returns its
+   * report. `fail` ends it when that call never comes; `broken` as well, and waits for what its
+   * steps did (undefined: nothing went out). Until `told`, the next computer step tells it.
+   */
+  planStream?(
+    run: ComputerToolRun,
+    prepared: { call: LocalToolCall; cwd: string },
+    head: { app: string; window?: string },
+  ): {
+    step(step: unknown): void;
+    fail(): void;
+    broken(): Promise<{ text: string; told(): void } | undefined>;
+  };
+  /** The one step a fixed command stands for ("scroll down"), or undefined to ask the model. */
+  instantStep?(
+    context: ComputerRunContext,
+    message: string,
+    signal: AbortSignal,
+  ): Promise<
+    { tool: "open_app" | "keys"; input: Record<string, unknown>; said: string } | undefined
+  >;
+  /** The windows a desktop task starts from, or undefined when the run should start without. */
+  firstView?(
+    context: ComputerRunContext,
+    message: string,
+    signal: AbortSignal,
+    options?: {
+      /** One ui_tree call for an app through the run's gate; given when asking first is on. */
+      ask?(
+        app: string,
+      ): Promise<{ allowed: boolean; reason?: string; text?: string; failed?: boolean }>;
+    },
+  ): Promise<{ view?: string; declined?: { app: string; answered: boolean } } | undefined>;
 }
 
 export interface ComputerPrepared {

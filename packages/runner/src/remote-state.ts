@@ -140,6 +140,7 @@ export function commandInput(
     scriptInterpreters: _scriptInterpreters,
     signal: _signal,
     skillPackageIds: _localSkillPackages,
+    attachmentFiles: _localAttachments,
     onOutput: _output,
     assertAuthorized: _auth,
     assertDockerAuthorized: _docker,

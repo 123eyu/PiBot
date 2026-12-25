@@ -161,6 +161,7 @@ export const GENERAL_TOOLS = [
   "send_file",
   "reveal_in_folder",
   "local_network",
+  "device_levels",
   "assign_task",
   "ask_bot",
   "group_plan",

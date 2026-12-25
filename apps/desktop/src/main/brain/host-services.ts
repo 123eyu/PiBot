@@ -18,6 +18,7 @@ import { withNamedRedaction } from "@pibot/secrets";
 import { dialog, safeStorage } from "electron";
 import { browserPlatform } from "../browser-adapter/platform.ts";
 import { createTakeoverToolbars } from "../browser-adapter/takeover-toolbar.ts";
+import { createLevelsHost } from "../computer/levels-host.ts";
 import { connectorImportDialogs } from "../host/connector-import-dialogs.ts";
 import { createHostCapabilities } from "../host/host-capabilities.ts";
 import { createSecureStorage } from "../host/secure-storage.ts";
@@ -77,6 +78,7 @@ export function createHostServices(
         }),
       ),
   );
+  const levels = createLevelsHost({ outputDir: options.outputDir, logger: options.logger });
   const attachments = createAttachmentHost({
     dataDir: options.dataDir,
     outputDir: options.outputDir,
@@ -160,6 +162,7 @@ export function createHostServices(
     storage,
     env,
     officeRender,
+    levels,
     attachments,
     capabilities,
     connectorImports,

@@ -69,6 +69,8 @@ export interface ToolRunContext {
   delegatedRecoveryCalls?: Map<string, "command" | "write" | "create">;
   /** Live reply text before throttled persistence; can only tighten plan confirmation. */
   currentReplyText?(): string;
+  /** A sentence the program verified, shown as the reply once this tool ends; its result ends the turn. */
+  sayVerified?(text: string): void;
   /** Actual session model capability, set before registering its tools; unknown is not image-capable. */
   modelAcceptsImages?: boolean;
   /** Output budget used to size recovery guidance after a truncated tool call. */
@@ -92,6 +94,8 @@ export interface ToolRunContext {
     string,
     { paths: readonly string[]; external: boolean; approved: boolean }
   >;
+  /** Whether each pending call came before anything from outside reached the person's own routine. */
+  untouchedCalls?: Map<string, boolean>;
   /** In-memory level-2 needs approved on this task's preflight card; expires when the run ends. */
   taskPreflightGrants?: Array<{
     kind: "domain" | "folder" | "outside_program";
@@ -217,9 +221,13 @@ export interface ToolRunContext {
     failures: number;
     stopped?: boolean;
     lastTool?: string;
+    /** The one model request after the stop, for telling the person what happened, was made. */
+    finalRequest?: boolean;
   };
   // Cards the user declined or let time out in this run (computer-handoff.ts declinedKey).
   computerHandoffDeclined?: Set<string>;
+  // Key combinations of this run that were answered once with "use a menu item or button first".
+  computerCombosTold?: Set<string>;
   routineRunId?: string;
   /**
    * The interrupted run this one resumes. Replay detection then pairs the n-th identical
@@ -233,6 +241,10 @@ export interface ToolRunContext {
   };
   routineApprovalWaitMs?: number;
   routineSource?: "routine" | "trial";
+  /** This routine run's request holds no text from outside (policy: `routineOwnWords`). */
+  routineOwnWords?: boolean;
+  /** The messenger group that gets this routine's result. */
+  routineAudience?: string;
   /**
    * An external agent's turn. Its audit rows (its own permission asks and the Pi Bot tools it
    * called through the bridge) say so instead of "chat"; nothing else changes.
@@ -458,6 +470,8 @@ export interface PreparedTool {
   capabilityPolicyBinding?: string;
   settingsAction?: import("@pibot/protocol-base").ToolSettingsAction;
   refusalText?: string;
+  /** A listing names this folder (Pi Bot's own data) and does not go into it. */
+  closedFolder?: string;
   capabilityModelOptions?: () => ToolApprovalModelOption[];
   /** Trusted recipe preparation, consumed only after the same call's ordinary policy gate. */
   gitConfiguration?: import("../runtime/tools/git-configuration-prepare.ts").PreparedGitConfiguration;

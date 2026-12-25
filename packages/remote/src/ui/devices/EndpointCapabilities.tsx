@@ -44,7 +44,9 @@ function useMissingComputerPermission(enabled: boolean) {
                 permissions.unavailableReason === "permission_missing" ||
                   permissions.items.some(
                     ({ kind, status }) =>
-                      kind !== "automation" && (status === "denied" || status === "not_determined"),
+                      kind !== "automation" &&
+                      kind !== "input" &&
+                      (status === "denied" || status === "not_determined"),
                   ),
               );
           },

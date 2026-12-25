@@ -69,6 +69,8 @@ export interface State {
   /** Actual resolution of this call’s approval card, if there was one. */
   commandCardApproval?: "user" | "yolo" | "card";
   startSeen: boolean;
+  /** Its reply broke off while it was written; it only tells what its steps did. */
+  replyBroken?: boolean;
   started: boolean;
   finished: boolean;
   result?: LocalToolResult;

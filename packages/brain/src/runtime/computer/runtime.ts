@@ -1,8 +1,10 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { matchesRoutineComputerApps } from "@pibot/policy";
 import { HostComputerMethods, type HostComputerResults, RpcError } from "@pibot/protocol-base";
 import { AppBlocklistRepo, BotsRepo, SettingsRepo } from "@pibot/storage";
 import { externalRequest } from "../../core/external-request.ts";
 import type { HostCall } from "../../core/host-call.ts";
+import { startedByOthers } from "../../core/person-words.ts";
 import {
   explainRunScope,
   runPermissionScope,
@@ -12,14 +14,21 @@ import {
 import { runYolo } from "../../core/yolo.ts";
 import type { LocalService } from "../../local-service.ts";
 import { observeDelivery } from "../review/delivery-observer.ts";
+import { runAttended } from "../tools/connectors/network-approval.ts";
 import { connectedLocalAppRestriction } from "./connection-preference.ts";
 import { sharePlanScreenshot } from "./group-screenshot.ts";
+import { olderRunnerCalls } from "./older-runner.ts";
+import { outwardWaits } from "./outward-wait.ts";
 import type { ComputerRunContext, ComputerRuntime } from "./port.ts";
+
+/** How long a card waits for a list the run left open; closing one takes about 0.2 s. */
+const CARD_WAIT_MS = 500;
 
 /** The capability sees computer data; trusted runtime identity is re-read for every engine action. */
 export function computerRuntime(
   local: LocalService,
   abortRun: (id: string) => Promise<void>,
+  withdrawSpoken?: (id: string) => Promise<void>,
 ): ComputerRuntime {
   const context = (value: ComputerRunContext) => {
     const current = local.drainedContext(value.runId);
@@ -28,6 +37,17 @@ export function computerRuntime(
     return current;
   };
   const hosts = new Map<string, HostCall<typeof HostComputerMethods>>();
+  const toRunner = olderRunnerCalls();
+  // Never a reason not to ask: an older runner does not know this call, and a list that will not
+  // close in time is closed behind the card or stays.
+  local.approvals.beforeCard = (runId) => {
+    const host = hosts.get(runId);
+    if (!host) return undefined;
+    const closed = async () => {
+      await host.call("host.computer.closeLists", { runId }, AbortSignal.timeout(3000));
+    };
+    return Promise.race([closed().catch(() => {}), sleep(CARD_WAIT_MS)]);
+  };
   return {
     computerHost(value) {
       const cached = hosts.get(value.runId);
@@ -41,6 +61,7 @@ export function computerRuntime(
           call(method, input, signal) {
             if (
               method !== "host.computer.grants.revoke" &&
+              method !== "host.computer.closeLists" &&
               context(value).runWorkplace?.boundary.location?.target.startsWith("runner:")
             )
               throw new RpcError(-32602, "computer_target_changed");
@@ -77,14 +98,14 @@ export function computerRuntime(
             }
           };
           check();
-          return computer
-            .call(method, input, signal, check, blockedApps)
-            .then(
-              (result) =>
-                HostComputerMethods[method].result.parse(
-                  result,
-                ) as HostComputerResults[typeof method],
-            );
+          return toRunner(entry, value.runId, method, input, (accepted) =>
+            computer.call(method, accepted, signal, check, blockedApps),
+          ).then(
+            (result) =>
+              HostComputerMethods[method].result.parse(
+                result,
+              ) as HostComputerResults[typeof method],
+          );
         },
       };
       hosts.set(value.runId, host);
@@ -120,6 +141,18 @@ export function computerRuntime(
     },
     permissionScope: (value) => runPermissionScope(local, context(value)),
     isYolo: (value) => runYolo(local, context(value)),
+    attended(value) {
+      const current = context(value);
+      const chat = current.approvalCardContext ?? current;
+      return (
+        !!chat.conversationId &&
+        !current.routineRunId &&
+        !current.routineSource &&
+        runAttended(local, chat)
+      );
+    },
+    startedByOthers: (value) => startedByOthers(local.deps.db, value.runId),
+    askOutward: (value, ...args) => outwardWaits(local).ask(context(value), ...args),
     grants: (botId, value) => local.grants(botId, context(value)),
     async evaluate(value, call, signal) {
       const current = context(value);
@@ -207,6 +240,7 @@ export function computerRuntime(
       observeDelivery(local, current, () => local.evidence.observeStep(current, step, sharedPath));
     },
     abortRun,
+    withdrawSpoken,
     providerName(botId) {
       const provider =
         new BotsRepo(local.deps.db).get(botId)?.modelProvider ??

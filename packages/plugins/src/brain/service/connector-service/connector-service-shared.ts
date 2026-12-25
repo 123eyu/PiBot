@@ -1,3 +1,4 @@
+import type { CatalogToolPolicy } from "../../catalog/policy.ts";
 // Brain-side connector orchestration: registered RPCs, lifecycle
 // operations, the connection pool and tool catalog publishing live here. The
 // pool borrows connections; dispatch permissions are enforced per call and
@@ -125,6 +126,8 @@ export function registerConnectorRpc(handle: RegisterRpc, service: ConnectorServ
 }
 
 export interface ConnectorServiceDeps {
+  /** The signed library's narrowing rules for a package installed from it (see catalog/policy). */
+  catalogPolicy?(installationId: string): CatalogToolPolicy | undefined;
   commitInteractiveOAuth?(connectorId: string, commit: () => void): void;
   commandRisk?(
     command: string,

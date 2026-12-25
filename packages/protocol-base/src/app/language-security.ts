@@ -78,6 +78,7 @@ export const LOCKED_SECURITY_KEY_PREFIXES = [
   "languagePacks.confirm",
   "languagePacks.lockNotice",
   "managed.confirm",
+  "models.fastRoute",
   "panel.grants",
   "panel.permissions",
   "paths.",

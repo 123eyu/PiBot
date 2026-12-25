@@ -21,7 +21,7 @@ export async function focusValue(ctx: ServiceContext, call: Call, window: Window
       frame.y + frame.height > bounds.y + bounds.height
     )
       return undefined;
-    return result.value;
+    return { value: result.value, frame };
   } catch {
     // Optional observation only; the key dispatch already succeeded and must not be replayed.
     return undefined;

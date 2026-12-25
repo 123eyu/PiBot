@@ -5,24 +5,28 @@ export const channelsZh = {
   "channels.tab.messaging": "通讯软件",
   "channels.lead":
     "在常用的通讯软件里找 Pi：发送「切换」或 /switch 换 Bot，直接输入「名字 + 空格 + 内容」只发一条，审批和通知也能在那里处理。电脑需要开着。",
-  "channels.subtitle": "在 Telegram、飞书、钉钉、企业微信、Slack、Discord 里找 Pi 和其他 Bot。",
+  "channels.subtitle":
+    "在 Telegram、微信、飞书、钉钉、企业微信、Slack、Discord 里找 Pi 和其他 Bot。",
   "channels.section.platforms": "通讯软件",
   "channels.section.platformsConnected": "通讯软件 · {count} 个已连接",
   "channels.platform.telegram": "Telegram",
   "channels.platform.feishu": "飞书",
   "channels.platform.dingtalk": "钉钉",
   "channels.platform.wecom": "企业微信",
+  "channels.platform.weixin": "微信",
   "channels.platform.slack": "Slack",
   "channels.platform.discord": "Discord",
   "channels.tagline.telegram": "在 @BotFather 创建机器人，粘贴令牌",
   "channels.tagline.feishu": "粘贴应用 ID 和密钥，按引导开通权限",
   "channels.tagline.dingtalk": "粘贴应用的 AppKey 和 AppSecret",
   "channels.tagline.wecom": "智能机器人，粘贴 Bot ID 和密钥",
+  "channels.tagline.weixin": "用微信扫码登录，不用填令牌",
   "channels.tagline.slack": "粘贴两个令牌，按引导创建应用",
   "channels.tagline.discord": "粘贴机器人令牌",
   "channels.status.off": "未连接",
   "channels.status.connecting": "正在连接",
   "channels.status.connected": "已连接",
+  "channels.status.undelivered": "最近一条回复可能没送到，请在 Pi Bot 里看。",
   "channels.status.error": "连接出错",
   "channels.status.ownerLabel": "主人：{owner}",
   "channels.status.waitingOwner": "请在 {platform} 里私聊 Pi 绑定主人",
@@ -57,6 +61,47 @@ export const channelsZh = {
   "channels.company.wecom": "企业微信（腾讯）",
   "channels.company.slack": "Slack",
   "channels.company.discord": "Discord",
+  "channels.notify.replyOnly":
+    "微信只能回复你在微信里发的消息：电脑上任务的通知、确认和例行任务结果不会发到微信。",
+  "channels.weixin.aboutTitle": "用微信扫码前请了解",
+  "channels.weixin.aboutServers":
+    "你在微信里和 Pi 说的话，以及发到微信的回复、提问和确认，会经过腾讯的服务器。Pi Bot 自己不经手这些消息，只在你的电脑上处理。电脑睡眠或关机时，Pi 不会回复。",
+  "channels.weixin.aboutTerms":
+    "这里用的是腾讯提供的微信机器人接口。我们没有查到腾讯明确允许独立应用使用它，腾讯随时可能停止这项服务，或限制使用它的微信账号。",
+  "channels.weixin.aboutScope":
+    "只有扫码的这个微信能用，只支持一对一聊天，只能读文字和微信转写好的语音。你在微信里发起的事，回复、提问和确认会发到微信；电脑上任务的通知、确认和例行任务结果不会。",
+  "channels.weixin.aboutOldVersion":
+    "扫码成功后，Pi Bot 0.3.0 就打不开这台电脑上的数据了。以后移除微信也一样，不能恢复。",
+  "channels.weixin.start": "我了解，显示二维码",
+  "channels.weixin.codeTitle": "用微信扫一扫",
+  "channels.weixin.codeLabel": "微信登录二维码",
+  "channels.weixin.codeFailed": "二维码画不出来，请重新获取。",
+  "channels.weixin.loading": "正在向微信获取二维码…",
+  "channels.weixin.waiting": "打开手机微信，用「扫一扫」扫这个二维码，再在手机上确认。",
+  "channels.weixin.renewed": "上一个二维码已过期，请扫这个新的。",
+  "channels.weixin.scanned": "已扫码，请在手机上确认。",
+  "channels.weixin.pin": "手机上显示了一串数字，请填在这里。",
+  "channels.weixin.pinLabel": "手机上的数字",
+  "channels.weixin.pinWrong": "数字不对，请再看一下手机上的数字。",
+  "channels.weixin.pinSend": "确定",
+  "channels.weixin.checking": "正在核对…",
+  "channels.weixin.saving": "已确认，正在保存连接…",
+  "channels.weixin.connectedNext":
+    "现在在微信里给它发一句「你好」。扫码前发的消息不会处理。每次重新打开 Pi Bot 后，要你先发一条，它才能回复。",
+  "channels.weixin.again": "重新获取二维码",
+  "channels.weixin.interrupted":
+    "和 Pi Bot 的连接中断了。请先在列表里看微信有没有连上，需要的话再试一次。",
+  "channels.weixin.ended.expired":
+    "二维码已失效，没有连接。如果手机提示环境有风险或不能登录，请换个时间再试；这由微信决定。",
+  "channels.weixin.ended.already_bound":
+    "微信说这个机器人已经绑定过，没有给新的登录，所以没有连接。请先在手机微信里解除绑定，再重新扫码。",
+  "channels.weixin.ended.other_person":
+    "扫码的不是现在连接的那个微信，什么都没有改。要换微信，请先在列表里关掉微信的开关，再点「移除」。",
+  "channels.weixin.ended.secrets_unavailable":
+    "读写不了系统凭据存储，所以没有连接。请解锁后重新扫码。",
+  "channels.weixin.ended.not_saved": "Pi Bot 没能保存这个连接，所以没有连接。请重新扫码。",
+  "channels.weixin.ended.unavailable":
+    "微信没有给出可用的二维码或登录，没有连接。请检查网络或代理后再试。",
   "channels.wizard.title": "连接 {platform}",
   "channels.wizard.stepOf": "第 {current} 步，共 {total} 步",
   "channels.wizard.credentialsTitle": "粘贴凭据",
@@ -149,6 +194,7 @@ export const channelsZh = {
   "channels.people.unknownFeishu": "飞书用户 …{suffix}",
   "channels.people.unknownSlack": "Slack 用户 …{suffix}",
   "channels.people.unknownWecom": "企业微信账号 {id}",
+  "channels.people.unknownWeixin": "扫码登录的微信",
   "channels.people.nameHintFeishu": "在飞书开发者后台开通「获取用户基本信息」后显示名字。",
   "channels.people.nameHintSlack":
     "在 Slack 应用后台添加 users:read 权限并重新安装应用后显示名字。",
@@ -179,6 +225,7 @@ export const channelsZh = {
   "channels.notify.sendToNote": "主人最近用过的私聊",
   "channels.notify.sendToAuto": "自动（最近用过的私聊）",
   "channels.notify.sendToNone": "绑定主人后可选",
+  "channels.notify.sendToReplyOnly": "微信不能选",
   "channels.notify.sendToTitle": "选择审批和通知去处",
   "channels.notify.sendToHint": "不勾选具体私聊时，自动发到主人最近用过的那个私聊。",
   "channels.notify.summaries": "通知里带内容摘要",
@@ -274,6 +321,11 @@ export const channelsZh = {
   "channels.im.switch.title": "已切到 {name}",
   "channels.im.switch.body":
     "现在在和 {name} 说话，之后的消息都发给它；回到 Pi 点下面或发「回到 Pi」（/pi）。",
+  "channels.im.switch.bodyText":
+    "现在在和 {name} 说话，之后的消息都发给它。发「切换」换一个，发「回到 Pi」回到 Pi。",
+  "channels.im.weixin.textOnly":
+    "Pi Bot 在微信里看不了图片、文件、视频，也听不了没转成文字的语音，请打开 Pi Bot，在那里发给它。",
+  "channels.im.weixin.lost": "刚才那条消息可能没有处理。请先到 Pi Bot 里看一下，再决定要不要重发。",
   "channels.im.switch.again": "换一个",
   "channels.im.switch.pi": "回到 Pi",
   "channels.im.switch.menu": "切换 Bot",
@@ -302,8 +354,23 @@ export const channelsZh = {
   "channels.im.approval.done": "已处理：{decision}",
   "channels.im.approval.reason": "原因：{reason}",
   "channels.im.approval.reminder": "{bot} 还在等你确认，快到 10 分钟会暂停。",
-  "channels.im.approval.numbered": "回复数字处理：",
-  "channels.im.approval.numberInvalid": "这条审批没有这个选项，请回复上面列出的数字。",
+  "channels.im.code.hint": "请回复「数字 代码」来处理，例如「{example}」。这张卡片的代码：{code}",
+  "channels.im.code.ownWords": "也可以直接用自己的话回答。",
+  "channels.im.code.needed":
+    "只回复数字或代码不会处理任何卡片。请回复数字，再加上卡片最后一行的代码。如果这本来就是要发的消息，请加上文字再发一次。",
+  "channels.im.code.unknown":
+    "现在没有等待处理的卡片使用代码 {code}，所以什么都没有执行。它可能已经处理过或已经过期，请到 Pi Bot 里查看。",
+  "channels.im.code.notOffered":
+    "这张卡片没有这个选项，什么都没有执行。请用卡片上列出的数字，再加上代码 {code}。",
+  "channels.im.code.tooLong": "这条审批太长，这里显示不全，请到 Pi Bot 里处理（电脑或手机端）。",
+  "channels.im.code.questionTooLong":
+    "这个问题太长，这里显示不全，请到 Pi Bot 里回答（电脑或手机端）。",
+  "channels.im.code.failed": "没能从这里处理。它可能已经处理过了，请到 Pi Bot 里查看。",
+  "channels.im.code.done.once": "已允许这一次：{title}",
+  "channels.im.code.done.round": "已允许，这一轮都允许：{title}",
+  "channels.im.code.done.conversation": "已允许，这个对话里都允许：{title}",
+  "channels.im.code.done.always": "已允许，以后按卡片上写的范围都允许：{title}",
+  "channels.im.code.done.deny": "已拒绝：{title}",
   "channels.im.approval.oneTimeOnly": "这条审批已暂停，现在只能「允许这一次」或「拒绝」。",
   "channels.im.notice.reply_done": "{bot}：回复完成",
   "channels.im.file.notSent": "「{name}」没发到这里（{reason}），在 Pi Bot 里能看到",
@@ -353,24 +420,28 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.lead":
     "Reach Pi in the messaging apps you already use. Send /switch to change Bots, or type a name, a space, and your message to reach one for a single message. Handle approvals and notices there too. This computer must be on.",
   "channels.subtitle":
-    "Reach Pi and your other Bots from Telegram, Feishu / Lark, DingTalk, WeCom, Slack and Discord.",
+    "Reach Pi and your other Bots from Telegram, WeChat, Feishu / Lark, DingTalk, WeCom, Slack and Discord.",
   "channels.section.platforms": "Messaging apps",
   "channels.section.platformsConnected": "Messaging apps · {count} connected",
   "channels.platform.telegram": "Telegram",
   "channels.platform.feishu": "Feishu / Lark",
   "channels.platform.dingtalk": "DingTalk",
   "channels.platform.wecom": "WeCom",
+  "channels.platform.weixin": "WeChat",
   "channels.platform.slack": "Slack",
   "channels.platform.discord": "Discord",
   "channels.tagline.telegram": "Create a bot in @BotFather and paste its token",
   "channels.tagline.feishu": "Paste the app ID and secret, then follow the permission guide",
   "channels.tagline.dingtalk": "Paste the app's AppKey and AppSecret",
   "channels.tagline.wecom": "Smart bot: paste its bot ID and secret",
+  "channels.tagline.weixin": "Scan a code with WeChat; no token to paste",
   "channels.tagline.slack": "Paste two tokens; the guide creates the app",
   "channels.tagline.discord": "Paste the bot token",
   "channels.status.off": "Not connected",
   "channels.status.connecting": "Connecting",
   "channels.status.connected": "Connected",
+  "channels.status.undelivered":
+    "The latest reply may not have arrived. You can read it in Pi Bot.",
   "channels.status.error": "Connection problem",
   "channels.status.ownerLabel": "Owner: {owner}",
   "channels.status.waitingOwner": "Message Pi in {platform} to link as owner",
@@ -405,6 +476,49 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.company.wecom": "WeCom (Tencent)",
   "channels.company.slack": "Slack",
   "channels.company.discord": "Discord",
+  "channels.notify.replyOnly":
+    "WeChat only takes answers to what you write there: notices, approvals of tasks on the computer and routine results are not sent to WeChat.",
+  "channels.weixin.aboutTitle": "Before you scan with WeChat",
+  "channels.weixin.aboutServers":
+    "What you say to Pi in WeChat, and the replies, questions and approvals sent there, pass through Tencent's servers. Pi Bot itself does not handle these messages anywhere but on your computer. Pi does not reply while your computer sleeps or is off.",
+  "channels.weixin.aboutTerms":
+    "This uses the WeChat bot service that Tencent offers. We found no statement from Tencent that it allows standalone apps to use it. Tencent can end the service, or limit the WeChat account that uses it, at any time.",
+  "channels.weixin.aboutScope":
+    "Only the WeChat account that scans can use it, one to one. It reads text and voice messages that WeChat has transcribed. Replies, questions and approvals of what you start in WeChat arrive there; notices, approvals of tasks on the computer and routine results don't.",
+  "channels.weixin.aboutOldVersion":
+    "Once the scan succeeds, Pi Bot 0.3.0 can no longer open the data on this computer. Removing WeChat later doesn't undo this.",
+  "channels.weixin.start": "I understand, show the code",
+  "channels.weixin.codeTitle": "Scan with WeChat",
+  "channels.weixin.codeLabel": "WeChat sign-in code",
+  "channels.weixin.codeFailed": "The code can't be drawn. Get a new one.",
+  "channels.weixin.loading": "Getting a code from WeChat…",
+  "channels.weixin.waiting":
+    "Open WeChat on your phone, scan this code with Scan, then confirm on the phone.",
+  "channels.weixin.renewed": "The code before expired. Scan this new one.",
+  "channels.weixin.scanned": "Scanned. Confirm on your phone.",
+  "channels.weixin.pin": "Your phone shows some digits. Type them here.",
+  "channels.weixin.pinLabel": "Digits on the phone",
+  "channels.weixin.pinWrong": "Those digits are wrong. Check your phone again.",
+  "channels.weixin.pinSend": "Confirm",
+  "channels.weixin.checking": "Checking…",
+  "channels.weixin.saving": "Confirmed. Saving the connection…",
+  "channels.weixin.connectedNext":
+    "Now send it “Hello” in WeChat. Messages from before the scan are not acted on. Each time Pi Bot has been restarted, you need to write first before it can answer.",
+  "channels.weixin.again": "Get a new code",
+  "channels.weixin.interrupted":
+    "The connection to Pi Bot was interrupted. Look in the list whether WeChat is connected, then try again if needed.",
+  "channels.weixin.ended.expired":
+    "The code is no longer valid and nothing was connected. If the phone said that the environment is at risk or that you can't sign in, try again later; WeChat decides this.",
+  "channels.weixin.ended.already_bound":
+    "WeChat says this bot is bound already and gave no new sign-in, so nothing was connected. Unbind it in WeChat on your phone, then scan again.",
+  "channels.weixin.ended.other_person":
+    "The account that scanned isn't the WeChat account connected now, so nothing was changed. To use another account, turn WeChat off in the list, then click Remove.",
+  "channels.weixin.ended.secrets_unavailable":
+    "The system's credential store isn't available, so nothing was connected. Unlock it, then scan again.",
+  "channels.weixin.ended.not_saved":
+    "Pi Bot couldn't save this connection, so nothing was connected. Scan again.",
+  "channels.weixin.ended.unavailable":
+    "WeChat gave no usable code or sign-in, so nothing was connected. Check your network or proxy, then try again.",
   "channels.wizard.title": "Connect {platform}",
   "channels.wizard.stepOf": "Step {current} of {total}",
   "channels.wizard.credentialsTitle": "Paste credentials",
@@ -507,6 +621,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.people.unknownFeishu": "Feishu user …{suffix}",
   "channels.people.unknownSlack": "Slack user …{suffix}",
   "channels.people.unknownWecom": "WeCom account {id}",
+  "channels.people.unknownWeixin": "The WeChat account that scanned",
   "channels.people.nameHintFeishu":
     "To display names, grant “Get basic user information” in the Feishu / Lark Developer Console.",
   "channels.people.nameHintSlack":
@@ -538,6 +653,7 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.notify.sendToNote": "The owner's most recently used private chat",
   "channels.notify.sendToAuto": "Automatic (most recently used)",
   "channels.notify.sendToNone": "Available after owner pairs",
+  "channels.notify.sendToReplyOnly": "Not for WeChat",
   "channels.notify.sendToTitle": "Where to send approvals and notices",
   "channels.notify.sendToHint":
     "Leave all unchecked to send to the owner's most recently used private chat.",
@@ -638,6 +754,12 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.im.switch.title": "Switched to {name}",
   "channels.im.switch.body":
     "You’re talking to {name} now. Future messages go there; tap below or send “back to Pi” (/pi) to return.",
+  "channels.im.switch.bodyText":
+    "You’re talking to {name} now. Future messages go there. Send “switch” to change Bots or “back to Pi” to return.",
+  "channels.im.weixin.textOnly":
+    "Pi Bot can't read pictures, files, videos or voice messages without a transcript in WeChat, so please open Pi Bot and send them there.",
+  "channels.im.weixin.lost":
+    "That message may not have been handled. Look in Pi Bot before you send it again.",
   "channels.im.switch.again": "Switch again",
   "channels.im.switch.pi": "Back to Pi",
   "channels.im.switch.menu": "Switch Bot",
@@ -668,9 +790,26 @@ export const channelsEn: { [K in keyof typeof channelsZh]: string } = {
   "channels.im.approval.done": "Handled: {decision}",
   "channels.im.approval.reason": "Why: {reason}",
   "channels.im.approval.reminder": "{bot} is still waiting for you. It pauses at 10 minutes.",
-  "channels.im.approval.numbered": "Reply with a number:",
-  "channels.im.approval.numberInvalid":
-    "That number isn't an option on this approval. Reply with one listed above.",
+  "channels.im.code.hint":
+    'Reply with the number and the code, for example "{example}". Code for this card: {code}',
+  "channels.im.code.ownWords": "You can also answer in your own words.",
+  "channels.im.code.needed":
+    "A number or a code alone answers no card. Reply with the number and the code from the card's last line. If you meant it as a message, send it again with a word.",
+  "channels.im.code.unknown":
+    "No waiting card has the code {code}, so nothing was done. It may be answered already or have expired; look in Pi Bot.",
+  "channels.im.code.notOffered":
+    "This card has no such option, so nothing was done. Use one of the numbers on the card and the code {code}.",
+  "channels.im.code.tooLong":
+    "This approval is too long to show completely here. Answer it in Pi Bot (computer or phone).",
+  "channels.im.code.questionTooLong":
+    "This question is too long to show completely here. Answer it in Pi Bot (computer or phone).",
+  "channels.im.code.failed":
+    "This couldn't be answered from here. It may have been answered already; look in Pi Bot.",
+  "channels.im.code.done.once": "Allowed once: {title}",
+  "channels.im.code.done.round": "Allowed for this round: {title}",
+  "channels.im.code.done.conversation": "Allowed in this conversation: {title}",
+  "channels.im.code.done.always": "Allowed from now on, for the scope the card named: {title}",
+  "channels.im.code.done.deny": "Denied: {title}",
   "channels.im.approval.oneTimeOnly":
     "This approval is paused. You can only allow it once or deny it now.",
   "channels.im.notice.reply_done": "{bot}: reply finished",

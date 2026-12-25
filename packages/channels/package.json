@@ -24,10 +24,12 @@
     "@pibot/renderer-kit": "workspace:0.0.0",
     "@pibot/storage": "workspace:0.0.0",
     "@pibot/ui": "workspace:0.0.0",
+    "qrcode": "1.5.4",
     "react": "19.3.0",
     "zod": "4.6.6"
   },
   "devDependencies": {
+    "@types/qrcode": "1.5.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0"
   }

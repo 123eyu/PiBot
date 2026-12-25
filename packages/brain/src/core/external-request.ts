@@ -56,3 +56,41 @@ export function channelUntrustedContext(db: DatabaseSync, runId: string): boolea
   }
   return false;
 }
+
+/**
+ * Whether text the person did not write can have shaped this run: it started from a guest, a
+ * channel or another Bot, or this conversation has read web pages, messages or connected apps.
+ * What it sets up to run later needs the person's own yes, auto-approve or not. A Bot's own
+ * sub-task also has a Bot as its origin, so only a different Bot counts.
+ */
+export function outsideShaped(
+  local: LocalService,
+  context: ToolRunContext,
+  fed = (id: string) => local.outsideAccess.everExternal(local.deps.db, id),
+): boolean {
+  if (
+    externalRequest(local, context) ||
+    context.untrustedContent?.external ||
+    (context.conversationId && fed(context.conversationId)) ||
+    channelUntrustedContext(local.deps.db, context.runId)
+  )
+    return true;
+  const runs = new RunsRepo(local.deps.db);
+  const recovery = new RunRecoveryRepo(local.deps.db);
+  const visited = new Set<string>();
+  const pending = [context.runId];
+  while (pending.length && visited.size < 16) {
+    const id = pending.shift() as string;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const run = runs.get(id);
+    if (!run) continue;
+    if (run.origin === "bot" && run.originBotId !== run.botId) return true;
+    // A sub-task has a conversation of its own; what its parent had read came along in the task.
+    if (run.conversationId !== context.conversationId && fed(run.conversationId)) return true;
+    const record = recovery.get(id);
+    for (const next of [run.parentRunId, record?.resumedFrom, record?.rootRunId])
+      if (next) pending.push(next);
+  }
+  return false;
+}

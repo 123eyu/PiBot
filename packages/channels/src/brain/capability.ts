@@ -10,6 +10,7 @@ import {
   GroupsRepo,
   MessagesRepo,
   resolveAttachmentPath,
+  runDeferredMigration,
 } from "@pibot/storage";
 import { z } from "zod";
 import {
@@ -56,7 +57,7 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
         const platform = repos.accounts.get(record.accountId)?.platform;
         const name = knownChannelName(record.platformUserId, record.displayName);
         if (name) return { displayName: name };
-        if (platform === "feishu" || platform === "slack")
+        if (platform === "feishu" || platform === "slack" || platform === "weixin")
           return { displayName: record.platformUserId.slice(-5), nameUnresolved: true as const };
         return {
           displayName: record.displayName,
@@ -223,6 +224,9 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
               : (options.adapters ?? createAdapterRegistry()),
             // The person's proxy settings apply: some platforms are only reachable through it.
             fetch: ctx.fetch,
+            appVersion: ctx.version,
+            prepareWeixin: () => runDeferredMigration(ctx.db, "channel_weixin"),
+            hideSecret: (value) => ctx.redactor.add(value),
             ...(options.apiBaseUrl ? { apiBaseUrl: options.apiBaseUrl } : {}),
             log: {
               info: (event) => ctx.logger.info(JSON.stringify(event)),
@@ -242,6 +246,17 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
       ctx.rpc.handle("channels.connect", ({ credentials }, { signal }) =>
         require().connect(credentials, signal),
       );
+      ctx.rpc.handle("channels.weixin.signIn", async () => require().weixinSignIn.start());
+      ctx.rpc.handle("channels.weixin.signIn.state", async ({ id }) =>
+        require().weixinSignIn.state(id),
+      );
+      ctx.rpc.handle("channels.weixin.signIn.pin", async ({ id, pin }) =>
+        require().weixinSignIn.pin(id, pin),
+      );
+      ctx.rpc.handle("channels.weixin.signIn.cancel", async ({ id }) => {
+        require().weixinSignIn.stop(id);
+        return null;
+      });
       ctx.rpc.handle("channels.setEnabled", ({ id, enabled }) => require().setEnabled(id, enabled));
       ctx.rpc.handle("channels.remove", ({ id }) => require().remove(id));
       ctx.rpc.handle("channels.pairing.list", async ({ accountId }) => {

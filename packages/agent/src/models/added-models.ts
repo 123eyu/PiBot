@@ -1,6 +1,7 @@
 import type { Api, Model, Provider } from "@earendil-works/pi-ai";
 import type { createCustomModelResolver } from "./custom-models.ts";
 import { FAMILY_ESTIMATE } from "./custom-models.ts";
+import { withKeptModels } from "./kept-models.ts";
 
 type Resolver = ReturnType<typeof createCustomModelResolver>;
 
@@ -51,10 +52,11 @@ function addedModel(id: string, models: readonly Model<Api>[], resolve: Resolver
 }
 
 export function withAddedModels(
-  provider: Provider,
+  source: Provider,
   ids: readonly string[] | undefined,
   resolve: Resolver["resolve"],
 ): Provider {
+  const provider = withKeptModels(source);
   if (!ids?.length) return provider;
   const text = () =>
     [...provider.getModels()].filter((model) => (model as { type?: string }).type !== "image");

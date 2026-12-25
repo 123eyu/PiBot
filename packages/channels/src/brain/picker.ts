@@ -1,12 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import type { ChannelAccountRecord, ChannelPersonRecord } from "../store/index.ts";
-import type {
-  ActionPress,
-  ChannelConnection,
-  InboundMessage,
-  OutboundButton,
+import {
+  type ActionPress,
+  type ChannelConnection,
+  type InboundMessage,
+  type OutboundButton,
+  wasRefused,
 } from "./adapters/types.ts";
+import type { CardCodes, CodedCard } from "./card-codes.ts";
 import type { ChannelLog } from "./context.ts";
 import type { OutboundQueue } from "./outbound.ts";
 import type { DirectoryEntry } from "./router.ts";
@@ -44,6 +46,7 @@ export class PickerCards {
     private readonly onPick: (pending: PendingPicker, chosen: DirectoryEntry) => Promise<void>,
     private readonly log: ChannelLog,
     private readonly signal: AbortSignal,
+    private readonly codes: CardCodes,
     private readonly now: () => number = () => Date.now(),
   ) {}
 
@@ -101,13 +104,23 @@ export class PickerCards {
       buttons.push([{ label: t["channels.im.picker.cancel"], data: `c:${token}:x` }]);
     }
 
+    const coded = useButtons
+      ? undefined
+      : this.codes.issue({
+          accountId: input.account.id,
+          chatId: input.message.chatId,
+          kind: "picker",
+          title: heading,
+          ref: token,
+          expiresAt: this.now() + PICKER_TTL_MS,
+        });
     const markdown =
       useButtons && (conn.platform !== "wecom" || options.length <= 5)
         ? heading
         : [
             heading,
             ...options.map((o, i) => `${i + 1}. ${o.name}`),
-            t["channels.im.whoNumbered"],
+            ...(coded ? ["", this.codes.hint(coded)] : [t["channels.im.whoNumbered"]]),
           ].join("\n");
 
     const entry: PendingPicker = {
@@ -146,6 +159,8 @@ export class PickerCards {
       );
       entry.cardMessageId = cardMessageId;
     } catch (error) {
+      if (coded && !wasRefused(error)) return;
+      if (coded) this.codes.close(coded);
       this.pending.delete(token);
       this.log.warn({
         module: "channels.picker",
@@ -198,7 +213,23 @@ export class PickerCards {
     return true;
   }
 
-  /** Numbered-reply fallback for platforms without buttons (e.g. replying "1" or "2"). */
+  /** "1 K7" on a platform without buttons, from the person who sent the message. */
+  async answerByCode(m: InboundMessage, coded: CodedCard, number: number) {
+    this.prune();
+    const t = this.t();
+    const pending = this.pending.get(coded.ref);
+    if (!pending) return t["channels.im.picker.expired"];
+    if (pending.originalMessage.sender.id !== m.sender.id)
+      return t["channels.im.picker.senderOnly"];
+    const chosen = pending.options[number - 1];
+    if (!chosen) return t["channels.im.code.notOffered"].replace("{code}", coded.code);
+    this.pending.delete(coded.ref);
+    this.codes.close(coded);
+    await this.onPick(pending, chosen);
+    return undefined;
+  }
+
+  /** Numbered replies where a card has more choices than the platform has buttons for. */
   async tryNumberedReply(accountId: string, m: InboundMessage): Promise<boolean> {
     this.prune();
     const num = /^\s*([1-8])\s*$/.exec(m.text);
@@ -232,7 +263,7 @@ export class PickerCards {
   private async updateCard(pending: PendingPicker, markdown: string) {
     if (!pending.cardMessageId) return;
     const conn = this.connection(pending.account.id);
-    if (!conn) return;
+    if (!conn?.capabilities.buttons) return;
     await this.outbound
       .enqueue(`${pending.account.id}:${pending.originalMessage.chatId}`, this.signal, () =>
         conn.edit(

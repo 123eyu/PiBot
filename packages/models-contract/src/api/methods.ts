@@ -185,7 +185,11 @@ export const ModelProviderMethods = {
   /** Omitted apiKey/headers keep the saved values. */
   "customProviders.upsert": { params: CustomProviderSchema, result: z.strictObject({ id: name }) },
   "customProviders.resolveModels": {
-    params: z.strictObject({ models: z.array(CustomModelSchema).max(10000) }),
+    params: z.strictObject({
+      models: z.array(CustomModelSchema).max(10000),
+      /** The provider being edited: a local preset infers thinking models from their ids. */
+      providerId: z.string().min(1).max(200).optional(),
+    }),
     result: z.strictObject({ models: z.array(ResolvedCustomModelSchema) }),
   },
   "models.refresh": {

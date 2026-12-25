@@ -5,6 +5,8 @@ import { ComputerError } from "../core/errors.ts";
 export interface GrantScope {
   botId: string;
   runId: string;
+  /** The chat the run belongs to; absent for runs outside one and for older callers. */
+  conversationId?: string;
   apps: { id: string; name: string }[];
   expiresAt: number;
   allowCoordinates: boolean;
@@ -63,6 +65,7 @@ export function createGrantRegistry(
       grants.set(key, {
         botId: grant.botId,
         runId: grant.runId,
+        ...(grant.conversationId ? { conversationId: grant.conversationId } : {}),
         apps: grant.apps.map((a) => ({ id: a.id, name: a.name })),
         expiresAt: Date.parse(grant.expiresAt),
         allowCoordinates: grant.allowCoordinates,

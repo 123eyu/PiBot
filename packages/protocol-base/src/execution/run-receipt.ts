@@ -272,6 +272,8 @@ export const RunReceiptSchema = z.strictObject({
   projectNotesChanged: z.boolean().optional(),
   /** How often this reply was continued after hitting the output cap (count only, no text). */
   outputContinuations: count.optional(),
+  /** "Faster" was on, but its providers could not answer: the normal route served some requests. */
+  fastRouteSkipped: z.literal(true).optional(),
   /** Memory notes injected into this reply's prompts; text is the note as it is now. */
   memories: z
     .strictObject({

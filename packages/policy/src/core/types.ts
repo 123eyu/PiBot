@@ -57,7 +57,13 @@ export type PolicyRequest =
        */
       confirmationMode: import("@pibot/protocol-base").ConnectorConfirmationMode;
     }
-  | { category: "read_messages"; target: string; scopeValid: boolean }
+  | {
+      category: "read_messages";
+      target: string;
+      scopeValid: boolean;
+      /** Another private chat than the one this run is in. */
+      privateTopic?: true;
+    }
   | {
       category: "image_generation" | "video_generation";
       recipient: string;
@@ -152,6 +158,8 @@ export type PolicyRequest =
   /** Read the computer's own network state (no card), or ping a local-network host (card). */
   | { category: "local_network"; operation: "info" }
   | { category: "local_network"; operation: "ping"; host: string; approved: string[] }
+  /** The volume of the sound output; undone in one word. */
+  | { category: "device_levels"; operation: "read" | "change" }
   /** List / read output of / stop the Bot's own background commands (no new capability). */
   | { category: "background"; operation: "list" | "output" | "wait" | "stop" }
   /** List or close the Bot browser's own tabs; nothing is sent to any site. */
@@ -164,6 +172,8 @@ export type PolicyRequest =
       knowledgeRoot?: string;
       /** Moving a file or directory to the system Trash / Recycle Bin (reversible delete). */
       trash?: true;
+      /** A content search over a folder: its results name the files it walked (read_file only). */
+      enumerates?: true;
     }
   | {
       // Screenshot coordinates are host-bound browser input, so they retain this site's gate.
@@ -235,6 +245,10 @@ export interface FileSystem {
    * directory cannot be listed or holds more. Local only, like readScript.
    */
   listNames?(directory: string, signal: AbortSignal): Promise<readonly string[] | undefined>;
+  /** Whether an existing local path is a regular file. Local only, like readScript. */
+  isFile?(path: string, signal: AbortSignal): Promise<boolean>;
+  /** Whether a local `.key` file is a Keynote presentation, by its content; false when unsure. */
+  isKeynote?(path: string, signal: AbortSignal): Promise<boolean>;
   /** Bounded local Windows traversal; unsupported or non-regular entries keep the card. */
   windowsReadEntries?: typeof import("../paths/windows-read-tree.ts").windowsReadEntries;
 }
@@ -274,6 +288,8 @@ export interface CommandAnalysis {
   programs: string[];
   commands: CommandInvocation[];
   reads: string[];
+  /** Only with `ScriptInputs.names`: folders it runs something in, without listing them. */
+  startedIn?: string[];
   writes: string[];
   domains: string[];
   network: boolean;
@@ -362,6 +378,8 @@ export interface EvaluationInput {
     personalRoots: readonly string[];
     /** A tool that only reads: uploads, sends and deletes share the category but still ask. */
     readTool?: boolean;
+    /** The person asked here, in this Bot's own chat: a card may offer to remember the folder. */
+    rememberFolder?: boolean;
     earlier?: { paths: readonly string[]; external: boolean; approved: boolean };
   };
   /** In-memory level-2 needs approved on this task's preflight card; expires when the task ends. */
@@ -423,8 +441,14 @@ export interface EvaluationInput {
   botData?: {
     roots: readonly string[];
     allowed: readonly string[];
+    /** Folders inside `allowed` this run may not read: private chats, in a run others can see. */
+    closed?: readonly string[];
+    /** Folders in the data directory this run may write: the Bot's own, and its group's. */
+    writable?: readonly string[];
     /** Pi Bot's whole data directory; a command outside the sandbox may never name a file in it. */
     dataDir?: string;
+    /** The released Pi Bot's data directory beside a test package; closed in the same way. */
+    releasedDataDir?: string;
   };
   boundary?: WorkspaceSnapshot;
   cwd?: string;
@@ -467,6 +491,11 @@ export interface EvaluationInput {
    */
   attachmentsRoot?: string;
   /**
+   * This run's answer goes to a messenger group: its name, and the attachment files that came from
+   * that group. Brain's fact from the committed run links, never from the message or the model.
+   */
+  messengerGroup?: { name: string; files: readonly string[] };
+  /**
    * The run's conversation has YOLO on. A decision that would ask becomes "allow" with
    * reason "yolo" except dangerous or mandatory confirmations; denies stay denies. Brain sets it
    * only for chat runs, never for routines.
@@ -474,6 +503,17 @@ export interface EvaluationInput {
   yolo?: boolean;
   /** True when evaluating a tool call inside an unattended routine / trial run. */
   routineRun?: boolean;
+  /**
+   * The routine's request holds only what the person set up: started by its times, a watched
+   * folder or the person, not by an event that carries text from outside (a webhook, a changed
+   * page or connection, a calendar entry).
+   */
+  routineOwnWords?: true;
+  /**
+   * That routine, and nothing other people wrote has reached this run (unknown counts as reached):
+   * home and disk roots are answered as in 0.3.0, so an update stops no routine at night.
+   */
+  routineUntouched?: true;
   /** Public network domains pre-authorized specifically for this routine (never local/private). */
   routineAllowedDomains?: readonly string[];
   signal: AbortSignal;
@@ -500,6 +540,8 @@ export interface PolicyResult {
   videoModel?: { provider: string; id: string };
   /** Per-call restriction for automatically allowed sandbox commands; never model input. */
   commandNetwork?: { allowAll: boolean; domains: string[] };
+  /** The messenger group that would see what this step reads from a private chat. */
+  messengerGroup?: string;
   /** Present only for a safely scoped public GET, never browser or search calls. */
   conversationWebDomain?: string;
   /** The phone an ordinary step would operate; never set on a step that commits to anything. */
@@ -539,6 +581,16 @@ export interface PolicyResult {
   outsideWriteRoots?: string[];
   /** Named outside paths this call opens read-only in the sandbox (or a file tool reads). */
   outsideReads?: string[];
+  /**
+   * Home, a disk root or folders inside home this command would list or read, outside the work
+   * folders. Only asked about: unlike `outsideReads` they are never opened for the command, so the
+   * personal folders in home stay closed after a yes.
+   */
+  shownFolders?: string[];
+  /** Files named `.key` that are Keynote presentations, so they are not treated as keys. */
+  keynoteFiles?: string[];
+  /** The folder this card offers to remember is a whole personal folder, not one inside it. */
+  wholePersonalFolder?: true;
   /** Every outside write is a path remembered for this folder and program. */
   outsideWritesRemembered?: boolean;
   /**

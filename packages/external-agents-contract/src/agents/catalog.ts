@@ -454,7 +454,8 @@ export const AGENTS: readonly AgentDescriptor[] = [
     installUrl: "https://github.com/MoonshotAI/kimi-code#installation",
     loginCommand: "kimi login",
     deviceLoginCommand: "kimi login",
-    defaultMode: "manual",
+    // Kimi's id for manual approvals; its config can otherwise start a session in `auto` or `yolo`.
+    defaultMode: "default",
     environment: { KIMI_CODE_BACKGROUND_KEEP_ALIVE_ON_EXIT: "0", KIMI_DISABLE_TELEMETRY: "1" },
     allowances: vendorState(".kimi-code", [
       "api.kimi.com",

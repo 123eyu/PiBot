@@ -1,4 +1,5 @@
 import type { ConnectorCallContext, ConnectorNetworkApproval } from "@pibot/plugins-contract/full";
+import { narrowTool } from "../../catalog/policy.ts";
 // Brain-side connector orchestration: the 13 registered RPCs, lifecycle
 // operations, the connection pool and tool catalog publishing live here. The
 // pool borrows connections; dispatch permissions are enforced per call and
@@ -79,11 +80,16 @@ export function discoverToolsForBotStep(
       connector,
       knowledgeWrite ? tool.tool : undefined,
     );
+    const catalog = plugin
+      ? narrowTool(this.deps.catalogPolicy?.(plugin.id), tool.tool, true)
+      : undefined;
+    if (catalog?.allowed === false) return [];
     const trustedRead =
-      writable !== undefined
+      catalog?.readOnly !== false &&
+      (writable !== undefined
         ? isManagedNotionRead(tool.tool)
         : plugin?.sourceKind !== "builtin" ||
-          this.registry.toolPolicy(plugin.pluginId, tool.tool).readOnly;
+          this.registry.toolPolicy(plugin.pluginId, tool.tool).readOnly);
     const effective = trustedRead || !tool.readOnly ? tool : { ...tool, readOnly: false };
     return (readOnly && !effective.readOnly) ||
       (!effective.readOnly && writable === false) ||
@@ -177,6 +183,14 @@ export function resolveToolStep(
           input.args,
         )
       : undefined;
+  // Library packages: an undeclared tool or a revoked version is refused, and the library can only
+  // take a read-only status away or mark a tool as publishing for the person.
+  const catalogPolicy = narrowTool(
+    this.deps.catalogPolicy?.(plugin.id),
+    persistedTool.tool,
+    persistedTool.readOnly,
+  );
+  if (!catalogPolicy.allowed) throw new ConnectorToolError("connector_tool_denied");
   const tool =
     builtinPolicy !== undefined
       ? {
@@ -186,7 +200,7 @@ export function resolveToolStep(
         }
       : writable !== undefined && !isManagedNotionRead(persistedTool.tool)
         ? { ...persistedTool, readOnly: false }
-        : persistedTool;
+        : { ...persistedTool, readOnly: catalogPolicy.readOnly };
   // Dispatch repeats the policy's read-only decision; nothing between them may reopen a write.
   if (
     (!tool.readOnly && writable === false) ||
@@ -231,7 +245,9 @@ export function resolveToolStep(
       tool.readOnly && { translateImageInspirationQuery: true as const }),
     ...(builtinCallTimeout ? { callTimeoutMs: builtinCallTimeout } : {}),
     ...(openTimeoutMs ? { openTimeoutMs } : {}),
-    ...(builtinPolicy?.outwardPublish ? { outwardPublish: true as const } : {}),
+    ...(builtinPolicy?.outwardPublish || catalogPolicy.outwardPublish
+      ? { outwardPublish: true as const }
+      : {}),
     pluginRevision: plugin.revision,
     pluginDigest: plugin.digest,
     connector: snapshotConnector,
@@ -391,6 +407,7 @@ export async function dispatchCheckedStep(
           ...(networkApproval
             ? {
                 networkApproval: {
+                  attempt: networkApproval.attempt,
                   available: networkApproval.available,
                   request: (request) =>
                     networkApproval.request({
@@ -433,7 +450,14 @@ export async function dispatchCheckedStep(
     const authNotConfigured = (() => {
       if (!(error instanceof ConnectorAuthenticationError)) return false;
       try {
-        return this.deps.connectors.configuration(input.connectorId)?.auth.kind === "none";
+        const auth = this.deps.connectors.configuration(input.connectorId)?.auth;
+        const installationId = this.deps.connectors.get(input.connectorId)?.pluginInstallationId;
+        // A library package's key is a stored secret: a rejected key means "add a new key".
+        const libraryKey =
+          !!auth?.secretNames.length &&
+          !!installationId &&
+          this.deps.catalogPolicy?.(installationId)?.revoked === false;
+        return auth?.kind === "none" && !libraryKey;
       } catch {
         // A connector removed mid-call cannot prove its auth kind; keep the sign-in prompt.
         return false;

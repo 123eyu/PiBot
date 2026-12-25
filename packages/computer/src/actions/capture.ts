@@ -3,6 +3,7 @@ import { type Call, resolveApp, resolveWindow, type ServiceContext } from "../co
 import { ComputerError, notDelivered } from "../core/errors.ts";
 import type { Rect, WindowInfo } from "../core/types.ts";
 import { offscreenDetail } from "../core/window-visibility.ts";
+import { clock, shownNow } from "./aimed-at.ts";
 import { captureDisplay, intersect, regionPixels } from "./capture-mask.ts";
 import { clampRect, compressToBudget, crop, type RawImage } from "./image.ts";
 
@@ -20,6 +21,7 @@ interface Shot {
   image: RawImage;
   bounds: Rect;
   masked: number;
+  covered?: boolean;
 }
 
 const pause = (ms: number, signal: AbortSignal) =>
@@ -139,7 +141,7 @@ async function displayRegion(
   }
   const hit = intersect(window.bounds, shot.bounds);
   if (!hit) throw new ComputerError("window_not_found", fallbackDetail, failed.diagnostic);
-  const { masked, keep } = shot;
+  const { masked, covered, keep } = shot;
   const pixels = clampRect(
     regionPixels(
       { ...hit, x: hit.x - shot.bounds.x, y: hit.y - shot.bounds.y },
@@ -158,7 +160,7 @@ async function displayRegion(
       "window_covered_by_other_windows",
       failed.diagnostic,
     );
-  return { image: crop(shot.image, pixels), bounds: hit, masked };
+  return { image: crop(shot.image, pixels), bounds: hit, masked, covered };
 }
 
 /**
@@ -169,22 +171,95 @@ async function displayRegion(
  * remembered for pointer calls.
  */
 export async function screenshot(ctx: ServiceContext, call: Call, params: Params): Promise<Result> {
+  if (params.app !== undefined) {
+    const app = await resolveApp(ctx, call, params.app);
+    const window = await resolveWindow(ctx, call, app, params.window);
+    const asked = clock(ctx);
+    const live = await liveShot(ctx, call, app.pid, window, params, asked);
+    if (live) return live;
+    return capture(ctx, call, params, { pid: app.pid, window, asked });
+  }
+  return capture(ctx, call, params);
+}
+
+/**
+ * The window from the driver's live capture: the frame is already the model's picture (fitted to
+ * maxEdge and the byte budget, encoded fresh, so no metadata), taken after this call. Undefined
+ * when the driver has none it can vouch for; the window is then captured as before.
+ */
+async function liveShot(
+  ctx: ServiceContext,
+  call: Call,
+  pid: number,
+  window: WindowInfo,
+  params: Params,
+  asked: number,
+): Promise<Result | undefined> {
+  if (!ctx.driver.captureWindowImage) return undefined;
+  let want = window.bounds;
+  if (params.region) {
+    const local = intersect(params.region, {
+      x: 0,
+      y: 0,
+      width: window.bounds.width,
+      height: window.bounds.height,
+    });
+    if (!local) throw new ComputerError("driver_error", "region_outside_capture");
+    want = { ...local, x: window.bounds.x + local.x, y: window.bounds.y + local.y };
+  }
+  const shot = await ctx.driver.captureWindowImage(
+    window,
+    { region: want, maxEdge: params.maxEdge, maxBytes: params.maxBytes ?? DEFAULT_MAX_BYTES },
+    call.signal,
+  );
+  if (!shot) return undefined;
+  const screenshotId = ctx.frames.add({
+    kind: "window",
+    grantKey: call.grantKey,
+    pid,
+    windowId: window.id,
+    shown: shownNow(ctx, call, window, asked),
+    origin: { x: shot.region.x, y: shot.region.y },
+    size: { width: shot.region.width, height: shot.region.height },
+    pixels: { width: shot.width, height: shot.height },
+  });
+  return {
+    ok: true,
+    screenshotId,
+    image: {
+      type: "image",
+      data: Buffer.from(shot.bytes).toString("base64"),
+      mimeType: shot.mimeType,
+    },
+    width: shot.width,
+    height: shot.height,
+    scope: "window",
+    masked: 0,
+  };
+}
+
+async function capture(
+  ctx: ServiceContext,
+  call: Call,
+  params: Params,
+  target?: { pid: number; window: WindowInfo; asked: number },
+): Promise<Result> {
   let image: RawImage;
   let logical: Rect;
   let kind: "window" | "display";
   let pid: number | undefined;
   let windowId: string | undefined;
   let masked = 0;
-  if (params.app !== undefined) {
-    const app = await resolveApp(ctx, call, params.app);
-    const window = await resolveWindow(ctx, call, app, params.window);
-    const shot = await windowShot(ctx, call, window);
+  let covered: boolean | undefined;
+  if (target) {
+    const shot = await windowShot(ctx, call, target.window);
     image = shot.image;
     logical = shot.bounds;
     masked = shot.masked;
+    covered = shot.covered;
     kind = "window";
-    pid = app.pid;
-    windowId = window.id;
+    pid = target.pid;
+    windowId = target.window.id;
   } else {
     if (!call.scope.allowCoordinates)
       throw new ComputerError("coordinates_not_allowed", "display_screenshot");
@@ -194,6 +269,7 @@ export async function screenshot(ctx: ServiceContext, call: Call, params: Params
     logical = shot.bounds;
     kind = "display";
     masked = shot.masked;
+    covered = shot.covered;
   }
   let origin = { x: logical.x, y: logical.y };
   let size = { width: logical.width, height: logical.height };
@@ -220,6 +296,7 @@ export async function screenshot(ctx: ServiceContext, call: Call, params: Params
     grantKey: call.grantKey,
     pid,
     windowId,
+    shown: target && shownNow(ctx, call, target.window, target.asked),
     origin,
     size,
     pixels: { width: encoded.width, height: encoded.height },
@@ -236,5 +313,6 @@ export async function screenshot(ctx: ServiceContext, call: Call, params: Params
     height: encoded.height,
     scope: kind,
     masked,
+    ...(covered ? { covered: true } : {}),
   };
 }

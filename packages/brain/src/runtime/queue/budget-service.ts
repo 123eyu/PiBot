@@ -341,6 +341,14 @@ export class BudgetService {
     const modelRequest = this.deps.modelRequest;
     return {
       ...(modelRequest && { metrics: (request) => modelRequest(context.runId, request) }),
+      // With a cost limit, one request of unknown cost ends the run (settleModel).
+      mayLeaveUnanswered: () => {
+        const root = this.root(context);
+        return (
+          (this.repo.get(root)?.limits.costUsd ?? null) === null &&
+          this.groups.costRemaining(root) === undefined
+        );
+      },
       beforeRequest: (request) => {
         let optionalEstimate: { root: string; group: string | undefined; cost: number } | undefined;
         if (options?.optional) {

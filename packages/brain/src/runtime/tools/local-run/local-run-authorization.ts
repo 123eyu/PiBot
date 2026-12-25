@@ -13,6 +13,7 @@ import {
   applyYolo,
   automaticOutsidePatterns,
   automaticOutsideShape,
+  BROAD_LISTING_CONFIRM,
   browserSecretPolicy,
   EDITOR_TERMINAL_UNISOLATED,
   editorTerminalReadonly,
@@ -22,6 +23,7 @@ import {
   nonRememberableReason,
   OUTSIDE_SANDBOX_REASON,
   OUTSIDE_WRITE_REASON,
+  PERSONAL_FILE_READ_CONFIRM,
   type PolicyResult,
   PRIVATE_NETWORK_REASON,
   REVEAL_CONFIRMATION_REASON,
@@ -952,7 +954,13 @@ export async function authorizeStep(
                 ? this.context.routineRunId
                   ? "这一步因审批超时暂未执行（已记入运行记录，用户稍后可点「允许并补跑这一步」）。请只跳过这一步，继续完成其余互不依赖的工作，不要重复请求此审批。 / This step was skipped because approval timed out (recorded so the user can allow and rerun this step later). Skip only this step and continue remaining independent work without repeating the request."
                   : "用户未响应，请换办法，不要重复请求 / The user did not respond; use another approach rather than repeating the request"
-                : "用户拒绝了这次请求。不要自行重试；只有用户之后明确再次请求时，才提交新的审批。 / The user denied this request. Do not retry automatically. Submit a fresh request only if the person explicitly asks again in a later turn.",
+                : original.result.reason === BROAD_LISTING_CONFIRM
+                  ? // The person said no to the whole home folder or disk, not to the task: the way on
+                    // is a narrower folder they name, never another tool over the same place.
+                    "用户不同意列出或搜索这个位置（主目录、磁盘根目录或主目录里没指明的文件夹）。不要换别的工具、命令或里面的其他文件夹再扫；直接问用户要找的东西在哪个文件夹，再只看那个文件夹。 / The user did not allow listing or searching this place (the home folder, a disk root or a folder in home they did not name). Do not scan it or other folders in it with another tool or a command; ask the user which folder the thing is in, then look only there."
+                  : original.result.reason === PERSONAL_FILE_READ_CONFIRM
+                    ? "用户不同意看这个文件或文件夹。不要换别的工具或命令再打开它或同一文件夹里的其他文件；先问用户可以看哪个。 / The user did not allow reading this file or folder. Do not open it, or other files in the folder, with another tool or a command; ask the user which one you may read."
+                    : "用户拒绝了这次请求。不要自行重试；只有用户之后明确再次请求时，才提交新的审批。 / The user denied this request. Do not retry automatically. Submit a fresh request only if the person explicitly asks again in a later turn.",
       );
     }
     state.unisolatedApproved = isCommandCall(call.tool) && !isolation.available;

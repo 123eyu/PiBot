@@ -1,0 +1,183 @@
+import type { DatabaseSync } from "node:sqlite";
+import { MessagesRepo, RunRecoveryRepo, RunsRepo } from "@pibot/storage";
+
+/** Where the program starts what it adds to a routine's text: file names, event titles, payloads. */
+const TRIGGER_DATA =
+  /\n(?:Webhook 触发数据|检查发现变化|连接有新内容|日历触发|GitHub 触发资料|文件夹变化) \/ |\nBEGIN_UNTRUSTED_/;
+
+type Row = { role: string; content: string; usage?: unknown; routineTrigger?: unknown };
+
+/** What the person wrote in one stored message; undefined when somebody or something else did. */
+function written(message: Row, origin: string | null | undefined): string | undefined {
+  if (message.role !== "user") return undefined;
+  if (message.routineTrigger) return message.content.split(TRIGGER_DATA, 1)[0];
+  const usage =
+    message.usage && typeof message.usage === "object" && !Array.isArray(message.usage)
+      ? (message.usage as Record<string, unknown>)
+      : {};
+  // Another Bot's text and passed-on messages are stored in the same shape as the person's own.
+  if (usage.executionTaskInput || usage.dispatch || usage.systemEvent || usage.botContact)
+    return undefined;
+  // Of what they passed on, only the line they added themselves.
+  if (usage.forward) {
+    const { note } = usage.forward as { note?: unknown };
+    return typeof note === "string" ? note : undefined;
+  }
+  if (usage.inputOrigin === "channel") {
+    const channel = usage.channel as { role?: unknown; untrustedContext?: unknown } | undefined;
+    return channel?.role === "owner" && !channel.untrustedContext ? message.content : undefined;
+  }
+  // Messages from before the mark existed are told by where their run came from.
+  return ["user", "phone", "acp"].includes(String(usage.inputOrigin)) ||
+    (usage.inputOrigin === undefined && (origin === "desktop" || origin === "phone"))
+    ? message.content
+    : undefined;
+}
+
+/** The run that passed this message on; such a message opens its own run without a parent. */
+function sender(db: DatabaseSync, usage: unknown): string | undefined {
+  const from = usage as
+    | { dispatch?: { dispatchId?: unknown }; botContact?: { contactId?: unknown } }
+    | null
+    | undefined;
+  const dispatch = from?.dispatch?.dispatchId;
+  const contact = from?.botContact?.contactId;
+  const row =
+    typeof dispatch === "string"
+      ? db.prepare("SELECT pi_run_id AS runId FROM pi_dispatches WHERE id=?").get(dispatch)
+      : typeof contact === "string"
+        ? db.prepare("SELECT from_run_id AS runId FROM bot_messages WHERE id=?").get(contact)
+        : undefined;
+  return typeof row?.runId === "string" ? row.runId : undefined;
+}
+
+/**
+ * The person's own words this run goes back to: typed or spoken in the app, on their phone, in
+ * their editor or their own messaging account, or as the instructions of a routine. A task another
+ * Bot gave starts with that Bot's text; then the message counts that made the first run start.
+ * Only these words may widen what a run may do. "" when there are none.
+ */
+export function personWords(db: DatabaseSync, runId: string): string {
+  const runs = new RunsRepo(db);
+  const messages = new MessagesRepo(db);
+  const recovery = new RunRecoveryRepo(db);
+  const seen = new Set<string>();
+  const pending = [runId];
+  while (pending.length && seen.size < 16) {
+    const id = pending.shift() as string;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const run = runs.get(id);
+    if (!run) continue;
+    if (runs.externalRequest(id)) return "";
+    const message = run.userMessageId ? messages.get(run.userMessageId) : undefined;
+    const words = message && written(message, run.origin);
+    if (words) return words;
+    // A step of a group's plan has no parent; its budget belongs to the run that made the plan.
+    const record = recovery.get(id);
+    for (const next of [
+      run.parentRunId,
+      sender(db, message?.usage),
+      record?.resumedFrom,
+      record?.rootRunId,
+    ])
+      if (next) pending.push(next);
+  }
+  return "";
+}
+
+/** One thing the person said after their first words. */
+export interface LaterWords {
+  text: string;
+  /** The model was given it for this very task. Only then may it permit something. */
+  forTask: boolean;
+}
+
+/**
+ * What the person said after the words this run goes back to, oldest first: what they added to the
+ * task or to one it came from, typed or spoken, and what else they wrote in those conversations.
+ * Another Bot's input to a task is stored like an addition; only what was sent from a chat carries
+ * a fingerprint, and nothing else counts here.
+ */
+export function laterWords(db: DatabaseSync, runId: string): LaterWords[] {
+  const runs = new RunsRepo(db);
+  const messages = new MessagesRepo(db);
+  const recovery = new RunRecoveryRepo(db);
+  const seen = new Set<string>();
+  const pending = [runId];
+  const found = new Map<string, LaterWords & { at: string }>();
+  while (pending.length && seen.size < 16) {
+    const id = pending.shift() as string;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const run = runs.get(id);
+    if (!run) continue;
+    const added = db
+      .prepare(`SELECT id, json_extract(usage,'$.chatAddition.state') AS state,
+        json_extract(usage,'$.chatAddition.mode') AS mode FROM messages WHERE run_id=? AND role='user'
+        AND json_extract(usage,'$.chatAddition.state')<>'cancelled'
+        AND json_extract(usage,'$.appendFingerprint') IS NOT NULL
+        ORDER BY created_at DESC, rowid DESC LIMIT 64`)
+      .all(id);
+    for (const row of added) {
+      const message = messages.get(String(row.id));
+      if (!message) continue;
+      const given = row.mode === "steer" && ["received", "processed"].includes(String(row.state));
+      found.set(message.id, { text: message.content, forTask: given, at: message.createdAt });
+    }
+    const first = run.userMessageId ? messages.get(run.userMessageId) : undefined;
+    const words = first && written(first, run.origin);
+    if (first && words) {
+      const after = db
+        .prepare(`SELECT id FROM messages WHERE conversation_id=? AND role='user' AND id<>?
+          AND created_at>=? ORDER BY created_at DESC, rowid DESC LIMIT 64`)
+        .all(first.conversationId, first.id, first.createdAt);
+      for (const row of after) {
+        const message = messages.get(String(row.id));
+        if (!message || found.has(message.id)) continue;
+        const origin = message.runId ? runs.get(message.runId)?.origin : undefined;
+        const text = written(message, origin);
+        if (text) found.set(message.id, { text, forTask: false, at: message.createdAt });
+      }
+      break;
+    }
+    const record = recovery.get(id);
+    for (const next of [
+      run.parentRunId,
+      sender(db, first?.usage),
+      record?.resumedFrom,
+      record?.rootRunId,
+    ])
+      if (next) pending.push(next);
+  }
+  return [...found.values()]
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+    .map(({ text, forTask }) => ({ text, forTask }));
+}
+
+/**
+ * Whether another Bot or somebody outside started this run. The person's own runs, their routines
+ * and what follows from those are not: a wake or a follow-up is traced to the run behind it.
+ */
+export function startedByOthers(db: DatabaseSync, runId: string): boolean {
+  const runs = new RunsRepo(db);
+  const messages = new MessagesRepo(db);
+  const recovery = new RunRecoveryRepo(db);
+  const seen = new Set<string>();
+  let id: string | null | undefined = runId;
+  while (id && !seen.has(id) && seen.size < 16) {
+    seen.add(id);
+    const run = runs.get(id);
+    // A run that points to one no longer there cannot be told to be the person's.
+    if (!run) return true;
+    if (runs.externalRequest(id)) return true;
+    const usage = run.userMessageId ? messages.get(run.userMessageId)?.usage : undefined;
+    if (sender(db, usage)) return true;
+    if (run.origin && ["bot", "channel", "webhook", "runner"].includes(run.origin)) return true;
+    if (run.origin !== "system") return false;
+    const record = recovery.get(id);
+    id = run.parentRunId ?? record?.resumedFrom ?? record?.rootRunId;
+    if (!id) return false;
+  }
+  return true;
+}

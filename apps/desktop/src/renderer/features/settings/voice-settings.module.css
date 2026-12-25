@@ -1,0 +1,120 @@
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.progressLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.progress {
+  flex: 1;
+  min-inline-size: 80px;
+  block-size: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--tert);
+  accent-color: var(--avatar-teal);
+}
+.progress::-webkit-progress-bar {
+  border-radius: 6px;
+  background: var(--tert);
+}
+.progress::-webkit-progress-value {
+  border-radius: 6px;
+  background: var(--avatar-teal);
+  transition: width var(--dur-scene) var(--ease-out);
+}
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  min-inline-size: 0;
+}
+.option {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-card);
+  color: var(--text);
+  line-height: 1.5;
+  cursor: pointer;
+}
+.option:hover {
+  background: var(--hover);
+}
+.option[data-checked="true"] {
+  border-color: var(--avatar-teal);
+}
+.option:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.option input {
+  flex: none;
+  margin: 4px 0 0;
+  accent-color: var(--avatar-teal);
+}
+.option input:focus-visible {
+  outline: none;
+}
+.optionText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  font-size: var(--font-size-secondary);
+}
+.optionTitle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: var(--font-size-body);
+}
+.optionTitle strong {
+  font-weight: 600;
+}
+.optionWeak,
+.optionSize {
+  color: var(--text2);
+}
+.optionSize {
+  flex: none;
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.about {
+  padding: 10px 14px 12px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  line-height: 1.6;
+}
+.about summary {
+  inline-size: fit-content;
+  cursor: pointer;
+}
+.about p {
+  margin: 8px 0 0;
+}
+.about ul {
+  margin: 6px 0 0;
+  padding-inline-start: 18px;
+}

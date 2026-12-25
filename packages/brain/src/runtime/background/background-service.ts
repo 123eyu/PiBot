@@ -29,6 +29,7 @@ import { backgroundInputScope, backgroundText } from "@pibot/tools/command";
 import { abortable } from "../../core/abort.ts";
 import { auditText } from "../../core/audit-fields.ts";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
+import { commandAttachmentFiles } from "../../core/messenger-group.ts";
 import { runPermissionScope } from "../../core/run-permissions.ts";
 import type { LocalService } from "../../local-service.ts";
 import { BackgroundContinuation } from "./background-continuation.ts";
@@ -472,6 +473,7 @@ export class BackgroundService {
                 runPermissionScope(this.local, context),
               )
             : undefined,
+        ...(local ? { attachmentFiles: commandAttachmentFiles(this.local, context) } : {}),
         ...(skillToolIds?.length ? { skillToolIds } : {}),
         jobId: id,
         runId: context.runId,

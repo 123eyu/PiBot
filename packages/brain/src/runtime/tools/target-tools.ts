@@ -62,6 +62,8 @@ const runnerUnsupportedTools: ReadonlySet<string> = new Set([
   "trash_file",
   // Reads and pings from this desktop; a runner's own network is not what it would show.
   "local_network",
+  // The volume is this desktop's, whatever computer the files are on.
+  "device_levels",
 ]);
 
 /** True when a runner workplace must not offer the tool at all. */

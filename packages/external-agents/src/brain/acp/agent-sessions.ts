@@ -19,6 +19,7 @@ import { AcpClosedError, AcpConnection, AcpRemoteError } from "./acp-connection.
 import { AgentProcess, AgentSession, applyModel, type TopicKey } from "./agent-process.ts";
 import { dshUpdates } from "./dsh-tools.ts";
 import { type LaunchDeps, type LaunchInput, launchAgent } from "./launch.ts";
+import { openCodeForm } from "./opencode-permission.ts";
 import { AUTH_REQUIRED, openSession } from "./session-open.ts";
 import { applyOptionUpdate } from "./session-options.ts";
 
@@ -66,6 +67,13 @@ export class AgentStartError extends Error {
   ) {
     super(code);
     this.name = "AgentStartError";
+  }
+}
+
+/** The started OpenCode is another version than the one its rules were written for. */
+class OtherVersion extends Error {
+  constructor(readonly version: string) {
+    super("agent_version_differs");
   }
 }
 
@@ -188,7 +196,7 @@ export class AgentSessions {
       return false;
     this.prewarming++;
     try {
-      const process = await this.launch(input, signature);
+      const process = await this.start(input, signature);
       process.touch(() => void this.stopProcess(process), PREWARM_IDLE_MS);
       return true;
     } finally {
@@ -260,7 +268,7 @@ export class AgentSessions {
         if (!(error instanceof AcpClosedError) || input.signal.aborted)
           throw this.startError(error, shared.connection, input, "session");
       }
-    const process = await this.launch(input, signature);
+    const process = await this.start(input, signature);
     try {
       return await this.openOn(process, input);
     } catch (error) {
@@ -362,6 +370,27 @@ export class AgentSessions {
     session.bridgeToken = undefined;
   }
 
+  /**
+   * A version manager's shim stays the same file while the OpenCode behind it changes, so the
+   * version read before the start may be old, and OpenCode would then follow no rule at all. What
+   * the program says about itself decides; it has done nothing yet when it is started again.
+   */
+  private async start(input: OpenInput, signature: string): Promise<AgentProcess> {
+    try {
+      return await this.launch(input, signature);
+    } catch (error) {
+      if (!(error instanceof OtherVersion)) throw error;
+      const { version } = error;
+      this.note({ event: "agent_version_differs", agentId: input.agentId });
+      input.launch.openCode?.reported?.(version);
+      const launch = { ...input.launch, openCode: { version } };
+      return await this.launch({ ...input, launch }, signature).catch((second: unknown) => {
+        if (second instanceof OtherVersion) throw new AgentStartError("agent_version_incompatible");
+        throw second;
+      });
+    }
+  }
+
   /** Starts the program and initializes ACP; the process serves no session yet. */
   private async launch(input: OpenInput, signature: string): Promise<AgentProcess> {
     let stream: Awaited<ReturnType<typeof launchAgent>>;
@@ -420,6 +449,13 @@ export class AgentSessions {
         });
         throw new AgentStartError("agent_version_incompatible");
       }
+      const version = info.agentInfo?.version;
+      if (
+        input.agentId === "opencode" &&
+        version &&
+        openCodeForm(version) !== openCodeForm(input.launch.openCode?.version)
+      )
+        throw new OtherVersion(version);
       this.onImageCapability?.(
         input.key.botId,
         info.agentCapabilities?.promptCapabilities?.image === true,
@@ -461,6 +497,7 @@ export class AgentSessions {
       return process;
     } catch (error) {
       await connection.close().catch(() => undefined);
+      if (error instanceof OtherVersion) throw error;
       throw this.startError(error, connection, input, "initialize");
     }
   }

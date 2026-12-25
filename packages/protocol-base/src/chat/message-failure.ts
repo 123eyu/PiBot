@@ -22,6 +22,17 @@ export function messageFailureCode(
   return undefined;
 }
 
+/**
+ * The reply failed on the normal route after the providers "Faster" uses could not answer. Kept beside the error code, not
+ * as a new code: older versions and phones reject a message whose code they do not know.
+ */
+export function messageFastRouteFailed(message: Pick<Message, "usage">): boolean {
+  const usage = message.usage;
+  return (
+    !!usage && typeof usage === "object" && !Array.isArray(usage) && usage.fastRouteFailed === true
+  );
+}
+
 const providerFailure = z.strictObject({
   status: z.number().int().min(100).max(599).optional(),
   detail: z.string().max(300).optional(),

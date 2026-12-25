@@ -544,6 +544,8 @@ export function receiptSections(
         ? `${t("chatgpt.codex.title")} · ${model.id}`
         : model.id;
   if (r.model) cost.push({ label: t("receipt.cost.model"), value: modelText(r.model), code: true });
+  if (r.fastRouteSkipped)
+    cost.push({ label: t("receipt.cost.route"), value: t("receipt.cost.normalRoute") });
   if (r.childModels?.length)
     cost.push({
       label: t("receipt.cost.childModels"),

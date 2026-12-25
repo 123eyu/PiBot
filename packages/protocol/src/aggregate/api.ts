@@ -25,6 +25,7 @@ import { OfficeMethods } from "@pibot/office-contract";
 import {
   ConnectorActivityMethods,
   ConnectorAppMethods,
+  ConnectorCatalogMethods,
   ConnectorEvents,
   ConnectorImportMethods,
   ConnectorMethods,
@@ -105,6 +106,7 @@ import {
   KernelMethods,
   KnowledgeDetectHostMethods,
   LanguagePackEvents,
+  LevelsHostMethods,
   MAX_ATTACHMENTS,
   MemoryEvents,
   MemoryGraphMethods,
@@ -121,6 +123,7 @@ import {
   PermissionEvents,
   PermissionMethods,
   PersonalTodoMethods,
+  PersonBrowserSchema,
   PhoneConsentEvents,
   PhoneConsentMethods,
   PreviewMethods,
@@ -511,6 +514,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   typeof ConnectorAppMethods &
   typeof ConnectorImportMethods &
   typeof ConnectorActivityMethods &
+  typeof ConnectorCatalogMethods &
   typeof DiscoveryMethods &
   typeof KnowledgeMethods &
   typeof BrowserDebugMethods &
@@ -558,6 +562,7 @@ Omit<typeof KernelMethods, keyof typeof InboxMethods | keyof typeof AppMethods> 
   ...ConnectorAppMethods,
   ...ConnectorImportMethods,
   ...ConnectorActivityMethods,
+  ...ConnectorCatalogMethods,
   ...DiscoveryMethods,
   ...KnowledgeMethods,
   ...DraftMethods,
@@ -696,6 +701,7 @@ export const HostMethods = {
   // One SKILL.md (its folder's skill) or a .zip; brain reads and checks the file itself.
   "host.skills.pickFile": { params: noParams, result: AbsolutePathSchema.nullable() },
   ...MemoryOllamaHostMethods,
+  ...LevelsHostMethods,
   "host.memoryDreamActivity": {
     params: noParams,
     result: z
@@ -782,7 +788,11 @@ export const HostMethods = {
   },
   "host.env.detect": { params: noParams, result: z.array(name) },
   "host.env.read": { params: z.strictObject({ name }), result: z.string().nullable() },
-  "host.openExternal": { params: z.strictObject({ url: WebUrlSchema }), result: z.null() },
+  "host.openExternal": {
+    // Without `browser` the system's default one opens it.
+    params: z.strictObject({ url: WebUrlSchema, browser: PersonBrowserSchema.optional() }),
+    result: z.null(),
+  },
   "host.setLoginItem": { params: z.strictObject({ openAtLogin: z.boolean() }), result: z.null() },
 } as const;
 

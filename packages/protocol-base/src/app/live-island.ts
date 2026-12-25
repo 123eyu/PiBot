@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AvatarImageSchema } from "../bots/app-profile.ts";
 import { UiNavigationSchema } from "../bots/navigation.ts";
-import { ComputerHandoffMessageSchema } from "../chat/notices.ts";
+import { ComputerHandoffMessageSchema, ComputerHandoffNoticeSchema } from "../chat/notices.ts";
 import { IdSchema } from "../core/ids.ts";
 
 /** What a busy Bot is doing, as the live island groups it (and the user filters it). */
@@ -56,6 +56,8 @@ export const LiveIslandHandoffSchema = z.strictObject({
   appName: z.string().min(1).max(200),
   platform: z.enum(["darwin", "win32", "linux"]),
   expiresAt: z.iso.datetime(),
+  /** `user_step` cards: what to do, the Bot's short reason and next step, the dialog to avoid. */
+  ask: ComputerHandoffNoticeSchema.shape.ask,
 });
 export type LiveIslandHandoff = z.infer<typeof LiveIslandHandoffSchema>;
 
@@ -88,6 +90,8 @@ export const LiveActivityItemSchema = z.strictObject({
     .regex(/^[a-z][a-z0-9_]{0,63}(?:: [^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,40})?$/u)
     .optional(),
   replying: z.literal(true).optional(),
+  /** The open model request has gone quiet (model) or was sent again (network, resent). */
+  slow: z.enum(["model", "network", "resent"]).optional(),
   /** Approval cards carry their title in both UI languages. */
   localizedTitle: z
     .strictObject({ zh: z.string().min(1).max(200), en: z.string().min(1).max(200) })

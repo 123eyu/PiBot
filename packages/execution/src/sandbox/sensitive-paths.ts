@@ -1,3 +1,4 @@
+import { lstat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { commandHomePath, verifyBotHomeLayout } from "../command/command-home.ts";
 import { userCommandDirectories } from "../command/command-paths.ts";
@@ -144,6 +145,8 @@ export interface BotReadContext {
   commandHome?: boolean;
   skillGroupId?: string;
   skillPackageIds?: readonly string[];
+  /** Set: only these attachments are readable, not the Bot's whole attachments folder. */
+  attachmentFiles?: readonly string[];
   /** Prepared skill runtimes readable (and executable) but never writable. */
   skillEnvIds?: readonly string[];
   managedSkillPython?: boolean;
@@ -157,6 +160,15 @@ export interface BotReadContext {
 /** A fixed recipe may protect app data without inheriting the Bot's app-data read grants. */
 export type SandboxReadContext = BotReadContext | { dataDir: string; botHome?: never };
 
+/**
+ * The released Pi Bot's data folder while a test package runs beside it. Read from this process, not
+ * from the caller's env: connectors and external agents pass a filtered one.
+ */
+export function releasedDataDir(): string | undefined {
+  const path = process.env.PIBOT_RELEASED_DATA_DIR;
+  return path && isAbsolute(path) ? path : undefined;
+}
+
 export async function sensitiveReadBoundary(
   platform: NodeJS.Platform,
   homes: string[],
@@ -168,6 +180,8 @@ export async function sensitiveReadBoundary(
   const resolveDenyTargets = createDenyTargetResolver();
   const names = homes.flatMap((home) => entries.map((entry) => join(home, ...entry.split("/"))));
   if (platform === "linux") names.push("/run/secrets");
+  const released = releasedDataDir();
+  if (released) names.push(released);
   const extra = (key: string, paths: string[]) => {
     const root = Object.entries(env).find(([name]) => name.toUpperCase() === key)?.[1];
     if (root && isAbsolute(root))
@@ -347,7 +361,20 @@ export async function sensitiveReadBoundary(
         allowRead.push(python);
         readOnly.push(python);
       }
-      allowRead.push(home, await sibling("attachments"), skills);
+      const attachments = await sibling("attachments");
+      allowRead.push(home, skills);
+      if (bot.attachmentFiles) {
+        // Linux and Windows cannot open a file that is gone, so only existing ones are named.
+        for (const file of bot.attachmentFiles)
+          if (
+            within(attachments, file) &&
+            (await lstat(file).then(
+              (info) => info.isFile(),
+              () => false,
+            ))
+          )
+            allowRead.push(file);
+      } else allowRead.push(attachments);
       readOnly.push(skills);
     }
     if (bot.commandHome) {

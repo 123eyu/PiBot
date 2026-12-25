@@ -56,6 +56,8 @@ export class ReplyDelivery {
     private readonly onChannelRun?: (runId: string) => void,
     /** The images and files a reply message carries (this round's deliverables). */
     private readonly replyFiles?: (messageId: string) => Promise<ReplyFile[]>,
+    /** A finished reply was refused, or may not have arrived. */
+    private readonly onLost?: (accountId: string) => void,
   ) {}
 
   trackRequest(userMessageId: string, runId: string, source: ReplySource) {
@@ -120,6 +122,14 @@ export class ReplyDelivery {
     }
     clearTimeout(bubble.timer);
     bubble.timer = undefined;
+    if (this.connection(delivery.route.accountId)?.capabilities.streaming === "none")
+      // Nothing was shown so far: the whole reply goes out now, in one message where it fits.
+      bubble.text = [...delivery.bubbles.values()]
+        .filter((other) => other !== bubble)
+        .concat(bubble)
+        .map((part) => part.text.trim())
+        .filter(Boolean)
+        .join("\n\n");
     this.flush(delivery, payload.botId ?? "", bubble, true);
     if (event.method === "chat.done") this.sendFiles(delivery, payload.botId ?? "", bubble);
     this.runs.delete(payload.runId);
@@ -171,7 +181,9 @@ export class ReplyDelivery {
         if (!this.routeAllowed(delivery.route)) return;
         const connection = this.connection(delivery.route.accountId);
         const trimmed = bubble.text.trim();
+        if (!connection && trimmed && final) this.onLost?.(delivery.route.accountId);
         if (!connection || !trimmed) return;
+        if (!final && connection.capabilities.streaming === "none") return;
         const label = delivery.route.unlabelledBotId === botId ? undefined : delivery.route.botName;
         const sender = label ? { botId, name: label } : undefined;
         const parts = splitText(trimmed, connection.maxText);
@@ -247,6 +259,7 @@ export class ReplyDelivery {
       })
       .catch((error: unknown) => {
         // The reply stays in Pi Bot; a failed IM copy is logged with its fixed code only.
+        if (final) this.onLost?.(delivery.route.accountId);
         this.log.warn({
           module: "channels.delivery",
           code: error instanceof ChannelError ? error.failure : "internal",

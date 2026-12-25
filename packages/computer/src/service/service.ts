@@ -3,12 +3,17 @@ import type {
   HostComputerParams,
   HostComputerResults,
 } from "@pibot/protocol-base";
+import { aimProcess, forgetProcess } from "../actions/app-process.ts";
 import { screenshot } from "../actions/capture.ts";
+import { keepEarlierIds } from "../actions/earlier-ids.ts";
 import { createFrameRegistry } from "../actions/frames.ts";
 import type { ImageCodec } from "../actions/image.ts";
 import { keys, pointer, uiAction } from "../actions/input.ts";
+import { tracksField } from "../actions/last-field.ts";
 import { launchCommand, runLaunch } from "../actions/launch.ts";
+import { closeList, forgetList, runsWithList } from "../actions/open-list.ts";
 import { checkedOpenTarget } from "../actions/open-target.ts";
+import { clearsRefusedText } from "../actions/refused-text.ts";
 import { uiTree } from "../actions/tree-read.ts";
 import { uiBatch } from "../actions/ui-batch.ts";
 import { bringToFront } from "../actions/window-foreground.ts";
@@ -22,18 +27,38 @@ import {
   forgetRunningApps,
   forgetWindows,
   grantKeyOf,
+  noteDone,
   resolveApp,
   type ScreenAccess,
   type ServiceContext,
   waitUntilVisible,
+  withOpenWindows,
 } from "../core/context.ts";
-import { ComputerError, defaultDisposition, failure } from "../core/errors.ts";
+import { ComputerError, defaultDisposition, failure, notDelivered } from "../core/errors.ts";
 import type { ComputerDriver } from "../core/types.ts";
+import { isWindowLayer } from "../core/types.ts";
 import { createActivityTracker } from "../guard/activity.ts";
 import { createGrantRegistry, type RevokeBy } from "../guard/grants.ts";
 
 // Most apps show a window within 1–2 s of `open`; past this the model gets control back anyway.
 const OPEN_WAIT_MS = 3000;
+
+/** What only looks; anything else may have changed what a window shows. */
+const LOOKS: ReadonlySet<string> = new Set([
+  "host.computer.uiTree",
+  "host.computer.screenshot",
+  "host.computer.frontmostApp",
+]);
+
+/** What works in one window of an app, and so in one process of it. */
+const AIMED: ReadonlySet<string> = new Set([
+  "host.computer.uiTree",
+  "host.computer.screenshot",
+  "host.computer.uiAction",
+  "host.computer.pointer",
+  "host.computer.keys",
+  "host.computer.bringToFront",
+]);
 
 /** Methods that act under a grant token (everything except status / settings / grants). */
 export type GrantedMethod = Exclude<
@@ -45,6 +70,7 @@ export type GrantedMethod = Exclude<
   | "host.computer.resetPermissions"
   | "host.computer.grants.set"
   | "host.computer.grants.revoke"
+  | "host.computer.closeLists"
 >;
 
 export interface AuditEntry {
@@ -67,6 +93,8 @@ export interface AuditEntry {
   treeTiming?: Call["treeTiming"];
   displayRead?: Call["displayRead"];
   completed?: number;
+  /** What the platform said a ui action did; log only. */
+  effect?: string;
 }
 
 export interface ComputerServiceOptions {
@@ -108,7 +136,7 @@ function offDisplayAware(driver: ComputerDriver, displays: DisplayCapture | unde
         window.onScreen &&
         window.onCurrentSpace &&
         !window.minimized &&
-        window.layer === 0 &&
+        isWindowLayer(window) &&
         displayFor(window.bounds) === undefined
           ? { ...window, onCurrentSpace: false }
           : window,
@@ -122,10 +150,15 @@ export function createComputerService(options: ComputerServiceOptions) {
   let releasing: Promise<void> | undefined;
   const release = () => {
     releasing ??= Promise.resolve().then(async () => {
-      await Promise.allSettled([...[...inFlight].map((call) => call.operation), ...nameLookups]);
+      await Promise.allSettled([
+        ...[...inFlight].map((call) => call.operation),
+        ...nameLookups,
+        ...closing,
+      ]);
       try {
         ctx.secureScans?.clear();
         ctx.secureKnown?.clear();
+        keepEarlierIds(ctx);
         ctx.elements.clear();
         forgetWindows(ctx);
         forgetRunningApps(ctx);
@@ -159,8 +192,35 @@ export function createComputerService(options: ComputerServiceOptions) {
     now,
     ...(options.acted ? { acted: options.acted } : {}),
   };
+  // The live grant per run, and the old tokens whose state moved to a replacement.
+  const runGrantKeys = new Map<string, string>();
+  const superseded = new Set<string>();
   const lifetime = new AbortController();
   const nameLookups = new Set<Promise<unknown>>();
+  const closing = new Set<Promise<unknown>>();
+  /**
+   * Closes the lists these runs opened, after their running calls. Started before the grants go:
+   * dropping the last one releases the driver, which waits for this.
+   */
+  const closeLists = async (by?: { runId: string } | { botId: string }) => {
+    const jobs = runsWithList(ctx, by).map((run) => {
+      const calls = [...inFlight].filter(({ scope }) => scope.runId === run.runId);
+      const job = Promise.allSettled(calls.map((call) => call.operation)).then(() =>
+        closeList(ctx, run),
+      );
+      closing.add(job);
+      return job.finally(() => closing.delete(job));
+    });
+    return (await Promise.all(jobs)).includes("closed");
+  };
+  /** The run is over: a list the person keeps from closing is theirs from now on. */
+  const ended = (by?: { runId: string } | { botId: string }) => {
+    const runs = runsWithList(ctx, by);
+    if (runs.length)
+      void closeLists(by).then(() => {
+        for (const run of runs) forgetList(ctx, run);
+      });
+  };
   const serial = createAppQueue();
   const inFlight = new Set<{
     scope: Call["scope"];
@@ -187,14 +247,27 @@ export function createComputerService(options: ComputerServiceOptions) {
       const key = grantKeyOf(params.token);
       const operation = Promise.resolve().then(() => {
         current.signal.throwIfAborted();
+        assertAwaited(params);
         activeCall = { scope: current, grantKey: key, signal: current.signal, treeTiming };
-        return action(activeCall);
+        const aimed = activeCall;
+        if (!AIMED.has(method)) return action(aimed);
+        const named = params as unknown as Partial<Parameters<typeof aimProcess>[2]>;
+        const { app } = named;
+        // A picture of the whole display names no app.
+        if (app === undefined) return action(aimed);
+        const acts = !LOOKS.has(method) && method !== "host.computer.bringToFront";
+        return aimProcess(ctx, aimed, { ...named, app }, acts).then(() => {
+          assertAwaited(params);
+          return action(aimed);
+        });
       });
       const pending = { scope, key, operation };
       inFlight.add(pending);
       try {
         result = await operation;
+        if (result.ok && activeCall) noteDone(ctx, activeCall);
       } finally {
+        if (!LOOKS.has(method)) ctx.steppedAt = now();
         inFlight.delete(pending);
       }
     } catch (error) {
@@ -208,6 +281,8 @@ export function createComputerService(options: ComputerServiceOptions) {
         disposition: defaultDisposition("driver_error"),
       };
     }
+    if (!result.ok && activeCall && "app" in params && typeof params.app === "string")
+      result = await withOpenWindows(ctx, activeCall, params.app, result);
     if (scope)
       options.audit?.({
         method,
@@ -221,17 +296,48 @@ export function createComputerService(options: ComputerServiceOptions) {
         diagnostic,
         ...(target ? { target: target.slice(0, 200) } : {}),
         ms: now() - started,
-        ...(method === "host.computer.uiTree"
-          ? { treeTiming, displayRead: activeCall?.displayRead }
+        // Round once so sub-millisecond phases add up across batch items.
+        ...(method === "host.computer.uiTree" || Object.keys(treeTiming).length
+          ? {
+              treeTiming: Object.fromEntries(
+                Object.entries(treeTiming).map(([key, ms]) => [key, Math.round(ms)]),
+              ),
+            }
           : {}),
+        ...(method === "host.computer.uiTree" ? { displayRead: activeCall?.displayRead } : {}),
         ...("completed" in result ? { completed: result.completed } : {}),
+        ...("effect" in result
+          ? {
+              effect:
+                "selectedOnly" in result && result.selectedOnly ? "selected_only" : result.effect,
+            }
+          : {}),
       });
     return result as HostComputerResults[K];
   }
+  /**
+   * A caller that gave up has told the model so, and something else may have been done since:
+   * the call must not start any more. One that is already running is left to end by itself.
+   */
+  function assertAwaited(p: object) {
+    if ("until" in p && typeof p.until === "number" && now() >= p.until)
+      throw notDelivered("timeout", "expired_before_start");
+  }
   /** Per-app ordering for tree reads and actions; pid resolved first so the lock is precise. */
-  async function onApp<T>(call: Call, app: string, action: () => Promise<T>): Promise<T> {
-    const resolved = await resolveApp(ctx, call, app);
-    return serial(resolved.pid, action);
+  async function onApp<T>(
+    call: Call,
+    p: { app: string; until?: number },
+    action: () => Promise<T>,
+  ): Promise<T> {
+    const resolved = await resolveApp(ctx, call, p.app);
+    return serial(
+      resolved.pid,
+      () => {
+        assertAwaited(p);
+        return action();
+      },
+      call.signal,
+    );
   }
 
   return {
@@ -239,17 +345,59 @@ export function createComputerService(options: ComputerServiceOptions) {
     /** Loads the driver if needed; undefined when it can run here. */
     driverUnavailable: () => options.driver.unavailableReason(),
     grants: {
-      set: (grant: HostComputerParams["host.computer.grants.set"]) => grants.set(grant),
+      set: (grant: HostComputerParams["host.computer.grants.set"]) => {
+        grants.set(grant);
+        // Brain replaces a run's grant whenever it widens (an app or screenshot clicks allowed on
+        // a card) and then revokes the old token. Everything keyed by the old grant went with it:
+        // the screenshot the model was about to click on (stale_screenshot, then a second
+        // screenshot turn) and the password-field scans the next keys step relies on. The
+        // replacement belongs to the same run and person, so that state moves to it.
+        const run = `${grant.botId}\u0000${grant.runId}`;
+        const to = grantKeyOf(grant.token);
+        const from = runGrantKeys.get(run);
+        runGrantKeys.set(run, to);
+        if (!from || from === to) return;
+        ctx.frames.rekey(from, to);
+        for (const facts of ctx.elements.values()) if (facts.grantKey === from) facts.grantKey = to;
+        for (const scan of ctx.secureScans?.values() ?? [])
+          if (scan.grantKey === from) scan.grantKey = to;
+        for (const scan of ctx.secureKnown?.values() ?? [])
+          if (scan.grantKey === from) scan.grantKey = to;
+        superseded.add(from);
+      },
       revokeAll: () => {
+        ctx.elements.clear();
+        ctx.earlier?.clear();
         ctx.secureScans?.clear();
         ctx.secureKnown?.clear();
+        runGrantKeys.clear();
+        superseded.clear();
+        ended();
         return grants.revokeAll();
       },
       revoke(by: RevokeBy) {
+        const key = "token" in by ? grantKeyOf(by.token) : undefined;
+        // The old token of a replaced grant: its state already moved to the replacement, which
+        // stays live, so the scans the run still uses must survive this revoke.
+        if (key && superseded.delete(key)) {
+          const count = grants.revoke(by);
+          ctx.frames.dropGrant(key);
+          return count;
+        }
         ctx.secureScans?.clear();
         ctx.secureKnown?.clear();
+        for (const [run, current] of [...runGrantKeys]) {
+          if (current === key) ended({ runId: run.slice(run.indexOf("\u0000") + 1) });
+          if (
+            current === key ||
+            ("runId" in by && run.endsWith(`\u0000${by.runId}`)) ||
+            ("botId" in by && run.startsWith(`${by.botId}\u0000`))
+          )
+            runGrantKeys.delete(run);
+        }
+        if (!("token" in by)) ended(by);
         const count = grants.revoke(by);
-        if ("token" in by) ctx.frames.dropGrant(grantKeyOf(by.token));
+        if (key) ctx.frames.dropGrant(key);
         return count;
       },
       /** Called after revoke: new calls cannot enter, and cancellation alone does not prove idle. */
@@ -261,7 +409,7 @@ export function createComputerService(options: ComputerServiceOptions) {
               ? call.scope.runId === by.runId
               : call.scope.botId === by.botId,
         );
-        await Promise.allSettled(calls.map((call) => call.operation));
+        await Promise.allSettled([...calls.map((call) => call.operation), ...closing]);
         await options.driver.drain?.();
         await releasing;
         if ("runId" in by) ctx.activity.release(by.runId);
@@ -337,31 +485,44 @@ export function createComputerService(options: ComputerServiceOptions) {
       run(
         "host.computer.bringToFront",
         p,
-        (call) => onApp(call, p.app, () => bringToFront(ctx, call, p, signal)),
+        (call) => onApp(call, p, () => bringToFront(ctx, call, p, signal)),
         p.reason,
       ),
     uiTree: (p: HostComputerParams["host.computer.uiTree"]) =>
-      run("host.computer.uiTree", p, (call) => onApp(call, p.app, () => uiTree(ctx, call, p))),
+      run("host.computer.uiTree", p, (call) => onApp(call, p, () => uiTree(ctx, call, p))),
     uiAction: (p: HostComputerParams["host.computer.uiAction"]) =>
       run(
         "host.computer.uiAction",
         p,
         (call) =>
-          onApp(call, p.app, () =>
+          onApp(call, p, () =>
             p.action === "batch"
               ? uiBatch(ctx, call, p, (error) =>
                   options.onInternalError?.("host.computer.uiAction", error),
                 )
-              : uiAction(ctx, call, p),
+              : tracksField(
+                  ctx,
+                  call,
+                  { kind: p.action, ...("elementId" in p ? { elementId: p.elementId } : {}) },
+                  clearsRefusedText(ctx, call, p.action, uiAction(ctx, call, p)),
+                ),
           ),
         p.action === "menu" ? `menu ${p.path.join(" › ")}` : p.action,
       ),
     pointer: (p: HostComputerParams["host.computer.pointer"]) =>
-      run("host.computer.pointer", p, (call) => pointer(ctx, call, p)),
+      run("host.computer.pointer", p, (call) =>
+        tracksField(
+          ctx,
+          call,
+          { kind: p.kind },
+          clearsRefusedText(ctx, call, p.kind, pointer(ctx, call, p)),
+        ),
+      ),
     keys: (p: HostComputerParams["host.computer.keys"]) =>
-      run("host.computer.keys", p, (call) => onApp(call, p.app, () => keys(ctx, call, p))),
+      run("host.computer.keys", p, (call) => onApp(call, p, () => keys(ctx, call, p))),
     open: (p: HostComputerParams["host.computer.open"]) =>
       run("host.computer.open", p, async (call) => {
+        ctx.lastField = undefined;
         ctx.secureScans?.clear();
         ctx.secureKnown?.clear();
         const target = await checkedOpenTarget(ctx, call, p.target);
@@ -374,13 +535,17 @@ export function createComputerService(options: ComputerServiceOptions) {
         // The lists read before the launch cannot show the app or the windows it just created.
         forgetRunningApps(ctx);
         forgetWindows(ctx);
+        // What it opened can be in a process of its own; the next look shows which.
+        forgetProcess(ctx, call);
         // `open` returns once LaunchServices has the request; the model's next call is usually
         // ui_tree on that app, which needs it running with a window (otherwise app_not_running).
         if (app !== undefined)
           await waitUntilVisible(ctx, call, app, OPEN_WAIT_MS, (found, window, signal) =>
             // In the app's queue: a read replaces element ids another run may be holding.
-            serial(found.pid, () =>
-              ctx.driver.readTree(window, { maxNodes: 1, maxDepth: 1 }, signal),
+            serial(
+              found.pid,
+              () => ctx.driver.readTree(window, { maxNodes: 1, maxDepth: 1 }, signal),
+              signal,
             ),
           );
         let opened: Awaited<ReturnType<typeof resolveApp>> | undefined;
@@ -399,6 +564,14 @@ export function createComputerService(options: ComputerServiceOptions) {
             : {}),
         };
       }),
+    /**
+     * Before a card or a pause: a list left open would lie over what the person is asked about.
+     * Needs no grant, since it only takes back what the same run opened.
+     */
+    async closeLists(p: HostComputerParams["host.computer.closeLists"]) {
+      await releasing;
+      return { closed: await closeLists(p) };
+    },
     userActivity: (p: HostComputerParams["host.computer.userActivity"]) =>
       run("host.computer.userActivity", p, async (call) => {
         const state = await ctx.driver.session(call.signal);
@@ -411,6 +584,7 @@ export function createComputerService(options: ComputerServiceOptions) {
     /** Drops every grant (brain exited / host stopping) and releases helpers. */
     async dispose() {
       lifetime.abort();
+      ended();
       grants.revokeAll();
       ctx.frames.clear();
       ctx.elements.clear();

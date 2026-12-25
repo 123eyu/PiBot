@@ -39,7 +39,11 @@ export function settledOutcome(
     const receipt = draftReceipt(result.text);
     if (receipt) return { state: receipt.state, summary: short(receipt.summary), digest };
   }
-  let state: SettledState = !result.isError ? "done" : aborted ? "unknown" : "failed";
+  let state: SettledState = !result.isError
+    ? "done"
+    : aborted && !result.details?.nothingSent
+      ? "unknown"
+      : "failed";
   if (
     tool === "write_file" &&
     result.isError &&

@@ -34,6 +34,7 @@ import {
 } from "@pibot/protocol-base";
 import { RunnerJobCapacityError, type RunnerJobRegistry } from "./jobs.ts";
 import type { ExecutionJournal } from "./journal.ts";
+import { forOlderDesktop } from "./older-desktop.ts";
 import { type PolicyFactSource, phonePolicyFacts } from "./phone-policy.ts";
 
 const CHUNK_BYTES = 512 * 1024;
@@ -326,6 +327,9 @@ function createRuntimeBackgrounds(options: RuntimeOptions) {
 async function attachRunnerSession(options: SessionOptions, detached: () => void) {
   // An old client rejects extra keys in the RPC error envelope.
   let executionChecksEnabled = false;
+  // An old client rejects a computer answer with a field it does not know, after the step was done.
+  let fullComputerResults = false;
+  const toldSheets = new Set<string>();
   const mapped: (error: unknown) => never = (error) =>
     mapExecutionError(error, executionChecksEnabled);
   if (!options.port.sendStream)
@@ -719,6 +723,10 @@ async function attachRunnerSession(options: SessionOptions, detached: () => void
     executionChecksEnabled = true;
     return null;
   });
+  handle("runner.computerResults.enable", async () => {
+    fullComputerResults = true;
+    return null;
+  });
   handle("runner.info", async () => {
     const { available, reason } = await options.target.isolationStatus();
     return { targetId, platform: options.platform, isolation: { available, reason } };
@@ -758,8 +766,9 @@ async function attachRunnerSession(options: SessionOptions, detached: () => void
           params as HostComputerParams[typeof method],
           context.signal,
         );
+        const answer = HostComputerMethods[method].result.parse(result);
         return jsonDownload(
-          HostComputerMethods[method].result.parse(result),
+          fullComputerResults ? answer : forOlderDesktop(method, params, answer, toldSheets),
           "runner.computer",
           cleanup,
         );

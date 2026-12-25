@@ -223,6 +223,7 @@ export const providersZh = {
   "setup.nameRequired": "请填写完整连接信息并至少选择一个模型。",
   "setup.ollama": "Ollama",
   "setup.lmstudio": "LM Studio",
+  "setup.omlx": "oMLX",
   "setup.vllm": "vLLM",
   "setup.api": "API Key",
   "setup.headerRemove": "删除请求头",
@@ -339,6 +340,14 @@ export const providersZh = {
     "用于整理上下文、交接、翻译、人设、草稿和提炼网页；默认使用当前 Bot 的主模型。所选模型不可用时回退主模型；提炼网页只用所选的辅助模型，没选时网页按原文交给主模型。这些操作会把相关对话内容（提炼网页时是网页正文和 Bot 的问题）发给所选模型的厂商。",
   "models.auxiliaryUnavailable": "所选辅助模型当前不可用，辅助操作将使用各自的主模型。",
   "models.auxiliarySaved": "辅助模型已更新",
+  "models.fastRoute": "更快",
+  "models.fastRoute.cost":
+    "用于 OpenRouter 上的 DeepSeek Flash Latest 和 DeepSeek V4.1 Flash 1214，不影响其他模型。默认关闭，可以随时打开或关闭。打开时固定使用 {model} 这个版本，选了 Latest 也不会自动换到更新的版本；关闭后恢复。通常更贵：在我们的电脑操作测试里，每次请求的费用约为关闭时的 4 倍（按 2026 年 12 月的标价算）。",
+  "models.fastRoute.notice":
+    "「更快」已打开：DeepSeek Flash 的请求，包括 Pi Bot 从屏幕上读到的内容，会先交给 Fireworks 或 Particle AI。回复更快，但通常更贵。可以在「设置 › 模型与密钥」里关闭。",
+  "models.fastRoute.unused": "当前的默认模型 {model} 不使用「更快」，请求走普通线路。",
+  "models.fastRoute.privacy":
+    "打开时，使用这两个模型选项的对话，包括 Pi Bot 从屏幕上读到的内容，会经 OpenRouter 交给 Fireworks 或 Particle AI 处理。两家都没能处理时，请求会改走 OpenRouter 的普通线路，由 OpenRouter 选择服务商，并在回复的明细里注明。",
   "models.defaultNote": "新建的 Bot 和导入的团队 Bot 默认用它；每个 Bot 可以在自己的资料里单独改。",
   "models.groups": "厂商分组",
   "models.backToProviders": "返回厂商列表",

@@ -52,7 +52,7 @@ export function linuxRunningApps(rows: readonly Row[], windowPids: ReadonlySet<n
     // Two entries starting one program (a settings page of the same app) cannot be told apart.
     byProgram.set(program, byProgram.has(program) ? null : { id, name: row.name || id });
   }
-  return rows.flatMap((row) => {
+  const running = rows.flatMap((row): AppInfo[] => {
     if (!row.running || row.pid <= 0) return [];
     const own = desktopId(row);
     if (own && validId(own))
@@ -62,4 +62,8 @@ export function linuxRunningApps(rows: readonly Row[], windowPids: ReadonlySet<n
     if (!windowPids.has(row.pid) || !validId(row.name)) return [];
     return [{ id: row.name, name: row.name, pid: row.pid, active: row.active }];
   });
+  // A browser runs a dozen helpers under its own entry: where one process of an app has the
+  // windows, those without are no other instance of it.
+  const shown = new Set(running.filter((app) => windowPids.has(app.pid)).map((app) => app.id));
+  return running.filter((app) => windowPids.has(app.pid) || !shown.has(app.id));
 }

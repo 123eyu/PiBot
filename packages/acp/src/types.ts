@@ -80,10 +80,30 @@ export interface AcpApproval {
   /** Brain allows answering this card for the rest of this ACP session (never persisted). */
   editorSession?: true;
   pibotConfirmation?: true;
+  /** A computer card: answering it needs the apps it offers (see resolveApproval). */
+  computer?: {
+    apps: { id: string; suggested: boolean; blocked: boolean }[];
+    coordinatesRequested: boolean;
+  };
   localized?: {
     zh: { title: string; facts: { kind: string; value: string; risk?: "normal" | "danger" }[] };
     en: { title: string; facts: { kind: string; value: string; risk?: "normal" | "danger" }[] };
   };
+}
+
+/**
+ * The part of a computer run's state an ACP turn reads: a step waiting for the person's
+ * permission to use the mouse and keyboard ("asking"), shown on the desktop card too.
+ */
+export interface AcpComputerState {
+  runId: string | null;
+  foreground: {
+    requestId: string;
+    app: { name: string };
+    action: string;
+    status: string;
+    visibilityReason?: string;
+  } | null;
 }
 
 export interface AcpRunReceipt {
@@ -243,8 +263,20 @@ export interface AcpRuntimePort {
     signal: AbortSignal,
   ): Promise<KernelMethodResults["execution.question.answer"]>;
   abort(runId: string, signal: AbortSignal): Promise<void>;
+  /** Optional for adapters without computer use: then only the desktop card is asked. */
+  onComputerState?(listener: (state: AcpComputerState) => void): () => void;
+  resolveForeground?(
+    input: { requestId: string; allow: boolean },
+    signal: AbortSignal,
+  ): Promise<void>;
   resolveApproval(
-    input: { id: string; decision: "allow" | "deny"; allowSession?: true },
+    input: {
+      id: string;
+      decision: "allow" | "deny";
+      allowSession?: true;
+      /** For a computer card: the apps to grant for this task, and whether clicks may be used. */
+      computer?: { apps: string[]; allowCoordinates: boolean };
+    },
     signal: AbortSignal,
   ): Promise<void>;
   previewMcp(servers: McpServer[], signal: AbortSignal): Promise<AcpMcpPreview>;

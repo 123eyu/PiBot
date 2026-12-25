@@ -25,6 +25,8 @@ export const customPresets: Record<
 > = {
   ollama: { name: "Ollama", urls: { local: "http://127.0.0.1:11434/v1" } },
   lmstudio: { name: "LM Studio", urls: { local: "http://127.0.0.1:1234/v1" } },
+  // oMLX and vLLM both default to port 8000, so only one can use it at a time. The URL stays editable.
+  omlx: { name: "oMLX", urls: { local: "http://127.0.0.1:8000/v1" } },
   vllm: { name: "vLLM", urls: { local: "http://127.0.0.1:8000/v1" } },
   "zai-api": {
     name: "Z.ai API",

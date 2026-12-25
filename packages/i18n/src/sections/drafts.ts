@@ -39,8 +39,7 @@ export const draftsZh = {
   "draft.tool": "操作",
   "draft.user": "你的账号",
   "draft.bot": "Bot 身份",
-  "draft.userNote":
-    "将用你的账号执行，每次都需要你确认。若是 Bot 专用账号，可在「连接」里切换账号归属以记住授权。",
+  "draft.userNote": "将用你的账号执行，请确认这次操作。",
   "draft.calendar.userNote": "将在你的「{name}」日历里创建，请确认。",
   "draft.view": "查看正文",
   "draft.reviewFirst": "请先查看正文，核对后才能发送。",
@@ -114,8 +113,7 @@ export const draftsEn: Record<keyof typeof draftsZh, string> = {
   "draft.tool": "Action",
   "draft.user": "Your account",
   "draft.bot": "Bot identity",
-  "draft.userNote":
-    "This acts as your account and always asks first. For a dedicated Bot account, change Account identity in Connections to remember tools.",
+  "draft.userNote": "This acts as you. Please confirm this operation.",
   "draft.calendar.userNote": "This will create an event in your “{name}” calendar. Please confirm.",
   "draft.view": "View content",
   "draft.reviewFirst": "View and review the content before sending.",

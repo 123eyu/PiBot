@@ -39,6 +39,7 @@ Data leaves this computer only in the cases you choose:
 | The relay | End-to-end encrypted data (the relay can't read it), IP address, connection times, frame sizes, presence | After you turn on **Allow paired devices to connect**, when phones and work locations added with a pairing code connect |
 | A STUN service (Auto: the faster of Cloudflare and Bilibili; or one of them, or your own) | Only a query for your public IP address; no data | When paired devices try to connect directly across networks, and when you press Test speed; can be set to Same network only |
 | roles.pibot.space | Requests for the role library and the packs you install; no identifier | When you check or install from the role library |
+| connectors.pibot.space | Requests for the connector library and the packages you install; no identifier | When you open the connector library, check for updates or install from it; while an app from it is installed, also at most once a day to see whether a version was withdrawn |
 | Download sites such as GitHub and Alpine Linux | Ordinary download requests without your content | After you install or agree to a download: work location files, the Linux system used for command isolation on Windows, skills and tools |
 | pibot.space | Only reads the latest version information; the request carries just the app version and platform, no identifier or usage data; the first automatic check each day adds one fixed marker used to count installs in use per day | When checking for updates (shortly after start, then every few hours) |
 

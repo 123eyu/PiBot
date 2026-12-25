@@ -33,6 +33,21 @@ export interface ConnectorsPort {
     connection: string,
     tool?: string,
   ): ConnectionAvailability;
+  /**
+   * Like `availability`, and also finds an imported connection by its name. Only for explaining a
+   * connection to a Bot; `choices` is there when the name fits no single one.
+   */
+  named?(
+    target: ConnectionTarget,
+    connection: string,
+    tool?: string,
+  ): {
+    availability: ConnectionAvailability;
+    choices?: {
+      similar: boolean;
+      connections: { connection: string; name: string; reason: ConnectionAvailability["reason"] }[];
+    };
+  };
   unavailable?(target: ConnectionTarget): ConnectionAvailability[];
   get(id: string): Connector | undefined;
   /** Throws when the connector does not exist. */

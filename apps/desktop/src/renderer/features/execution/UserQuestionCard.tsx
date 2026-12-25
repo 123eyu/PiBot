@@ -1,4 +1,9 @@
-import type { Message, UserQuestionPauseSchema } from "@pibot/protocol";
+import {
+  type Message,
+  QUESTION_DISMISSED,
+  QUESTION_PASSED_OVER,
+  type UserQuestionPauseSchema,
+} from "@pibot/protocol";
 import { KeychainErrorCard, useRpc, useT } from "@pibot/renderer-kit";
 import { ActionCard, IconTile } from "@pibot/ui";
 import { useEffect, useRef, useState } from "react";
@@ -75,16 +80,20 @@ export function UserQuestionCard({
   // instead of leaving a live-looking card whose button only ever errors.
   const expired =
     error === "execution.questionChanged" || error === "execution.questionUnavailable";
+  // Closed without a choice; `text` alone is stored for it.
+  const closed = !pause.answer?.optionId && pause.answer?.text;
   if (dismissed || answered || expired)
     return (
       <section className={`${styles.questionCard} ${lively("answered")}`} role="status">
         <strong>{question.prompt}</strong>
         <p>
-          {dismissed
-            ? t("workspace.inboxDismissed")
-            : expired
-              ? t("execution.questionExpired")
-              : t("execution.questionAnswered", { answer: answered ?? "" })}
+          {closed === QUESTION_PASSED_OVER
+            ? t("execution.questionPassedOver")
+            : dismissed || closed === QUESTION_DISMISSED
+              ? t("workspace.inboxDismissed")
+              : expired
+                ? t("execution.questionExpired")
+                : t("execution.questionAnswered", { answer: answered ?? "" })}
         </p>
       </section>
     );

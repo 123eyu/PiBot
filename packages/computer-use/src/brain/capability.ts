@@ -3,7 +3,9 @@ import type { ComputerContext } from "./context.ts";
 import { ComputerGrantService } from "./service/grants/computer-grants.ts";
 import { ComputerHandoffService } from "./service/handoff/computer-handoff.ts";
 import { registerComputerRpc } from "./service/run/computer-rpc.ts";
-import { executeComputer } from "./service/run/computer-run.ts";
+import { executeComputer, streamPlan } from "./service/run/computer-run.ts";
+import { firstView } from "./service/run/first-view.ts";
+import { instantStep } from "./service/run/instant-step.ts";
 import { ComputerSteps } from "./service/steps/computer-steps.ts";
 import { registerComputerStepsRpc } from "./service/steps/computer-steps-rpc.ts";
 export function computerUseCapability(): BrainCapability {
@@ -27,6 +29,7 @@ export function computerUseCapability(): BrainCapability {
       const steps = new ComputerSteps(local);
       const handoff = new ComputerHandoffService(local, ctx.computer.handoffWaitMs);
       local.computerGrants.abortRun = runtime.abortRun;
+      local.computerGrants.withdrawSpoken = runtime.withdrawSpoken;
       local.computerGrants.providerName = runtime.providerName;
       local.computerHandoff.recover();
       const port: ComputerUsePort = {
@@ -50,6 +53,17 @@ export function computerUseCapability(): BrainCapability {
         },
         execute: (run, prepared, input, signal) =>
           executeComputer({ ...run, local }, prepared, input, signal),
+        planStream: (run, prepared, head) => {
+          const stream = streamPlan({ ...run, local }, prepared, head);
+          return {
+            step: (step) => stream.step(step as Parameters<typeof stream.step>[0]),
+            fail: () => void stream.fail().catch(() => {}),
+            broken: () => stream.broken(),
+          };
+        },
+        instantStep: (context, message, signal) => instantStep(local, context, message, signal),
+        firstView: (context, message, signal, options) =>
+          firstView(local, context, message, signal, options),
       };
       ctx.computer.provide(port);
       registerComputerRpc(ctx.rpc.handle, local);

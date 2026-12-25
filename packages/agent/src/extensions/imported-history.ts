@@ -62,7 +62,16 @@ export async function seedImportedHistory(
     }
     manager.appendCustomMessageEntry(type, content, false);
   }
-  for (const row of live) {
+  appendTurns(manager, live, model);
+}
+
+/** Writes earlier messages of this chat as the ordinary messages they were. */
+function appendTurns(
+  manager: Pick<SessionManager, "appendMessage">,
+  rows: readonly InitialHistoryMessage[],
+  model: Pick<SummaryModel, "api" | "provider" | "id">,
+) {
+  for (const row of rows) {
     const timestamp = Date.parse(row.createdAt);
     manager.appendMessage(
       row.role === "user"
@@ -86,4 +95,27 @@ export async function seedImportedHistory(
           },
     );
   }
+}
+
+/**
+ * Adds turns of this chat that ran without the model. A retry of the same message starts from a
+ * branch that may already hold them; a message is recognised by its role and time.
+ */
+export function appendMissingTurns(
+  manager: Pick<SessionManager, "appendMessage" | "getBranch">,
+  rows: readonly InitialHistoryMessage[],
+  model: Pick<SummaryModel, "api" | "provider" | "id">,
+): boolean {
+  const known = new Set(
+    manager
+      .getBranch()
+      .flatMap((entry) =>
+        entry.type === "message" && "timestamp" in entry.message
+          ? [`${entry.message.role} ${entry.message.timestamp}`]
+          : [],
+      ),
+  );
+  const missing = rows.filter((row) => !known.has(`${row.role} ${Date.parse(row.createdAt)}`));
+  appendTurns(manager, missing, model);
+  return missing.length > 0;
 }

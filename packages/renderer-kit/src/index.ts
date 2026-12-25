@@ -50,6 +50,8 @@ export { TaskStatus } from "./widgets/setup/task-status.tsx";
 export { useTask } from "./widgets/setup/use-task.ts";
 export * from "./workspace/actions.ts";
 export * from "./workspace/context.ts";
+export * from "./workspace/fast-route-note.tsx";
 export * from "./workspace/image-model-page.ts";
 export * from "./workspace/locate.ts";
 export * from "./workspace/locate-group-thread.ts";
+export * from "./workspace/missing-model.tsx";

@@ -52,6 +52,37 @@ const CONNECT_CEILING_MS = 180_000;
 // (retire-brain.ts). The wait ends on the PID's exit, so the common case costs well under 1 s.
 const RETIRING_OWNER_EXIT_MS = 100_000;
 type Descriptor = Awaited<ReturnType<typeof readDescriptor>>;
+
+/** Windows reports an owner that is not listening on its claimed port this way (no socket file). */
+export const missingWindowsListener = (error: unknown): error is WindowsSecurityError =>
+  error instanceof WindowsSecurityError &&
+  error.reason === "security_rejected" &&
+  error.check === "listener_missing";
+
+/**
+ * Whether the published claim was left by an owner that is gone: both recorded processes are
+ * proven dead or replaced (claimOwnerGone). Anything else is no proof — a missing claim is what a
+ * stopping owner leaves before it exits, and an unreadable claim or start time counts as alive.
+ */
+export async function claimLeftByDeadOwner(
+  dataDir: string,
+  windows: WindowsBackgroundSecurity | undefined,
+  signal?: AbortSignal,
+) {
+  try {
+    const descriptor = await readDescriptor(dataDir, windows, signal);
+    const publishedAt = await descriptorPublishedAt(dataDir);
+    const gone = (pid: number) =>
+      claimOwnerGone(pid, publishedAt, { read: windows?.processStart, signal });
+    return (
+      (await gone(descriptor.pid)) &&
+      (descriptor.utilityPid === null || (await gone(descriptor.utilityPid)))
+    );
+  } catch {
+    signal?.throwIfAborted();
+    return false;
+  }
+}
 export type LaunchProgress =
   | "spawned"
   | "respawned"
@@ -165,10 +196,22 @@ export async function launchBackground(options: {
   // PIDs already matched to their claim in this launch, so a starting owner is not asked for its
   // start time on every retry.
   const confirmedOwners = new Set<string>();
+  // Why the last checked process still counts as the claim's owner, for one log line per claim.
+  let aliveReason: "own_child" | "withdrawn" | "running" | "start_unknown" = "running";
   const processGone = async (descriptor: Descriptor, pid: number) => {
+    aliveReason = "own_child";
     if (pid === child?.pid && childExit === undefined) return false;
     const key = `${descriptor.instance}:${pid}`;
-    if (confirmedOwners.has(key)) return !processAlive(pid);
+    aliveReason = "running";
+    if (confirmedOwners.has(key)) {
+      // EPERM: the PID now belongs to a process this user cannot open, so it was reused; the
+      // full check below reads that process's start time instead of failing the launch.
+      try {
+        return !processAlive(pid);
+      } catch {
+        confirmedOwners.delete(key);
+      }
+    }
     const publishedAt = await descriptorPublishedAt(options.dataDir).catch(
       (error: NodeJS.ErrnoException) => {
         if (error.code === "ENOENT") return undefined;
@@ -176,6 +219,7 @@ export async function launchBackground(options: {
       },
     );
     // Withdrawn since it was read: the next attempt reads whatever replaced it.
+    aliveReason = "withdrawn";
     if (publishedAt === undefined) return false;
     let started: number | undefined;
     const gone = await claimOwnerGone(pid, publishedAt, {
@@ -186,20 +230,42 @@ export async function launchBackground(options: {
       },
     });
     if (!gone && started !== undefined) confirmedOwners.add(key);
+    aliveReason = started === undefined ? "start_unknown" : "running";
     return gone;
   };
-  const ownerDead = async (descriptor: Descriptor) =>
-    (await processGone(descriptor, descriptor.pid)) &&
-    (descriptor.utilityPid === null || (await processGone(descriptor, descriptor.utilityPid)));
+  const reportedHolds = new Set<string>();
+  /**
+   * A claim nobody answers on is taken over only once both recorded processes are proven gone.
+   * When that proof is missing, say once which process holds it and why, so a start that fails
+   * on a "dead" owner's claim shows whether its owner, its brain or an unreadable start time
+   * kept it (Windows bench 2026-12-22: 30 s of listener_missing with no reason in the log).
+   */
+  const held = (descriptor: Descriptor, which: "owner" | "utility") => {
+    const key = `${descriptor.instance}:${which}:${aliveReason}`;
+    if (aliveReason !== "own_child" && !reportedHolds.has(key)) {
+      reportedHolds.add(key);
+      options.logger.warn(
+        JSON.stringify({
+          module: "background",
+          event: "owner_claim_held",
+          process: which,
+          state: aliveReason,
+        }),
+      );
+    }
+    return false;
+  };
+  const ownerDead = async (descriptor: Descriptor) => {
+    if (!(await processGone(descriptor, descriptor.pid))) return held(descriptor, "owner");
+    if (descriptor.utilityPid !== null && !(await processGone(descriptor, descriptor.utilityPid)))
+      return held(descriptor, "utility");
+    return true;
+  };
   /** Only a process that really is that owner is waited for once its claim is withdrawn. */
   const notePreviousOwner = async (descriptor: Descriptor) => {
     if (descriptor.pid === child?.pid) return;
     previousOwner = (await processGone(descriptor, descriptor.pid)) ? undefined : descriptor.pid;
   };
-  const missingWindowsListener = (error: unknown): error is WindowsSecurityError =>
-    error instanceof WindowsSecurityError &&
-    error.reason === "security_rejected" &&
-    error.check === "listener_missing";
   const sameDeadClaim = (descriptor: Descriptor) =>
     deadClaim !== undefined &&
     descriptor.pid === deadClaim.pid &&

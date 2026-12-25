@@ -50,6 +50,7 @@ const tools = new Set([
   "read_file",
   "send_file",
   "reveal_in_folder",
+  "device_levels",
   "list_dir",
   "find_files",
   "search_text",

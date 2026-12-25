@@ -29,6 +29,12 @@ Click **Connect** on **Local calendar** (read and create events) or **Local cont
 
 **Douyin (read-only)**: built-in connection backed by Douyin's official read-only program; scan a QR code to let Bots read your own videos, captions and favorites. It asks for confirmation before running and removes the program when you disconnect. It isn't available on Linux yet. If a connection has no authentication configured yet, Pi Bot says so clearly instead of prompting sign-in repeatedly.
 
+## Connector library
+
+**Library** under **Connections** lists connections that Pi Bot signs and publishes. It starts small and grows: a connection is added only after it has been tried for real, and the app always shows the current list. For a service that isn't there, use **Add MCP** in the Add menu. Each card says which domains it reaches, which keys it needs, which tools only read, which write or send things out, and what data leaves this computer. **Install** shows that list first and downloads only after you confirm; the package is checked against the signed list for size, SHA-256 and declared permissions, and isn't installed if anything differs. Once installed, if it needs a key, click **Add key** and enter it.
+
+Updates work the same way: if a new version adds domains, write tools or keys, those changes are listed and you confirm again before it installs. A withdrawn version is turned off at the next check, and its card says why.
+
 ## Reading a connection
 
 Click a connection to open its details on the right, in two parts, **Overview** and **Advanced**:
@@ -36,6 +42,7 @@ Click a connection to open its details on the right, in two parts, **Overview** 
 - **Status**: Connected, Not connected, Needs attention, Couldn't connect, Sign in again, or Turned off. Where Pi Bot can help, there is a button, such as adding a token or signing in again.
 - **Who can use**: click avatars one by one, or let every Bot use it.
 - **When to ask you**: **Read freely, ask before changes** (default), **Ask every time**, or **Read only**.
+- **Account identity** (not for built-in connections): **Your account** (default) asks before every change and send. **Dedicated Bot account** lets you remember an approval for a tool, and with YOLO on it sends without asking. Approvals you remembered count again if you switch back to it later; you can revoke them at any time.
 - **Tools**: whether each tool runs directly, asks first or is turned off; you can change each one.
 - **Advanced**: websites it can reach, how it runs, updates, technical details and removal. Before removing, Pi Bot says who will lose it; your original data isn't affected.
 

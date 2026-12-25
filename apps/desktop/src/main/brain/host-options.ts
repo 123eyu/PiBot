@@ -19,6 +19,7 @@ import type { BrowserWindow } from "electron";
 import type { ComputerHost } from "../computer/computer-host.ts";
 import type { createHostCapabilities } from "../host/host-capabilities.ts";
 import type { createSecureStorage } from "../host/secure-storage.ts";
+import type { VoiceQuiet } from "../voice/voice-quiet.ts";
 import type { prelaunchBrainProcess } from "./brain-process.ts";
 
 export interface BrainHostOptions {
@@ -31,6 +32,9 @@ export interface BrainHostOptions {
   onAcpRetired?(): void;
   gui?: Pick<Peer<typeof GuiHostMethods, Record<string, never>>, "call">;
   foreground?(): boolean;
+  /** Conversation mode is on, and the language of the notice after it; for the capabilities made here. */
+  quiet?: VoiceQuiet;
+  language?(): "zh" | "en";
   onStatus?(
     state: EventPayloads["brain.status"]["state"],
     reason?: "database_newer_than_app",
@@ -56,6 +60,7 @@ export interface BrainHostOptions {
   onLoginItem(openAtLogin: boolean): void;
   onSettings(settings: Settings): void;
   openApproval?(id: string): void;
+  openInbox?(): void;
   focusBot(botId: string, tab: BotNavigation["tab"], target?: BotNavigation): void;
   /** The tray's "waiting for you" count follows this instead of polling the brain. */
   onInboxChanged?(): void;

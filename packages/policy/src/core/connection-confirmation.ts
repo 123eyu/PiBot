@@ -10,6 +10,7 @@ import { PUBLISH_COMMAND_REASON } from "../commands/publish-commands.ts";
 import { WINDOWS_TLS_OUTSIDE_SANDBOX_REASON } from "../commands/windows-tls.ts";
 import { BROWSER_PUBLISH_REASON } from "./browser-publish.ts";
 import {
+  BROAD_LISTING_CONFIRM,
   DISPATCH_FOLDER_CONFIRM,
   DISPATCH_MODEL_CONFIRM,
   DOCKER_PROJECT_SAFE_REASON,
@@ -19,7 +20,11 @@ import {
   JEV_REVIEW_REASON,
   LANGUAGE_PACK_CONFIRM,
   OUTSIDE_WRITE_REASON,
+  OUTWARD_STEP_CONFIRM,
+  PERSON_VALUE_CONFIRM,
+  PERSONAL_FILE_READ_CONFIRM,
   PRIVATE_NETWORK_REASON,
+  REPEAT_PRESS_CONFIRM,
   SETTINGS_SECURITY_CONFIRM,
   WINDOWS_FILE_READ_CONFIRMATION,
   WINDOWS_ORDINARY_COMMAND,
@@ -28,6 +33,7 @@ import {
 import { CONNECTOR_NETWORK_CONFIRMATION } from "./connector-network.ts";
 import { GIT_ENTRY_CONFIRMATION_REASON } from "./git-entry-policy.ts";
 import { MEMORY_CAPABILITY_AVOIDANCE_REASON, MEMORY_INFERRED_REASON } from "./memory-write.ts";
+import { MESSENGER_GROUP_PRIVATE, ROUTINE_KEY_READ_CONFIRM } from "./outside-read-reasons.ts";
 import { LISTED_OUTSIDE_SANDBOX_REASON, OUTSIDE_SANDBOX_REASON } from "./outside-sandbox.ts";
 import { ACP_CREATE_CONFIRM } from "./pi-manager.ts";
 import { USER_GLOBAL_REGISTRY_REASON } from "./sandbox-level1.ts";
@@ -66,6 +72,8 @@ export function mustAskNow(
     result?.decision === "ask" &&
     (result.risk === "danger" ||
       result.reason === JEV_REVIEW_REASON ||
+      result.reason === ROUTINE_KEY_READ_CONFIRM ||
+      result.reason === MESSENGER_GROUP_PRIVATE ||
       result.reason === "agent_isolated_retry" ||
       result.reason === "browser_sensitive_confirmation" ||
       result.reason === BROWSER_PUBLISH_REASON ||
@@ -111,7 +119,12 @@ export function mustAskNow(
       result.reason === ACCOUNT_CLI_READ_REASON ||
       result.reason === DOCKER_PROJECT_SAFE_REASON ||
       result.reason === WINDOWS_TLS_OUTSIDE_SANDBOX_REASON ||
-      result.reason === USER_GLOBAL_REGISTRY_REASON)
+      result.reason === USER_GLOBAL_REGISTRY_REASON ||
+      result.reason === BROAD_LISTING_CONFIRM ||
+      result.reason === PERSONAL_FILE_READ_CONFIRM ||
+      result.reason === PERSON_VALUE_CONFIRM ||
+      result.reason === OUTWARD_STEP_CONFIRM ||
+      result.reason === REPEAT_PRESS_CONFIRM)
   );
 }
 

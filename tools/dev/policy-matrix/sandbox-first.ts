@@ -12,6 +12,7 @@ import {
   GrantSchema,
   PermissionLevelsSchema,
 } from "../../../packages/protocol-base/src/index.ts";
+import { personalFolderCases } from "./personal-folders.ts";
 
 const botId = "00000000-0000-4000-8000-000000000009";
 const folderId = "00000000-0000-4000-8000-000000000010";
@@ -45,6 +46,7 @@ function assertOutcome(
  * content pauses preflight and project-trust allowances.
  */
 export async function sandboxFirstCases(platform: Platform) {
+  await personalFolderCases(platform);
   const path = platform === "win32" ? win32 : posix;
   const root = platform === "win32" ? "C:\\sandbox-matrix" : "/sandbox-matrix";
   const home = path.join(root, "home");

@@ -274,13 +274,13 @@ describe("real pi SDK isolation", () => {
     expect((await captured.at(-1)?.getAuth("ollama"))?.auth.apiKey).toBe("$literal-key");
   });
   it("exposes each SDK model's levels for built-in, custom and added models", async () => {
-    const models = [{ id: "gpt-5" }, { id: "gpt-5.5" }, { id: "gpt-6.2-sol" }];
+    const models = [{ id: "gpt-5.1" }, { id: "gpt-5.5" }, { id: "gpt-6.2-sol" }];
     custom = [{ ...local, models }];
     added = { openai: ["gpt-6.2-sol-fixture"] };
     const catalog = await runtime.listModels();
     const capabilities = await runtime.resolveCustomModels(models);
     const expected = [
-      ["low", "medium", "high"],
+      ["off", "low", "medium", "high"],
       ["off", "low", "medium", "high", "xhigh"],
       ["low", "medium", "high", "xhigh", "max"],
     ];
@@ -480,7 +480,7 @@ describe("prompt lifecycle with fake pi streams", () => {
       ok: false,
       error: "auth_failed",
       httpStatus: 401,
-      testedModels: ["gpt-5-nano"],
+      testedModels: ["gpt-6-luna"],
     });
   });
 
@@ -547,8 +547,8 @@ describe("prompt lifecycle with fake pi streams", () => {
     "charges one tool translation to the run (%s)",
     async (selection) => {
       keys.set("openai", "fake-key");
-      const primary = { provider: "openai", id: "gpt-5-mini" };
-      const auxiliary = { provider: "openai", id: "gpt-5-nano" };
+      const primary = { provider: "openai", id: "gpt-5.4-mini" };
+      const auxiliary = { provider: "openai", id: "gpt-5.4-nano" };
       const agent = createAgentRuntime({
         dataDir,
         hasApiKey: (id) => keys.has(id),

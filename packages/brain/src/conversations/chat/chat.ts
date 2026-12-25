@@ -20,6 +20,7 @@ import {
   RpcError,
   RpcErrorCodes,
   type RunOriginRecord,
+  type SpokenInput,
 } from "@pibot/protocol-base";
 import {
   AuditRepo,
@@ -69,7 +70,12 @@ import { type UserMessageDisplay, userMessageUsage } from "./user-message-displa
 
 type BusinessPeer = Peer<typeof KernelMethods, typeof KernelEvents>;
 
+/** A stop arriving this soon after its run ended was meant for what the person saw running. */
+const JUST_ENDED_MS = 3_000;
+
 export class ChatService {
+  /** Sends from conversation mode still being accepted (their entry in `preparing`). */
+  private readonly spokenSends = new WeakSet<AbortController>();
   readonly queue: RunQueue;
   abortRoutine?: (runId: string) => Promise<boolean>;
   retiring?: (botId: string) => Promise<void>;
@@ -516,6 +522,8 @@ export class ChatService {
     imageGeneration?: KernelMethodParams["chat.send"]["imageGeneration"],
     dispatchTopic?: DispatchTopicOptions,
     draftOptions?: DraftTopicOptions,
+    spoken?: SpokenInput,
+    acceptBefore?: number,
   ) {
     const pending = this.prepare(
       botId,
@@ -533,13 +541,15 @@ export class ChatService {
       imageGeneration,
       dispatchTopic,
       draftOptions,
+      spoken,
+      acceptBefore,
     );
     this.preflights.set(pending, botId);
     void pending.finally(() => this.preflights.delete(pending)).catch(() => {});
     return pending;
   }
 
-  append(params: KernelMethodParams["chat.append"]) {
+  append(params: KernelMethodParams["chat.append"] & { fromPhone?: true }) {
     if (this.bots.get(params.botId)?.category === "image")
       throw new RpcError(-32602, "image_steer_unsupported");
     // ACP has no "add to the running turn"; the user sends after the agent's turn ends.
@@ -684,6 +694,8 @@ export class ChatService {
     imageGeneration?: KernelMethodParams["chat.send"]["imageGeneration"],
     dispatchTopic?: DispatchTopicOptions,
     draftOptions?: DraftTopicOptions,
+    spoken?: SpokenInput,
+    acceptBefore?: number,
   ) {
     if (dispatchTopic && (!newTopic || !this.local))
       throw new RpcError(-32602, "dispatch_topic_unavailable");
@@ -723,6 +735,7 @@ export class ChatService {
       throw new RpcError(-32011, "Chat preparation capacity exceeded");
     const controller = new AbortController();
     this.preparing.set(admission, controller);
+    if (spoken) this.spokenSends.add(controller);
     const signal = AbortSignal.any([
       controller.signal,
       ...(confirmation ? [confirmation.signal] : []),
@@ -827,6 +840,31 @@ export class ChatService {
         )
           throw new RpcError(-32602, "routine_proposal_unavailable");
       }
+      // Nothing below waits: from here on it is accepted.
+      if (acceptBefore !== undefined && Date.now() > acceptBefore)
+        throw new RpcError(RpcErrorCodes.timeout, "RPC timed out");
+      if (spoken === "words" && selected && !quote && !prepared.items.length) {
+        const joined = transaction(this.db, () =>
+          this.queue.joinSpoken(botId, selected.id, text, this.redactor.redact(text)),
+        );
+        if (joined) {
+          const { record, message } = joined;
+          this.peer.emit("chat.message", {
+            botId,
+            conversationId: selected.id,
+            runId: record.id,
+            messageId: message.id,
+            message,
+          });
+          this.peer.emit("sidebar.changed", { conversationKey: `dm:${botId}` });
+          return {
+            userMessageId: message.id,
+            assistantMessageId: record.messageId,
+            runId: record.id,
+            conversationId: selected.id,
+          };
+        }
+      }
       const dispatchFolder = dispatchTopic?.folder;
       if (dispatchFolder && this.local)
         await verifyDispatchFolder(this.local, botId, dispatchFolder, signal);
@@ -928,6 +966,7 @@ export class ChatService {
         text: [quotedPrompt(text, quote), prepared.text].filter(Boolean).join("\n\n"),
         images: prepared.images,
         imageGeneration,
+        ...(spoken ? { spoken } : {}),
         ...(workflow ? { workflow } : {}),
       });
       this.peer.emit("sidebar.changed", { conversationKey: `dm:${botId}` });
@@ -968,8 +1007,40 @@ export class ChatService {
    * and audited with the run's state, then the run tree is aborted.
    */
   async userStop(runId: string): Promise<void> {
-    this.recordUserStops([runId]);
-    await this.abort(runId);
+    const spoken = this.spokenWith(runId);
+    this.recordUserStops([runId, ...spoken]);
+    // In this order: what was queued by voice is gone before the end of this run could start it.
+    const withdrawn = this.withdraw(spoken);
+    await Promise.all([withdrawn, this.abort(runId)]);
+  }
+  /** The person took the computer back: the run goes on without it, but no queued speech does. */
+  async withdrawSpoken(runId: string): Promise<void> {
+    const spoken = this.spokenWith(runId);
+    this.recordUserStops(spoken);
+    await this.withdraw(spoken);
+  }
+  private async withdraw(runIds: string[]): Promise<void> {
+    if (!runIds.length) return;
+    const ids = new Set(runIds);
+    await this.queue.cancel((run) => ids.has(run.id), "aborted", {
+      cause: { code: "user_stopped" },
+    });
+  }
+  /**
+   * What was said to the same conversation and has not started: stopping a task means those words
+   * too, while typed messages keep their place. Speech still being accepted is turned away, so
+   * the window keeps it as not sent. If the run ended just before the stop arrived, the speech
+   * that took its place is what the person wants stopped.
+   */
+  private spokenWith(runId: string): string[] {
+    const run = new RunsRepo(this.db).get(runId);
+    if (!run || run.groupId) return [];
+    const sending = this.preparing.get(`${run.botId}:${run.conversationId}`);
+    if (sending && this.spokenSends.has(sending)) sending.abort(new RpcError(-32011, "busy"));
+    const justEnded = !!run.finishedAt && Date.now() - Date.parse(run.finishedAt) < JUST_ENDED_MS;
+    return this.queue
+      .spokenWaiting(run.botId, run.conversationId, justEnded)
+      .filter((id) => id !== runId);
   }
   async userStopGroup(groupId: string, conversationId: string): Promise<void> {
     const belongs = (id: string) =>

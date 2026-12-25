@@ -139,6 +139,16 @@ export class CacheDiagnostics {
     };
   }
 
+  /** Each event of the answer; only who sent it and when the first one came are kept. */
+  event(data: unknown) {
+    const line = this.pending;
+    if (!line) return;
+    if (line.requestedAt !== undefined)
+      line.firstEventMs ??= Math.max(0, Date.now() - line.requestedAt);
+    if (line.upstream === undefined && isRecord(data) && typeof data.provider === "string")
+      line.upstream = data.provider.slice(0, 60);
+  }
+
   /**
    * Completes the line with the usage the provider reported. For the ChatGPT (Codex) adapter it
    * also reports whether the request went over the WebSocket and whether pi sent it as a
@@ -152,6 +162,7 @@ export class CacheDiagnostics {
     const line = this.pending;
     this.pending = undefined;
     if (!line) return;
+    if (line.requestedAt !== undefined) line.totalMs = Math.max(0, Date.now() - line.requestedAt);
     if (usage)
       Object.assign(line, {
         input: usage.input,

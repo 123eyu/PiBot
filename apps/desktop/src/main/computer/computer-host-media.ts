@@ -1,5 +1,5 @@
 import type { DisplayCapture, ImageCodec, RawImage } from "@pibot/computer";
-import { ComputerError } from "@pibot/computer";
+import { bounded, ComputerError } from "@pibot/computer";
 import { desktopCapturer, nativeImage, screen } from "electron";
 
 /**
@@ -36,6 +36,9 @@ function fromRaw(image: RawImage) {
     },
   );
 }
+
+/** Several times the usual 0.3–0.8 s; without a limit an unanswered capture never ends. */
+const CAPTURE_TIMEOUT_MS = 5000;
 
 /** Displays in a stable order for the model: main display first, then left to right. */
 function orderedDisplays() {
@@ -82,17 +85,23 @@ export const electronDisplays: DisplayCapture = {
       width: Math.round(display.bounds.width * display.scaleFactor),
       height: Math.round(display.bounds.height * display.scaleFactor),
     };
-    const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize });
-    if (signal?.aborted) throw new ComputerError("cancelled", "display_capture");
+    const sources = await bounded("display_capture", CAPTURE_TIMEOUT_MS, signal, () =>
+      desktopCapturer.getSources({ types: ["screen"], thumbnailSize }),
+    );
     const source =
       sources.find((s) => s.display_id === String(display.id)) ??
       (sources.length === 1 ? sources[0] : undefined);
     if (!source || source.thumbnail.isEmpty())
       throw new ComputerError("permission_missing", "screen_recording");
     const { width, height } = source.thumbnail.getSize();
+    // The driver's window rectangles and pointer targets are physical pixels on Windows, and
+    // these bounds are matched against them: with scaling on, the parts painted over would
+    // otherwise lie beside the windows they belong to.
+    const bounds =
+      process.platform === "win32" ? screen.dipToScreenRect(null, display.bounds) : display.bounds;
     return {
       image: { width, height, data: new Uint8Array(source.thumbnail.toBitmap()) },
-      bounds: { ...display.bounds },
+      bounds: { ...bounds },
     };
   },
 };

@@ -109,6 +109,8 @@ export async function registerGrant(
   host: HostCall<typeof HostComputerMethods>,
   grant: RunGrant,
   signal: AbortSignal,
+  /** The run's chat, for a host of this same build; a runner may be older and refuse the field. */
+  conversationId?: string,
 ): Promise<void> {
   await host.call(
     "host.computer.grants.set",
@@ -116,6 +118,7 @@ export async function registerGrant(
       token: grant.token,
       botId: grant.row.botId,
       runId: grant.row.runId,
+      ...(conversationId ? { conversationId } : {}),
       apps: grant.apps.map((app) => ({ id: app.id, name: app.name })),
       expiresAt: grant.row.expiresAt,
       allowCoordinates: grant.row.allowCoordinates,

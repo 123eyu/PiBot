@@ -76,6 +76,7 @@ import { setupZh } from "./sections/setup.ts";
 import { toolFoldZh } from "./sections/tool-fold.ts";
 import { toolNamesZh } from "./sections/tool-names.ts";
 import { topicWorkplaceZh } from "./sections/topic-workplace.ts";
+import { voiceInputZh } from "./sections/voice-input.ts";
 import { workspaceZh } from "./sections/workspace.ts";
 import { wslIsolationZh } from "./sections/wsl-isolation.ts";
 import { yoloZh } from "./sections/yolo.ts";
@@ -476,6 +477,7 @@ const common = {
   "media.checkOpenRouterKey": "检查 OpenRouter 的 Key",
   "chat.noModel": "还没配模型，Bot 暂时不能回复",
   "chat.configureModel": "去配置",
+  "chat.chooseModel": "换一个模型",
   "chat.goToSettings": "去设置",
   "chat.checkKey": "检查 Key",
   "chat.loadEarlier": "加载更早的消息",
@@ -585,6 +587,9 @@ const common = {
   "settings.saveError": "设置保存失败，请重试。",
   "errors.import_format_chatgpt": "无法识别 ChatGPT 导出文件的格式。",
   "errors.import_format_claude": "无法识别 Claude 导出文件的格式。",
+  "errors.model_gone": "模型 {model} 已经不在可用列表里，{bot} 暂时不能回复。请换一个模型。",
+  "errors.model_retired":
+    "厂商已停用模型 {model}，{bot} 暂时不能回复。厂商建议改用 {replacement}。请换一个模型。",
   "errors.no_model": "还没有可用的模型。请先在设置里配置厂商并为这个 Bot 选择模型。",
   "errors.secrets_unavailable":
     "暂时无法读取系统密钥库里的凭据（更新应用后可能需要重新授权）。请重试并在系统弹窗中选择允许；如仍失败，请完全退出 Pi Bot 后重新打开。",
@@ -605,6 +610,8 @@ const common = {
   "errors.provider_overloaded": "模型厂商当前过载或暂时不可用。稍后重试，或换一个模型。",
   "errors.provider_rejected":
     "模型厂商拒绝了这次请求（模型名或参数不被支持）。直接重试不会成功，请换一个模型或检查模型设置。",
+  "errors.fast_route":
+    "「更快」用的两家服务商（Fireworks 和 Particle AI）没能处理这次请求，改走 OpenRouter 的普通线路也失败了。可以稍后重试，或换一个模型。",
   "errors.aborted": "回复已停止，已生成的内容会保留。",
   "errors.internal": "出现了内部错误。请重试；如果仍然失败，请导出日志联系开发者。",
   "tray.open": "打开 Pi Bot",
@@ -701,6 +708,7 @@ export const zhSections = {
   secretZh,
   settingsPagesZh,
   liveIslandZh,
+  voiceInputZh,
   nowViewZh,
   languagePacksZh,
 } as const;

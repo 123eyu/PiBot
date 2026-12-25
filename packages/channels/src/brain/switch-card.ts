@@ -53,6 +53,7 @@ export function channelHello(platform: ChannelPlatform, language: Language): str
       return `${copy["channels.im.hello.text"]} ${copy["channels.im.hello.feishuMenu"]}`;
     case "dingtalk":
     case "wecom":
+    case "weixin":
       return copy["channels.im.hello.text"];
     case "slack":
       return `${copy["channels.im.hello.text"]}\n\n${copy["channels.im.slackHint"]}`;
@@ -106,8 +107,18 @@ export function switchCard(
   name: string,
   commands: readonly Command[],
   language: Language,
+  withButtons = true,
 ): OutboundMessage {
   const copy = t(language);
+  if (!withButtons)
+    return {
+      markdown: copy["channels.im.switch.bodyText"].replace("{name}", name),
+      card: {
+        kind: "picker",
+        title: copy["channels.im.switch.title"].replace("{name}", name),
+        status: "info",
+      },
+    };
   const available = ownCommands(commands)
     // Telegram caps callback data at 64 bytes; leave margin for the action prefix.
     .filter((c) => Buffer.byteLength(`im:/${c.name}`) <= 60)

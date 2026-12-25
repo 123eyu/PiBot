@@ -95,12 +95,18 @@ export async function resolveComputerApps(
       if (direct) return direct;
       const id = await resolveName?.(value);
       if (canonicalOnly) {
+        const listed = id ? apps.find((item) => sameAppId(item.id, id)) : undefined;
+        if (listed) return listed;
+        // The lookup may have read a newer list than the one above: the card shows the name from
+        // it, and the names offered instead of an unknown one include an app started since.
+        const newer = await installed().catch(() => []);
+        const now = newer.length ? newer : apps;
         if (!id)
           throw new RpcError(-32602, "computer_app_identity_unavailable", {
-            listed: apps.length > 0,
-            suggestions: closeAppNames(apps, value),
+            listed: now.length > 0,
+            suggestions: closeAppNames(now, value),
           } satisfies IdentityUnavailable);
-        return apps.find((item) => sameAppId(item.id, id)) ?? { id, name: value };
+        return now.find((item) => sameAppId(item.id, id)) ?? { id, name: value };
       }
       return (
         (id ? apps.find((item) => sameAppId(item.id, id)) : undefined) ?? { id: value, name: value }

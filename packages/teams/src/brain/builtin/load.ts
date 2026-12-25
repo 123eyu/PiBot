@@ -8,7 +8,13 @@ import {
   CategorySchema,
   type TeamTemplate,
 } from "@pibot/protocol";
-import { folderEntries, type ResolvedTeam, resolveTeam, teamJson } from "../teams/team-archive.ts";
+import {
+  folderEntries,
+  isRoleSetupFile,
+  type ResolvedTeam,
+  resolveTeam,
+  teamJson,
+} from "../teams/team-archive.ts";
 import { builtinCache } from "./cache.ts";
 import {
   type BuiltinHistory,
@@ -136,6 +142,7 @@ export function packFromEntries(
 ): BuiltinPack {
   // Both languages must read cleanly, so a missing translation fails here, not at creation.
   const hash = cache?.hash(entries);
+  const team = entries.filter((entry) => !isRoleSetupFile(entry.path));
   const parse = (useCache: boolean) => {
     let fromCache = false;
     const localized = (language: "zh" | "en") => {
@@ -144,7 +151,7 @@ export function packFromEntries(
         fromCache = true;
         return cached;
       }
-      const result = resolveTeam(entries, language);
+      const result = resolveTeam(team, language);
       if (hash) cache?.put(hash, language, result);
       return result;
     };

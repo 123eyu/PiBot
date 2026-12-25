@@ -8,13 +8,15 @@ import {
   type ChannelPersonRecord,
   knownChannelName,
 } from "../store/index.ts";
-import type {
-  ActionPress,
-  ChannelConnection,
-  InboundMessage,
-  OutboundButton,
-  OutboundMessage,
+import {
+  type ActionPress,
+  type ChannelConnection,
+  type InboundMessage,
+  type OutboundButton,
+  type OutboundMessage,
+  wasRefused,
 } from "./adapters/types.ts";
+import { bareNumber, type CardCodes, type CodedCard } from "./card-codes.ts";
 import type { ChannelKernelEvent, ChannelKernelPort, ChannelLog, ChannelRepos } from "./context.ts";
 import type { ReplyDelivery } from "./delivery.ts";
 import type { ChannelDirectory } from "./directory.ts";
@@ -106,6 +108,7 @@ export class QuestionCards {
     private readonly language: () => "zh" | "en",
     private readonly log: ChannelLog,
     private readonly signal: AbortSignal,
+    private readonly codes: CardCodes,
     private readonly now: () => number = () => Date.now(),
   ) {}
 
@@ -214,12 +217,18 @@ export class QuestionCards {
     }
 
     const token = randomBytes(5).toString("hex");
-    const lines = [
+    const asked = [
       `**${t["channels.im.question.title"].replace("{bot}", bot)}**`,
       question.prompt,
       ...question.options.map((o, i) => `${i + 1}. **${o.label}** — ${o.description}`),
-      ...(fixedOptions ? [] : ["", t["channels.im.question.replyHint"]]),
     ];
+    // Without buttons the text is shown as it is, so none of the app's own stars.
+    const askedPlain = [
+      t["channels.im.question.title"].replace("{bot}", bot),
+      question.prompt,
+      ...question.options.map((o, i) => `${i + 1}. ${o.label} — ${o.description}`),
+    ];
+    const lines = [...asked, ...(fixedOptions ? [] : ["", t["channels.im.question.replyHint"]])];
     const markdown = lines.join("\n");
     const buttons: OutboundButton[][] = question.options.map((o, i) => [
       { label: o.label.slice(0, 32), data: `q:${token}:${i}` },
@@ -254,43 +263,7 @@ export class QuestionCards {
           }));
 
     const sentCards: PendingQuestion["cards"] = [];
-    for (const dest of destinations) {
-      const conn = this.connection(dest.accountId);
-      if (!conn) continue;
-      const outboundMsg: OutboundMessage = {
-        markdown,
-        ...(dest.topic ? { topic: dest.topic } : {}),
-        ...(dest.replyTo ? { replyTo: dest.replyTo } : {}),
-        card: {
-          kind: "picker",
-          title: t["channels.im.question.title"].replace("{bot}", bot),
-          status: "pending",
-        },
-        ...(conn.capabilities.buttons ? { buttons } : {}),
-      };
-      try {
-        const platformMsgId = await this.outbound.enqueue(
-          `${dest.accountId}:${dest.chatId}`,
-          this.signal,
-          () => conn.send(dest.chatId, outboundMsg, this.signal),
-        );
-        sentCards.push({
-          accountId: dest.accountId,
-          chatId: dest.chatId,
-          chatKind: dest.chatKind,
-          topic: dest.topic,
-          messageId: platformMsgId,
-        });
-      } catch (error) {
-        this.log.warn({
-          module: "channels.questions",
-          code: (error as { failure?: string }).failure ?? "internal",
-        });
-      }
-    }
-    if (!sentCards.length) return;
-
-    this.open.set(token, {
+    const pending: PendingQuestion = {
       token,
       messageId,
       conversationId,
@@ -306,7 +279,90 @@ export class QuestionCards {
       title: t["channels.im.question.title"].replace("{bot}", bot),
       groupDecision,
       createdAt: this.now(),
-    });
+    };
+    let codedCards = false;
+    for (const dest of destinations) {
+      const conn = this.connection(dest.accountId);
+      if (!conn) continue;
+      let coded = conn.capabilities.buttons
+        ? undefined
+        : this.codes.issue({
+            accountId: dest.accountId,
+            chatId: dest.chatId,
+            kind: "question",
+            title: question.prompt,
+            ref: token,
+            expiresAt: this.now() + QUESTION_TTL_MS,
+          });
+      const text = conn.capabilities.buttons
+        ? markdown
+        : [
+            ...askedPlain,
+            "",
+            ...(fixedOptions ? [] : [t["channels.im.code.ownWords"]]),
+            coded ? this.codes.hint(coded) : t["channels.im.openInPiBot"],
+          ].join("\n");
+      // Cut off, it could lose an option or its code: it is then answered in Pi Bot only.
+      const tooLong = !conn.capabilities.buttons && text.length > conn.maxText;
+      if (tooLong && coded) {
+        this.codes.close(coded);
+        coded = undefined;
+      }
+      if (coded) {
+        // Its code may be answered while the platform has not confirmed the send yet.
+        codedCards = true;
+        this.open.set(token, pending);
+      }
+      const outboundMsg: OutboundMessage = {
+        markdown: tooLong ? this.shortened(askedPlain.join("\n"), conn.maxText) : text,
+        ...(dest.topic ? { topic: dest.topic } : {}),
+        ...(dest.replyTo ? { replyTo: dest.replyTo } : {}),
+        card: {
+          kind: "picker",
+          title: t["channels.im.question.title"].replace("{bot}", bot),
+          status: "pending",
+        },
+        ...(conn.capabilities.buttons ? { buttons } : {}),
+      };
+      try {
+        const platformMsgId = await this.outbound.enqueue(
+          `${dest.accountId}:${dest.chatId}`,
+          this.signal,
+          () => conn.send(dest.chatId, outboundMsg, this.signal),
+        );
+        if (!tooLong)
+          sentCards.push({
+            accountId: dest.accountId,
+            chatId: dest.chatId,
+            chatKind: dest.chatKind,
+            topic: dest.topic,
+            messageId: platformMsgId,
+          });
+      } catch (error) {
+        this.log.warn({
+          module: "channels.questions",
+          code: (error as { failure?: string }).failure ?? "internal",
+        });
+        if (coded && wasRefused(error)) this.codes.close(coded);
+        // It may have arrived all the same, and its code must then still work.
+        else if (coded)
+          sentCards.push({
+            accountId: dest.accountId,
+            chatId: dest.chatId,
+            chatKind: dest.chatKind,
+            topic: dest.topic,
+            messageId: `code:${coded.code}`,
+          });
+      }
+    }
+    if (codedCards) {
+      if (!sentCards.length) this.open.delete(token);
+    } else if (sentCards.length) this.open.set(token, { ...pending, createdAt: this.now() });
+  }
+
+  private shortened(text: string, maxText: number) {
+    const where = this.t()["channels.im.code.questionTooLong"];
+    return `${text.slice(0, maxText - where.length - 4)}…\n\n${where}`;
   }
 
   /** Handles option button taps (`q:<token>:<idx>`) on Bot question cards. */
@@ -363,6 +419,26 @@ export class QuestionCards {
     return true;
   }
 
+  /** "1 K7" on a platform without buttons. */
+  async answerByCode(
+    account: ChannelAccountRecord,
+    person: ChannelPersonRecord,
+    m: InboundMessage,
+    coded: CodedCard,
+    number: number,
+  ): Promise<string | undefined> {
+    this.prune();
+    const t = this.t();
+    const pending = this.open.get(coded.ref);
+    if (!pending) return t["channels.im.question.expired"];
+    if (!this.mayAnswer(pending, person, m.chatKind)) return t["channels.im.approval.ownerOnly"];
+    const option = pending.options[number - 1];
+    if (!option) return t["channels.im.code.notOffered"].replace("{code}", coded.code);
+    return (await this.answer(account, person, pending, { optionId: option.id }, option.label))
+      ? undefined
+      : t["channels.im.question.expired"];
+  }
+
   /** Lets the owner (or IM speaker) answer a pending Bot question by replying directly in IM. */
   async tryTextReply(
     account: ChannelAccountRecord,
@@ -400,6 +476,15 @@ export class QuestionCards {
     if (!pending) return false;
     if (!this.mayAnswer(pending, person, m.chatKind)) return false;
 
+    // Without buttons an option's number answers only together with the card's code.
+    const number = bareNumber(trimmed);
+    if (
+      number !== undefined &&
+      pending.options[number - 1] &&
+      this.connection(account.id)?.capabilities.buttons === false
+    )
+      return false;
+
     const numMatch = /^([1-4])$/.exec(trimmed);
     const byIndex = numMatch ? pending.options[Number(numMatch[1]) - 1] : undefined;
     const byLabel = pending.options.find((o) => o.label.toLowerCase() === trimmed.toLowerCase());
@@ -409,9 +494,22 @@ export class QuestionCards {
 
     const reply = chosenOption ? { optionId: chosenOption.id } : { custom: trimmed.slice(0, 2000) };
     const answerLabel = chosenOption ? chosenOption.label : trimmed.slice(0, 120);
-    const t = this.t();
+    if (!(await this.answer(account, person, pending, reply, answerLabel)))
+      this.sayExpired(account.id, m);
+    return true;
+  }
 
+  /** Hands the answer to the run; false when the question was already answered or is gone. */
+  private async answer(
+    account: ChannelAccountRecord,
+    person: ChannelPersonRecord,
+    pending: PendingQuestion,
+    reply: { optionId: string } | { custom: string },
+    answerLabel: string,
+  ): Promise<boolean> {
+    const t = this.t();
     this.open.delete(pending.token);
+    this.codes.closeRef("question", pending.token);
     this.answeredLocally.add(pending.conversationId);
     try {
       await this.kernel.dispatch(
@@ -433,8 +531,22 @@ export class QuestionCards {
     } catch {
       this.answeredLocally.delete(pending.conversationId);
       await this.resolveCards(pending, t["channels.im.question.expired"]);
-      return true;
+      return false;
     }
+  }
+
+  /** Cards with buttons say it themselves. */
+  private sayExpired(accountId: string, m: InboundMessage) {
+    const conn = this.connection(accountId);
+    if (!conn || conn.capabilities.buttons) return;
+    const markdown = this.t()["channels.im.question.expired"];
+    void this.outbound
+      .enqueue(`${accountId}:${m.chatId}`, this.signal, () =>
+        conn.send(m.chatId, { markdown }, this.signal),
+      )
+      .catch((error: { failure?: string }) =>
+        this.log.warn({ module: "channels.questions", code: error?.failure ?? "internal" }),
+      );
   }
 
   /**
@@ -461,16 +573,17 @@ export class QuestionCards {
       for (const [token, q] of [...this.open.entries()]) {
         if (!convs.has(q.conversationId)) continue;
         this.open.delete(token);
+        this.codes.closeRef("question", token);
         await this.resolveCards(q, this.t()["channels.im.question.answeredElsewhere"]);
       }
     }
   }
 
-  /** Same card, same buttons: only the text under the question changes. */
+  /** Same card, same buttons: only the text under the question changes. Others are never edited. */
   private async editCards(pending: PendingQuestion, markdown: string) {
     for (const card of pending.cards) {
       const conn = this.connection(card.accountId);
-      if (!conn) continue;
+      if (!conn?.capabilities.buttons) continue;
       await this.outbound
         .enqueue(`${card.accountId}:${card.chatId}`, this.signal, () =>
           conn.edit(
@@ -479,7 +592,7 @@ export class QuestionCards {
             {
               markdown,
               card: { kind: "picker", title: pending.title, status: "pending" },
-              ...(conn.capabilities.buttons ? { buttons: pending.buttons } : {}),
+              buttons: pending.buttons,
             },
             this.signal,
           ),
@@ -493,7 +606,7 @@ export class QuestionCards {
   private async resolveCards(pending: PendingQuestion, statusLine: string) {
     for (const card of pending.cards) {
       const conn = this.connection(card.accountId);
-      if (!conn) continue;
+      if (!conn?.capabilities.buttons) continue;
       await this.outbound
         .enqueue(`${card.accountId}:${card.chatId}`, this.signal, () =>
           conn.edit(

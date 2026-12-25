@@ -819,4 +819,6 @@ export const routinesZh = {
   "routines.webhookDelivery.error.unsupported_url": "只能填 http:// 或 https:// 开头的地址",
   "routines.webhookDelivery.error.network_failed": "连不上这个地址",
   "routines.webhookDelivery.error.http": "对方没有接收，返回 HTTP {status}",
+  "routines.webhookDelivery.error.refused":
+    "群机器人没有接收，返回代码 {code}。检查它的关键词设置，并且不要勾选「加签」",
 } as const;

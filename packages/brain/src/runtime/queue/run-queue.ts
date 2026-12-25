@@ -297,6 +297,48 @@ export class RunQueue {
       counts.set(id, n);
     }
   }
+  /**
+   * Speech for a conversation whose last waiting message was also spoken becomes part of that
+   * message: people pause between sentences, and each pause must not make a run of its own.
+   * `text` is what the model gets, `stored` what the chat shows. Undefined once that run has
+   * started, or when something typed stands behind it. Runs in the caller's transaction.
+   */
+  joinSpoken(botId: string, conversationId: string, text: string, stored: string) {
+    const last = [...this.entries.values()].findLast(
+      ({ record, input }) =>
+        record.botId === botId &&
+        record.conversationId === conversationId &&
+        input.userInitiated &&
+        !input.routine,
+    );
+    if (
+      last?.input.spoken !== "words" ||
+      !last.record.userMessageId ||
+      last.run.signal.aborted ||
+      this.repo.get(last.record.id)?.status !== "queued"
+    )
+      return undefined;
+    const messages = new MessagesRepo(this.deps.db);
+    const said = messages.get(last.record.userMessageId);
+    // As long as one message may be.
+    if (!said || said.content.length + stored.length + 1 > 100_000) return undefined;
+    const message = messages.update(said.id, { content: `${said.content}\n${stored}` });
+    if (!message) return undefined;
+    last.input.text = `${last.input.text}\n${text}`;
+    return { record: last.record, message };
+  }
+  /** Runs of a conversation that were asked for by voice: those not begun, or `begun` ones too. */
+  spokenWaiting(botId: string, conversationId: string, begun = false): string[] {
+    return [...this.entries.values()]
+      .filter(
+        ({ record, input }) =>
+          input.spoken &&
+          record.botId === botId &&
+          record.conversationId === conversationId &&
+          (begun || this.repo.get(record.id)?.status === "queued"),
+      )
+      .map(({ record }) => record.id);
+  }
   async appendTask(runId: string, requestId: string, text: string) {
     const entry = this.entries.get(runId);
     if (

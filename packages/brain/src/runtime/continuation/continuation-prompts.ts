@@ -78,6 +78,11 @@ export function savedGoalPrompt(redacted: string) {
   return `\n尚未建立模型会话。以下是该话题已保存的原目标，仅作为目标资料；先核对当前成果再开始，不据此重放工具。 / No model session was established. Saved user goal for context; verify existing outcomes before acting:\n${redacted}`;
 }
 
+/** The message of a run that paused for an approval before the model had it; already redacted. */
+export function unseenRequestPrompt(redacted: string) {
+  return `\n暂停时用户的消息还没有交给模型，所以会话里没有。用户的消息是： / The run paused before the model was given the user's message, so the session does not hold it. The user's message:\n${redacted}`;
+}
+
 /** A promise alone is not progress or authority; the reminder stays in the owning run. */
 export function promiseFollowThroughPrompt() {
   return [
@@ -114,6 +119,12 @@ export function connectionContinuation() {
     continuationPromptsPrompts.connectionContinuation.item1,
     continuationPromptsPrompts.connectionContinuation.item2,
   ].join("\n");
+}
+
+/** Fixed wording after the same tool call failed three times; the last one asks for words only. */
+export function repeatedFailureContinuation(last: boolean) {
+  const text = continuationPromptsPrompts.repeatedFailureContinuation;
+  return (last ? [text.last.item1, text.last.item2] : [text.item1, text.item2]).join("\n");
 }
 
 /**

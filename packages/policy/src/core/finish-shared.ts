@@ -15,6 +15,7 @@ import {
   readonlyDownload,
 } from "./command-consent.ts";
 import {
+  BROAD_LISTING_CONFIRM,
   DOCKER_PROJECT_SAFE_REASON,
   GIT_CONFIGURATION_CONFIRMATION_REASON,
   GIT_HOOK_CONFIRMATION_REASON,
@@ -60,6 +61,7 @@ export interface FinishPorts {
   containsPath: typeof import("../paths/paths.ts").containsPath;
   publicReadDomain: typeof import("../targets/web.ts").publicReadDomain;
   readsQuietly: typeof import("./outside-read.ts").readsQuietly;
+  personalFileRead: typeof import("./outside-read.ts").personalFileRead;
   serviceDecision: typeof import("./finish-service-decisions.ts").serviceDecision;
   isProjectScopedDocker: typeof import("../commands/docker-safety.ts").isProjectScopedDocker;
 }
@@ -158,7 +160,8 @@ export function finishShared(
     category === "browser_tabs" ||
     category === "phone_data" ||
     // Decided in intrinsic-decisions; never reaches levels or grants.
-    category === "local_network"
+    category === "local_network" ||
+    category === "device_levels"
   )
     return deny(result, "category_unavailable", trace, "category");
   let level = effectiveLevel(input.settings.levels[category], input.botOverrides?.[category]);
@@ -179,6 +182,16 @@ export function finishShared(
   const outputWrite = outputWriteScope(input, result, options.platform, containsPath);
   if (outputWrite) trace.step("boundary", "group_output", "info");
   if (level === "never") return deny(result, "permission_never", trace, "level");
+  // Before the person's own reference, work folders, grants, preflight and levels: none of them
+  // was consent to show the model everything in home or on the disk (`BROAD_LISTING_CONFIRM`).
+  if (prepared.broadListing) {
+    result.decision = "ask";
+    result.reason = BROAD_LISTING_CONFIRM;
+    result.canRemember = false;
+    delete result.grantScope;
+    noteListing(input, result);
+    return trace.result(result, "boundary");
+  }
   if (prepared.userReferenced) {
     result.decision = "allow";
     result.reason = USER_REFERENCED_REASON;
@@ -712,7 +725,11 @@ export function finishShared(
     }
     return confirmCommand(result, commandConsent, trace);
   }
-  if (result.reason === WINDOWS_FILE_READ_CONFIRMATION) return trace.result(result, "boundary");
+  if (
+    result.reason === WINDOWS_FILE_READ_CONFIRMATION ||
+    (result.windowsReadProven && result.reason === BROAD_LISTING_CONFIRM)
+  )
+    return trace.result(result, "boundary");
   if (
     result.reason === WINDOWS_READ_ONLY &&
     category === "run_command" &&
@@ -793,14 +810,28 @@ export function finishShared(
     result.facts.push({ kind: "warning", value: "topic_writable_scope" });
   result.canRemember = !!scope && !input.managedGitConfiguration;
   if (scope && !input.managedGitConfiguration) result.grantScope = scope;
-  const held = (grants: Grant[] | undefined, wanted: GrantScope | undefined) =>
+  const personalFile =
+    outside && category === "read_file" && result.path?.exists
+      ? ports.personalFileRead(input, result, result.path.path, options.platform)
+      : undefined;
+  if (personalFile === "key") {
+    // Asked about each time, as for a command: a remembered folder does not open the keys in it.
+    result.canRemember = false;
+    delete result.grantScope;
+  }
+  const held = (
+    grants: Grant[] | undefined,
+    wanted: GrantScope | undefined,
+    grantCategory = category,
+  ) =>
     !!wanted &&
+    personalFile !== "key" &&
     !!grants?.some((grant) =>
       matchesGrant(
         grant,
         {
           botId: input.botId,
-          category,
+          category: grantCategory,
           scope: wanted,
           writableRoots: input.boundary?.writeRoots,
           commandPaths: result.analysis
@@ -815,10 +846,28 @@ export function finishShared(
   const boundDownload = () => {
     if (readonlyDownload(input, result.analysis)) result.commandNetwork = commandNetwork(input);
   };
-  if (held(input.grants, scope)) {
+  // A folder remembered for reading covers a listing or search of it too, as for a command. A
+  // search is held against the folder itself, not the one around it as for a single file.
+  const searches = input.request.category === "read_file" && input.request.enumerates === true;
+  const readHeld = (grants: Grant[] | undefined) =>
+    outside &&
+    level === "ask" &&
+    (category === "list_dir" || searches) &&
+    !!result.path &&
+    // On the computer it was given for: the same path on a paired one is another folder.
+    held(grants, { kind: "folder", path: result.path.path, target: locationTarget }, "read_file");
+  // Noted like any other outside read, so later network use can still be asked about.
+  const noteRead = () => {
+    if ((personalFile || (outside && searches)) && result.path)
+      result.outsideReads = [result.path.path];
+  };
+  const scopeHeld = held(input.grants, scope);
+  if (scopeHeld || readHeld(input.grants)) {
     result.decision = "allow";
     result.reason = "grant_matched";
     boundDownload();
+    noteRead();
+    if (!scopeHeld) noteListing(input, result);
     return trace.result(result, "grant");
   }
   const publicRead = webReadScope(input);
@@ -854,6 +903,7 @@ export function finishShared(
     result.decision = "allow";
     result.reason = "run_grant_matched";
     boundDownload();
+    noteRead();
     return trace.result(result, "grant");
   }
   if (!input.afterUntrustedContent && input.taskPreflightGrants?.length) {
@@ -897,12 +947,23 @@ export function finishShared(
     delete result.grantScope;
     return trace.result(result, "level");
   }
+  // A folder inside home that nobody named: its names would reach the model, as a home listing's
+  // do. Asked each time, like that listing; a remembered folder grant or an "always" level the
+  // person set (both handled above) still answers it.
+  if (prepared.homeListing && level === "ask") {
+    result.decision = "ask";
+    result.reason = BROAD_LISTING_CONFIRM;
+    result.canRemember = false;
+    delete result.grantScope;
+    noteListing(input, result);
+    return trace.result(result, "boundary");
+  }
   if (
     outside &&
     level === "ask" &&
     (category === "read_file" || category === "list_dir") &&
     result.path?.exists &&
-    ports.readsQuietly(input, category, result.path.path, options.platform)
+    ports.readsQuietly(input, result, category, result.path.path, options.platform)
   ) {
     // The file tools cannot send anything, and protected places were refused before this.
     result.decision = "allow";
@@ -915,6 +976,13 @@ export function finishShared(
   result.decision = level === "always" ? "allow" : "ask";
   result.reason = level === "always" ? "permission_always" : "permission_ask";
   return trace.result(result, "level");
+}
+/**
+ * An outside listing puts file names in front of the model whoever allowed it, so it is noted like
+ * one that needs no card; otherwise those names could later go out without the sharing question.
+ */
+function noteListing(input: EvaluationInput, result: PolicyResult) {
+  if (input.outsideReads?.readTool && result.path) result.outsideReads = [result.path.path];
 }
 /**
  * A write into the group's own artifact root no longer asks. Only an in-workplace write

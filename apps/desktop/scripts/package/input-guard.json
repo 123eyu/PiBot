@@ -1,0 +1,45 @@
+{
+  "commit": "949751d464f63fc3ea68cc24a67cc1188371b39a",
+  "targets": {
+    "darwin-arm64": {
+      "module": {
+        "size": 1168320,
+        "sha256": "d16c02f0c245092baa0933a7443f6560cf4fc89f1fd416272fb4ac3b4a5a82a9"
+      },
+      "notices": {
+        "size": 357880,
+        "sha256": "9c04cbc2d6a37cea6cae7f4dddd7b771d4f1680a9740465dd5733089ca6db0e2"
+      }
+    },
+    "darwin-x64": {
+      "module": {
+        "size": 1229792,
+        "sha256": "16e25e550e0e0bee2f7cac0348ce4112c09bada275e35035aa1c5a690b08281c"
+      },
+      "notices": {
+        "size": 357880,
+        "sha256": "9c04cbc2d6a37cea6cae7f4dddd7b771d4f1680a9740465dd5733089ca6db0e2"
+      }
+    },
+    "win32-x64": {
+      "module": {
+        "size": 1319936,
+        "sha256": "b5e35b93b4796ffec968248108ddd20c84d6d8c568d083ddb7c944dbd179bbc8"
+      },
+      "notices": {
+        "size": 520417,
+        "sha256": "07211991fc58a0df9b5f18d5521cba6d9cd1dfaaef324c92a8fbeed5c4513899"
+      }
+    },
+    "linux-x64": {
+      "module": {
+        "size": 3026616,
+        "sha256": "1a6e80499561427ffe890dac3255f74ffebfde0cf069e3377c6fbee663ee554d"
+      },
+      "notices": {
+        "size": 902540,
+        "sha256": "44cca0b2abb761e8ebcb2417b8860884ecff4c9f88c3772dfc48a9dbf5a7bdf1"
+      }
+    }
+  }
+}

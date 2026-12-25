@@ -36,7 +36,7 @@ export function registerUserQuestionRpc(
   handle(
     "execution.question.answer",
     async (
-      { messageId, reply }: KernelMethodParams["execution.question.answer"],
+      { messageId, reply, spoken }: KernelMethodParams["execution.question.answer"],
       { signal, source, phone, phoneDeviceId },
     ) => {
       if (await local.collaboration?.answerPlanLimit?.(messageId, reply, signal))
@@ -119,6 +119,7 @@ export function registerUserQuestionRpc(
           questionMessageId: sourceId,
           inputOrigin:
             source === "acp" ? ("acp" as const) : phone ? ("phone" as const) : ("user" as const),
+          ...(spoken && source !== "acp" && !phone ? { spoken: true as const } : {}),
         };
         let continuation: { runId: string; assistantMessageId: string } | undefined;
         const continuationSignal = AbortSignal.any([

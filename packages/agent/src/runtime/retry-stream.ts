@@ -6,11 +6,13 @@ import type {
   AssistantMessageEvent,
   Model,
   ProviderResponse,
+  ToolCall,
 } from "@earendil-works/pi-ai";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import {
   AgentError,
   agentHttpStatus,
+  isRouteFailure,
   mapAgentError,
   providerModelLimit,
   transientRequestError,
@@ -24,7 +26,7 @@ type ResponseStream = AsyncIterable<AssistantMessageEvent> & {
   result(): Promise<AssistantMessage>;
 };
 
-function hasOutput(message: AssistantMessage): boolean {
+export function hasOutput(message: AssistantMessage): boolean {
   return message.content.some((part) => {
     if (part.type === "toolCall") return true;
     if (part.type === "text") return !!(part.text.length || part.textSignature?.length);
@@ -38,6 +40,21 @@ function hasOutput(message: AssistantMessage): boolean {
  * dropped part is billed, so this stays small; it shares the run's connection allowance too.
  */
 const MID_STREAM_RETRIES = 2;
+
+/** How often a request that got no answer at all is cancelled and sent again. */
+export const UNANSWERED_RETRIES = 2;
+
+/**
+ * How long a request may stay without the first piece of its answer. Only for routes known to
+ * answer at once: elsewhere a model may think, load or queue for minutes without a word.
+ */
+export interface AnswerLimit {
+  ms: number;
+  /** Asked when the time is up: the request may have moved to a route that needs longer. */
+  applies(): boolean;
+  /** After the last silent attempt the request goes once more, over a slower route: its limit. */
+  otherRouteMs?: number;
+}
 
 /** Fixed text (prompt cache): the dropped response was never shown and none of it ran. */
 export const DROPPED_RESPONSE_HINT =
@@ -57,7 +74,30 @@ function keptReply(message: AssistantMessage): AssistantMessage | undefined {
   return { ...rest, content, stopReason: "length" };
 }
 
-function classified(error: unknown, status?: number, detail?: string): AgentError {
+/**
+ * A reply that broke off after steps of its first tool call had run, as the call that did run: up
+ * to that call as it came, the call with those steps alone. The run answers it with what they did.
+ */
+function ranReply(
+  message: AssistantMessage,
+  index: number,
+  ran: Record<string, unknown>,
+): AssistantMessage | undefined {
+  const part = message.content[index];
+  if (part?.type !== "toolCall") return undefined;
+  const { errorMessage: _error, diagnostics: _diagnostics, ...rest } = message;
+  const { argumentsError: _arguments, ...call } = part;
+  return {
+    ...rest,
+    content: [
+      ...message.content.slice(0, index),
+      { ...call, arguments: ran as ToolCall["arguments"] },
+    ],
+    stopReason: "toolUse",
+  };
+}
+
+export function classified(error: unknown, status?: number, detail?: string): AgentError {
   const code = mapAgentError(error, status);
   return new AgentError(
     code === "internal" ? "provider_error" : code,
@@ -66,7 +106,11 @@ function classified(error: unknown, status?: number, detail?: string): AgentErro
   );
 }
 
-function failed(model: Model<Api>, error: unknown, partial?: AssistantMessage): AssistantMessage {
+export function failed(
+  model: Model<Api>,
+  error: unknown,
+  partial?: AssistantMessage,
+): AssistantMessage {
   const code = mapAgentError(error);
   const status = agentHttpStatus(error);
   // pi's overflow recovery matches text; preserve its fixed sentinel, never the raw diagnostic.
@@ -129,16 +173,33 @@ export function retryStream(input: {
   signal?: AbortSignal;
   accounting: RequestAccounting;
   toolSet?: ToolSetSnapshot;
+  answerLimit?: AnswerLimit;
   open(recovery: {
     hint?: string;
+    /** Ends this attempt alone, or the whole run with it. */
+    signal?: AbortSignal;
+    /** How many attempts before this one got no answer. */
+    unanswered: number;
     response(response: ProviderResponse): void;
   }): ResponseStream | Promise<ResponseStream>;
   describeFailure?(error: unknown): string | undefined;
+  /**
+   * Steps of a call can run while it is still being written. Ends them for a call that will never
+   * be complete, waits for the one under way, and gives the call's arguments with the steps that
+   * were read when any of them ran or may have; undefined when nothing of it did.
+   */
+  callBroken?(id: string): Promise<Record<string, unknown> | undefined>;
+  /** Whether the last attempt used the normal route because the fast providers could not answer. */
+  fastRoute?(): boolean;
   onLimit?(limit: { maxTokens: number }): void;
 }) {
   const output = createAssistantMessageEventStream();
   const { model, signal, accounting } = input;
   const recovery = new RequestRecovery();
+  const named = (error: AgentError) =>
+    input.fastRoute?.() && isRouteFailure(error)
+      ? new AgentError(error.code, error.httpStatus, error.providerDetail, error.retryAfterMs, true)
+      : error;
   // Response streams are sequential within a run; successful later turns must clear old failures.
   accounting.responseError = undefined;
   accounting.interrupted = false;
@@ -152,6 +213,7 @@ export function retryStream(input: {
     let textShown = false;
     let midStreamRetries = 0;
     let regenerating = false;
+    let unanswered = 0;
     try {
       for (;;) {
         signal?.throwIfAborted();
@@ -160,24 +222,50 @@ export function retryStream(input: {
         let observed = false;
         let result: AssistantMessage;
         let error: unknown;
+        /** The first tool call of this attempt; only that one can run while it is written. */
+        let begun: { id: string; index: number; reply: AssistantMessage } | undefined;
         recovery.resetResponse();
+        const limit = input.answerLimit;
+        const otherRouteMs = unanswered > UNANSWERED_RETRIES ? limit?.otherRouteMs : undefined;
+        const silence = limit && new AbortController();
+        let silenceTimer: ReturnType<typeof setTimeout> | undefined;
         try {
           const stream = await receipt.send(() =>
             input.open({
               hint: recovery.hint,
+              signal: !silence
+                ? signal
+                : signal
+                  ? AbortSignal.any([signal, silence.signal])
+                  : silence.signal,
+              unanswered,
               response: (response) => {
                 responseStatus = response.status;
                 recovery.response(response);
               },
             }),
           );
+          if (limit)
+            silenceTimer = setTimeout(() => {
+              if ((otherRouteMs || limit.applies()) && accounting.mayLeaveUnanswered())
+                silence?.abort();
+            }, otherRouteMs ?? limit.ms);
           for await (const event of stream) {
+            // Cancelled: whatever still comes is not used, so nothing of it is shown or run.
+            if (silence?.signal.aborted) break;
+            // "start" is only the response's headers; anything else is the answer.
+            if (event.type !== "start") clearTimeout(silenceTimer);
             // A provider may attach its last usage only to the terminal event, even when result rejects.
             if (event.type === "error" || event.type === "done") {
               partial = event.type === "error" ? event.error : event.message;
               continue;
             }
             partial = event.partial;
+            if (event.type === "toolcall_start" && !begun) {
+              const call = event.partial.content[event.contentIndex];
+              if (call?.type === "toolCall")
+                begun = { id: call.id, index: event.contentIndex, reply: event.partial };
+            } else if (begun) begun.reply = event.partial;
             // Even an empty tool-call start identifies model output; do not replay it.
             observed ||=
               event.type === "toolcall_start" ||
@@ -194,11 +282,43 @@ export function retryStream(input: {
             if (event.type === "text_delta" && event.delta.length > 0) textShown = true;
             output.push(event);
           }
-          result = await stream.result();
+          result = silence?.signal.aborted
+            ? failed(model, { name: "AbortError" })
+            : await stream.result();
           if (result.stopReason === "error") error = result.errorMessage;
         } catch (caught) {
           error = caught;
           result = failed(model, signal?.aborted ? { name: "AbortError" } : caught, partial);
+        } finally {
+          clearTimeout(silenceTimer);
+        }
+        const silent = !!silence?.signal.aborted && !signal?.aborted;
+        if (silent) {
+          // The provider may have worked on it, and charged for it, all the same: settled without
+          // usage it counts as a request whose use and cost are unknown.
+          receipt.settle();
+          const most = UNANSWERED_RETRIES + (limit?.otherRouteMs ? 1 : 0);
+          if (unanswered < most) {
+            unanswered++;
+            retry = {
+              kind: "connection",
+              delayMs: 0,
+              attempt: unanswered,
+              maxAttempts: most,
+            };
+            accounting.onReconnect?.({
+              type: "reconnect",
+              phase: "start",
+              attempt: retry.attempt,
+              maxAttempts: retry.maxAttempts,
+              delayMs: retry.delayMs,
+              reason: "no_answer",
+            });
+            partial = undefined;
+            continue;
+          }
+          error = new AgentError("provider_overloaded");
+          result = failed(model, error);
         }
         observed ||= hasOutput(result);
         // On a 200 stream, a number from the error body is not the HTTP response status.
@@ -207,14 +327,59 @@ export function retryStream(input: {
           result,
           attemptError && { error: attemptError, outputObserved: observed },
         );
+        if (begun && result.stopReason === "error" && !signal?.aborted && !accounting.blocked) {
+          // Asking again as if nothing had happened would have its steps done twice.
+          const ran = await input.callBroken?.(begun.id);
+          signal?.throwIfAborted();
+          const reply = ran && ranReply({ ...begun.reply, usage: result.usage }, begun.index, ran);
+          if (reply) {
+            const call = reply.content[begun.index] as ToolCall;
+            output.push({
+              type: "toolcall_end",
+              contentIndex: begun.index,
+              toolCall: call,
+              partial: reply,
+            });
+            const again = attemptError && !!transientRequestError(attemptError);
+            const attempt = {
+              attempt: Math.min(accounting.retryAttempts + 1, CONNECTION_RETRY_DELAYS.length),
+              maxAttempts: CONNECTION_RETRY_DELAYS.length,
+            };
+            const delayMs = again ? (CONNECTION_RETRY_DELAYS[attempt.attempt - 1] as number) : 0;
+            if (again) accounting.retryAttempts = attempt.attempt;
+            accounting.onReconnect?.({
+              type: "reconnect",
+              phase: "start",
+              ...attempt,
+              delayMs,
+              reason: "steps_ran",
+              ...(attemptError?.httpStatus === undefined
+                ? {}
+                : { status: attemptError.httpStatus }),
+            });
+            retry = { kind: "connection", delayMs, ...attempt };
+            await wait(delayMs, undefined, { signal });
+            accounting.onReconnect?.({
+              type: "reconnect",
+              phase: "end",
+              ...attempt,
+              outcome: "done",
+            });
+            output.push({ type: "done", reason: "toolUse", message: forSession(reply) });
+            return;
+          }
+        }
+        // The one request over the other route is the last: the person has waited long enough.
+        const lastChance = unanswered > UNANSWERED_RETRIES && !observed;
         const rateLimited =
           attemptError?.code === "rate_limited" && attemptError.httpStatus === 429;
         const recoveryRetry =
-          result.stopReason === "error" && !signal?.aborted && !accounting.blocked
+          result.stopReason === "error" && !lastChance && !signal?.aborted && !accounting.blocked
             ? recovery.next(result, rateLimited && unbilled, accounting.retryAttempts)
             : undefined;
         const transientRetry =
           !rateLimited &&
+          !lastChance &&
           unbilled &&
           !accounting.blocked &&
           accounting.retryAttempts < CONNECTION_RETRY_DELAYS.length;
@@ -228,13 +393,13 @@ export function retryStream(input: {
           !!transientRequestError(attemptError ?? result.errorMessage) &&
           midStreamRetries < MID_STREAM_RETRIES &&
           accounting.retryAttempts < CONNECTION_RETRY_DELAYS.length;
-        const limit =
+        const outputLimit =
           !limitRetried && result.stopReason === "error"
             ? providerModelLimit(error ?? result.errorMessage, model.maxTokens)
             : undefined;
-        if (limit && !signal?.aborted && !accounting.blocked) {
+        if (outputLimit && !signal?.aborted && !accounting.blocked) {
           limitRetried = true;
-          input.onLimit?.(limit);
+          input.onLimit?.(outputLimit);
           partial = undefined;
           continue;
         }
@@ -325,7 +490,7 @@ export function retryStream(input: {
           accounting.responseError =
             signal?.aborted || result.stopReason === "aborted"
               ? new AgentError("aborted")
-              : classified(cause, responseStatus, input.describeFailure?.(cause));
+              : named(classified(cause, responseStatus, input.describeFailure?.(cause)));
           const final = failed(model, accounting.responseError, result);
           output.push({
             type: "error",

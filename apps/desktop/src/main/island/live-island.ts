@@ -1,5 +1,6 @@
-import { activeToolLabel, toolTarget } from "@pibot/client-core";
+import { activeToolLabel, SLOW_TEXT, toolTarget } from "@pibot/client-core";
 import type { GuardRenderState, GuardWindow } from "@pibot/computer-use/host";
+import { userStepLines } from "@pibot/computer-use-contract/i18n";
 import { createTranslator, type Language, pickLocalized } from "@pibot/i18n";
 import type { Logger } from "@pibot/observability";
 import {
@@ -10,6 +11,8 @@ import {
   MIN_COMPUTER_USE_ISLAND_OPACITY,
   type Settings,
   type UiNavigation,
+  type VoiceAction,
+  type VoicePresence,
 } from "@pibot/protocol";
 import { formatShortcut } from "@pibot/ui";
 import {
@@ -18,6 +21,7 @@ import {
   liveIslandSupport,
 } from "../../shared/live-island.ts";
 import { islandState, writeIslandPosition } from "./island-state.ts";
+import { islandVoice } from "./island-voice.ts";
 import { createIslandWindow } from "./island-window.ts";
 
 type Translate = ReturnType<typeof createTranslator>;
@@ -40,6 +44,10 @@ function compactApprovalTitle(title: string, botName: string) {
   return /^(?:\s|想|请求)/u.test(suffix) ? title.slice(0, start) + suffix.trimStart() : title;
 }
 
+function slowLabel(slow: NonNullable<LiveActivityItem["slow"]>, t: Translate) {
+  return t(SLOW_TEXT[slow]);
+}
+
 function statusText(item: LiveActivityItem, language: Language, t: Translate) {
   if (item.islandHandoff) return t("liveIsland.status.handoff");
   const title = item.localizedTitle ? pickLocalized(item.localizedTitle, language) : item.title;
@@ -49,6 +57,7 @@ function statusText(item: LiveActivityItem, language: Language, t: Translate) {
       : title
         ? t("liveIsland.status.waitingNamed", { title: compactApprovalTitle(title, item.botName) })
         : t("liveIsland.status.waiting");
+  if (item.slow) return slowLabel(item.slow, t);
   if (item.step) {
     const [tool = "unknown_tool"] = item.step.split(": ", 1);
     return activeToolLabel(tool, toolTarget(tool, item.step), t);
@@ -106,6 +115,22 @@ function cardForItem(
     const startedAt = Math.max(0, Date.parse(item.startedAt) || Date.now());
     const expiresAt = Math.max(Date.now(), Date.parse(handoff.expiresAt) || Date.now() + 600_000);
     const vars = { app: handoff.appName, name: item.botName };
+    if (handoff.message === "user_step") {
+      const lines = userStepLines(handoff.ask, vars, t);
+      return {
+        cardType: "handoff",
+        id: handoff.id,
+        title: lines.title,
+        body: lines.todo,
+        after: lines.after,
+        ...(handoff.ask?.avoid ? { avoid: handoff.ask.avoid } : {}),
+        expiresAt,
+        durationMs: Math.max(1_000, expiresAt - startedAt),
+        openLabel: t("liveIsland.openChat"),
+        declineLabel: t("liveIsland.decline"),
+        primaryLabel: t("liveIsland.continue"),
+      };
+    }
     const title = pane
       ? t("computerHandoff.titleBot", vars)
       : t(`computerHandoff.islandTitle.${handoff.message}` as Parameters<Translate>[0], vars);
@@ -169,6 +194,8 @@ export function createLiveIsland(options: {
   let settings: Settings | undefined;
   let language: Language = "zh";
   let foreground = false;
+  let voicePresence: VoicePresence | null = null;
+  let voiceAction: ((action: VoiceAction) => void) | undefined;
   let guardState: GuardRenderState | undefined;
   let guardTitle: string | undefined;
   let guardAction: ((raw: unknown) => void) | undefined;
@@ -197,6 +224,10 @@ export function createLiveIsland(options: {
     action: Exclude<IslandAction, { kind: "size" | "drag" | "guard" | "open" | "focus" }>,
   ) => {
     const t = createTranslator(language);
+    if (action.kind === "voice") {
+      voiceAction?.(action.action);
+      return;
+    }
     if (action.kind === "dismissTip") {
       computerTipDismissed = true;
       persisted?.markComputerTipShown();
@@ -335,7 +366,10 @@ export function createLiveIsland(options: {
     };
   };
 
-  const toIslandGuard = (guard: GuardRenderState): IslandPresentation["view"]["guard"] => ({
+  const toIslandGuard = (
+    guard: GuardRenderState,
+    t: Translate,
+  ): IslandPresentation["view"]["guard"] => ({
     labels: guard.labels,
     rows: guard.rows.map((row) => ({
       botId: row.botId,
@@ -343,7 +377,7 @@ export function createLiveIsland(options: {
       avatar: row.avatar,
       ...(row.color ? { color: row.color } : {}),
       mode: row.mode,
-      text: row.text,
+      text: slowText(row, t) ?? row.text,
       ...(row.resumeLabel ? { resumeLabel: row.resumeLabel } : {}),
       ...(row.pausedAt ? { pausedAt: row.pausedAt } : {}),
       hasTarget: !!row.target,
@@ -369,6 +403,12 @@ export function createLiveIsland(options: {
     })),
   });
 
+  // While the Bot acts, its control bar stands for its run: a quiet model shows there.
+  const slowText = (row: GuardRenderState["rows"][number], t: Translate) => {
+    if (row.mode !== "background" && row.mode !== "foreground") return undefined;
+    const slow = items.find((item) => item.botId === row.botId && item.slow)?.slow;
+    return slow ? slowLabel(slow, t) : undefined;
+  };
   const render = () => {
     if (disposed || support === "no_display") return;
     const kinds = new Set(settings?.liveIslandKinds ?? LIVE_ISLAND_KINDS);
@@ -385,15 +425,18 @@ export function createLiveIsland(options: {
       const t = createTranslator(language);
       const guardBots = new Set(activeGuard.rows.map((row) => row.botId));
       const islandEnabled = settings?.liveIsland !== false;
+      // The control bar already stands for its own Bot, except when that Bot waits on the
+      // person: its "needs you" card has to show under the bar, or it would only be in the chat.
       const otherItems =
         islandEnabled && support === "supported"
-          ? shown.filter((item) => !guardBots.has(item.botId))
+          ? shown.filter((item) => !guardBots.has(item.botId) || !!item.islandHandoff)
           : [];
       const configuredOpacity = settings?.liveIslandOpacity ?? DEFAULT_LIVE_ISLAND_OPACITY;
       const opacity = islandEnabled
         ? Math.max(MIN_COMPUTER_USE_ISLAND_OPACITY, configuredOpacity)
         : DEFAULT_LIVE_ISLAND_OPACITY;
       const hasConfirm = activeGuard.rows.some((row) => !!row.confirm);
+      const voice = islandVoice(voicePresence, foreground, t);
       const isDoneOnly = activeGuard.rows.every((row) => row.mode === "done");
       const tip = !hasConfirm && !isDoneOnly ? computerTip(t) : undefined;
       const presentation: IslandPresentation = {
@@ -403,8 +446,9 @@ export function createLiveIsland(options: {
           opacity,
           labels: labels(t),
           items: toIslandItems(otherItems, t),
-          guard: toIslandGuard(activeGuard),
+          guard: toIslandGuard(activeGuard, t),
           ...(tip ? { computerTip: tip } : {}),
+          ...(voice ? { voice } : {}),
         },
       };
       if (reported !== "computer_guard" && options.platform === "win32")
@@ -421,7 +465,9 @@ export function createLiveIsland(options: {
       return;
     }
 
-    if (support !== "supported") {
+    // An open microphone shows even with the island off, or unpinned where Wayland places windows.
+    const voice = islandVoice(voicePresence, foreground, createTranslator(language));
+    if (support !== "supported" && !voice) {
       window?.hide();
       return;
     }
@@ -445,19 +491,21 @@ export function createLiveIsland(options: {
         }),
       );
     reported = reason;
-    if (hidden) {
+    if (hidden && !voice) {
       window?.hide();
       return;
     }
     const t = createTranslator(language);
+    const quiet = !!hidden || support !== "supported";
     const presentation: IslandPresentation = {
       title: t("liveIsland.windowTitle"),
       view: {
         mode: settings?.liveIslandContent ?? "full",
         opacity: settings?.liveIslandOpacity ?? DEFAULT_LIVE_ISLAND_OPACITY,
         labels: labels(t),
-        items: toIslandItems(shown, t),
-        ...(feedback ? { feedback } : {}),
+        items: quiet ? [] : toIslandItems(shown, t),
+        ...(feedback && !quiet ? { feedback } : {}),
+        ...(voice ? { voice } : {}),
       },
     };
     ensureWindow().show(presentation, "normal");
@@ -478,6 +526,14 @@ export function createLiveIsland(options: {
       if (foreground === value) return;
       foreground = value;
       render();
+    },
+    /** Conversation mode in the window, or null when it is off. */
+    voice(presence: VoicePresence | null) {
+      voicePresence = presence;
+      render();
+    },
+    onVoiceAction(handler: (action: VoiceAction) => void) {
+      voiceAction = handler;
     },
     createGuardWindow(input: {
       outputDir: string;
@@ -505,6 +561,9 @@ export function createLiveIsland(options: {
     },
     withHiddenForScreenshot<T>(fn: () => Promise<T>): Promise<T> {
       return window ? window.withHiddenForScreenshot(fn) : fn();
+    },
+    withHiddenAt<T>(points: { x: number; y: number }[], fn: () => Promise<T>): Promise<T> {
+      return window ? window.withHiddenAt(points, fn) : fn();
     },
     resetPosition() {
       if (disposed) return;

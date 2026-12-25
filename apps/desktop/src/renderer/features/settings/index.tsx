@@ -33,6 +33,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { MicrophonePermission } from "../voice/MicrophonePermission.tsx";
 import { BrowserSettings } from "./browser.tsx";
 import dialogStyles from "./dialog.module.css";
 import { DataNetworkSettings, GeneralSettings } from "./general.tsx";
@@ -41,6 +42,7 @@ import { RemoteAccessSettings } from "./RemoteAccessSettings.tsx";
 import { ScheduleSettings } from "./ScheduleSettings.tsx";
 import { SettingsSearch, type SettingsSearchResult } from "./SettingsSearch.tsx";
 import { SearchSettings, SearchSettingsEntry } from "./search-settings.tsx";
+import { VoiceSettings } from "./VoiceSettings.tsx";
 
 const LEADS = {
   general: "settings.lead.general",
@@ -48,6 +50,7 @@ const LEADS = {
   computer: "settings.lead.computer",
   routines: "settings.lead.routines",
   dataNetwork: "settings.lead.dataNetwork",
+  voice: "settings.lead.voice",
   browser: "settings.lead.browser",
   remote: "settings.lead.remote",
   permissions: "permissions.note",
@@ -62,11 +65,12 @@ const LOOK: Record<SettingsSectionId, [IconName, Tone]> = {
   routines: ["clock", "amber"],
   remote: ["phone", "teal"],
   browser: ["globe", "blue"],
+  voice: ["mic", "teal"],
   dataNetwork: ["box", "neutral"],
 };
 
 const GROUPS: readonly (readonly [TranslationKey | undefined, readonly SettingsSectionId[]])[] = [
-  [undefined, ["general", "models"]],
+  [undefined, ["general", "models", "voice"]],
   ["settings.group.security", ["permissions", "judgment", "computer", "browser"]],
   ["settings.group.automation", ["routines", "remote"]],
   ["settings.group.device", ["dataNetwork"]],
@@ -409,10 +413,16 @@ export function SettingsScreen({
             </header>
             <div key={`${section}-${activation}`} className={dialogStyles.page}>
               {section === "general" && <GeneralSettings target={target} />}
+              {section === "voice" && <VoiceSettings />}
               {section === "dataNetwork" && (
                 <DataNetworkSettings showNetworkProxy={target === "network-proxy"} />
               )}
-              {section === "computer" && <ComputerUseSettings onIssuesChange={setComputerIssues} />}
+              {section === "computer" && (
+                <ComputerUseSettings
+                  onIssuesChange={setComputerIssues}
+                  otherPermissions={<MicrophonePermission />}
+                />
+              )}
               {section === "judgment" && <JudgmentSettingsPage />}
               {section === "routines" && <ScheduleSettings onIssuesChange={setRoutineIssues} />}
               {section === "remote" && (

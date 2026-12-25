@@ -369,6 +369,28 @@ export class TaskService extends TaskAuthorityService {
       return true;
     });
   }
+  lendSlot(runId: string): boolean {
+    const task = this.tasks.forRun(runId);
+    if (task?.status !== "running") return false;
+    this.budgets.repo.change(task.rootRunId, (value) => {
+      value.activeChildren = Math.max(0, value.activeChildren - 1);
+    });
+    this.queue?.resume();
+    return true;
+  }
+  retakeSlot(runId: string, force = false): boolean {
+    const task = this.tasks.forRun(runId);
+    if (!task) return true;
+    if (this.budgets.repo.claimChild(task.rootRunId)) return true;
+    const now = this.budgets.repo.get(task.rootRunId);
+    if (!now) return true;
+    // A used-up budget also refuses; the run then stops by its own check, not by waiting here.
+    if (!force && now.activeChildren >= now.limits.childConcurrency) return false;
+    this.budgets.repo.change(task.rootRunId, (value) => {
+      value.activeChildren++;
+    });
+    return true;
+  }
   prompt(runId: string, text: string) {
     return this.promptParts(runId, text).text;
   }

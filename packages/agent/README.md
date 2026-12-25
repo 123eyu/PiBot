@@ -1,6 +1,6 @@
 # pi SDK 摸底
 
-> 当前版本（2026-12-11）：pi-ai / pi-coding-agent 及传递的 pi-agent-core 精确锁定 **1.10.0**，`probe` 核对该版本。1.9.1 起 pi 在自有 systemPrompt 之后、`<cwd>` 之前固定追加一段 `<model>`（指向下一次请求的模型，切换模型时以追加的系统消息补丁更新，不改已缓存的前缀）。下方 1.1.0 的早期记录供溯源。
+> 当前版本（2026-12-22）：pi-ai / pi-coding-agent 及传递的 pi-agent-core 精确锁定 **1.11.0**，`probe` 核对该版本。1.11.0 起 Claude Opus 5.6 / Sonnet 5.6 由 pi 的 `anthropic` 目录提供（价格、effort 档位、严格 schema 被拒后的重试都在 pi 里），Pi Bot 不另行维护。1.9.1 起 pi 在自有 systemPrompt 之后、`<cwd>` 之前固定追加一段 `<model>`（指向下一次请求的模型，切换模型时以追加的系统消息补丁更新，不改已缓存的前缀）。下方 1.1.0 的早期记录供溯源。
 
 2026-10-09，Node **26.11.1**、pnpm **10.28.2**。安装时 npm `latest` 为
 [`@earendil-works/pi-coding-agent@1.1.0`](https://registry.npmjs.org/@earendil-works/pi-coding-agent/latest)，
@@ -505,4 +505,4 @@ pi.on("before_agent_start", (event, ctx) => {
 
 ## 本地补丁
 
-`patches/@earendil-works__pi-ai@1.10.0.patch` 保留 Pi Bot OAuth 回调页（`dist/utils/oauth-page.js`）的双语、深浅色和清理授权 URL 行为，以及旧 Codex 回调的 GET/state 校验。升级时核对工作区解析到带 `patch_hash` 的对应包，步骤见 [pi 补丁升级手册](../../tools/dev/pi-patch-upgrade.md)。
+`patches/@earendil-works__pi-ai@1.11.0.patch` 保留 Pi Bot OAuth 回调页（`dist/utils/oauth-page.js`）的双语、深浅色和清理授权 URL 行为，以及旧 Codex 回调的 GET/state 校验。1.11.0 新导出的 `OAUTH_PAGE_STYLE` 与 `oauthPageHtml` 保留：前者就是 Pi Bot 页面里 `<style>` 的原文（按其哈希放行的 CSP 仍然成立），后者用 Pi Bot 的失败版式渲染。升级时核对工作区解析到带 `patch_hash` 的对应包，步骤见 [pi 补丁升级手册](../../tools/dev/pi-patch-upgrade.md)。

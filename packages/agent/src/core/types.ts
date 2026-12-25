@@ -41,6 +41,8 @@ export interface InitialHistoryMessage {
 export interface OpenSessionOptions {
   /** Loaded only when opening a topic without an existing transcript. */
   initialHistory?(): Promise<InitialHistoryMessage[]>;
+  /** Turns of this chat since the last model reply that ran without the model, oldest first. */
+  turnsWithoutModel?(): InitialHistoryMessage[];
   /** Supplied after the host has loaded its registered secrets. */
   redactProviderDetail?(text: string): string;
   retryBoundary?: {
@@ -125,9 +127,16 @@ export interface AgentRequestObserver {
     outputObserved?: boolean;
     usage?: { tokens?: number; costUsd?: number };
   }): void;
+  /**
+   * Whether a request without an answer may be cancelled and sent again. Its cost stays unknown,
+   * which ends a run that has a cost limit; such a run waits instead.
+   */
+  mayLeaveUnanswered?(): boolean;
   /** One content-free prompt-cache line per settled conversation request. */
   cacheDiagnostic?(line: CacheDiagnostic): void;
   metrics?(request: ModelRequestMetrics): void;
+  /** A response used the normal route because the providers "Faster" uses could not answer. */
+  normalRoute?(): void;
 }
 
 /**
@@ -163,6 +172,11 @@ export interface CacheDiagnostic {
   input?: number;
   cacheRead?: number;
   cacheWrite?: number;
+  /** Who answered, as the response names it: a router serves one model from several. */
+  upstream?: string;
+  /** From sending the request to its first event, and to its end. */
+  firstEventMs?: number;
+  totalMs?: number;
 }
 
 export interface ToolPermissionSnapshot {
@@ -269,6 +283,8 @@ export interface PromptContext {
    */
   memory: string;
   memoryRecall?: string;
+  /** The app windows a desktop task starts from, read by Pi Bot: untrusted screen content. */
+  currentView?: string;
   availableSecrets?: string;
   /** Brain-confirmed primary folder and tool cwd; does not change the SDK's isolated home. */
   workplace?: string;
@@ -455,7 +471,10 @@ export interface LocalToolCall {
 export interface LocalToolResult {
   /** Program-owned provenance, independent of command success; never permission authority. */
   untrustedContent?: boolean;
-  /** End this tool turn so a registered background completion can resume the task. */
+  /**
+   * End this tool turn without another model request: a registered background completion resumes
+   * the task, or the program already showed the verified reply.
+   */
   terminate?: boolean;
   text: string;
   images?: ImageContent[];
@@ -477,6 +496,8 @@ export interface LocalToolResult {
     /** Fixed execution check, distinct from the outcome of the dispatched operation. */
     executionCheck?: ExecutionCheckCode;
     userRejected?: boolean;
+    /** The tool stopped before anything it does went out, although its call had begun. */
+    nothingSent?: true;
     resultCount?: number | null;
     open_topic?: import("@pibot/protocol-base").OpenTopicAction;
     fallback?: "browser";
@@ -496,6 +517,12 @@ export interface LocalToolDefinition {
     connectorId: string;
   };
   loadGroup?: { id: string; description: string };
+  /**
+   * Brain-issued: groups a successful call of this tool makes available for the next request,
+   * as tool_discover would (browser_open loads the page actions). Loading grants no permission;
+   * every call is still authorized by policy.
+   */
+  loadsGroups?: readonly string[];
   /**
    * Top-level object arguments some models send as JSON text although the schema declares an
    * object. Such a string is parsed once before
@@ -541,6 +568,13 @@ export interface LocalToolPorts {
     output: (text: string) => void,
   ): Promise<LocalToolResult>;
   activity(event: LocalToolActivity): void;
+  /**
+   * The reply broke off while it was writing this call. Its steps may already run
+   * (`toolArguments`): they end after the one under way. Returns the call's arguments with the
+   * steps that were read when any ran or may have, and `execute` then answers that call with what
+   * they did, running nothing.
+   */
+  callBroken?(id: string): Promise<Record<string, unknown> | undefined>;
   assistantReply?(text: string): void;
   errorText(id: string): string;
   redact(text: string): string;
@@ -604,13 +638,32 @@ export interface BotSession {
 }
 
 export type SessionEvent =
+  /**
+   * The arguments of a ui_action call as the model writes them, for the brain alone (a plan's
+   * steps can start before the call is complete). Never shown, stored or logged: they hold what
+   * the Bot is about to type. `turn` marks the start of the next model reply, `end` a call that is
+   * over: one whose arguments were refused never reaches the tool, and this is all that says so.
+   */
+  | {
+      type: "toolArguments";
+      id: string;
+      /** False when the text so far cannot be followed from its beginning. */
+      start?: boolean;
+      delta?: string;
+      turn?: true;
+      end?: true;
+    }
   | {
       type: "reconnect";
       phase: "start";
       attempt: number;
       maxAttempts: number;
       delayMs: number;
-      /** Error class of the failed attempt (agent error code or recovery kind). */
+      /**
+       * Error class of the failed attempt (agent error code or recovery kind); "no_answer": it
+       * was cancelled because nothing of an answer had come; "steps_ran": steps of its call had
+       * run, so the reply ends with them.
+       */
       reason?: string;
       status?: number;
     }
@@ -744,7 +797,8 @@ export interface AgentRuntime {
     testedModels?: string[];
   }>;
   fetchCustomModels(cfg: FetchCustomModelsOptions): Promise<{ id: string }[]>;
-  resolveCustomModels(models: CustomModel[]): Promise<ResolvedCustomModel[]>;
+  /** `providerId` lets a local preset (oMLX, vLLM, Ollama) infer thinking models from their ids. */
+  resolveCustomModels(models: CustomModel[], providerId?: string): Promise<ResolvedCustomModel[]>;
   openSession(opts: OpenSessionOptions): Promise<BotSession>;
   /**
    * The model description a paired phone needs to stream this model itself (pi-ai's own
@@ -857,6 +911,10 @@ export interface AgentRuntimeDeps {
   addedModels?(): Readonly<Record<string, readonly string[]>>;
   auxiliaryModel?(): { provider: string; id: string } | null | undefined;
   auxiliaryModelFallback?(purpose: AuxiliaryPurpose, code: AgentErrorCode): void;
+  /** Whether "Faster" is on; read for every request to the fast-route model. */
+  fastRoute?(): boolean;
+  /** A request is about to go to the fast providers. */
+  fastRouteUsed?(): void;
   /** A failed background compile-cache warm-up, as a fixed reason code. */
   sdkWarmupFailed?(code: string): void;
   /** The SDK's first main-thread load: a mark before it, timings after (no paths or content). */

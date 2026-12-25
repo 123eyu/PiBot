@@ -319,6 +319,7 @@ export class RoutineService {
                 : "A routine finished.",
             botId: run.botId,
             routineRunId: run.id,
+            ...(attention ? { attention: true as const } : {}),
             ...(run.conversationId ? { conversationId: run.conversationId } : {}),
           },
           this.signal(),

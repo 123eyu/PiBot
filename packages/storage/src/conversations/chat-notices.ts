@@ -11,10 +11,15 @@ import {
 import { readPage } from "../database/paging.ts";
 
 const columns =
-  "id,conversation_id AS conversationId,bot_id AS botId,kind,detail,created_at AS createdAt";
+  "id,conversation_id AS conversationId,bot_id AS botId,kind,detail,extra,created_at AS createdAt";
+
+/** The part of a card the previous release cannot read, kept beside `detail` (migration 0323). */
+export function handoffExtra(extra: unknown): Record<string, unknown> {
+  return typeof extra === "string" ? (JSON.parse(extra) as Record<string, unknown>) : {};
+}
 
 function parse(row: Record<string, unknown>): ChatNotice {
-  const { detail, ...fields } = row;
+  const { detail, extra, ...fields } = row;
   // Brain-only facts (a proposal's folder) stay in storage; the record itself is what is shown.
   const {
     folderKey: _key,
@@ -23,7 +28,7 @@ function parse(row: Record<string, unknown>): ChatNotice {
     sandboxRule: _sandboxRule,
     ...shown
   } = JSON.parse(String(detail)) as Record<string, unknown>;
-  return ChatNoticeSchema.parse({ ...fields, ...shown });
+  return ChatNoticeSchema.parse({ ...fields, ...shown, ...handoffExtra(extra) });
 }
 type AutoCheckNotice = Extract<ChatNotice, { kind: "auto_check" }>;
 type ProposalNotice = Extract<ChatNotice, { kind: "auto_check_proposal" }>;
@@ -38,6 +43,20 @@ function detailOf(notice: ChatNotice) {
   const detail: Record<string, unknown> = { ...notice };
   for (const key of own) delete detail[key];
   return detail;
+}
+
+/**
+ * Someone may go back to 0.3.0, whose strict schema fails a whole chat's records on one unknown
+ * value: `detail` keeps a card it knows, `extra` what this release shows instead.
+ */
+function storedHandoff(notice: HandoffNotice) {
+  const { message, ask, ...detail } = detailOf(notice);
+  return message === "user_step"
+    ? {
+        detail: { ...detail, message: "window_other" },
+        extra: { message, ...(ask === undefined ? {} : { ask }) },
+      }
+    : { detail: { ...detail, message }, extra: undefined };
 }
 
 /** Chat system records (centered lines); never part of `messages` or any model context. */
@@ -403,7 +422,8 @@ export class ChatNoticesRepo {
       status: "pending",
       createdAt: new Date().toISOString(),
     }) as HandoffNotice;
-    this.insert(notice, detailOf(notice));
+    const { detail, extra } = storedHandoff(notice);
+    this.insert(notice, detail, extra);
     return notice;
   }
 
@@ -421,7 +441,7 @@ export class ChatNoticesRepo {
     }) as HandoffNotice;
     this.db
       .prepare("UPDATE chat_notices SET detail = ? WHERE id = ?")
-      .run(JSON.stringify(detailOf(next)), next.id);
+      .run(JSON.stringify(storedHandoff(next).detail), next.id);
     return next;
   }
 
@@ -454,10 +474,14 @@ export class ChatNoticesRepo {
     return row ? parse(row) : undefined;
   }
 
-  private insert(notice: ChatNotice, detail: Record<string, unknown>) {
+  private insert(
+    notice: ChatNotice,
+    detail: Record<string, unknown>,
+    extra?: Record<string, unknown>,
+  ) {
     this.db
       .prepare(
-        "INSERT INTO chat_notices(id,conversation_id,bot_id,kind,detail,created_at) VALUES (?,?,?,?,?,?)",
+        "INSERT INTO chat_notices(id,conversation_id,bot_id,kind,detail,extra,created_at) VALUES (?,?,?,?,?,?,?)",
       )
       .run(
         notice.id,
@@ -465,6 +489,7 @@ export class ChatNoticesRepo {
         notice.botId,
         notice.kind,
         JSON.stringify(detail),
+        extra ? JSON.stringify(extra) : null,
         notice.createdAt,
       );
   }

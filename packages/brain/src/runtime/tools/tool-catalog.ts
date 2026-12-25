@@ -13,6 +13,8 @@ export const KERNEL_GROUP_IDS = [
   "apps",
   "office",
   "network",
+  "levels",
+  "web",
 ] as const;
 type KernelGroup = (typeof KERNEL_GROUP_IDS)[number];
 const kernelGroups: Record<KernelGroup, { description: string; tools: readonly string[] }> = {
@@ -34,6 +36,8 @@ const kernelGroups: Record<KernelGroup, { description: string; tools: readonly s
       "office_render",
       "office_capabilities",
       "office_convert",
+      "office_template_fields",
+      "office_template_fill",
     ],
   },
   // Fixed text (prompt cache): tool_discover lists this, and "desktop apps" alone read as fine
@@ -52,6 +56,10 @@ const kernelGroups: Record<KernelGroup, { description: string; tools: readonly s
     description:
       "本机网络：网卡、路由、ARP、DNS、Wi-Fi 状态（只读，无需确认），ping 本地网络设备（每个地址每次任务确认一次） / This computer's network: interfaces, routes, ARP, DNS and Wi-Fi state (read-only, no card); ping a local-network device (asked once per host and task)",
     tools: ["local_network"],
+  },
+  levels: {
+    description: "这台电脑的音量和静音 / This computer's volume and mute",
+    tools: ["device_levels"],
   },
   memory: {
     description:
@@ -97,6 +105,24 @@ const kernelGroups: Record<KernelGroup, { description: string; tools: readonly s
       "browser_upload",
       "browser_download_list",
       "browser_login",
+    ],
+  },
+  // Page actions after browser_open. Their schemas were ~12 KB of every request, desktop and file
+  // turns included, and some OpenAI-compatible relays slow down with the size of the tool list
+  // (2.4 s without tools, 15-25 s with Pi Bot's 80 KB). browser_open and browser_snapshot load
+  // this group themselves (`loadsGroups`), so a web task costs no discovery turn.
+  web: {
+    description:
+      "网页操作：点击、输入、滚动、等待、后退、标签页、关闭和批量步骤；browser_open 或 browser_snapshot 成功后自动可用 / Page actions: click, type, scroll, wait, back, tabs, close and scripted steps; loaded automatically once browser_open or browser_snapshot succeeds",
+    tools: [
+      "browser_run",
+      "browser_click",
+      "browser_type",
+      "browser_wait",
+      "browser_scroll",
+      "browser_back",
+      "browser_tabs",
+      "browser_close",
     ],
   },
   apps: {

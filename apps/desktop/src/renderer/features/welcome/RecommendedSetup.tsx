@@ -29,8 +29,13 @@ export interface RecommendedRoute {
   mark: { icon: IconName; brand?: never } | { brand: BrandGlyph; icon?: never };
   tone: Tone;
 }
-/** OpenRouter's starting model on a paid (or not yet known) account, whichever route reached it. */
-export const OPENROUTER_START_MODEL = "~deepseek/deepseek-v4-flash-latest";
+/**
+ * OpenRouter's starting model on a paid (or not yet known) account, whichever route reached it.
+ * The alias follows DeepSeek's newest Flash model, which takes images (V4.1); the V4 alias used
+ * before is text only, so new users got no screenshots and the catalog rightly showed no image
+ * input for it.
+ */
+export const OPENROUTER_START_MODEL = "~deepseek/deepseek-flash-latest";
 export const RECOMMENDED_ROUTE: RecommendedRoute = {
   provider: "openrouter",
   model: OPENROUTER_START_MODEL,

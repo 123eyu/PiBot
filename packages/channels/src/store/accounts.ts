@@ -62,6 +62,24 @@ export class ChannelAccountsRepo {
       return created;
     });
   }
+  /**
+   * Whoever scanned is the owner, stored together with the account. The cursor starts over: it
+   * belonged to the sign-in before.
+   */
+  signIn(platform: ChannelPlatform, platformAccountId: string, ownerId: string) {
+    return transaction(this.db, () => {
+      const account = this.upsert(platform, null, platformAccountId);
+      this.setCursor(account.id, null);
+      this.db
+        .prepare(
+          `INSERT INTO channel_people(id,account_id,platform_user_id,display_name,role,allowed,created_at)
+           SELECT ?,?,?,?,'owner',NULL,? WHERE NOT EXISTS
+           (SELECT 1 FROM channel_people WHERE account_id = ? AND role = 'owner')`,
+        )
+        .run(randomUUID(), account.id, ownerId, ownerId, new Date().toISOString(), account.id);
+      return { ...account, cursor: null };
+    });
+  }
   setEnabled(id: string, enabled: boolean) {
     this.db
       .prepare("UPDATE channel_accounts SET enabled = ? WHERE id = ?")

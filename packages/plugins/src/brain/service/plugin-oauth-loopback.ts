@@ -11,6 +11,13 @@ const schema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("cancel") }),
 ]);
 
+/**
+ * Some services (X) compare the whole registered callback address, port included, so sign-in listens
+ * here whenever the port is free. A plugin that needs it refuses any other address it is given; the
+ * others accept every port, as before.
+ */
+export const OAUTH_CALLBACK_PORT = 47651;
+
 /** Own the listener in the host instead of granting a plugin arbitrary local binding. */
 export function createPluginOAuthLoopback(signal: AbortSignal) {
   let starting = false;
@@ -111,10 +118,16 @@ export function createPluginOAuthLoopback(signal: AbortSignal) {
         active = undefined;
       }, 5 * 60_000);
       try {
-        await new Promise<void>((resolve, reject) => {
-          server.once("error", reject);
-          server.listen(0, "127.0.0.1", resolve);
-        });
+        const listen = (port: number) =>
+          new Promise<void>((resolve, reject) => {
+            server.once("error", reject);
+            server.listen(port, "127.0.0.1", () => {
+              server.off("error", reject);
+              resolve();
+            });
+          });
+        // Taken by another program: any free port still serves the services that allow one.
+        await listen(OAUTH_CALLBACK_PORT).catch(() => listen(0));
         signal.throwIfAborted();
         const address = server.address();
         if (!address || typeof address === "string") throw new Error("oauth_callback_unavailable");

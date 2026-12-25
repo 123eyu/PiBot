@@ -45,6 +45,15 @@ const notify = {
   quiet: { from: 1320, to: 420 },
   approvals: true,
 };
+const signIn = {
+  id,
+  step: "waiting" as const,
+  reason: null,
+  qr: "https://example.com/code",
+  renewed: false,
+  pinWrong: false,
+  account: null,
+};
 const bot = { kind: "bot" as const, botId: id };
 
 export const channelMethodCases = {
@@ -62,6 +71,30 @@ export const channelMethodCases = {
       disclosureAccepted: false,
     },
     badResult: { ...account, platform: "icq" },
+  },
+  "channels.weixin.signIn": {
+    params: { disclosureAccepted: true },
+    result: signIn,
+    badParams: { disclosureAccepted: false },
+    badResult: { ...signIn, token: "secret" },
+  },
+  "channels.weixin.signIn.state": {
+    params: { id },
+    result: { ...signIn, step: "connected", account: { ...account, platform: "weixin" } },
+    badParams: {},
+    badResult: { ...signIn, step: "delivered" },
+  },
+  "channels.weixin.signIn.pin": {
+    params: { id, pin: "1234" },
+    result: { ...signIn, step: "checking" },
+    badParams: { id, pin: "12 34" },
+    badResult: { ...signIn, pinWrong: "no" },
+  },
+  "channels.weixin.signIn.cancel": {
+    params: { id },
+    result: null,
+    badParams: {},
+    badResult: { ok: true },
   },
   "channels.setEnabled": {
     params: { id, enabled: false },

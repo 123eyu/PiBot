@@ -92,6 +92,13 @@ export async function connectorNetworkDecision(
     attempt.port,
   );
   const key = `${connectorId}/${host}`;
+  // A "no" holds. A question nobody answered holds only for the attempt it belonged to: the next
+  // thing the person starts asks again. Without anyone to ask it holds as well.
+  const refused = () => {
+    const answer = ops.deniedNetworkSites.get(key);
+    if (!answer || answer === "denied") return answer;
+    return !approval || answer.unanswered === approval.attempt ? "timeout" : undefined;
+  };
   const get = () => {
     const current = ops.deps.connectors.get(connectorId);
     if (!current?.enabled || ops.targets.get(connectorId)?.generation !== generation)
@@ -106,7 +113,7 @@ export async function connectorNetworkDecision(
       host,
       refusal: attempt.refusal,
       allowed: sites?.domains.includes(host) === true,
-      denied: ops.deniedNetworkSites.has(key),
+      denied: refused() !== undefined,
       attended: approval?.available() === true,
       full: !!sites && sites.domains.length >= 64,
       rateLimited,
@@ -153,9 +160,7 @@ export async function connectorNetworkDecision(
   );
   if (result.decision === "allow") return true;
   if (result.decision === "deny" || !call || !approval)
-    return reject(
-      result.reason === "denied" ? (ops.deniedNetworkSites.get(key) ?? "denied") : result.reason,
-    );
+    return reject(result.reason === "denied" ? (refused() ?? "denied") : result.reason);
   if (signal.aborted) return reject("timeout");
   const row = get();
   const name = row && ops.deps.plugins.manifest(row.pluginInstallationId)?.name;
@@ -198,8 +203,12 @@ export async function connectorNetworkDecision(
   }
   if (signal.aborted && answer !== "denied" && answer !== "unattended") answer = "timeout";
   if ((answer === "denied" || answer === "timeout") && get())
-    ops.deniedNetworkSites.set(key, answer);
+    ops.deniedNetworkSites.set(
+      key,
+      answer === "denied" ? answer : { unanswered: approval.attempt },
+    );
   if (answer !== "allowed") return reject(answer);
+  ops.deniedNetworkSites.delete(key);
   ops.emitConnectorChanged(connectorId);
   audit("allow", "allowed");
   return true;

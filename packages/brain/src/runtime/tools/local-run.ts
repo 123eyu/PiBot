@@ -7,9 +7,14 @@ import { ImageContentSchema } from "@pibot/protocol-base";
 import { checkedImage, imageMime } from "../../conversations/attachments/attachment-files.ts";
 import { imageDimensions } from "../../conversations/attachments/image-dimensions.ts";
 import { ToolTimer } from "../../core/tool-timing.ts";
+import { PLAN_LINES, planStepOf } from "../computer/computer-tools.ts";
+import { planArgumentStream } from "../computer/plan-stream.ts";
+import type { ComputerUsePort } from "../computer/port.ts";
 import { observeProjectNotes } from "../notes/project-notes-observe.ts";
 import { observeDelivery } from "../review/delivery-observer.ts";
+import { noteOpenedBrowser } from "./browser/chosen-browser.ts";
 import { commandHandleEnvironment, validateCommandHandles } from "./browser/secret-handles.ts";
+import { inUserBrowser, spokenBrowser } from "./browser/spoken-browser.ts";
 import { noteDependency } from "./dependency-notices.ts";
 import { groupPlanFailure } from "./group-plan-failure.ts";
 import { approvalFolderChange } from "./local-run/approval-folder.ts";
@@ -98,6 +103,7 @@ import {
   mainAcpCreationTopic,
   mainDirectTopic,
 } from "../../core/main-direct.ts";
+import { commandAttachmentFiles } from "../../core/messenger-group.ts";
 import { runPermissionScope, runPermissions } from "../../core/run-permissions.ts";
 import { toolPermissionCategory } from "../../core/tool-category.ts";
 import { auditYolo, runYolo } from "../../core/yolo.ts";
@@ -112,6 +118,7 @@ import { CheckReceipts, type CheckScope, type PendingCheck } from "../checks/che
 import { isComputerTool } from "../computer/computer-grants-policy.ts";
 import { visualComputerTools } from "../computer/computer-tools.ts";
 import { runPostWriteHook } from "../hooks/bot-hooks.ts";
+import { levelsOffered } from "../levels/device-levels.ts";
 import { memoryProjectPath } from "../memory/project.ts";
 import { canAskUser } from "../questions/user-question-tools.ts";
 import { createBrowserToolPort } from "./browser/browser-adapter.ts";
@@ -132,6 +139,7 @@ import {
 import { connectorToolIndex } from "./connectors/connector-index.ts";
 import { ConnectorSchemaError } from "./connectors/connector-schema.ts";
 import { ConnectorToolError, connectorError } from "./connectors/connector-tools.ts";
+import { desktopRequest } from "./desktop-request.ts";
 import { auditInput } from "./input-audit.ts";
 import { ToolJournalError } from "./journal/journal.ts";
 import {
@@ -265,11 +273,26 @@ export class LocalRun implements ToolRuntime {
       : [];
     const aliases = connectionAliases(local, commandTools);
     const directCapabilities = new Set(commandTools.flatMap((tool) => tool.capabilityTool ?? []));
+    // Answered once per call: its gate and its execution must see the same input.
+    const browserCalls = new Map<string, "spoken" | "typed" | "service">();
     // Keep the model-only name outside the gate. Policy, drafts, receipts and dispatch all
     // see the same connector_call shape as a call made after ordinary discovery.
     const translate = (call: LocalToolCall) => {
       const alias = aliases.get(call.tool);
-      return alias ? translateConnectionCall(call, alias.tool) : call;
+      if (alias) return translateConnectionCall(call, alias.tool);
+      if (call.tool !== "browser_open" && call.tool !== "browser_run") return call;
+      let kind = browserCalls.get(call.id);
+      if (kind === undefined) {
+        const offered = this.ports.definitions.find((tool) => tool.name === call.tool);
+        // A connected service that stands in for the browser gets the model's own arguments.
+        kind = offered?.capabilityImplementation
+          ? "service"
+          : spokenBrowser(local, context)
+            ? "spoken"
+            : "typed";
+        browserCalls.set(call.id, kind);
+      }
+      return kind === "service" ? call : inUserBrowser(call, kind === "typed");
     };
     local.changes.turn.begin(context);
     this.lockOwner = { runId: context.runId, botId: context.botId, lease: randomUUID() };
@@ -376,9 +399,15 @@ export class LocalRun implements ToolRuntime {
           workplaceVersion: digest(context.runWorkplace ?? context.topicWorkplace ?? null),
         };
       },
+      callBroken: (id) => this.callBroken(id),
       authorize: async (requested, signal) => {
         const call = translate(requested);
-        this.state(call);
+        const state = this.state(call);
+        // Nothing of it runs any more: `execute` only tells what its steps did.
+        if (this.brokenPlans.has(call.id)) {
+          state.replyBroken = true;
+          return { allow: true };
+        }
         try {
           if (
             call.tool === "web_fetch" &&
@@ -452,9 +481,22 @@ export class LocalRun implements ToolRuntime {
           return { allow: false, reason: result.text };
         }
       },
-      blocked: (call, reason, failed) => this.blocked(translate(call), reason, failed),
+      blocked: (call, reason, failed) => {
+        this.endPlanStreams(call.id);
+        this.blocked(translate(call), reason, failed);
+      },
       execute: async (requested, signal, output) => {
         const call = translate(requested);
+        const broken = this.brokenPlans.get(call.id);
+        if (broken) {
+          this.brokenPlans.delete(call.id);
+          broken.told();
+          const result = { text: broken.text, isError: true };
+          this.state(call).result = result;
+          return result;
+        }
+        // From here the computer capability answers for it (`execute` returns the plan's report).
+        this.planStreams.delete(call.id);
         try {
           const result = await this.execute(call, signal, output);
           groupHistory.remember(call, result, this.ports.definitions);
@@ -608,6 +650,7 @@ export class LocalRun implements ToolRuntime {
       if (ownTarget && !targetSupportsTool(ownTarget, tool.name)) return false;
       // A server/CLI brain has no screen to show a folder on.
       if (tool.name === "reveal_in_folder" && !host.revealPath) return false;
+      if (tool.name === "device_levels" && !levelsOffered(this.local, this.context)) return false;
       // Headless hosts without a Trash port cannot move files to the system Trash.
       if (tool.name === "trash_file" && !host.trashPath) return false;
       const category = toolPermissionCategory(tool.name, this.local.deps.capabilityTools);
@@ -657,8 +700,137 @@ export class LocalRun implements ToolRuntime {
       ? `用户指定使用 ${name}。直接使用本轮提供的工具。`
       : `The user selected ${name}. Use the tools already provided for this turn.`;
   }
+  /** Plans being written by the model right now, by tool call id (`plan-stream.ts`). */
+  private readonly planStreams = new Map<
+    string,
+    {
+      push(delta: string): void;
+      sink?: ReturnType<NonNullable<ComputerUsePort["planStream"]>>;
+      held: boolean;
+      /** The steps handed over, and the app and window they belong to. */
+      head?: { app: string; window?: string };
+      steps: Record<string, unknown>[];
+    }
+  >();
+  /** Calls whose reply broke off while they were written; whatever still arrives is not read. */
+  private readonly brokenCalls = new Set<string>();
+  /** What the steps of such a call did, until the call is answered with it. */
+  private readonly brokenPlans = new Map<string, { text: string; told(): void }>();
+  /** See LocalToolPorts.callBroken. */
+  private async callBroken(id: string): Promise<Record<string, unknown> | undefined> {
+    this.brokenCalls.add(id);
+    const entry = this.planStreams.get(id);
+    this.planStreams.delete(id);
+    const done = await entry?.sink?.broken();
+    if (!done || !entry?.head) return undefined;
+    this.brokenPlans.set(id, done);
+    return { ...entry.head, action: "batch", actions: entry.steps };
+  }
+  /**
+   * The model's ui_action arguments as they arrive. A plan's complete steps are handed to the
+   * computer capability, which runs each through the ordinary per-step gate; nothing here decides
+   * that a step may run. The finished call still passes this run's whole gate before its last
+   * acting step and before anything outward.
+   */
+  toolArguments(event: { id: string; start?: boolean; delta?: string; turn?: true; end?: true }) {
+    if (event.turn) {
+      // Everything of the reply before has been read by now.
+      this.brokenCalls.clear();
+      return this.endPlanStreams();
+    }
+    // A call that ran is no longer in the list; what is left was refused before it got there.
+    if (event.end) return this.endPlanStreams(event.id);
+    if (this.brokenCalls.has(event.id)) return;
+    if (event.start !== undefined) {
+      const entry = { push: (_: string) => {}, held: !event.start, steps: [] } as NonNullable<
+        ReturnType<typeof this.planStreams.get>
+      >;
+      const reader = planArgumentStream((read) => {
+        if (entry.held) return;
+        if (read.kind === "hold") {
+          entry.held = true;
+          return;
+        }
+        const step = planStepOf(read.head, read.step);
+        // The same refusals the finished call meets before any card or policy question.
+        const open =
+          step &&
+          !this.closed &&
+          !this.context.signal.aborted &&
+          this.ports.definitions.some((tool) => tool.name === "ui_action") &&
+          this.local.execution.allows(this.context, "ui_action") &&
+          !this.local.approvals.deniedOnResume(this.context, {
+            id: event.id,
+            tool: "ui_action",
+            input: {},
+          });
+        if (!open) {
+          entry.held = true;
+          return;
+        }
+        entry.sink ??= this.local.computerUse?.planStream?.(
+          { context: this.context, approveFile: async () => undefined },
+          {
+            call: { id: event.id, tool: "ui_action", input: {} },
+            cwd: this.context.runWorkplace?.cwd ?? "",
+          },
+          read.head,
+        );
+        if (entry.sink) {
+          entry.head ??= read.head;
+          entry.steps.push(step as Record<string, unknown>);
+          entry.sink.step(step);
+        } else entry.held = true;
+      }, PLAN_LINES);
+      entry.push = reader.push;
+      this.planStreams.get(event.id)?.sink?.fail();
+      this.planStreams.set(event.id, entry);
+      return;
+    }
+    if (event.delta) this.planStreams.get(event.id)?.push(event.delta);
+  }
+  /** Plans whose call never ran (refused, invalid, the reply broke off): they end where they are. */
+  private endPlanStreams(id?: string) {
+    for (const [key, entry] of this.planStreams) {
+      if (id !== undefined && key !== id) continue;
+      entry.sink?.fail();
+      this.planStreams.delete(key);
+    }
+  }
   toolGroups() {
     return this.groupHistory.snapshot(this.ports.definitions);
+  }
+  /** Whether this run starts with the computer tools; known before the model's session opens. */
+  startsWithComputer() {
+    const groups = [...this.groupHistory.always(), ...(this.groupHistory.initial() ?? [])];
+    return groups.includes("computer") && this.toolGroups().available.includes("computer");
+  }
+  /**
+   * Said once in the run state when the computer tools were loaded up front: the discovery list
+   * names every group and invites repeated loads, so a model holding the tools still called
+   * tool_discover for them in 1 of 4 replays of the trial's first turn (another asked the user
+   * instead of acting). The note sits in the per-run state, after the cached prompt prefix.
+   */
+  preloadedToolsInstruction() {
+    if (!this.toolGroups().active.includes("computer")) return undefined;
+    const zh = this.context.language === "zh";
+    const said: string[] = [];
+    if (this.groupHistory.computerPreloaded)
+      said.push(
+        zh
+          ? "电脑工具（computer 组）这次已经加载，在工具列表里可以直接用，不必再 tool_discover。"
+          : "The computer tools (group computer) are already loaded for this run and in your tool list; no tool_discover is needed for them.",
+      );
+    // A model that worked out the same result as a command asked for that instead, and the person
+    // got a card for something they had not asked for. Only where an app is plainly the place: said
+    // about a file task ("the notes in meeting.md") it would keep the model from the right tools.
+    if (desktopRequest(this.context.memoryQuery) === "strong")
+      said.push(
+        zh
+          ? "用户这次要的是在应用里操作：改动用电脑工具在应用里做，不用命令或文件工具代替。"
+          : "The person asked for this to be done in an app: make the changes there with the computer tools, not with commands or file tools instead.",
+      );
+    return said.length ? said.join(zh ? "" : " ") : undefined;
   }
   modelToolCalls() {
     return [...this.states.values()].filter((state) => !state.synthetic).length;
@@ -821,7 +993,9 @@ export class LocalRun implements ToolRuntime {
           return { text, isError: true };
         }
       }
-      return executeStep.call(this.operationContext(), call, signal, output);
+      const result = await executeStep.call(this.operationContext(), call, signal, output);
+      if (!result.isError) noteOpenedBrowser(this.local, this.context, call);
+      return result;
     };
     const execute = () => this.timing(call.id)?.measure("exec", action) ?? action();
     if (this.states.get(call.id)?.synthetic) return execute();
@@ -1052,6 +1226,9 @@ export class LocalRun implements ToolRuntime {
     this.assertDispatch(prepared);
     return resolved;
   }
+  commandAttachmentFiles() {
+    return this.remote ? undefined : commandAttachmentFiles(this.local, this.context);
+  }
   commandSkillPackageIds() {
     return this.remote
       ? undefined
@@ -1229,7 +1406,7 @@ export class LocalRun implements ToolRuntime {
     return hint;
   }
   commandBrowserOpenGuidance(literal: { program: string; args: string[] } | undefined) {
-    if (this.browserOpenHintShown) return undefined;
+    if (this.browserOpenHintShown || spokenBrowser(this.local, this.context)) return undefined;
     const hint = commandBrowserOpenGuidance(this.context.language, literal);
     if (hint) this.browserOpenHintShown = true;
     return hint;
@@ -1918,6 +2095,7 @@ export class LocalRun implements ToolRuntime {
     this.context.taskPreflightGrants = undefined;
     // Local-network approvals expire with the run (maintainers 2026-11-14); a parked run asks again.
     this.local.privateNetwork.finishRun(this.context.runId);
+    this.endPlanStreams();
     if (this.closed) return;
     // A run's computer grant never outlives it; release is idempotent.
     const computer = this.local.computerGrants.release(this.context.runId);

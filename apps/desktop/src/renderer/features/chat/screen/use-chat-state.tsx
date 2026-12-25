@@ -3,7 +3,7 @@ import { useAgentOptions } from "@pibot/external-agents/ui";
 import type { AgentAccountStatus } from "@pibot/external-agents-contract";
 import type { TranslationKey } from "@pibot/i18n";
 import type { ExecutionMode, FolderSelection } from "@pibot/protocol";
-import { folderLabel, useNavigation, useT } from "@pibot/renderer-kit";
+import { folderLabel, missingModel, useNavigation, useT } from "@pibot/renderer-kit";
 import {
   useCallback,
   useEffect,
@@ -18,6 +18,7 @@ import { useDisplayConversation } from "../../../app/startup-display.tsx";
 import { useChatFolders } from "../../folders/use-chat-folders.ts";
 import { useCatalog } from "../../workspace/profile/catalog.ts";
 import {
+  dmDraftKey,
   useComposerDraft,
   useComposerDraftMove,
   useDraftTopicOptions,
@@ -82,7 +83,7 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
   });
   const resolvedBotId = targetBotId ?? state.bot?.id;
   const resolvedTopicId = draftId ?? state.conversationId ?? topicId;
-  const draftKey = JSON.stringify(["dm", resolvedBotId, resolvedTopicId]);
+  const draftKey = dmDraftKey(resolvedBotId, resolvedTopicId);
   const moveDraft = useComposerDraftMove();
   const previousDraftRef = useRef({
     key: draftKey,
@@ -290,6 +291,15 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
           (item) => item.provider === state.bot?.modelProvider && item.id === state.bot?.modelId,
         );
   const agentBot = state.bot?.kind === "agent";
+  // Named in the no-model notices; image Bots choose from another list.
+  const goneModelProvider = activeModelOverride?.provider ?? state.bot?.modelProvider;
+  const goneModel =
+    model || agentBot || state.metadataLoading || state.bot?.category === "image"
+      ? undefined
+      : missingModel(
+          activeModelOverride ?? { provider: state.bot?.modelProvider, id: state.bot?.modelId },
+          state.models,
+        );
   // A draft topic has no session yet: the Bot's last known commands stand in.
   const agentOptions = useAgentOptions(state.bot?.id ?? "", state.conversationId, agentBot);
   const attachments = useAttachments(
@@ -332,6 +342,7 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     state,
     text,
     setText,
+    draftKey,
     draftOptions,
     setDraftOptions,
     clearDraftOptions,
@@ -388,6 +399,8 @@ export function useChatState({ peer, target, visible, disconnected }: ConnectedC
     agentAccountStatus: agentOptions.accountStatus as AgentAccountStatus,
     checkAgentStatus: agentOptions.checkStatus,
     modelsSettings,
+    goneModel,
+    goneModelProvider,
     credentialsSettings,
     workplaceSettings,
     openSettings,

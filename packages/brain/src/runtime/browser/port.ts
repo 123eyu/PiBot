@@ -214,4 +214,9 @@ export interface BrowserActionResult {
   localFile?: { relativePath: string; extension: string };
   matched?: boolean;
   verified?: boolean;
+  blocked?: import("@pibot/protocol-base").BrowserBlocked[];
+  handedOver?: boolean;
+  handOver?: import("@pibot/protocol-base").BrowserHandOver;
+  /** browser_open: the person's browser the page is in, where that is known. */
+  browser?: import("@pibot/protocol-base").PersonBrowser;
 }

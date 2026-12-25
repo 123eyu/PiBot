@@ -16,11 +16,14 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { extractAll, extractFile, listPackage, statFile } from "@electron/asar";
 import ts from "typescript-runtime";
+import { verifyCuaNotice, verifyCuaProgram } from "./cua-program.ts";
+import { verifyInputGuard } from "./input-guard.ts";
 import { verifyPackageFuses } from "./package-fuses.ts";
 import type { PackageMode } from "./package-options.ts";
 import { assertApplicationFiles, assertTargetNativeFiles } from "./package-options.ts";
 import { verifyChildNode } from "./verify-child-node.ts";
 import { verifyNativePrebuilds } from "./verify-native-prebuilds.ts";
+import { verifyNotices } from "./verify-notices.ts";
 import { verifyCodeMapGrammars, verifySemanticLibraries } from "./verify-semantic-libraries.ts";
 import { verifyTargetBinary } from "./verify-target-binary.ts";
 
@@ -60,12 +63,28 @@ export async function verifyMacPackage(
   mode: PackageMode = "test",
 ): Promise<void> {
   const signature = await verifySignature(application, signal);
+  // Hardened runtime without these: macOS refuses the microphone and other apps unasked, and never
+  // lists Pi Bot in System Settings, so the person has nothing to turn on.
+  const { stdout: entitlements } = await promisify(execFile)(
+    "/usr/bin/codesign",
+    ["-d", "--entitlements", ":-", application],
+    { encoding: "utf8", signal, timeout: 30_000, killSignal: "SIGKILL" },
+  );
+  for (const name of ["device.audio-input", "automation.apple-events"])
+    assert.match(
+      entitlements,
+      new RegExp(
+        `<key>com\\.apple\\.security\\.${name.replaceAll(".", "\\.")}</key>\\s*<true\\s*/>`,
+      ),
+      `Missing entitlement: com.apple.security.${name}`,
+    );
   await verifyPackageFuses(application, mode);
   verifyTargetBinary(join(application, "Contents", "MacOS", "Pi Bot"), "darwin", arch);
   const resources = join(application, "Contents", "Resources");
   const daemon = join(resources, "cua-driver");
   accessSync(daemon, constants.X_OK);
   verifyTargetBinary(daemon, "darwin", arch);
+  const cuaProgram = verifyCuaProgram(daemon, arch, mode);
   const { stderr: daemonSignature } = await promisify(execFile)(
     "/usr/bin/codesign",
     ["-dvv", daemon],
@@ -84,7 +103,32 @@ export async function verifyMacPackage(
       timeout: 30_000,
       killSignal: "SIGKILL",
     });
+  // The optional native input engine: same target, signed with the app like the daemon.
+  const inputGuard = verifyInputGuard(resources, "darwin", arch, mode);
+  if (inputGuard) {
+    const { stderr: guardSignature } = await promisify(execFile)(
+      "/usr/bin/codesign",
+      ["-dvv", inputGuard],
+      { encoding: "utf8", signal, timeout: 30_000, killSignal: "SIGKILL" },
+    );
+    assert(
+      signature === "ad-hoc"
+        ? /^Signature=adhoc$/m.test(guardSignature)
+        : guardSignature.split(/\r?\n/).includes(`Authority=${signature}`),
+      "The native input engine must be signed with the application's identity",
+    );
+    await promisify(execFile)("/usr/bin/codesign", ["--verify", "--strict", inputGuard], {
+      signal,
+      timeout: 30_000,
+      killSignal: "SIGKILL",
+    });
+  }
   verifyTargetBinary(join(resources, "bin", "rg"), "darwin", arch);
+  // Voice input's engine: this architecture's addon and ONNX Runtime, with their notice.
+  for (const name of ["sherpa-onnx.node", "libsherpa-onnx-c-api.dylib", "libonnxruntime.dylib"])
+    verifyTargetBinary(join(resources, "voice-engine", name), "darwin", arch);
+  assert(existsSync(join(resources, "licenses", "voice-engine.md")), "Missing voice engine notice");
+  verifyNotices(resources, join(resources, "licenses"));
   verifyChildNode(resources, "darwin", arch);
   const archive = join(resources, "app.asar");
   for (const plugin of ["calendar", "contacts", "douyin"])
@@ -100,6 +144,8 @@ export async function verifyMacPackage(
     "out/main/index.js",
     "out/main/brain.js",
     "out/main/win-app-list-worker.js",
+    // Loads the optional native input guard; without it macOS keeps the JXA input path.
+    "out/main/native-input-guard-worker.js",
     // exec spawns it per background command; without it isolated background commands fail.
     "out/main/sandbox-host.js",
     // Supervises the Seatbelt `log stream`; without it blocks go unreported.
@@ -267,7 +313,7 @@ export async function verifyMacPackage(
       const pkg = JSON.parse(readFileSync(packageJson, "utf8"));
       if (name === "@earendil-works/pi-coding-agent") piPackageJson = packageJson;
       if (name === "@earendil-works/pi-ai" || name === "@earendil-works/pi-coding-agent")
-        assert.equal(pkg.version, "1.10.0");
+        assert.equal(pkg.version, "1.11.0");
       for (const dependency of Object.keys(pkg.dependencies ?? {}))
         inspect(dependency, packageJson);
     };
@@ -329,8 +375,9 @@ export async function verifyMacPackage(
     join(resources, "licenses", "MPL-2.0.txt"),
   ])
     assert(existsSync(file), `Missing Cua Driver file: ${relative(resources, file)}`);
+  verifyCuaNotice(resources, cuaProgram);
   console.info(
-    `Verified ${application}: ${signature} signature, entries, migrations, TypeScript libraries, tray, app icon, rg, parser WASM, Cua Driver, ${packageCount} runtime packages and native files.`,
+    `Verified ${application}: ${signature} signature, entries, migrations, TypeScript libraries, tray, app icon, rg, parser WASM, Cua Driver (${cuaProgram} program), ${packageCount} runtime packages and native files.`,
   );
 }
 

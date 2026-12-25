@@ -3,6 +3,8 @@ import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { SPONSOR_PROVIDERS } from "@pibot/protocol-base/provider-catalog";
 import { providerEnvNames } from "../models/catalog.ts";
 
+export { COMPUTER_SPEED_UPS, computerSpeedUp } from "./computer-speed.ts";
+
 // The public mapping omits cloud credentials and request configuration. Keep the source-audited
 // supplement from T2, including old Appendix A names, when upgrading the locked SDK.
 const auditedNames = [

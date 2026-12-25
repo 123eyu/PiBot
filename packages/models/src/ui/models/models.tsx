@@ -41,6 +41,7 @@ import detailStyles from "./providers/provider-detail.module.css";
 import { type ConnectionState, ProviderForm } from "./providers/provider-form.tsx";
 import { AuxiliaryModelSettings } from "./selection/auxiliary-model.tsx";
 import { DefaultModelSettings } from "./selection/default-model.tsx";
+import { FastRouteSetting } from "./selection/fast-route.tsx";
 import { ModelCatalogRefresh } from "./selection/ModelCatalogRefresh.tsx";
 import { ModelHealthNotice, useModelHealth } from "./selection/model-health.tsx";
 
@@ -295,6 +296,10 @@ export function ModelsSettings({
             task={modelTask}
             disabled={task.busy || auxiliaryTask.busy}
             target={target === "pi-model" ? target : undefined}
+          />
+          <FastRouteSetting
+            providers={providers}
+            disabled={task.busy || modelTask.busy || auxiliaryTask.busy}
           />
           <div className={modelStyles.sectionHeading}>
             <Button

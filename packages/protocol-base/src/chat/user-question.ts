@@ -75,6 +75,9 @@ export const AcpQuestionCardSchema = z.strictObject({
 });
 export const AcpQuestionCardsSchema = z.array(AcpQuestionCardSchema).max(16);
 export type AcpQuestionCard = z.infer<typeof AcpQuestionCardSchema>;
+/** What a card says once it was closed without a choice, and once the person spoke past it. */
+export const QUESTION_DISMISSED = "不用继续了";
+export const QUESTION_PASSED_OVER = "没有选，接着说了别的";
 export type UserQuestion = z.infer<typeof UserQuestionSchema>;
 
 const QuestionAnswerTextSchema = UserQuestionPauseSchema.shape.answer.unwrap().shape.text;

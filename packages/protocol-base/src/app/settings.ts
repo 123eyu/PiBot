@@ -43,6 +43,13 @@ export const SettingsSchema = z.strictObject({
   userAvatarColor: UserAvatarColorSchema.optional(),
   defaultModel: DefaultModelSchema.nullable().optional(),
   auxiliaryModel: DefaultModelSchema.pick({ provider: true, id: true }).nullable().optional(),
+  /**
+   * "Faster": try the fast-route model's fast providers first. Unset means the user has not chosen
+   * and counts as off (`fastRouteOn`); a stored choice always wins.
+   */
+  fastRoute: z.boolean().optional(),
+  /** "due" once a request took the fast route before the user chose or was told; then "seen". */
+  fastRouteNotice: z.enum(["due", "seen"]).optional(),
   /** Bot selected for a new ACP session; stale/archived ids fall back to the main Bot. */
   acpDefaultBotId: IdSchema.nullable().optional(),
   commandLogRetention: z
@@ -85,6 +92,27 @@ export const SettingsSchema = z.strictObject({
     .optional(),
   /** Percentage opacity of the live island pill (30–100). */
   liveIslandOpacity: LiveIslandOpacitySchema.optional(),
+  /**
+   * Voice input (desktop only): shows the composer's microphone once a voice model is downloaded.
+   * Optional so rows written before it still parse; unset counts as off.
+   */
+  voiceInput: z.boolean().optional(),
+  /** The downloaded voice model the microphone uses; unset picks the first downloaded one. */
+  voiceModel: z.string().min(1).max(64).nullable().optional(),
+  /**
+   * How dictation recognizes speech: live text corrected at each pause, only the accurate model
+   * (text after speaking), or only the live one. Unset picks by what is downloaded.
+   */
+  voiceRecognition: z.enum(["both", "accurate", "live"]).optional(),
+  /**
+   * Conversation mode (desktop only, off unless turned on): the open chat listens all the time,
+   * the person can talk over a running task to redirect or stop it, and replies are spoken.
+   */
+  voiceConversation: z.boolean().optional(),
+  /** In conversation mode, speak short status lines and the start of each reply; unset is on. */
+  voiceSpeak: z.boolean().optional(),
+  /** In conversation mode, send only speech that starts with the Bot's name; unset is off. */
+  voiceNameOnly: z.boolean().optional(),
   onboardingCompleted: z.boolean(),
   openAtLogin: z.boolean(),
   showTrayIcon: z.boolean(),

@@ -171,6 +171,10 @@ export class RequestAccounting {
       },
     };
   }
+  /** Whether a request may be cancelled before its use is known (see AgentRequestObserver). */
+  mayLeaveUnanswered(): boolean {
+    return this.observer?.mayLeaveUnanswered?.() ?? true;
+  }
   track(pending: Promise<void>) {
     const observed = pending.catch((error) => {
       this.failure = error;

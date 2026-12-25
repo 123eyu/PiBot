@@ -19,6 +19,7 @@ import { channelPersonName } from "./names.ts";
 import { PeopleAndGroups } from "./PeopleAndGroups.tsx";
 import { PLATFORM_VISUALS } from "./platforms.ts";
 import { useChannels } from "./use-channels.ts";
+import { WeixinSignIn } from "./WeixinSignIn.tsx";
 
 export function ChannelsSettingsPage() {
   const { t, language } = useSettings();
@@ -101,18 +102,25 @@ export function ChannelsSettingsPage() {
               {[t("channels.status.connecting"), account.label].filter(Boolean).join(" · ")}
             </span>
           ) : (
-            <span className={styles.statusLine} role="status">
-              <i className={styles.statusDot} data-state="connected" aria-hidden="true" />
-              {[
-                t("channels.status.connected"),
-                account.label,
-                owner
-                  ? t("channels.status.ownerLabel", { owner })
-                  : t("channels.status.waitingOwner", { platform: platformName }),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
+            <>
+              <span className={styles.statusLine} role="status">
+                <i className={styles.statusDot} data-state="connected" aria-hidden="true" />
+                {[
+                  t("channels.status.connected"),
+                  account.label,
+                  owner
+                    ? t("channels.status.ownerLabel", { owner })
+                    : t("channels.status.waitingOwner", { platform: platformName }),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+              {account.undelivered && (
+                <span className={styles.undelivered} role="status">
+                  {t("channels.status.undelivered")}
+                </span>
+              )}
+            </>
           );
 
           return (
@@ -149,7 +157,9 @@ export function ChannelsSettingsPage() {
                     {account.status === "error" &&
                       (account.failure === "credentials_invalid" ||
                         account.failure === "permission_missing" ||
-                        account.failure === "app_not_published") && (
+                        account.failure === "app_not_published" ||
+                        (visual.platform === "weixin" &&
+                          account.failure === "session_expired")) && (
                         <Button
                           variant="secondary"
                           disabled={channels.busy}
@@ -208,7 +218,8 @@ export function ChannelsSettingsPage() {
         <SettingsLine>{t("channels.privacy.body")}</SettingsLine>
       </SettingsFold>
 
-      {wizardPlatform && (
+      {wizardPlatform === "weixin" && <WeixinSignIn onClose={() => setWizardPlatform(undefined)} />}
+      {wizardPlatform && wizardPlatform !== "weixin" && (
         <ConnectWizard
           platform={wizardPlatform}
           busy={channels.busy}

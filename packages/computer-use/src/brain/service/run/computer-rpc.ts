@@ -24,6 +24,17 @@ const HOST_TIMEOUT_MS = 15_000;
 // timeout; allow slightly longer here so the host's structured timeout result reaches the UI.
 const INSTALLED_APPS_TIMEOUT_MS = 25_000;
 
+function hostPane<K extends ComputerPermissions["items"][number]["kind"]>(pane: K) {
+  return (
+    {
+      accessibility: "accessibility",
+      screen: "screenRecording",
+      automation: "automation",
+      input: "inputMonitoring",
+    } as const
+  )[pane];
+}
+
 function permissions(
   platform: ComputerPermissions["platform"],
   status: ComputerStatus | undefined,
@@ -32,6 +43,13 @@ function permissions(
     return { platform, available: false, unavailableReason: "driver_missing", items: [] };
   const map = (value: ComputerStatus["permissions"]["accessibility"]) =>
     value === "ask_per_app" ? "unknown" : value === "not_needed" ? "not_required" : value;
+  const items: ComputerPermissions["items"] = [
+    { kind: "accessibility", status: map(status.permissions.accessibility) },
+    { kind: "screen", status: map(status.permissions.screenRecording) },
+    { kind: "automation", status: map(status.permissions.automation) },
+  ];
+  if (status.permissions.inputMonitoring !== "not_needed")
+    items.push({ kind: "input", status: map(status.permissions.inputMonitoring) });
   const reason = status.unavailableReason?.toLowerCase() ?? "";
   return {
     platform: status.platform,
@@ -47,11 +65,9 @@ function permissions(
             : reason.includes("unsupported")
               ? "unsupported_platform"
               : "driver_missing",
-    items: [
-      { kind: "accessibility", status: map(status.permissions.accessibility) },
-      { kind: "screen", status: map(status.permissions.screenRecording) },
-      { kind: "automation", status: map(status.permissions.automation) },
-    ],
+    items,
+    ...(status.inputPath ? { inputPath: status.inputPath } : {}),
+    ...(status.liveCaptureSupported ? { liveCaptureSupported: true } : {}),
   };
 }
 
@@ -98,8 +114,16 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
       },
     });
 
-  handle("computer.grant.resolve", (params, { phone, signal }) => {
-    if (phone && params.decision === "allow") {
+  handle("computer.grant.resolve", (params, { phone, source, signal }) => {
+    // An editor's "Allow once" (ACP) is one decision for this task: no always-list, no routine
+    // pre-authorization, no longer window, and only apps the card itself offered.
+    if (
+      source === "acp" &&
+      params.decision === "allow" &&
+      (params.duration !== "task" || params.always || params.preauthorize)
+    )
+      throw new RpcError(RpcErrorCodes.invalidParams, "approval_changed");
+    if ((phone || source === "acp") && params.decision === "allow") {
       const approval = approvals.get(params.approvalId);
       const offered = approval?.computer?.apps;
       const wantsAlways = params.always || params.duration === "always";
@@ -125,22 +149,28 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     await gate.stop(botId);
     return { ok: true };
   });
-  handle("computer.pause", async ({ botId }) => {
-    gate.runs.pause(botId, true);
+  handle("computer.pause", async ({ botId, by }) => {
+    gate.runs.pause(botId, true, by);
     return { ok: true };
   });
-  handle("computer.resume", async ({ botId }) => {
-    gate.runs.pause(botId, false);
+  handle("computer.resume", async ({ botId, by, said }) => {
+    gate.runs.pause(botId, false, by, said);
     return { ok: true };
   });
   handle("computer.handoff.resolve", async ({ id, action }) => {
     local.computerHandoff.resolve(id, action);
     return { ok: true };
   });
-  handle("computer.foreground.resolve", async ({ requestId, allow, skipFutureAsk }, { phone }) => {
-    gate.runs.foregroundResolve(requestId, allow, !phone, skipFutureAsk === true);
-    return { ok: true };
-  });
+  handle(
+    "computer.foreground.resolve",
+    async ({ requestId, allow, skipFutureAsk }, { phone, source }) => {
+      // An editor's answer is not a click inside desktop Pi Bot (that one resets the idle clock),
+      // and it allows this step only: "don't ask again for this app" stays a desktop choice.
+      const remote = phone || source === "acp";
+      gate.runs.foregroundResolve(requestId, allow, !remote, !remote && skipFutureAsk === true);
+      return { ok: true };
+    },
+  );
   handle("computer.status", async (_params, { phone }) => {
     const states = [...gate.runs.map.values()].map((run) => gate.runs.state(run));
     if (!phone) return states.slice(0, 200);
@@ -160,17 +190,13 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     return permissions(local.deps.platform, status);
   });
   handle("computer.openSystemSettings", async ({ pane }) => {
-    await host().call(
-      "host.computer.openSystemSettings",
-      { pane: pane === "screen" ? "screenRecording" : pane },
-      signal(),
-    );
+    await host().call("host.computer.openSystemSettings", { pane: hostPane(pane) }, signal());
     return { ok: true };
   });
   handle("computer.resetPermissions", async ({ pane }) => {
     const result = await host().call(
       "host.computer.resetPermissions",
-      { ...(pane ? { pane: pane === "screen" ? "screenRecording" : pane } : {}) },
+      { ...(pane ? { pane: hostPane(pane) } : {}) },
       AbortSignal.any([local.shutdown.signal, AbortSignal.timeout(30_000)]),
     );
     const botId = new BotsRepo(db).getMain()?.id ?? new BotsRepo(db).list()[0]?.id;
@@ -305,6 +331,13 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
   });
   handle("computer.settings.get", async () => new ComputerSettingsRepo(db).get());
   handle("computer.settings.set", async (params) => new ComputerSettingsRepo(db).set(params));
+  handle("computer.settings.liveCapture", async ({ enabled }) => {
+    const settings = new ComputerSettingsRepo(db).set({ liveCapture: enabled });
+    local.deps.logger.info(`computer live capture changed enabled=${enabled}`);
+    // Awaited so that "off" is only confirmed once a running capture has been told to stop.
+    await gate.mirrorLiveCapture();
+    return settings;
+  });
   handle("computer.settings.stopKey", async ({ key }) => {
     const host = local.deps.host.computerGuard;
     if (!host) return { saved: false };

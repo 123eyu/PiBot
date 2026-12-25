@@ -118,6 +118,13 @@ function planMigrations(db: DatabaseSync, dir: string): Migration[] {
   return migrations;
 }
 
+/**
+ * `<version>_<name>.deferred.sql`: known to this build, but startup leaves it alone. Its feature
+ * runs it with `applyDeferredMigration` when someone first uses it, so only those people lose the
+ * way back to a release that does not know it.
+ */
+const isDeferred = ({ file }: Migration) => file.endsWith(".deferred.sql");
+
 function applyMigration(db: DatabaseSync, dir: string, { file, version }: Migration): void {
   const sql = readFileSync(join(dir, file), "utf8");
   const rebuild = /^\uFEFF?-- pibot:rebuild-referenced-tables\r?\n/.test(sql);
@@ -154,7 +161,64 @@ function applyMigration(db: DatabaseSync, dir: string, { file, version }: Migrat
 }
 
 export function applyMigrations(db: DatabaseSync, dir: string): void {
-  for (const migration of planMigrations(db, dir)) applyMigration(db, dir, migration);
+  for (const migration of planMigrations(db, dir))
+    if (!isDeferred(migration)) applyMigration(db, dir, migration);
+}
+
+/** Waiting for another connection's write lock blocks the whole process; the person can retry. */
+const DEFERRED_BUSY_MS = 1000;
+
+/**
+ * Runs one deferred migration, which rebuilds the table its first line names, unless it already
+ * ran. All or nothing: any error, a lock held by another connection included, leaves the database
+ * as it was. Only the rebuilt table and the tables that reference it are checked, so an old bad row
+ * elsewhere does not matter here.
+ */
+export function applyDeferredMigration(db: DatabaseSync, dir: string, name: string): void {
+  const migration = planMigrations(db, dir).find(
+    (m) => isDeferred(m) && m.file.replace(/^\d+_|\.deferred\.sql$/g, "") === name,
+  );
+  if (!migration) throw new Error("Unknown deferred migration");
+  if (isApplied(db, migration.version)) return;
+  const sql = readFileSync(join(dir, migration.file), "utf8");
+  const table = /^\uFEFF?-- pibot:deferred ([a-z0-9_]+)\r?\n/.exec(sql)?.[1];
+  if (!table) throw new Error("A deferred migration must name the table it rebuilds");
+  // The foreign_keys switch has no effect inside a transaction.
+  if (db.isTransaction) throw new Error("A deferred migration requires its own transaction");
+  const foreignKeys = Number(db.prepare("PRAGMA foreign_keys").get()?.foreign_keys ?? 0);
+  const busyTimeout = Number(db.prepare("PRAGMA busy_timeout").get()?.timeout ?? 0);
+  db.exec(`PRAGMA foreign_keys = OFF; PRAGMA busy_timeout = ${DEFERRED_BUSY_MS};`);
+  try {
+    transaction(db, () => {
+      // Again under the write lock: another connection may have run it meanwhile.
+      if (isApplied(db, migration.version)) return;
+      const referencing = db
+        .prepare(
+          `SELECT DISTINCT m.name FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f
+           WHERE m.type = 'table' AND f."table" = ? ORDER BY m.name`,
+        )
+        .all(table)
+        .map((row) => String(row.name));
+      const counts = () =>
+        [table, ...referencing]
+          .map((t) => Number(db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get()?.n))
+          .join();
+      const before = counts();
+      db.exec(sql);
+      if (counts() !== before) throw new Error("Migration would lose rows");
+      for (const t of referencing)
+        if (db.prepare(`PRAGMA foreign_key_check("${t}")`).get())
+          throw new Error("Migration would leave invalid foreign keys");
+      db.prepare("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(
+        migration.version,
+        new Date().toISOString(),
+      );
+    });
+  } finally {
+    db.exec(
+      `PRAGMA foreign_keys = ${foreignKeys ? "ON" : "OFF"}; PRAGMA busy_timeout = ${busyTimeout};`,
+    );
+  }
 }
 
 /**
@@ -171,6 +235,7 @@ export async function applyMigrationsYielding(
 ): Promise<void> {
   let since = performance.now();
   for (const migration of planMigrations(db, dir)) {
+    if (isDeferred(migration)) continue;
     applyMigration(db, dir, migration);
     if (performance.now() - since >= 250) {
       await between();

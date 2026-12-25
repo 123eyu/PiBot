@@ -7,6 +7,8 @@ import {
   MAX_LIVE_ISLAND_OPACITY,
   MIN_COMPUTER_USE_ISLAND_OPACITY,
   MIN_LIVE_ISLAND_OPACITY,
+  VoiceActionSchema,
+  VoiceConversationStateSchema,
 } from "@pibot/protocol";
 import { z } from "zod";
 
@@ -52,6 +54,20 @@ export const IslandCardSchema = z.discriminatedUnion("cardType", [
     id: z.string().min(1).max(200),
     title: line,
     body: line,
+    /** A "needs you" card's third line: what the Bot does once the person is done. */
+    after: line.optional(),
+    /**
+     * The blocking dialog in global points (main only, never drawn): the island moves off it so
+     * the person can see and answer it.
+     */
+    avoid: z
+      .strictObject({
+        x: z.number().finite(),
+        y: z.number().finite(),
+        width: z.number().finite().positive(),
+        height: z.number().finite().positive(),
+      })
+      .optional(),
     expiresAt: z.number().int().nonnegative(),
     durationMs: z.number().int().positive(),
     openLabel: line,
@@ -149,6 +165,18 @@ const IslandViewObjectSchema = z.strictObject({
       gotIt: line,
     })
     .optional(),
+  /** Conversation mode is on and its own band is out of sight. */
+  voice: z
+    .strictObject({
+      state: VoiceConversationStateSchema,
+      text: line,
+      problem: z.boolean(),
+      mute: z.strictObject({ on: z.boolean(), label: line }).optional(),
+      /** Something was heard and waits to be sent: the button that takes it back. */
+      undoLabel: line.optional(),
+      offLabel: line,
+    })
+    .optional(),
   /** Brief outcome feedback shown right after answering a confirmation directly on the island. */
   feedback: z
     .strictObject({
@@ -161,7 +189,11 @@ export const IslandStateSchema = IslandViewObjectSchema.extend({
   theme: z.enum(["light", "dark"]),
 })
   .refine(
-    (view) => view.items.length > 0 || view.guard !== undefined || view.feedback !== undefined,
+    (view) =>
+      view.items.length > 0 ||
+      view.guard !== undefined ||
+      view.feedback !== undefined ||
+      view.voice !== undefined,
   )
   .refine((view) => !view.guard || view.opacity >= MIN_COMPUTER_USE_ISLAND_OPACITY);
 export type IslandState = z.infer<typeof IslandStateSchema>;
@@ -220,6 +252,7 @@ export const IslandActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("dismissTip"),
     tip: z.literal("computer"),
   }),
+  z.strictObject({ kind: z.literal("voice"), action: VoiceActionSchema }),
   z.strictObject({
     kind: z.literal("focus"),
   }),

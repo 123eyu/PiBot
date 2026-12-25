@@ -15,6 +15,8 @@ export function channelPersonName(t: Translator, record: NameRecord, account?: C
       return t("channels.people.unknownSlack", { suffix });
     case "wecom":
       return t("channels.people.unknownWecom", { id: record.displayName });
+    case "weixin":
+      return t("channels.people.unknownWeixin");
     default:
       return record.displayName;
   }

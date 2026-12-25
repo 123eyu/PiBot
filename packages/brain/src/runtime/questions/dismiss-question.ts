@@ -1,28 +1,29 @@
-import { RpcError } from "@pibot/protocol-base";
+import { QUESTION_DISMISSED, QUESTION_PASSED_OVER, RpcError } from "@pibot/protocol-base";
 import { MessagesRepo, transaction } from "@pibot/storage";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import type { LocalService } from "../../local-service.ts";
 import { readUserQuestion } from "./user-question-source.ts";
 
-/** Closing an obsolete question records the user's answer without scheduling more work. */
+/** Closing a question records the user's answer without scheduling more work. */
 export function registerDismissQuestion(handle: KernelRegisterRpc, local: LocalService) {
-  handle("execution.question.dismiss", async ({ messageId }, { signal }) => {
+  handle("execution.question.dismiss", async ({ messageId, spoken }, { signal }) => {
     signal.throwIfAborted();
     transaction(local.deps.db, () => {
       const current = readUserQuestion(local, messageId);
       if (
         current.pause.fixedOptions ||
-        Date.now() - Date.parse(current.message.createdAt) <= 3 * 86_400_000
+        (!spoken && Date.now() - Date.parse(current.message.createdAt) <= 3 * 86_400_000)
       )
         throw new RpcError(-32602, "question_unavailable");
       // An identical repeated click is safe, including after an uncertain RPC response.
       if (current.pause.answer) {
-        if (current.pause.answer.text === "不用继续了") return;
+        if ([QUESTION_DISMISSED, QUESTION_PASSED_OVER].includes(current.pause.answer.text)) return;
         throw new RpcError(-32602, "question_already_answered");
       }
       const messages = new MessagesRepo(local.deps.db);
-      if (messages.hasUserAfter(messageId) || messages.hasUserAfter(current.message.id))
-        throw new RpcError(-32602, "question_changed");
+      const passedOver =
+        messages.hasUserAfter(messageId) || messages.hasUserAfter(current.message.id);
+      if (passedOver && !spoken) throw new RpcError(-32602, "question_changed");
       for (const message of current.message.id === current.display.id
         ? [current.message]
         : [current.message, current.display]) {
@@ -36,7 +37,10 @@ export function registerDismissQuestion(handle: KernelRegisterRpc, local: LocalS
             executionPause: {
               ...current.pause,
               ...(message.id !== current.message.id ? { sourceMessageId: current.message.id } : {}),
-              answer: { text: "不用继续了", answeredAt: new Date().toISOString() },
+              answer: {
+                text: passedOver ? QUESTION_PASSED_OVER : QUESTION_DISMISSED,
+                answeredAt: new Date().toISOString(),
+              },
             },
           },
         });
@@ -45,7 +49,9 @@ export function registerDismissQuestion(handle: KernelRegisterRpc, local: LocalS
         botId: current.bot.id,
         runId: current.message.runId ?? undefined,
         kind: "execution.todo.changed",
-        summary: "Dismissed an obsolete question / 关闭了旧问题",
+        summary: spoken
+          ? "Closed a question in conversation mode / 在对话模式里关闭了问题"
+          : "Dismissed an obsolete question / 关闭了旧问题",
         detail: { target: current.message.id, actor: "user", reasonCode: "question_dismissed" },
       });
     });

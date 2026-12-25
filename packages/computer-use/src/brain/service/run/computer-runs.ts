@@ -14,6 +14,7 @@ import {
 import {
   AppBlocklistRepo,
   BotsRepo,
+  ChatAdditionsRepo,
   ComputerSettingsRepo,
   ConversationsRepo,
   SettingsRepo,
@@ -24,10 +25,34 @@ import { delay, ForegroundLock } from "../grants/computer-foreground.ts";
 import { evaluateComputerCall } from "../grants/computer-grants-checks.ts";
 import { coversApps, type RunGrant } from "../grants/computer-grants-issue.ts";
 import { ComputerGuardSync } from "../grants/computer-guard-sync.ts";
+import { forPerson } from "./time-limit.ts";
 
 // A foreground step may last one driver call (15 s budget) before another Bot gets its turn.
 const FOREGROUND_LEASE_MS = 20_000;
+/**
+ * Whether showing an app the person asked to see, with no input to it, needs the same OK as a
+ * foreground step. Without it, `raisesUnasked` says for which runs and how often.
+ */
+const RAISE_NEEDS_OK: boolean = true;
+/** Work the person does not follow in their own chat: there an app never comes forward unasked. */
+export const raiseAlwaysAsks = (context: ComputerRunContext): boolean =>
+  !!(
+    context.externalRequest ||
+    context.routineRunId ||
+    context.routineSource ||
+    context.delegatedHumanApproval ||
+    context.executionTaskId ||
+    context.groupId
+  );
 const IDLE_SECONDS = 3;
+/**
+ * The window ends a hold for speech after 30 s. One that closed or crashed cannot, and a task must
+ * not hang on it.
+ */
+const TALK_MAX_MS = 40_000;
+/** A hold this long ended by a limit more likely than because the words were understood. */
+const TALK_UNCLEAR_MS = 25_000;
+const TALK_POLL_MS = 50;
 const ACTIVITY_POLL_MS = 250;
 // Brief green "done" banner on the Live Island after a computer-use run finishes cleanly.
 const DONE_BANNER_MS = 3_000;
@@ -51,16 +76,30 @@ export interface ComputerRun {
   closed: boolean;
   /** True only when the user actively stopped computer use (button, Esc shortcut, stop RPC). */
   stoppedByUser: boolean;
+  /** Aborted together with it. */
+  stop: AbortController;
   paused: boolean;
+  /** The pause came from the person starting to talk (conversation mode), not a button. */
+  pausedByVoice: boolean;
+  /** The last hold for speech ended without knowing what was said; the next step says so. */
+  unclear: boolean;
+  /** When the person said something that this task was not given (`missedWords`). */
+  missed?: number;
+  /** A step was held back for them; the island says so. */
+  heldForWords?: boolean;
   pausedBy: "activity" | "locked" | null;
   pausedAt: number | null;
   app: ComputerApp | null;
   step: string | null;
   stepCount: number;
+  /** Where a running plan is; set by the plan itself. */
+  plan?: { step: number; of: number };
   foreground: ComputerForeground | null;
   visibility: Map<string, VisibilityRecoveryState>;
   /** Apps for which the user chose "don't ask again in this app" during this run. */
   skipAskApps: Set<string>;
+  /** Apps this run has brought forward without asking. */
+  raised: Set<string>;
   confirm?: {
     requestId: string;
     action: string;
@@ -97,6 +136,11 @@ const clean = (value: string, max: number, fallback: string) =>
  */
 export class ComputerRuns {
   readonly map = new Map<string, ComputerRun>();
+  /** Bots whose person is talking right now: a run that starts meanwhile is held as well. */
+  private readonly talking = new Map<
+    string,
+    { since: number; timer: ReturnType<typeof setTimeout> }
+  >();
   private readonly doneBanners = new Map<
     string,
     { entry: ComputerGuardEntry; timer: ReturnType<typeof setTimeout> }
@@ -140,7 +184,10 @@ export class ComputerRuns {
         hadGrant: false,
         closed: false,
         stoppedByUser: false,
-        paused: false,
+        stop: new AbortController(),
+        paused: this.talking.has(context.botId),
+        pausedByVoice: this.talking.has(context.botId),
+        unclear: false,
         pausedBy: null,
         pausedAt: null,
         app: null,
@@ -149,6 +196,7 @@ export class ComputerRuns {
         foreground: null,
         visibility: new Map(),
         skipAskApps: new Set(),
+        raised: new Set(),
         resume: new Set(),
         userActive: false,
         screenLocked: false,
@@ -194,15 +242,118 @@ export class ComputerRuns {
     }
   }
 
-  pause(botId: string, paused: boolean): void {
+  /**
+   * Whether a step may act, asked right before it does. Waits while the person is talking; then
+   * "added": they said or typed something the model has not read, so the step is out of date;
+   * "unclear": the wait ended without knowing what they said; "paused": they asked to wait.
+   */
+  async heard(
+    run: ComputerRun,
+    signal: AbortSignal,
+  ): Promise<"added" | "unclear" | "paused" | undefined> {
+    const talking = () => run.paused && run.pausedByVoice && !run.closed;
+    if (talking())
+      await forPerson(run.runId, async () => {
+        while (talking()) await delay(TALK_POLL_MS, signal);
+      });
+    signal.throwIfAborted();
+    const unclear = run.unclear;
+    run.unclear = false;
+    if (new ChatAdditionsRepo(this.local.deps.db).steering(run.runId)) return "added";
+    if (run.paused) return "paused";
+    return unclear ? "unclear" : undefined;
+  }
+
+  /**
+   * Whether the person said something that could not be added to this task, and has neither added
+   * anything since nor told it to go on. It may have been the correction of the very form that
+   * goes out next.
+   */
+  missedWords(run: ComputerRun): boolean {
+    if (
+      run.missed !== undefined &&
+      new ChatAdditionsRepo(this.local.deps.db).steeredSince(run.runId, run.missed)
+    )
+      this.wordsRead(run);
+    return run.missed !== undefined;
+  }
+
+  private wordsRead(run: ComputerRun) {
+    run.missed = undefined;
+    if (!run.heldForWords) return;
+    run.heldForWords = false;
+    this.changed(run);
+  }
+
+  /** Whether this step has to wait for such words; then the person is shown why. */
+  holdForWords(run: ComputerRun, outward: () => boolean): boolean {
+    if (!this.missedWords(run) || !outward()) return false;
+    run.heldForWords = true;
+    this.changed(run);
+    return true;
+  }
+
+  /** Notes that the person started or stopped talking; true when a stop came too late to trust. */
+  private talk(botId: string, on: boolean): boolean {
+    const now = this.talking.get(botId);
+    clearTimeout(now?.timer);
+    if (!on) {
+      this.talking.delete(botId);
+      return !!now && Date.now() - now.since >= TALK_UNCLEAR_MS;
+    }
+    const timer = setTimeout(() => this.pause(botId, false, "voice"), TALK_MAX_MS);
+    timer.unref();
+    this.talking.set(botId, { since: now?.since ?? Date.now(), timer });
+    return false;
+  }
+
+  /** The person takes over: a list the run left open is not theirs to clear away. */
+  private closeLists(run: ComputerRun): void {
+    const { runId } = run.context;
+    void this.local
+      .computerHost(run.context)
+      ?.call("host.computer.closeLists", { runId }, AbortSignal.timeout(3000))
+      .catch(() => {});
+  }
+
+  pause(botId: string, paused: boolean, by?: "voice", said = false): void {
+    const since = this.talking.get(botId)?.since ?? Date.now() - TALK_MAX_MS;
+    const unclear = by === "voice" && this.talk(botId, paused);
     for (const run of this.ofBot(botId)) {
-      if (!this.valid(run)) continue;
+      if (!paused && !by) this.wordsRead(run);
+      if (!paused && said) {
+        run.missed = since;
+        this.missedWords(run);
+      }
+      // Speech can start before the first step has its permission.
+      if (by !== "voice" && !this.valid(run)) continue;
+      if (unclear && run.pausedByVoice) run.unclear = true;
+      // The end of an utterance releases only its own hold, never a pause the person asked for.
+      if (!paused && by === "voice" && run.paused && !run.pausedByVoice) continue;
+      // Talking does not turn an asked-for pause into a hold; asking for one does replace a hold.
+      run.pausedByVoice = paused && by === "voice" && (!run.paused || run.pausedByVoice);
       run.paused = paused;
+      // Being heard is not taking over: a cough must not close the list of the step that waits.
+      if (paused && by !== "voice") this.closeLists(run);
       if (paused) run.pausedAt ??= Date.now();
       else if (!run.pausedBy) run.pausedAt = null;
       if (!paused) for (const resume of [...run.resume]) resume();
       this.changed(run);
     }
+  }
+
+  /** Whether a foreground step in the app would go ahead without asking the person. */
+  mayForeground(context: ComputerRunContext, app: string): boolean {
+    if (context.runWorkplace?.boundary.location?.target.startsWith("runner:")) return false;
+    const run = this.map.get(context.runId);
+    const grant = this.valid(run);
+    if (!run || !grant?.apps.some((held) => sameAppId(held.id, app))) return false;
+    return (
+      !grant.row.foregroundAsk ||
+      this.lock.holds(run.runId) ||
+      run.skipAskApps.has(app.toLowerCase()) ||
+      this.local.isYolo(context)
+    );
   }
 
   /**
@@ -216,6 +367,8 @@ export class ComputerRuns {
       app: string;
       description: string;
       visibilityReason?: NonNullable<ComputerState["foreground"]>["visibilityReason"];
+      /** The app only comes forward; nothing is sent to it. */
+      raise?: true;
     },
     signal: AbortSignal,
   ): Promise<"allow" | "skip" | "timeout"> {
@@ -260,7 +413,13 @@ export class ComputerRuns {
       this.lock.pin(run.runId);
       let confirmedOnDesktop = false;
       const appSkipped = !step.visibilityReason && run.skipAskApps.has(app.id.toLowerCase());
-      if (step.visibilityReason || (grant.row.foregroundAsk && !held && !appSkipped)) {
+      if (
+        step.visibilityReason ||
+        (grant.row.foregroundAsk &&
+          !held &&
+          !appSkipped &&
+          !(step.raise && this.raisesUnasked(run, context, app)))
+      ) {
         if (!step.visibilityReason && this.local.isYolo(context)) {
           if (!(await this.allowForegroundYolo(run, signal))) {
             return finish("skip");
@@ -296,6 +455,17 @@ export class ComputerRuns {
       this.local.deps.logger.warn(`computer foreground wait failed run=${run.runId}`);
       return "skip";
     }
+  }
+
+  /** Once for each app, and only in a task the person gave the Bot themselves. */
+  private raisesUnasked(run: ComputerRun, context: ComputerRunContext, app: ComputerApp): boolean {
+    const id = app.id.toLowerCase();
+    if (RAISE_NEEDS_OK || run.raised.has(id)) return false;
+    // The run's own context and the one of this call: an approval can be delegated for one call.
+    if ([run.context, context].some((each) => raiseAlwaysAsks(each))) return false;
+    if (this.local.startedByOthers(context)) return false;
+    run.raised.add(id);
+    return true;
   }
 
   foregroundResolve(
@@ -523,7 +693,7 @@ export class ComputerRuns {
               ? "foreground"
               : "background",
       app: run.app,
-      pausedBy: run.paused ? "user" : run.pausedBy,
+      pausedBy: run.paused ? (run.pausedByVoice ? "voice" : "user") : run.pausedBy,
       foreground: final ? null : foreground,
       userActive: run.userActive,
       screenLocked: run.screenLocked,
@@ -602,10 +772,12 @@ export class ComputerRuns {
               : this.lock.holds(run.runId)
                 ? "foreground"
                 : "background",
-          pausedBy: run.paused ? "user" : run.pausedBy,
+          pausedBy: run.paused ? (run.pausedByVoice ? "voice" : "user") : run.pausedBy,
+          ...(run.heldForWords ? { unread: true as const } : {}),
           ...(paused && run.pausedAt ? { pausedAt: run.pausedAt } : {}),
           step: run.step,
           stepCount: run.stepCount,
+          ...(run.plan ? { plan: run.plan } : {}),
           target: this.navigationOf(run),
           confirm: run.confirm
             ? {
@@ -634,7 +806,15 @@ export class ComputerRuns {
   /** Marks a run as actively stopped by the user so its final state renders the stopped notice. */
   markStopped(runId: string): void {
     const run = this.map.get(runId);
-    if (run) run.stoppedByUser = true;
+    if (!run) return;
+    run.stoppedByUser = true;
+    run.stop.abort();
+  }
+
+  /** For a card the run waits on: stopping the computer ends the wait as well. */
+  untilStopped(runId: string, signal: AbortSignal): AbortSignal {
+    const run = this.map.get(runId);
+    return run ? AbortSignal.any([signal, run.stop.signal]) : signal;
   }
 
   getVisibility(

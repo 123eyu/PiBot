@@ -29,6 +29,7 @@ export {
   explainPolicyResult,
   LANGUAGE_PACK_CONFIRM,
 } from "@pibot/policy";
+export { ignoredComputerFields } from "@pibot/protocol-base";
 export {
   attachmentDirectory,
   checkedImage,
@@ -84,6 +85,7 @@ export {
   registerSecretText,
 } from "./core/encrypted-auth.ts";
 export { endpoint } from "./core/endpoint.ts";
+export { outsideShaped } from "./core/external-request.ts";
 export { activeGroup, requireGroupMember, visibleGroupMessage } from "./core/group-access.ts";
 export type { HostCall } from "./core/host-call.ts";
 export type { CollaborationPort, PreparedTool, ToolRunContext } from "./core/local-types.ts";
@@ -97,6 +99,7 @@ export type {
   TaskAuthorityPort,
   TaskRuntimePort,
 } from "./core/orchestration.ts";
+export { laterWords, personWords, startedByOthers } from "./core/person-words.ts";
 export { fallbackPersona } from "./core/personas/bot.ts";
 export { resolvePersonaLanguage } from "./core/personas/language.ts";
 export {
@@ -154,7 +157,11 @@ export { normalizeAddress } from "./runtime/browser/address.ts";
 export type * from "./runtime/browser/port.ts";
 export { defaultAutoCheckForNewBot } from "./runtime/checks/auto-check.ts";
 export { computerTarget, isComputerTool } from "./runtime/computer/computer-grants-policy.ts";
+export { COMPUTER_CLOSING, TREE_NODES_MAX } from "./runtime/computer/computer-tools.ts";
 export type { ComputerInput } from "./runtime/computer/input.ts";
+export { appNameKey, instantCommand } from "./runtime/computer/instant-command.ts";
+export type { OutwardAnswer } from "./runtime/computer/outward-wait.ts";
+export { PLAN_VERBS } from "./runtime/computer/plan-lines.ts";
 export type {
   ComputerPrepared,
   ComputerRunContext,
@@ -229,6 +236,7 @@ export {
   type PreparedConnector,
 } from "./runtime/tools/connectors/connector-tools.ts";
 export type { ConnectorsPort } from "./runtime/tools/connectors/port.ts";
+export { goesOn, mayOrder, worksIn } from "./runtime/tools/desktop-order.ts";
 export {
   authorizationSnapshot,
   authorizationUnchanged,

@@ -6,8 +6,9 @@ import {
   MessagesRepo,
   RunRecoveryRepo,
 } from "@pibot/storage";
-import { inspectChatRecovery } from "../../conversations/chat/chat-recovery.ts";
+import { inspectChatRecovery, pausedBeforeModel } from "../../conversations/chat/chat-recovery.ts";
 import type { GroupOrchestrationPort } from "../../core/orchestration.ts";
+import { unseenRequestPrompt } from "../continuation/continuation-prompts.ts";
 import { RESUME_NOTE_CALLS, resumeNote } from "../continuation/resume-note.ts";
 import { restoreWorkflow } from "../workflows/workflow-recovery.ts";
 import { announceSuperseded, supersedePause } from "./approval-pause-settle.ts";
@@ -157,6 +158,16 @@ async function resume(
   const { approval, paused, run, workflow, durationMs } = source;
   const local = service.deps.local;
   const pauses = new ApprovalPausesRepo(service.deps.db);
+  const prompt = approvalPrompt(service, run.id, decision, durationMs);
+  // "Request that operation again" says nothing to a model that never had the message.
+  const unseen =
+    run.userMessageId && pausedBeforeModel(service.deps.db, run)
+      ? new MessagesRepo(service.deps.db).get(run.userMessageId)
+      : undefined;
+  if (unseen?.role === "user" && unseen.conversationId === run.conversationId)
+    prompt.text += unseenRequestPrompt(
+      service.deps.redactor.redact(unseen.content).slice(0, 16_000),
+    );
   await retryDmRun(
     service,
     {
@@ -166,7 +177,7 @@ async function resume(
     },
     {
       root: local.tasks.budgetRoot(run),
-      ...approvalPrompt(service, run.id, decision, durationMs),
+      ...prompt,
       ...(workflow ? { workflow } : {}),
       ...(approval.pibotConfirmation ? { preserveAcpUserTurn: true as const } : {}),
       inserted: (runId) => {

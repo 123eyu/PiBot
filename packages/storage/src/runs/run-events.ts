@@ -129,6 +129,32 @@ export class RunEventsRepo {
       .get(runId);
   }
 
+  /**
+   * Which tools a conversation used before `before` and `since` then, for a question about its
+   * past that memory only partly holds. `complete` is false when old runs from before were cleaned
+   * up: what they used is unknown.
+   */
+  toolsBefore(
+    conversationId: string,
+    before: string,
+  ): { tools: string[]; since: string[]; complete: boolean } {
+    const called = this.db
+      .prepare(
+        `SELECT DISTINCT json_extract(payload,'$.tool') AS tool, at<? AS early FROM run_events
+         WHERE conversation_id=? AND kind='tool.called'`,
+      )
+      .all(before, conversationId);
+    const names = (early: boolean) =>
+      called.flatMap((row) => (Boolean(row.early) === early ? [String(row.tool)] : []));
+    const lost = this.db
+      .prepare(
+        `SELECT 1 FROM messages WHERE conversation_id=? AND role='assistant' AND run_id IS NULL
+         AND created_at<? LIMIT 1`,
+      )
+      .get(conversationId, before);
+    return { tools: names(true), since: names(false), complete: !lost };
+  }
+
   append(input: AppendRunEvent): RunEvent {
     if (!input.runId || !input.conversationId) throw new TypeError("Run event identity required");
     return this.insert(input.runId, input.conversationId, input.kind, input.payload ?? {}, input);

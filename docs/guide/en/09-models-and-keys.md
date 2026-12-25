@@ -47,6 +47,18 @@ OpenRouter can be connected in one click, here and in the welcome flow:
 
 If the browser doesn't come back to Pi Bot (for example in a virtual machine or remote desktop), open **Browser didn't return to Pi Bot?**, paste the full address from the browser's address bar (it starts with `http://localhost`) or the authorization code, and choose **Finish connecting**. You can still use **Or paste an existing API key** instead.
 
+### Faster (DeepSeek Flash on OpenRouter)
+
+With OpenRouter connected, **Settings › Models & API keys** shows a **Faster** switch. It is off by default, and it applies only to DeepSeek Flash Latest and DeepSeek V4.1 Flash 1214 on OpenRouter. While it is on, requests for either choice go to Fireworks or Particle AI first:
+
+- Both use the fixed version `deepseek/deepseek-v4.1-flash-1214`. Latest does not move to newer versions until you turn this off.
+- It usually costs more: in our computer tasks, a request cost about 4 times as much as with this off (list prices, December 2026). The difference depends on the provider OpenRouter would otherwise choose.
+- The conversation, including what Pi Bot reads from the screen, is processed by one of these two, through OpenRouter.
+- If neither can answer, the request is sent once more over OpenRouter's normal route, where OpenRouter chooses the provider, and the reply's details say so. For the next few minutes requests go straight to the normal route. A reply that has already begun is not moved.
+- When the computer is offline and the phone calls the model itself, **Faster** is not used.
+
+You can turn **Faster** on or off at any time; your choice is kept.
+
 ## Sign in with a ChatGPT plan
 
 ![The ChatGPT plan selected in the welcome flow](../images/en/welcome-model-chatgpt.png)
@@ -85,7 +97,7 @@ The **Local** group:
 
 ![Local providers](../images/en/providers-local.png)
 
-- **Ollama**, **LM Studio**, **vLLM**: model servers you can run on your computer. When you use a local endpoint, requests to that model stay on that computer. Web search and connected external apps have their own data flows.
+- **Ollama**, **LM Studio**, **oMLX** (Apple Silicon Macs only), **vLLM**: model servers you can run on your computer. When you use a local endpoint, requests to that model stay on that computer. Web search and connected external apps have their own data flows.
 - **Magpie (local gateway)**: when Pi Bot detects Magpie running on this computer, a **Magpie detected** card appears at the top of Models & API keys (click **Not now** if you don't want it), and the provider list shows this entry too. Click **Add**, check the **Magpie port** (it connects to 127.0.0.1; the default port is 3425), optionally click **Detect Magpie** to confirm, then click **Add Magpie**. When saving, Pi Bot sorts Magpie's models by type: chat models appear in the model pickers, while image and video models are listed separately for image Bots and the video tool and are never called as chat models. After Magpie gains new models, click **Refresh Magpie models**. Pi Bot connects to the local Magpie directly, without the network proxy; where Magpie forwards requests depends on how you set up Magpie.
 - **Custom (gateway / proxy)**: any service with an OpenAI-compatible or other common interface (for example SiliconFlow, AMD or InternLM endpoints). Enter a name, the address and a key (local models can leave it empty), choose the interface type, click **Fetch models** or **Add model manually** (model ID, context window, maximum output tokens, image and reasoning support), then save. The system prompt goes out with the standard system role and tool parameters avoid a syntax some gateways reject, so most compatible endpoints can chat directly.
 - **Qwen API · Pay as you go**, **Z.ai API · Pay as you go**: pay-per-use endpoints.
@@ -127,6 +139,6 @@ In the Bot profile panel › Profile › Model, pick another model and thinking 
 ![Check the default model and configured providers here](../images/en/settings-models.png)
 
 1. Check whether the error came from Save & test or a conversation. For setup errors, verify the provider, endpoint, and credentials. For conversation errors, check which model the Bot selected.
-2. For cloud providers, check that the key belongs to the provider, is valid, and has access to the model. For a local model, make sure Ollama or LM Studio is running and the model is loaded or installed. For custom gateways, also verify the API type.
+2. For cloud providers, check that the key belongs to the provider, is valid, and has access to the model. For a local model, make sure Ollama, LM Studio, or oMLX is running and the model is loaded or installed. For custom gateways, also verify the API type.
 3. Once the test passes, send a short message to confirm the Bot can reply. If only tool calls fail, check model support for tool calling and inspect the run error and work receipt.
 4. In a report, share the provider, model name, and error text. Remove API keys, login tokens, and URLs with embedded credentials.

@@ -1,0 +1,536 @@
+import type { ComputerInput } from "@pibot/brain/kit";
+import { BROWSERS } from "./instant-step.ts";
+import { looksUp } from "./plan-unsaved.ts";
+
+// The names models use for the keys judged here; the host normalises the full set on its own.
+const KEYS: Readonly<Record<string, string>> = {
+  command: "cmd",
+  meta: "cmd",
+  "⌘": "cmd",
+  control: "ctrl",
+  "⌃": "ctrl",
+  return: "enter",
+  "↩": "enter",
+  delete: "del",
+  "⌫": "backspace",
+  " ": "space",
+};
+const normalizedKeys = (combo: readonly string[]) =>
+  combo.map((key) => KEYS[key.toLowerCase()] ?? key.toLowerCase());
+
+const MENU_KEYS = new Set(["s", "n", "o", "f", "p"]);
+/**
+ * Save, new, open, find or print with Command: the app's menu takes it, whatever field has the
+ * keyboard. Only macOS: elsewhere the field is what shows that no password box gets the keys.
+ */
+export function isMenuShortcut(
+  platform: string,
+  step: { combo?: readonly string[]; text?: string },
+): boolean {
+  const keys = normalizedKeys(step.combo ?? []);
+  const plain = keys.filter((key) => key !== "cmd" && key !== "shift");
+  return (
+    platform === "darwin" &&
+    step.text === undefined &&
+    keys.includes("cmd") &&
+    plain.length === 1 &&
+    MENU_KEYS.has(plain[0] as string)
+  );
+}
+
+/** Save or Save as: Ctrl+S, on macOS Cmd+S, with or without Shift. */
+export function isSaveShortcut(platform: string, input: ComputerInput): boolean {
+  if (input.tool !== "keys" || input.args.text !== undefined) return false;
+  const keys = normalizedKeys(input.args.combo ?? []).filter((key) => key !== "shift");
+  return (
+    keys.length === 2 && keys[0] === (platform === "darwin" ? "cmd" : "ctrl") && keys[1] === "s"
+  );
+}
+
+/** Exactly the shortcut that saves the open document. In a browser it would save the page. */
+export const savesByKeys = (platform: string, appId: string, input: ComputerInput) =>
+  isSaveShortcut(platform, input) &&
+  input.tool === "keys" &&
+  !input.args.combo?.some((key) => /^(?:shift|⇧)$/i.test(key)) &&
+  !BROWSERS.test(appId);
+
+/** What a plan step is about to do, as known when it runs. */
+export interface OutwardFacts {
+  /** Stable app id (bundle id, executable name, desktop entry). */
+  appId: string;
+  /** The target sits in a web page, whatever the app. */
+  web: boolean;
+  /** An earlier step of this plan typed, set, selected or dropped something. */
+  wrote: boolean;
+  /** Another Bot or somebody outside started the run: throwing unsaved work away counts too. */
+  others?: boolean;
+  step:
+    | { kind: "press"; role: string; name?: string }
+    | { kind: "keys"; combo?: readonly string[]; text?: string; role?: string; name?: string }
+    | { kind: "menu"; path: readonly string[] }
+    | { kind: "drag"; toName?: string };
+}
+
+// Apps where Enter and plain buttons only change the app's own document or view. Every other app
+// is treated like a chat: Enter may send and a button nobody recognises may act.
+const LOCAL_APPS = new Set([
+  "com.apple.finder",
+  "com.apple.textedit",
+  "com.apple.calculator",
+  "com.apple.preview",
+  "notepad.exe",
+  "explorer.exe",
+  "org.gnome.texteditor",
+  "org.gnome.nautilus",
+  "org.gnome.calculator",
+]);
+
+export const isLocalApp = (appId: string) => LOCAL_APPS.has(appId.toLowerCase());
+
+// Command words. The Chinese ones include what macOS itself shows, read from the localized names
+// of Finder, Mail, Notes, Calendar, Photos, Disk Utility and Messages: Mail says 轉寄 and 傳送 in
+// Traditional Chinese, and "Erase" is 抹掉, 清除 or 擦除 depending on the app.
+const WORDS_EN =
+  "send|submit|post|publish|share|unshare|reply|forward|redirect|buy|purchase|order|pay|check ?out|subscribe|donate|transfer|confirm|approve|reject|decline|accept|agree|sign|book|reserve|apply|register|sign ?up|invite|join|call|delete|remove|trash|bin|erase|empty|clear|discard|don['’]?t save|replace|overwrite|merge|archive|junk|spam|restore|revert|reset|revoke|partition|burn|cancel (?:order|subscription|plan)|stop sharing|log ?out|sign ?out|unsubscribe|install|uninstall|save and|done|ok|yes|continue|proceed|next|finish";
+const OUTWARD_EN = new RegExp(`\\b(?:${WORDS_EN})\\b`, "i");
+const OUTWARD_ZH =
+  /发送|傳送|送出|寄出|发出|發送|发布|發佈|發布|发表|發表|提交|遞交|分享|共享|回复|回覆|回應|转发|轉發|转寄|轉寄|代转|代轉|购买|購買|买单|下单|下單|订购|訂購|付款|支付|结算|結帳|结账|訂閱|订阅|捐|转账|轉帳|确认|確認|确定|確定|批准|核准|同意|拒绝|拒絕|接受|签署|簽署|预订|預訂|预约|預約|申请|申請|注册|註冊|报名|報名|邀请|邀請|加入|呼叫|拨打|撥打|删除|刪除|移除|废纸篓|廢紙簍|垃圾桶|回收站|資源回收筒|垃圾邮件|垃圾郵件|抹掉|擦除|清除|清空|清倒|丢弃|丟棄|捨棄|放弃更改|不保存|不儲存|替换|取代|替換|覆盖|覆蓋|合并|合併|归档|封存|恢复|回復|还原|還原|复原|分区|分割|刻录|燒錄|重置|重設|撤销|撤銷|退订|取消订阅|取消訂閱|停止共享|注销|登出|退出登录|安装|安裝|卸载|解除安裝|完成|继续|繼續|下一步|是$/;
+/** Something that is nothing but a command, for elements that usually show the person's own text. */
+const COMMAND_ONLY = new RegExp(
+  `^(?:${WORDS_EN})(?: (?:now|all|it|message|order|mail|email|event|note|item|items|file|files))?$`,
+  "i",
+);
+
+// Buttons that only move around, known well enough to press after a write.
+const HARMLESS =
+  /^(?:back|go back|close|cancel|search|find|clear search|show (?:more|less)|more|expand|collapse|refresh|reload|zoom in|zoom out|返回|后退|关闭|取消|搜索|查找|展开|收起|更多|刷新|放大|缩小)$/i;
+
+const BUTTON = /button|^split/i;
+// Page text and list entries; a page can also make these act like buttons.
+const CONTENT = /static ?text|^text$|label|cell|row|list ?item|data ?item|group|heading|image/i;
+const FIELD = /text ?(?:field|area|box)|search ?field|^edit$|entry/i;
+const CHOICE = /check ?box|radio|pop ?up|combo|tab|switch|toggle|disclosure|menubutton/i;
+
+/** Every language part of a bilingual label is checked: "返回 Back" is harmless, "确定 Back" not. */
+const spaced = (name: string) =>
+  name
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    // "Not shared" states, it does not act; neither does going to look at the Trash.
+    .replace(/\bnot shared\b|未共享|^(?:go to|前往).*/gi, "");
+const outwardName = (name: string) =>
+  OUTWARD_EN.test(spaced(name)) || OUTWARD_ZH.test(spaced(name));
+/** Text the person or a page wrote ("buy milk") is no command unless it is nothing else. */
+const commandOnly = (name: string) => {
+  const text = spaced(name).trim();
+  return COMMAND_ONLY.test(text) || (text.length <= 6 && OUTWARD_ZH.test(text));
+};
+/**
+ * Words that throw away what was not saved. Only the clear ones: "Restore" brings something back,
+ * and Cancel only leaves a question.
+ */
+const LOSES =
+  /\b(?:don['’]?t|do not) save\b|\bdiscard\b|\brevert\b|\bwithout saving\b|\b(?:abandon|throw away|lose|drop) (?:\w+ ){0,3}(?:changes|edits|draft|work)\b|不(?:要)?(?:保存|儲存|储存|存储|存儲)|放弃|放棄|捨棄|舍弃|丢弃|丟棄|撤[销銷](?:所有|全部)?的?(?:更改|修改|变更|變更)/i;
+/** The same word goes back to the saved version, gives a window its size back or undoes one step. */
+const GOES_BACK = /还原|還原|复原|復原/;
+/** A menu that undoes or sizes windows; File › 还原 goes back to the saved version. */
+const OTHER_MENU = /^(?:edit|window|system|编辑|編輯|窗口|視窗|视窗|系统|系統)$/i;
+
+/** Whether a step throws unsaved work away; "look" when only its place in the window tells. */
+export function losesWork({ step }: OutwardFacts): "yes" | "look" | undefined {
+  if (step.kind === "drag") return undefined;
+  if (step.kind === "menu") {
+    if (step.path.some((title) => LOSES.test(spaced(title)))) return "yes";
+    return !OTHER_MENU.test(step.path[0]?.trim() ?? "") &&
+      step.path.some((title) => GOES_BACK.test(title))
+      ? "yes"
+      : undefined;
+  }
+  const role = step.role ?? "";
+  const name = spaced(step.name ?? "").trim();
+  if (step.kind === "keys") {
+    const keys = normalizedKeys(step.combo ?? []);
+    if (!BUTTON.test(role) || !(keys.includes("enter") || keys.includes("space"))) return undefined;
+  }
+  // A box to tick only says what will happen, and a longer text in a page or list is no command.
+  if (CHOICE.test(role) || FIELD.test(role) || (CONTENT.test(role) && name.length > 24))
+    return undefined;
+  return LOSES.test(name) ? "yes" : GOES_BACK.test(name) ? "look" : undefined;
+}
+
+/** The window's own button in English; anywhere else "Restore" brings something back. */
+export const mayBeWindowButton = ({ step }: OutwardFacts) =>
+  step.kind === "press" && /^restore(?: down)?$/i.test(step.name?.trim() ?? "");
+
+const MINIMISE = /^(?:minimi[sz]e|最小化)/i;
+const REDOES = /^(?:redo|重做|取消(?:还原|還原|复原|復原))/i;
+const TRASH =
+  /^(?:trash|recycle bin|bin|废纸篓|廢紙簍|回收站|资源回收筒|資源回收筒|垃圾桶)(?=$|\W)/i;
+/**
+ * What 还原 on this control does, from the window it is in: "window" beside the button that
+ * minimises, "other" beside Redo and for a file in the Trash. Anything not clearly one of these
+ * goes back to the saved version. A page can imitate the window's own buttons, so it never counts.
+ */
+export function goesBackTo(
+  { appId, step }: OutwardFacts,
+  view: {
+    window: { title: string };
+    elements: readonly { role: string; name?: string | undefined; depth: number }[];
+  },
+  web: (index: number) => boolean,
+): "window" | "other" | "saved" {
+  if (step.kind !== "press" && step.kind !== "keys") return "saved";
+  const { elements } = view;
+  const places = elements.flatMap((e, at) => {
+    if (e.role !== step.role || (e.name ?? "").trim() !== (step.name ?? "").trim()) return [];
+    if (web(at)) return ["saved" as const];
+    const beside: string[] = [];
+    for (const way of [-1, 1])
+      for (let i = at + way; elements[i] && (elements[i]?.depth ?? 0) >= e.depth; i += way)
+        if (elements[i]?.depth === e.depth) beside.push(elements[i]?.name?.trim() ?? "");
+    if (beside.some((name) => MINIMISE.test(name))) return ["window" as const];
+    if (beside.some((name) => REDOES.test(name))) return ["other" as const];
+    return [
+      FILES.test(appId) && TRASH.test(view.window.title.trim())
+        ? ("other" as const)
+        : ("saved" as const),
+    ];
+  });
+  const [first = "saved"] = places;
+  return places.every((place) => place === first) ? first : "saved";
+}
+const harmlessName = (name: string) =>
+  HARMLESS.test(name) ||
+  (/\s/.test(name) && name.split(/\s+(?=[A-Za-z])/, 2).every((part) => HARMLESS.test(part)));
+
+/**
+ * Whether a step may reach outside or cannot be undone. Fails closed: outside the few local apps,
+ * a button without a name, and after a write any button it does not know, count as outward.
+ *
+ * It cannot see what a page does behind an ordinary control: a checkbox, menu choice, drag or link
+ * that saves or submits by itself, a field that sends on blur, or a misleading label.
+ */
+export function outward(facts: OutwardFacts): boolean {
+  const { step } = facts;
+  if (facts.others && losesWork(facts)) return true;
+  const strict = facts.web || !isLocalApp(facts.appId);
+  const press = (role: string, name: string) => {
+    // Focusing a field or ticking a box is part of filling in a form, whatever its label says
+    // ("Order number", "I agree"); in a local app a row or cell is named by the person's own files.
+    if (CHOICE.test(role) || FIELD.test(role)) return false;
+    if (!strict && !BUTTON.test(role)) return false;
+    if (CONTENT.test(role)) return commandOnly(name);
+    if (outwardName(name)) return true;
+    if (!BUTTON.test(role)) return false;
+    if (!name) return true;
+    return strict && facts.wrote && !harmlessName(name);
+  };
+  switch (step.kind) {
+    case "press":
+      return press(step.role, step.name?.trim() ?? "");
+    case "menu":
+      return (
+        step.path.some((title) => outwardName(title)) ||
+        // Mail and chat menus act on messages; File, Edit and View items of those apps are named.
+        (strict &&
+          facts.wrote &&
+          !/^(?:edit|view|编辑|显示|视图)$/i.test(step.path[0]?.trim() ?? ""))
+      );
+    case "drag":
+      return outwardName(step.toName?.trim() ?? "");
+    case "keys": {
+      const keys = new Set(normalizedKeys(step.combo ?? []));
+      const enter = keys.has("enter");
+      // Move to Trash in Finder, delete a message in a mail app; plain delete edits text.
+      if ((keys.has("del") || keys.has("backspace")) && (keys.has("cmd") || !step.role))
+        return true;
+      if (enter && (keys.has("cmd") || keys.has("ctrl"))) return true;
+      if (facts.others && strict && pressesUnseen(step)) return true;
+      if ((enter || keys.has("space")) && BUTTON.test(step.role ?? ""))
+        return press(step.role ?? "", step.name?.trim() ?? "");
+      return strict && (enter || /[\r\n]/.test(step.text ?? ""));
+    }
+  }
+}
+
+/** Space or Return on something nobody named, or after Tab went on from what was named. */
+function pressesUnseen({ combo, role }: { combo?: readonly string[]; role?: string }): boolean {
+  const keys = normalizedKeys(combo ?? []);
+  const at = Math.max(keys.lastIndexOf("space"), keys.lastIndexOf("enter"));
+  if (at < 0 || keys.some((key) => /^(?:cmd|ctrl|alt|option)$/.test(key))) return false;
+  return !role || keys.slice(0, at).includes("tab");
+}
+
+/** What a key does in the words of a button, as far as it can be told; empty when it cannot. */
+export function keyLabel(step: Extract<OutwardFacts["step"], { kind: "keys" }>): string {
+  const keys = normalizedKeys(step.combo ?? []);
+  if (keys.includes("del") || keys.includes("backspace")) return "delete";
+  return BUTTON.test(step.role ?? "") && !keys.includes("tab") ? (step.name?.trim() ?? "") : "";
+}
+
+const ACKNOWLEDGES =
+  /^(?:ok|okay|got it|dismiss|close|好|好的|知道了|我知道了|确定|確定|关闭|關閉)$/i;
+/** Beginnings of words: what a message says was or will be done stands in any form. */
+const TELLS_EN =
+  /\b(?:sen[dt]|submi|post(?:s|ed|ing)?\b|publish|shar|repl|forward|buy|bought|purchas|order|pa(?:y|id)|charg|subscri|donat|transfer|approv|accept|agree|delet|remov|trash|eras|empt|clear|discard|los[et]|overwr|merg|archiv|restor|revert|reset|revok|burn|format|install|uninstall|log(?:ged)? ?out|sign(?:ed)? ?out|shut|restart|reboot|quit)/i;
+/** These only close a message in Chinese as well: "the operation could not be completed". */
+const PLAIN_ZH = /完成|继续|繼續|下一步|确定|確定|是$/g;
+const TITLE_BAR = /title ?bar/i;
+
+/**
+ * An alert that only tells something: its one answer is that it was read. Anything else in it, a
+ * second answer, a field, a box to tick, or words about a deed, and its button is judged like any
+ * other. `elements`: the whole alert, read just now.
+ */
+export function onlyTells(
+  elements: readonly {
+    id: string;
+    parent?: string;
+    role: string;
+    name?: string;
+    value?: string;
+  }[],
+  title: string,
+): boolean {
+  const frame = new Set<string>();
+  const parts = elements.filter((e) => {
+    if (!TITLE_BAR.test(e.role) && !(e.parent && frame.has(e.parent))) return true;
+    frame.add(e.id);
+    return false;
+  });
+  const buttons = parts.filter((e) => BUTTON.test(e.role));
+  if (buttons.length !== 1 || !ACKNOWLEDGES.test(buttons[0]?.name?.trim() ?? "")) return false;
+  if (parts.some((e) => CHOICE.test(e.role) || FIELD.test(e.role) || /link|web|menu/i.test(e.role)))
+    return false;
+  const texts = [
+    title,
+    ...parts.filter((e) => !BUTTON.test(e.role)).flatMap((e) => [e.name, e.value]),
+  ].filter((text): text is string => !!text?.trim());
+  return (
+    texts.length > 0 &&
+    !texts.some((text) => TELLS_EN.test(text) || OUTWARD_ZH.test(text.replace(PLAIN_ZH, " ")))
+  );
+}
+
+type Kind = "send" | "buy" | "delete" | "agree" | "lose";
+const KINDS: readonly (readonly [Kind, RegExp])[] = [
+  [
+    "buy",
+    /\b(?:buy|purchase|order|pay|check ?out|subscribe|donate|transfer|book|reserve)\b|购买|購買|买(?!家)|買|下单|下單|订购|訂購|付款|支付|结算|結帳|结账|订阅|訂閱|捐|转账|轉帳|预订|預訂|预约|預約/i,
+  ],
+  [
+    "delete",
+    /\b(?:delete|remove|trash|erase|empty|clear|discard|uninstall|revoke|unsubscribe|archive|junk|reset)\b|删除|刪除|删掉|刪掉|移除|废纸篓|廢紙簍|抹掉|擦除|清除|清空|丢弃|丟棄|卸载|退订|归档|封存|重置|重設/i,
+  ],
+  [
+    "send",
+    /\b(?:send|submit|post|publish|share|reply|forward|invite|call|apply|register|sign ?up|hand in)\b|发送|發送|傳送|送出|寄出|寄给|寄給|发出|發出|发给|發給|发一|發一|发个|發個|发布|發布|發佈|发表|發表|提交|递交|遞交|分享|共享|回复|回覆|转发|轉發|转寄|轉寄|邀请|邀請|拨打|撥打|申请|申請|注册|註冊|报名|報名/i,
+  ],
+];
+const kindsOf = (text: string) =>
+  KINDS.filter(([, words]) => words.test(text)).map(([kind]) => kind);
+
+/** Of the words above those that say no, not those that only name a time or a condition. */
+const FORBIDS =
+  /\b(?:not|never)\b|n['’]t\b|不要|不用|不必|不需要|无需|無需|请勿|請勿|勿|先不|暂不|暫不|[别別](?![的人处處])/i;
+/** "Actually, don't": it takes back whatever was said before it. */
+const ONLY_NO =
+  /^[\s\p{P}]*(?:(?:actually|no|sorry|oh|please|but|其实|其實|还是|還是|哦|不)[\s\p{P}]*)*(?:don['’]?t|do not|不要|不用|别|別)(?:\s*(?:do )?(?:it|that)|了|吧)*[\s\p{P}]*$/iu;
+const QUOTED = /「[^」]*」|『[^』]*』|“[^”]*”|"[^"\n]*"|《[^》]*》/g;
+const NEGATED =
+  /\b(?:not|never|without|nothing|no|before|until|unless|if)\b|n['’]t\b|不要|不用|不必|不需要|无需|無需|请勿|請勿|勿|先不|暂不|暫不|[别別](?![的人处處])|没有|沒有|之前|除非|如果|要是/i;
+/** "The order", "Anna's post", "这封回复": the thing, not the deed. */
+const AS_THING =
+  /(?:\b(?:the|an?|this|that|these|those|my|your|his|her|their|our|every|each|all|new|last|latest|any|which|what)|['’]s)\s+(?:\w+\s+)?(?:order|post|reply|share|call|book|transfer|forward|trash|purchase|junk|archive)s?\b|(?:这|那|哪|每|的|条|條|封|个|個|份|笔|筆|看|读|讀|查)(?:一)?(?:订单|訂單|回复|回覆|分享|支付|付款|申请|申請|注册|註冊|预约|預約|邀请|邀請)/gi;
+
+/** What only holds under a condition is not asked for yet, and the comma after it changes nothing. */
+const CONDITION =
+  /\b(?:if|unless|in case|provided|as long as|only when)\b|如果|除非|要是|假如|倘若|若是|只要|万一|萬一/i;
+
+/** They want to stop, wait, or see it first. */
+const HOLD =
+  /\b(?:wait|stop|hold (?:on|off|it)|pause|cancel|abort|undo|hang on|never ?mind|forget it|later|tomorrow|tonight|first|let me|show me|ask me|check with me|my (?:ok|okay|approval|go)|draft only|only (?:a )?draft)\b|等|停|暂|暫|慢着|取消|撤|算了|作罢|作罷|稍后|稍後|晚点|晚點|晚些|一会|一會|回头|回頭|明天|今晚|改天|先|让我|讓我|我来|我來|问我|問我|给我看|給我看|草稿/i;
+/** The same in a first message, where "first" and "tomorrow" mostly order the work. */
+const ON_THEIR_WORD =
+  /\b(?:wait for (?:me|my)|let me (?:check|see|look|read|review)|show (?:it to )?me (?:first|before)|ask me|check with me|my (?:ok|okay|approval|go[- ]ahead))\b|等我|让我(?:先)?(?:看|检查|確認|确认)|讓我(?:先)?(?:看|檢查|確認)|先(?:给|給|让|讓)我(?:看|过目|過目|确认|確認)|(?:问|問)我|我(?:同意|确认|確認)(?:后|後|了|之后|之後)/i;
+const QUESTION =
+  /[?？]|吗|嗎|\b(?:should|shall|did|have|has|can|could|would|will|is|are|do|does) (?:you|we|i|it|they)\b/i;
+
+export interface Later {
+  text: string;
+  /** The model was given it for this very task; other words can only take a permission back. */
+  forTask: boolean;
+}
+
+/**
+ * Whether the person's own words ask for this kind of step. "Send it" does not cover buying; a
+ * clause with a "not" or an "if" in it asks for nothing. What they said later comes after it, in
+ * order: a "no", "wait" or "later" takes everything back, and only a plain request asks again.
+ * Anything unclear is no: then they are asked.
+ */
+export function askedFor(
+  words: string,
+  label: string,
+  later: readonly Later[] = [],
+  /** The step throws unsaved work away: asked for by these words, or by a wish to delete. */
+  loses = false,
+): boolean {
+  const said = ON_THEIR_WORD.test(plainly(words)) ? new Set<Kind>() : asks(words);
+  for (const { text, forTask } of later) {
+    const plain = plainly(text);
+    if (NEGATED.test(plain) || HOLD.test(plain)) said.clear();
+    // "Close it without saving" takes the rest back and still asks for that.
+    if (NEGATED.test(lossAsked(plain)) || HOLD.test(plain)) continue;
+    if (forTask && !QUESTION.test(plain)) for (const kind of asks(text)) said.add(kind);
+  }
+  const wanted = kindsOf(spaced(label));
+  // "OK", "Continue", Return or a button without a name: whatever it is, one such thing was asked.
+  // "Delete line three and save the file" wants the opposite of throwing it away.
+  const saves = () => [words, ...later.map(({ text }) => text)].some(mentionsSaving);
+  if (loses && !said.has("lose") && (!said.has("delete") || saves())) return false;
+  if (wanted.length)
+    return wanted.every(
+      (kind) => said.has(kind) || (loses && kind === "delete" && said.has("lose")),
+    );
+  return loses || [...said].some((kind) => kind !== "lose");
+}
+const plainly = (text: string) => text.normalize("NFKC").replace(QUOTED, " ");
+
+const CLOSES_ZH = "关闭|關閉|关掉|關掉|退出";
+/** A message over the window, not the window. */
+const BESIDE_ZH =
+  "[^，。；：！？,.;:!?\\n]{0,6}(?:弹|彈|提示|广告|廣告|对话框|對話框|通知|横幅|橫幅|消息|訊息)";
+/**
+ * "Close it without saving" asks for something although it has a "without" in it. "Leave it open
+ * and don't save it", "close the popup and don't save the form" and "don't save it yet" do not:
+ * what is closed must be the thing itself, and nothing may follow that says more.
+ */
+const LOSS_ASKED = new RegExp(
+  [
+    "\\b(?:close|quit|exit)\\b(?:\\s+(?!(?:pop|dialog|banner|ad|ads|advert|notif|alert|message|prompt|tip|tooltip|open|save)\\w*\\b)[\\w'’-]+){0,4}?\\s+(?:without saving|(?:and |but )?(?:don['’]?t|do not) save)(?: (?:it|them|anything|(?:the |my |any )?changes))?(?=\\s*(?:$|[.,;:!?\\n]|(?:and|then|but)\\b))",
+    "\\bleave(?: (?:the|this) (?:page|app|editor|document))? without saving(?=\\s*(?:$|[.,;:!?\\n]|(?:and|then|but)\\b))",
+    `不(?:保存|儲存|储存)(?:就|并|並|直接|地|而)*(?:${CLOSES_ZH})(?!${BESIDE_ZH})`,
+    `(?:${CLOSES_ZH})(?!${BESIDE_ZH})[^，。；：！？,.;:!?\\n]{0,8}?不(?:保存|儲存|储存)(?:更改|修改|变更|變更)?(?=\\s*(?:$|[，。；：！？,.;:!?\\n]|然后|然後|再|并|並))`,
+  ].join("|"),
+  "gi",
+);
+const lossAsked = (text: string) => text.replace(LOSS_ASKED, ` ${LOSS} `);
+const SAVES = /\bsav(?:e|ing)\b|保存|储存|儲存|存盘|存檔/i;
+const LOSS = "\ue000";
+const mentionsSaving = (text: string) => SAVES.test(lossAsked(plainly(text)));
+const LOSS_WORDS =
+  /\ue000|\b(?:discard|revert)\b|(?:放弃|放棄|捨棄|舍弃|丢弃|丟棄|还原|還原|复原|復原|撤[销銷])(?:所有|全部|我的|这些|這些|刚才的|剛才的)*(?:更改|修改|改动|改動|变更|變更)/i;
+
+/** Wider than the words that ask for it: "don't discard them", "不要放弃" take it back. */
+const KEEPS =
+  /\ue000|\b(?:discard|revert|undo|lose|throw|close|quit|exit)\b|放弃|放棄|捨棄|舍弃|丢|丟|还原|還原|复原|復原|撤[销銷]|关|關|退出/i;
+
+/** The kinds of step a text asks for, clause by clause and in order. */
+function asks(words: string): Set<Kind> {
+  const said = new Set<Kind>();
+  const clauses = lossAsked(plainly(words))
+    .split(/[.;!?\n。；！？]/)
+    .filter((sentence) => !CONDITION.test(sentence))
+    .join("\n")
+    .split(/[.,;:!?\n，。；：！？]|\b(?:but|and then|then)\b|但是?|然后|然後|再/i);
+  for (const clause of clauses) {
+    const kinds = kindsOf(clause.replace(AS_THING, " "));
+    if (!NEGATED.test(clause)) {
+      for (const kind of kinds) said.add(kind);
+      if (LOSS_WORDS.test(clause)) said.add("lose");
+    } else if (ONLY_NO.test(clause)) said.clear();
+    // "Send the draft. No, don't send it": in one message too, the later words count.
+    else if (FORBIDS.test(clause)) {
+      for (const kind of kinds) said.delete(kind);
+      // "Discard" asked for both; a wish to delete alone would let the work go as well.
+      if (KEEPS.test(clause) && said.delete("lose")) said.delete("delete");
+    }
+  }
+  return said;
+}
+
+const GOES_ON =
+  /^(?:ok|okay|yes|done|continue|next|proceed|finish|好|完成|继续|繼續|下一步|确定|確定|是)$/i;
+const FILES = /finder|explorer\.exe|nautilus/i;
+/** Where an address is typed to go there; a message box takes one as well, and Return sends it. */
+const ADDRESS_FIELD =
+  /\b(?:url|location|web ?site|(?<!e-?mail )address)\b|网址|網址|(?<!邮箱|邮件|電郵|郵件|收件|收货|收貨)地址/i;
+const ADDRESS = /^(?:https?:\/\/)?[\w-]+(?:\.[\w-]+)+(?::\d+)?(?:\/\S*)?$/i;
+/**
+ * Outward by the careful rule for plans, but nothing that leaves the app: confirming a dialog in a
+ * local app (saving there), looking something up, opening an address.
+ */
+export function staysInside(facts: Omit<OutwardFacts, "wrote">): boolean {
+  const { step } = facts;
+  if (step.kind === "press")
+    return !facts.web && isLocalApp(facts.appId) && GOES_ON.test(step.name?.trim() ?? "");
+  if (step.kind !== "keys") return false;
+  const keys = normalizedKeys(step.combo ?? []);
+  // Delete edits text in an editor; in a list of files or messages it deletes one.
+  if (keys.length === 1 && /^(?:del|backspace)$/.test(keys[0] ?? ""))
+    return isLocalApp(facts.appId) && !FILES.test(facts.appId);
+  if (keys.some((key) => key !== "enter")) return false;
+  if (looksUp(step.role ?? "", step.name)) return true;
+  // Without a named field only a browser is taken to have its address bar in use.
+  const goesThere = step.role ? ADDRESS_FIELD.test(step.name ?? "") : BROWSERS.test(facts.appId);
+  return goesThere && ADDRESS.test(step.text?.trim() ?? "");
+}
+
+/** Why an outward step may not run now; undefined when it may. */
+export function outwardRefusal(state: {
+  /** A later step presses, types, drags or opens: only waits, checks and reads may follow. */
+  actsAfter: boolean;
+  /** Every field this plan wrote was read back holding what was written. */
+  writesConfirmed: boolean;
+  /** A check failed or was skipped. */
+  checkMissed: boolean;
+  /** The window was read by the model before it wrote this plan. */
+  windowRead: boolean;
+}) {
+  if (!state.windowRead) return "outward_needs_prior_read";
+  if (state.checkMissed) return "outward_after_missed_check";
+  if (!state.writesConfirmed) return "outward_after_unconfirmed_write";
+  if (state.actsAfter) return "outward_must_be_last";
+  return undefined;
+}
+
+type Seen = { role: string; name?: string; web?: boolean };
+/** What fills in or looks, whatever it is done to. */
+const FILLS = new Set(["setValue", "focus", "select", "scroll", "scrollTo", "showMenu"]);
+
+/**
+ * The same question for a call as the host gets it, plan or not. What cannot be told from the call
+ * (a click at a place on the screenshot, an element not seen) counts as outward.
+ */
+export function outwardCall(
+  method: string,
+  params: unknown,
+  appId: string,
+  seen: (elementId: string) => Seen | undefined,
+): boolean {
+  const call = params as {
+    action?: string;
+    kind?: string;
+    elementId?: string;
+    path?: string[];
+    text?: string;
+    combo?: string[];
+    actions?: unknown[];
+  };
+  if (method === "host.computer.pointer") return call.kind !== "scroll" && call.kind !== "move";
+  if (call.action === "batch")
+    return (call.actions ?? []).some((step) => outwardCall(method, step, appId, seen));
+  const element = call.elementId ? seen(call.elementId) : undefined;
+  const facts = { appId, web: element?.web ?? false, wrote: true };
+  if (call.action === "menu")
+    return outward({ ...facts, step: { kind: "menu", path: call.path ?? [] } });
+  if (method === "host.computer.keys" || call.action === "keys") {
+    const { text, combo } = call;
+    return outward({
+      ...facts,
+      step: { kind: "keys", combo, text, role: element?.role, name: element?.name },
+    });
+  }
+  if (FILLS.has(call.action ?? "")) return false;
+  return !element || outward({ ...facts, step: { kind: "press", ...element } });
+}

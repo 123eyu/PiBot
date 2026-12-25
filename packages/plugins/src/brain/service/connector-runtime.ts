@@ -19,6 +19,7 @@ import {
   type ConnectorOAuthStorage,
   type ConnectorServer,
   type ConnectorStartFailure,
+  connectorOutcomeUnknown,
   connectorStartupSeconds,
   type PluginSignInRequest,
   PluginSignInStatusSchema,
@@ -228,6 +229,11 @@ export interface ConnectorTargetOptions {
   /** Supplied only after resolving a sourceKind=builtin installation through PluginRegistry. */
   trustedStdio?: { machLookup?: readonly string[]; hostScriptPath?: string };
   /**
+   * A signed connector-library package: its "key rejected" answer may mark the connection as
+   * needing a key, as a built-in's does. It grants nothing else.
+   */
+  trustedAuthErrors?: boolean;
+  /**
    * Run this stdio MCP outside the sandbox as the person (macOS / Linux). The caller
    * sets it only after checking the confirmation receipt for this exact configuration.
    */
@@ -289,17 +295,23 @@ export async function openConnectorConnection(
         pending: Map<string, Promise<boolean>>;
       })
     | undefined;
+  // Once true it stays true: a connection let through earlier may still be open and carry a send.
+  let everConnected = false;
   const networkFilter =
     decide &&
     ((attempt: ConnectorNetworkAttempt, incoming: AbortSignal) => {
       const call = active;
-      if (!call || call.signal.aborted) return decide(attempt, incoming);
+      const note = (allowed: boolean) => {
+        if (allowed) everConnected = true;
+        return allowed;
+      };
+      if (!call || call.signal.aborted) return decide(attempt, incoming).then(note);
       const key = `${connectorNetworkSite(attempt.host, attempt.port)}:${attempt.refusal ?? ""}`;
       const pending = call.pending.get(key);
       if (pending) return pending;
-      const request = decide(attempt, AbortSignal.any([incoming, call.signal]), call).finally(() =>
-        call.pending.delete(key),
-      );
+      const request = decide(attempt, AbortSignal.any([incoming, call.signal]), call)
+        .then(note)
+        .finally(() => call.pending.delete(key));
       call.pending.set(key, request);
       return request;
     });
@@ -390,7 +402,9 @@ export async function openConnectorConnection(
         onClose: stream.onClose.bind(stream),
         close: stderr.close,
       },
-      ...(options.trustedStdio && (server.auth.kind === "bearer" || server.auth.kind === "plugin")
+      ...((options.trustedStdio &&
+        (server.auth.kind === "bearer" || server.auth.kind === "plugin")) ||
+      (options.trustedAuthErrors && server.auth.secretNames.length > 0)
         ? { trustedAuthErrors: true }
         : {}),
       ...(options.trustedStdio && server.auth.kind === "system"
@@ -455,14 +469,20 @@ export async function openConnectorConnection(
           const result = await connection.callTool(callInput);
           // A late result can arrive after the call deadline while an approval is still settling.
           if (decide) input.signal.throwIfAborted();
+          // The package cannot tell whether it went out; the network filter can.
+          if (
+            (active?.blocked || active?.waitingHost) &&
+            !everConnected &&
+            connectorOutcomeUnknown(result)
+          )
+            throw new ConnectorCallError("failed");
           return result;
         } catch (error) {
           observation.failed();
-          // The SDK can reject on the call deadline before the waiting approval settles.
-          const blocked: ConnectorBlockedSite | undefined =
-            input.signal.aborted && active?.waitingHost
-              ? { host: active.waitingHost, reason: "timeout" }
-              : active?.blocked;
+          // The call can end, by its deadline or the package's own, before the waiting approval settles.
+          const blocked: ConnectorBlockedSite | undefined = active?.waitingHost
+            ? { host: active.waitingHost, reason: "timeout" }
+            : active?.blocked;
           if (blocked) {
             const message = (labels: typeof connectorSandboxEn) =>
               [
@@ -477,6 +497,7 @@ export async function openConnectorConnection(
                 ? error.outcome
                 : "unknown",
               [message(connectorSandboxZh), message(connectorSandboxEn)].join(" / "),
+              !everConnected,
             );
           }
           throw error;

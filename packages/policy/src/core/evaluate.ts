@@ -10,11 +10,13 @@ import { intrinsicDecision } from "./intrinsic-decisions.ts";
 import { jev } from "./jev.ts";
 import { effectiveLevel } from "./levels.ts";
 import { memoryWritePolicy } from "./memory-write.ts";
-import { applyOutsideReads, applyShareGate } from "./outside-read-consent.ts";
+import { applyMessengerGroup } from "./messenger-group.ts";
+import { applyOutsideReads, applyShareGate, noteWholeFolder } from "./outside-read-consent.ts";
 import { phoneControlPolicy } from "./phone-control.ts";
 import { piManagerPolicy } from "./pi-manager.ts";
 import { preparePolicyFacts } from "./prepare-facts.ts";
 import { parseInput } from "./request-input.ts";
+import { applyRoutineKeyRead } from "./routine-key-read.ts";
 import {
   AFTER_UNTRUSTED_STEP,
   isReadonlyOrBuildCommand,
@@ -121,7 +123,8 @@ function judge(
     if (input.request.category === "phone_control")
       return phoneControlPolicy({ ...input, request: input.request }, trace);
     if (input.request.category === "agent_delegation") return agentDelegationPolicy(input, trace);
-    if (input.request.category === "bot_contact") return botContactPolicy(input, trace);
+    if (input.request.category === "bot_contact")
+      return applyMessengerGroup(input, botContactPolicy(input, trace), platform, trace);
     if (
       input.request.category === "bot_management" ||
       input.request.category === "work_dispatch" ||
@@ -140,8 +143,26 @@ function judge(
       trace,
     );
     const guarded = (value: PolicyResult) =>
-      applyShareGate(input, applyOutsideReads(input, value, platform, trace), trace);
+      noteWholeFolder(
+        input,
+        applyShareGate(
+          input,
+          applyOutsideReads(
+            input,
+            value,
+            platform,
+            trace,
+            effectiveOptions.userHome,
+            prepared.outsideFiles,
+            prepared.startedIn,
+          ),
+          trace,
+        ),
+        platform,
+      );
     const result = finish(input, effectiveOptions, prepared, trace);
+    applyRoutineKeyRead(input, result, platform, trace);
+    applyMessengerGroup(input, result, platform, trace);
     if (input.request.category === "run_command" && result.decision !== "deny") {
       const cmdLevel = effectiveLevel(
         input.settings.levels.run_command,

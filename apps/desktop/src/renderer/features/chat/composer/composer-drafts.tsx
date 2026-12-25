@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -63,8 +64,8 @@ export function createComposerDrafts() {
       entries.set(key, items);
       notifyAll();
     },
-    read: (_peer: ChatPeer, key: string) => texts.get(key) ?? "",
-    write(_peer: ChatPeer, key: string, change: SetStateAction<string>) {
+    read: (_peer: ChatPeer | undefined, key: string) => texts.get(key) ?? "",
+    write(_peer: ChatPeer | undefined, key: string, change: SetStateAction<string>) {
       const before = texts.get(key) ?? "";
       const text = typeof change === "function" ? change(before) : change;
       if (text === before) return;
@@ -194,6 +195,11 @@ export function ComposerDraftProvider({ children }: { children: ReactNode }) {
   return <Drafts.Provider value={drafts}>{children}</Drafts.Provider>;
 }
 
+/** The Bot chat composer's draft key: a new topic's draft, else the conversation. */
+export function dmDraftKey(botId: string | undefined, conversationOrDraftId: string | undefined) {
+  return JSON.stringify(["dm", botId, conversationOrDraftId]);
+}
+
 /** The group composer's draft key: a topic draft, else the conversation, plus an open thread. */
 export function groupDraftKey(groupId: string, conversationOrDraftId?: string, threadId?: string) {
   return JSON.stringify(["group", groupId, conversationOrDraftId, threadId]);
@@ -208,6 +214,43 @@ export function useDraftFill() {
   return useCallback(
     (peer: ChatPeer, key: string, text: string) =>
       drafts?.write(peer, key, (current) => (current.trim() ? `${current}\n\n${text}` : text)),
+    [drafts],
+  );
+}
+
+/** Spoken words and the composer of the chat they were for, which may not be on screen. */
+export function useSpokenDraft() {
+  const drafts = useContext(Drafts);
+  return useMemo(
+    () => ({
+      /** They could not be sent: they join what is typed there. */
+      keep: (key: string, text: string) =>
+        drafts?.write(undefined, key, (current) =>
+          // An addition of unclear fate has put them there already (useComposerDraft).
+          current === text ? current : current.trim() ? `${current}\n\n${text}` : text,
+        ),
+      /**
+       * They were sent: an addition in flight stands in an empty composer and leaves it again, and
+       * so does one of unclear fate. False if there was nothing, or the person changed it.
+       */
+      sent(key: string, text: string) {
+        if (drafts?.read(undefined, key) !== text) return false;
+        drafts.write(undefined, key, "");
+        return true;
+      },
+      /**
+       * They had arrived after all: they leave the composer, also from between what is typed there,
+       * so that Enter does not send them again. False if the person changed them.
+       */
+      takeOut(key: string, text: string) {
+        const parts = `\n\n${drafts?.read(undefined, key) ?? ""}\n\n`;
+        const at = parts.indexOf(`\n\n${text}\n\n`);
+        if (!drafts || at < 0) return false;
+        const rest = parts.slice(0, at) + parts.slice(at + text.length + 2);
+        drafts.write(undefined, key, rest.slice(2, -2));
+        return true;
+      },
+    }),
     [drafts],
   );
 }

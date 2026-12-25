@@ -57,6 +57,40 @@ import { STARTUP_SNAPSHOT_CHANNEL, StartupSnapshotSchema } from "../shared/start
 import { SYSTEM_PROXY_CHANNEL, SYSTEM_PROXY_URL } from "../shared/system-proxy.ts";
 import { SYSTEM_RESUME_CHANNEL, SystemResumeEventSchema } from "../shared/system-resume.ts";
 import { TITLE_OVERLAY_ARG } from "../shared/title-overlay.ts";
+import {
+  VOICE_ACTION_CHANNEL,
+  VOICE_CANCEL_CHANNEL,
+  VOICE_CHANGED_CHANNEL,
+  VOICE_COMPUTER_MUTED_CHANNEL,
+  VOICE_CONVERSATION_EVENT_CHANNEL,
+  VOICE_DICTATE_AUDIO_CHANNEL,
+  VOICE_DICTATE_END_CHANNEL,
+  VOICE_DICTATE_EVENT_CHANNEL,
+  VOICE_DICTATE_START_CHANNEL,
+  VOICE_DICTATE_WARM_CHANNEL,
+  VOICE_DOWNLOAD_CHANNEL,
+  VOICE_LISTEN_AUDIO_CHANNEL,
+  VOICE_LISTEN_START_CHANNEL,
+  VOICE_LISTEN_STOP_CHANNEL,
+  VOICE_MICROPHONE_CHANNEL,
+  VOICE_MICROPHONE_SETTINGS_CHANNEL,
+  VOICE_MICROPHONE_STATUS_CHANNEL,
+  VOICE_PRESENCE_CHANNEL,
+  VOICE_REMOVE_CHANNEL,
+  VOICE_SPEAK_CANCEL_CHANNEL,
+  VOICE_SPEAK_CHANNEL,
+  VOICE_STATUS_CHANNEL,
+  VOICE_TRANSCRIBE_CHANNEL,
+  VoiceConversationEventSchema,
+  VoiceDictateStartResultSchema,
+  VoiceDictationEventSchema,
+  VoiceListenStartResultSchema,
+  VoiceMicrophoneSchema,
+  VoiceMicrophoneStatusSchema,
+  VoiceSpeakResultSchema,
+  VoiceStatusSchema,
+  VoiceTranscribeResultSchema,
+} from "../shared/voice.ts";
 
 contextBridge.exposeInMainWorld("pibotDisplay", (factor: unknown) => {
   if (factor === 0.9 || factor === 1 || factor === 1.12 || factor === 1.25)
@@ -138,6 +172,119 @@ contextBridge.exposeInMainWorld("pibotBadge", (count: number, description?: stri
   if (!Number.isSafeInteger(count) || count < 0) return Promise.resolve(false);
   return ipcRenderer.invoke("pibot:inbox-badge", count, description) as Promise<boolean>;
 });
+
+// On-device voice input: model downloads and recognition live in main / a utility process.
+contextBridge.exposeInMainWorld(
+  "pibotVoice",
+  Object.freeze({
+    async status() {
+      const parsed = VoiceStatusSchema.safeParse(await ipcRenderer.invoke(VOICE_STATUS_CHANNEL));
+      return parsed.success ? parsed.data : null;
+    },
+    onChange(listener: (status: import("../shared/voice.ts").VoiceStatus) => void) {
+      const receive = (_event: Electron.IpcRendererEvent, value: unknown) => {
+        const parsed = VoiceStatusSchema.safeParse(value);
+        if (parsed.success) listener(parsed.data);
+      };
+      ipcRenderer.on(VOICE_CHANGED_CHANNEL, receive);
+      return () => {
+        ipcRenderer.off(VOICE_CHANGED_CHANNEL, receive);
+      };
+    },
+    async microphoneStatus() {
+      const parsed = VoiceMicrophoneStatusSchema.safeParse(
+        await ipcRenderer.invoke(VOICE_MICROPHONE_STATUS_CHANNEL),
+      );
+      return parsed.success ? parsed.data : "unsupported";
+    },
+    download: (id: string) => ipcRenderer.invoke(VOICE_DOWNLOAD_CHANNEL, id) as Promise<boolean>,
+    cancel: (id: string) => ipcRenderer.invoke(VOICE_CANCEL_CHANNEL, id) as Promise<boolean>,
+    remove: (id: string) => ipcRenderer.invoke(VOICE_REMOVE_CHANNEL, id) as Promise<boolean>,
+    async microphone() {
+      const parsed = VoiceMicrophoneSchema.safeParse(
+        await ipcRenderer.invoke(VOICE_MICROPHONE_CHANNEL),
+      );
+      return parsed.success ? parsed.data : "denied";
+    },
+    openMicrophoneSettings: () =>
+      ipcRenderer.invoke(VOICE_MICROPHONE_SETTINGS_CHANNEL) as Promise<boolean>,
+    async transcribe(request: { model: string; sampleRate: number; samples: Float32Array }) {
+      const parsed = VoiceTranscribeResultSchema.safeParse(
+        await ipcRenderer.invoke(VOICE_TRANSCRIBE_CHANNEL, request),
+      );
+      return parsed.success ? parsed.data : ({ ok: false, reason: "engine_failed" } as const);
+    },
+    // Live dictation: text while the person speaks (see voice-worker.ts).
+    async dictate(accurate: boolean) {
+      const parsed = VoiceDictateStartResultSchema.safeParse(
+        await ipcRenderer.invoke(VOICE_DICTATE_START_CHANNEL, accurate),
+      );
+      return parsed.success ? parsed.data : ({ ok: false, reason: "engine_failed" } as const);
+    },
+    warmDictation: () => ipcRenderer.send(VOICE_DICTATE_WARM_CHANNEL),
+    dictateAudio(samples: Float32Array) {
+      if (samples instanceof Float32Array) ipcRenderer.send(VOICE_DICTATE_AUDIO_CHANNEL, samples);
+    },
+    endDictation: (keep: boolean) =>
+      ipcRenderer.invoke(VOICE_DICTATE_END_CHANNEL, keep) as Promise<boolean>,
+    onDictation(listener: (event: import("../shared/voice.ts").VoiceDictationEvent) => void) {
+      const receive = (_event: Electron.IpcRendererEvent, value: unknown) => {
+        const parsed = VoiceDictationEventSchema.safeParse(value);
+        if (parsed.success) listener(parsed.data);
+      };
+      ipcRenderer.on(VOICE_DICTATE_EVENT_CHANNEL, receive);
+      return () => {
+        ipcRenderer.off(VOICE_DICTATE_EVENT_CHANNEL, receive);
+      };
+    },
+    // Conversation mode: live listening and spoken replies (see voice-controller.ts).
+    async listen(model?: string, speak?: boolean) {
+      const parsed = VoiceListenStartResultSchema.safeParse(
+        await ipcRenderer.invoke(VOICE_LISTEN_START_CHANNEL, model, speak === true),
+      );
+      return parsed.success ? parsed.data : ({ ok: false, reason: "engine_failed" } as const);
+    },
+    stopListening: () => ipcRenderer.invoke(VOICE_LISTEN_STOP_CHANNEL) as Promise<boolean>,
+    hear(samples: Float32Array) {
+      if (samples instanceof Float32Array) ipcRenderer.send(VOICE_LISTEN_AUDIO_CHANNEL, samples);
+    },
+    async speak(text: string) {
+      const parsed = VoiceSpeakResultSchema.safeParse(
+        await ipcRenderer.invoke(VOICE_SPEAK_CHANNEL, { text }),
+      );
+      return parsed.success ? parsed.data : ({ ok: false, reason: "engine_failed" } as const);
+    },
+    cancelSpeech: (id: number) =>
+      ipcRenderer.invoke(VOICE_SPEAK_CANCEL_CHANNEL, id) as Promise<boolean>,
+    /** What conversation mode is doing (null: off), for the live island. */
+    presence(value: import("@pibot/protocol").VoicePresence | null) {
+      ipcRenderer.send(VOICE_PRESENCE_CHANNEL, value);
+    },
+    /** Whether the sound output of this computer is muted right now. */
+    computerMuted: () => ipcRenderer.invoke(VOICE_COMPUTER_MUTED_CHANNEL) as Promise<boolean>,
+    /** The live island's mute, unmute and off. */
+    onAction(listener: (action: import("@pibot/protocol").VoiceAction) => void) {
+      const receive = (_event: Electron.IpcRendererEvent, value: unknown) => {
+        if (value === "mute" || value === "unmute" || value === "off" || value === "undo")
+          listener(value);
+      };
+      ipcRenderer.on(VOICE_ACTION_CHANNEL, receive);
+      return () => {
+        ipcRenderer.off(VOICE_ACTION_CHANNEL, receive);
+      };
+    },
+    onConversation(listener: (event: import("../shared/voice.ts").VoiceConversationEvent) => void) {
+      const receive = (_event: Electron.IpcRendererEvent, value: unknown) => {
+        const parsed = VoiceConversationEventSchema.safeParse(value);
+        if (parsed.success) listener(parsed.data);
+      };
+      ipcRenderer.on(VOICE_CONVERSATION_EVENT_CHANNEL, receive);
+      return () => {
+        ipcRenderer.off(VOICE_CONVERSATION_EVENT_CHANNEL, receive);
+      };
+    },
+  }),
+);
 
 contextBridge.exposeInMainWorld(
   "pibotBadgeSupported",

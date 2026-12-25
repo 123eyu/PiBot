@@ -38,6 +38,24 @@ const failed = (result: unknown): result is ComputerFailure =>
   !!result && typeof result === "object" && "ok" in result && result.ok === false;
 const unconfirmed = (result: unknown) =>
   failed(result) && /drain_unconfirmed|client_retired/.test(result.detail ?? "");
+/**
+ * A background paste that the driver could not press goes to the foreground only where that needs
+ * no question and can be done at all. No card was ever shown for it, so elsewhere the model hears
+ * that nothing was sent and what to do instead.
+ */
+export function refusedPaste<T>(params: unknown, answer: T, mayForeground: () => boolean): T {
+  const { combo, text } = (params ?? {}) as { combo?: string[]; text?: string };
+  if (
+    !failed(answer) ||
+    answer.code !== "needs_foreground" ||
+    answer.detail !== "window_not_key" ||
+    text !== undefined ||
+    !/^(?:cmd|command|meta)\+v$/i.test(combo?.join("+") ?? "") ||
+    mayForeground()
+  )
+    return answer;
+  return { ...answer, code: "unsupported", detail: "paste_not_sent" };
+}
 const methodOf = (tool: ComputerInput["tool"]): ComputerStepMethod =>
   tool === "pointer" ? "coordinates" : tool === "keys" ? "keys" : "ui";
 
@@ -184,7 +202,11 @@ export function handoffCall(
         signal.throwIfAborted();
         const lock = local.computerGrants.runs.lock;
         if (foreground) lock.pin(context.runId);
-        const answer = await direct.call(method, next, signal);
+        const answer = refusedPaste(
+          next,
+          await direct.call(method, next, signal),
+          () => !!dispatchedApp && local.computerGrants.runs.mayForeground(context, dispatchedApp),
+        );
         if (foreground && !unconfirmed(answer) && !signal.aborted) lock.renew(context.runId);
         return answer;
       };
@@ -215,9 +237,9 @@ export function handoffCall(
         if (!unconfirmed(retry) && !signal.aborted)
           local.computerGrants.runs.lock.renew(context.runId);
         observe(retry);
-        // A key combination has no background route on Windows (Cua refuses the hotkey), so
-        // the background retry above can only fail the way an unminimized window's first try
-        // does. The person already confirmed this foreground step on the card, the window is
+        // A key combination has no background route into most Windows apps (Pi Bot or Cua refuses
+        // it before anything is sent), so the background retry above can only fail the way an
+        // unminimized window's first try does. The person already confirmed this foreground step on the card, the window is
         // in front, and the driver re-checks that before every key, so send it there now
         // instead of asking again. Only for keys, and only when nothing went through yet:
         // pointer injection is never forced, and a partial send is never replayed.

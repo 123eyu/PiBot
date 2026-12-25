@@ -1,0 +1,63 @@
+.anchor {
+  position: relative;
+  display: flex;
+}
+/* Above the composer, aligned to the button's end, so the row of controls never moves. */
+.notice {
+  position: absolute;
+  inset-block-end: calc(100% + 10px);
+  inset-inline-end: 0;
+  z-index: 2;
+  inline-size: max-content;
+  max-inline-size: min(420px, 70vw);
+  /* Floats over the messages: an opaque card under the warning tint. */
+  background: linear-gradient(var(--warnBg), var(--warnBg)), var(--card);
+  box-shadow: var(--shadow-soft);
+}
+.recording {
+  display: inline-flex;
+  animation: voicePulse 1.4s var(--ease-out) infinite;
+}
+.spinner {
+  inline-size: 14px;
+  block-size: 14px;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: voiceSpin 0.8s linear infinite;
+}
+@keyframes voicePulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@keyframes voiceSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .recording,
+  .spinner {
+    animation: none;
+  }
+}
+/* Dictated words that may still change, drawn over the text box (LiveTextLayer). */
+.liveText {
+  position: absolute;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 0;
+  pointer-events: none;
+}
+.liveText [data-live] {
+  opacity: 0.5;
+}
+.announce {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

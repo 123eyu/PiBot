@@ -191,7 +191,7 @@ Dates are kept in Pi Bot only and aren't added to your system calendar.
 
 **Log** in the sidebar lists what your Bots did, day by day: approvals, commands, external sends, blocked actions and so on. Search commands, URLs or files, or filter by type, Bot and time. Click an entry to open its **Execution log** on the right, with the result, who approved it, where it ran and the command output.
 
-The log records what was done, never chat text or keys. It stays on this computer for 90 days; use **Export logs** first if you need it longer.
+The log records what was done, never chat text or keys. It stays on this computer for 90 days, is then deleted, and cannot be exported yet. **Export logs** saves the app's own logs of the last 14 days for finding faults, not this record.
 
 ## Example: summarize new files every weekday
 

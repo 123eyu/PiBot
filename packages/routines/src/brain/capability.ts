@@ -83,6 +83,8 @@ export function routinesCapability(
         ctx.local,
         routines.authorization,
         routines.execution.ledger,
+        (run) => routines.execution.ownWords(run),
+        (run) => routines.execution.audience(run),
       );
       const preauth = new RoutinePreauthRepo(ctx.db);
       ctx.unattended.claim({

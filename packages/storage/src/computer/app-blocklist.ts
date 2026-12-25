@@ -95,13 +95,16 @@ export class AppBlocklistRepo {
 
 const RETENTION_KEY = "computer.screenshotRetentionDays";
 const STOP_KEY = "computer.stopKey";
+const LIVE_CAPTURE_KEY = "computer.liveCapture";
 export class ComputerSettingsRepo {
   constructor(private readonly db: DatabaseSync) {}
 
   get(): ComputerSettings {
     const row = this.db.prepare("SELECT value FROM settings WHERE key=?").get(RETENTION_KEY);
     const key = this.db.prepare("SELECT value FROM settings WHERE key=?").get(STOP_KEY);
+    const live = this.db.prepare("SELECT value FROM settings WHERE key=?").get(LIVE_CAPTURE_KEY);
     return ComputerSettingsSchema.parse({
+      ...(live ? { liveCapture: JSON.parse(String(live.value)) } : {}),
       ...(key ? { stopKey: JSON.parse(String(key.value)) } : {}),
       screenshotRetentionDays: row ? JSON.parse(String(row.value)) : 7,
     });
@@ -115,6 +118,8 @@ export class ComputerSettingsRepo {
       );
       write.run(RETENTION_KEY, JSON.stringify(value.screenshotRetentionDays));
       if (value.stopKey) write.run(STOP_KEY, JSON.stringify(value.stopKey));
+      if (value.liveCapture !== undefined)
+        write.run(LIVE_CAPTURE_KEY, JSON.stringify(value.liveCapture));
       return value;
     });
   }

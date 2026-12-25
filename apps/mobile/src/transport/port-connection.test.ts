@@ -55,6 +55,18 @@ it("connects a new phone to a desktop that only accepts the 0.1.2 identity reque
         compactionParts: 1,
         inheritedModels: 1,
         phoneFallback: 2,
+        slowActivity: 1,
+      },
+      {
+        extendedThinking: 1,
+        residentHost: 1,
+        residentBrowser: 1,
+        runOrigin: 2,
+        groupEvidence: 1,
+        memoryLayers: 1,
+        compactionParts: 1,
+        inheritedModels: 1,
+        phoneFallback: 2,
       },
       {
         extendedThinking: 1,

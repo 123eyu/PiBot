@@ -207,6 +207,12 @@ export const computerMethodCases = {
     badParams: { screenshotRetentionDays: 31 },
     badResult: {},
   },
+  "computer.settings.liveCapture": {
+    params: { enabled: true },
+    result: { screenshotRetentionDays: 7, liveCapture: true },
+    badParams: { enabled: "on" },
+    badResult: { screenshotRetentionDays: 7, liveCapture: "on" },
+  },
   "computer.settings.stopKey": {
     params: { key: "F8" },
     result: { saved: true },
@@ -277,6 +283,12 @@ export const computerHostGuardCases = {
     params: { appIds: [blocked.appId] },
     result: null,
     badParams: { appIds: ["a/b"] },
+    badResult: {},
+  },
+  "host.computerGuard.liveCapture": {
+    params: { enabled: true },
+    result: null,
+    badParams: {},
     badResult: {},
   },
 } satisfies {

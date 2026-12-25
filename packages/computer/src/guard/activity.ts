@@ -49,6 +49,8 @@ export function createActivityTracker(options: { now?: () => number; graceMs?: n
         ? hidIdleSeconds
         : Math.max(0, (t - current.lastUser) / 1000);
     },
+    /** When the person last used mouse or keyboard, as far as `observe` has seen it. */
+    lastUser: (runId: string): number | undefined => runs.get(runId)?.lastUser,
     release: (runId: string) => runs.delete(runId),
     clear: () => runs.clear(),
   };

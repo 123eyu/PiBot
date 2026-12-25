@@ -102,6 +102,7 @@ const TOOL_EFFECTS: Readonly<Record<string, ToolEffectClass>> = {
   todo_pause: "local_effect",
   finish_task: "local_effect",
   personal_todo: "local_effect",
+  device_levels: "local_effect",
   check_command_propose: "local_effect",
   skill_propose: "local_effect",
   routine_propose: "local_effect",
@@ -187,6 +188,7 @@ export function toolEffectClass(tool: string, input: Record<string, unknown>): T
         ? "external"
         : "local_effect";
   if (tool === "personal_todo" && input.action === "list") return "read";
+  if (tool === "device_levels" && input.action === "get") return "read";
   return Object.hasOwn(TOOL_EFFECTS, tool) ? (TOOL_EFFECTS[tool] as ToolEffectClass) : "external";
 }
 

@@ -8,6 +8,7 @@ import {
 import {
   applyWindowsCommandConsent,
   applyYolo,
+  BROAD_LISTING_CONFIRM,
   createPolicy,
   type EvaluationInput,
   type Platform,
@@ -463,6 +464,57 @@ async function windowsApprovalCases(
     throw new Error("Windows runner without protection metadata must refuse native commands");
 }
 
+// The names in home, a disk root or a folder inside home go to the model with a listing: it is
+// asked about every time, offers nothing to remember, and auto-approval does not answer it.
+async function homeListingCases(platform: Platform) {
+  const { base, fs, root } = inputs(platform);
+  const path = platform === "win32" ? win32 : posix;
+  // Apart from the Bot's own folder: the matrix above uses one folder for both, and a work folder
+  // is listed without this question. (`~` is the Bot's folder to the file tools, so not used here.)
+  const home = path.join(root, "person");
+  const policy = await createPolicy({ platform, userHome: home, fs });
+  const personal = ["Desktop", "Documents", "Downloads"];
+  const listed = [
+    path.parse(home).root,
+    path.dirname(home),
+    home,
+    ...personal.map((name) => path.join(home, name)),
+    path.join(home, "Documents", "project"),
+  ];
+  const requests: PolicyRequest[] = [
+    ...listed.map((target) => ({ category: "list_dir" as const, path: target })),
+    ...personal.map((name) => ({
+      category: "read_file" as const,
+      path: path.join(home, name),
+      enumerates: true as const,
+    })),
+  ];
+  for (const request of requests)
+    for (const yolo of [false, true]) {
+      const result = await policy.evaluate({
+        ...base,
+        request,
+        yolo,
+        signal: AbortSignal.timeout(15_000),
+        settings: {
+          levels: PermissionLevelsSchema.parse(
+            Object.fromEntries(CategorySchema.options.map((category) => [category, "ask"])),
+          ),
+          network: { allowAll: false, domains: [] },
+        },
+      });
+      if (
+        result.decision !== "ask" ||
+        result.reason !== BROAD_LISTING_CONFIRM ||
+        result.canRemember ||
+        result.grantScope
+      )
+        throw new Error(
+          `Home listing (${platform}, YOLO=${yolo}): ${JSON.stringify(request)}: ${result.decision}:${result.reason}${result.canRemember || result.grantScope ? ", offers to remember" : ""}`,
+        );
+    }
+}
+
 const header = [
   "case",
   ...platforms.flatMap((platform) => levels.map((level) => `${platform}/${level}`)),
@@ -529,6 +581,7 @@ for (const platform of platforms) {
   };
   try {
     await sandboxFirstCases(platform);
+    await homeListingCases(platform);
     if (platform === "win32") {
       await windowsGitScopeCases();
       await windowsApprovalCases(evaluate, remoteBoundary);

@@ -20,6 +20,7 @@ import {
   type Message,
   messageBotContact,
   messageDispatch,
+  messageFastRouteFailed,
   messageForward,
 } from "@pibot/protocol";
 import { type ComponentProps, memo, type ReactNode, useCallback, useRef, useState } from "react";
@@ -328,7 +329,9 @@ function MessageBody({
                   ? shared(agentProviderKey.key, agentProviderKey.values)
                   : message.errorCode === "image_unsupported" && agentFacts
                     ? shared("errors.agentImageUnsupported", { agent: agentFacts.name })
-                    : failureText(message.errorCode, t, shared)}
+                    : messageFastRouteFailed(message)
+                      ? shared("errors.fast_route")
+                      : failureText(message.errorCode, t, shared)}
             </Text>
             {agentFacts?.codexModelRejected && (
               <Text style={[type.caption, { color: colors.text2 }]}>

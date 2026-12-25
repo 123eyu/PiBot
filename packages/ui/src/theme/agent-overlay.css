@@ -114,6 +114,10 @@
 .agent-dock[data-faded] > * {
   pointer-events: none;
 }
+/* Over another app's window: out of sight while a pointer is near, so it covers no button. */
+.agent-dock[data-away] {
+  opacity: 0;
+}
 .agent-card {
   width: 480px;
   max-width: 100%;
@@ -287,8 +291,18 @@
     opacity: 0;
   }
 }
+/* Between two steps the Bot reads or thinks: the arrow breathes where it is and never moves. */
+.agent-cursor[data-resting] svg {
+  animation: agent-rest var(--dur-breathe) ease-in-out infinite;
+}
+@keyframes agent-rest {
+  50% {
+    opacity: 0.6;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .agent-glow,
+  .agent-cursor[data-resting] svg,
   .agent-dot,
   .agent-pill[data-state] .agent-dot {
     animation: none;

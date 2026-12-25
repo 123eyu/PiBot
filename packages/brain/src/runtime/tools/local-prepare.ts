@@ -10,6 +10,7 @@ import {
   dockerArguments,
   ExecError,
   readUserGlobalRegistries,
+  releasedDataDir,
   resolveDockerConnection,
   samePathSpelling,
   sensitiveReadBoundary,
@@ -29,7 +30,9 @@ import {
   isProjectScopedDocker,
   matchesGrant,
   mustAskNow,
+  OUTSIDE_READ_NETWORK_REASON,
   OUTSIDE_SANDBOX_REASON,
+  PERSONAL_FILE_READ_CONFIRM,
   type PolicyRequest,
   type PolicyResult,
   PROJECT_TRUST_REASON,
@@ -56,12 +59,13 @@ import {
   SettingsRepo,
 } from "@pibot/storage";
 import { backgroundInputScope } from "@pibot/tools/command";
-import { messageScope } from "../../conversations/chat/read-messages.ts";
+import { messageScope, readsPrivateTopic } from "../../conversations/chat/read-messages.ts";
 import { abortable } from "../../core/abort.ts";
 import { auditText } from "../../core/audit-fields.ts";
 import { externalRequest } from "../../core/external-request.ts";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
 import { mainAcpCreationRun, mainDirectRun } from "../../core/main-direct.ts";
+import { groupAttachmentFiles, messengerGroup } from "../../core/messenger-group.ts";
 import {
   explainRunScope,
   runPermissionScope,
@@ -120,9 +124,10 @@ import { gitHookFingerprint, prepareRunGitHook } from "./git-hook-prepare.ts";
 import { gitKnownFileAdapter, prepareWriteGitConfiguration } from "./git-known-file-prepare.ts";
 import { hostSshFingerprint, prepareRunHostSsh } from "./host-ssh-prepare.ts";
 import { memoryApprovalFacts, memorySafetySnapshot, memoryWriteFacts } from "./memory-safety.ts";
-import { outsideReadInput } from "./outside-access.ts";
+import { outsideReadInput, untouchedWhenCalled } from "./outside-access.ts";
 import { outsideSandboxFacts } from "./outside-sandbox.ts";
 import { protectedWriteRoots } from "./outside-write-protection.ts";
+import { ownDataRefusal } from "./own-data-refusal.ts";
 import { preparePatch } from "./patch-prepare.ts";
 import { revealIntentReason } from "./reveal-intent.ts";
 import { secretCommandPolicy } from "./secrets/secret-command.ts";
@@ -135,7 +140,11 @@ import {
   policyRequest,
   type ToolInput,
 } from "./tools.ts";
-import { backupUserReferencedFile, extractUserReferencedPaths } from "./user-referenced-paths.ts";
+import {
+  backupUserReferencedFile,
+  commandReferencedPaths,
+  extractUserReferencedPaths,
+} from "./user-referenced-paths.ts";
 
 /**
  * Maintainers 2026-11-14: a Bot-browser request and a sandboxed local command carry this run's allowed
@@ -216,6 +225,8 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
     result.outsideWrites,
     result.outsideWriteRoots,
     result.outsideReads,
+    // Only where there are any, so a card from before this field still matches its call.
+    ...(result.shownFolders ? [result.shownFolders] : []),
     roots,
     cwd,
     prepared.home,
@@ -654,18 +665,23 @@ async function prepareToolCurrent(
   const groupOutputRoots = context.permissionGroupId
     ? workflowOutputRoots().map((name) => join(workplace.cwd, ...name.split("/")))
     : undefined;
+  // Other people read what this run answers: private chats stay closed or are asked about.
+  const audience = messengerGroup(local, context);
   // Another Bot's skills, memory or sessions must not be reachable through an approval card,
   // so policy is told which data roots are this run's own. A remote run reads the other device.
+  const released = releasedDataDir();
   const botData = remote
     ? undefined
     : {
         dataDir: local.deps.dataDir,
+        ...(released ? { releasedDataDir: released } : {}),
         roots: [
           join(local.deps.dataDir, "bots"),
           join(local.deps.dataDir, "groups"),
           // Skill packages keep one shared copy each here, outside any Bot's folder; a Bot that
           // was not assigned the package must be refused rather than offered a remembered grant.
           join(local.deps.dataDir, "skill-packages"),
+          ...(released ? [released] : []),
         ],
         allowed: [
           join(local.deps.dataDir, "bots", context.botId),
@@ -676,6 +692,15 @@ async function prepareToolCurrent(
               ]
             : []),
           ...(local.skills?.roots?.(context.botId, runPermissionScope(local, context)) ?? []),
+        ],
+        ...(context.groupId || audience
+          ? { closed: [join(local.deps.dataDir, "bots", context.botId, "sessions")] }
+          : {}),
+        // With a work folder of its own, a run still keeps its files here; commands also keep `~`.
+        writable: [
+          resolved.home,
+          commandHomePath(resolved.home),
+          ...(context.groupId ? [join(local.deps.dataDir, "groups", context.groupId, "home")] : []),
         ],
       };
   // The message names the file Pi Bot itself saved for this Bot, so reading it back needs
@@ -845,7 +870,9 @@ async function prepareToolCurrent(
       input.tool,
     )
       ? await extractUserReferencedPaths(local, context, signal)
-      : undefined;
+      : !remote && input.tool === "run_command"
+        ? await commandReferencedPaths(local, context, signal)
+        : undefined;
   let userReferencedBackedUp = false;
   if (
     !remote &&
@@ -973,12 +1000,19 @@ async function prepareToolCurrent(
     sensitiveReadRoots,
     ...(botData ? { botData } : {}),
     ...(attachmentsRoot ? { attachmentsRoot } : {}),
+    ...(audience
+      ? { messengerGroup: { name: audience.name, files: groupAttachmentFiles(local, audience) } }
+      : {}),
     ...(aiBoundary ? { aiConfigReadBoundary: aiBoundary } : {}),
     grants: local.grants(context.botId, context),
     runGrants: context.runGrants,
     ...(context.routineRunId
       ? {
           routineRun: true,
+          ...(context.routineOwnWords ? { routineOwnWords: true as const } : {}),
+          ...(untouchedWhenCalled(local, context, call.id)
+            ? { routineUntouched: true as const }
+            : {}),
           routineAllowedDomains: local.unattendedAuthorization.allowedDomains(context),
         }
       : {}),
@@ -1096,6 +1130,9 @@ async function prepareToolCurrent(
                                     ? input.args.conversationId
                                     : "readable_conversations",
                               scopeValid: !!readScope,
+                              ...(readsPrivateTopic(local, input.args, audience)
+                                ? { privateTopic: true as const }
+                                : {}),
                             }
                           : input.tool === "web_search" && local.deps.search
                             ? local.deps.search.policyRequest(searchRecipient)
@@ -1696,7 +1733,21 @@ async function prepareToolCurrent(
         : browserTabMissing
           ? "找不到要操作的标签页，未询问发布确认。请用 browser_tabs 查看现有标签页或用 browser_open 重新打开页面、重新填入要发布的内容后再提交 / The target browser tab was not found, so no publish confirmation was asked. Check open tabs with browser_tabs or reopen the page with browser_open, re-enter the content, and then publish"
           : undefined;
-  const refusalText = inspected?.refusalText ?? capability.refusalText ?? browserTabMissingText;
+  // Told only "protected", a Bot looking for its own file tried the next path in there.
+  const ownData =
+    botData && ["sensitive_path", "protected_path"].includes(result.reason) && result.path
+      ? await ownDataRefusal({
+          dataDir: local.deps.dataDir,
+          path: result.path.path,
+          write: result.reason === "protected_path",
+          // A group run keeps its files in the group's folder, not in the Bot's own.
+          home: context.groupId ? workplace.cwd : resolved.home,
+          workFolder: workplace.cwd,
+          platform: local.deps.platform,
+        })
+      : undefined;
+  const refusalText =
+    inspected?.refusalText ?? capability.refusalText ?? browserTabMissingText ?? ownData;
   return {
     ...(commandSkill && skillRuntimeApplies ? { commandSkill } : {}),
     ...(skillSecretUses ? { skillSecretUses } : {}),
@@ -1715,6 +1766,9 @@ async function prepareToolCurrent(
       : { capabilityPolicyData: inspected?.prepared ?? capability.prepared }),
     ...(capability.settingsAction ? { settingsAction: capability.settingsAction } : {}),
     ...(refusalText ? { refusalText } : {}),
+    ...(botData && input.tool === "list_dir"
+      ? { closedFolder: await realpath(local.deps.dataDir) }
+      : {}),
     ...(capabilityBinding === undefined ? {} : { capabilityPolicyBinding: capabilityBinding }),
     ...(capability.modelOptions ? { capabilityModelOptions: capability.modelOptions } : {}),
     ...(memoryFacts ? { memorySafety: memorySafetySnapshot(memoryFacts) } : {}),
@@ -1842,7 +1896,10 @@ const GRANTS_AT = 6;
 export function approvedUnchanged(current: PreparedTool, original: PreparedTool, approved: string) {
   if (toolFingerprint(current) === approved) return true;
   const asApproved =
-    siteRemembered(current, original) ?? outsideRemembered(current, original) ?? current;
+    siteRemembered(current, original) ??
+    outsideRemembered(current, original) ??
+    folderRemembered(current, original) ??
+    current;
   if (toolFingerprint(asApproved, original.authorization) !== approved) return false;
   return authorizationUnchanged(original.authorization, current.authorization);
 }
@@ -1879,6 +1936,42 @@ function outsideRemembered(
     );
   return facts(next) === facts(result)
     ? { ...current, result: { ...next, facts: result.facts, grantScope: result.grantScope } }
+    : undefined;
+}
+
+/**
+ * "Always allow this folder" on a card about a personal file: judged again, the read is simply
+ * allowed, without the card's note and offer. The call as approved is returned when it opens the
+ * same files with the same network.
+ */
+function folderRemembered(current: PreparedTool, original: PreparedTool): PreparedTool | undefined {
+  const { result } = original;
+  const next = current.result;
+  if (
+    (result.reason !== PERSONAL_FILE_READ_CONFIRM &&
+      result.reason !== OUTSIDE_READ_NETWORK_REASON) ||
+    result.grantScope?.kind !== "folder" ||
+    next.decision !== "allow"
+  )
+    return undefined;
+  const call = (value: PolicyResult) =>
+    JSON.stringify([
+      value.facts.filter(
+        (fact) => fact.kind !== "warning" || fact.value !== OUTSIDE_READ_NETWORK_REASON,
+      ),
+      value.outsideReads,
+      value.commandNetwork,
+    ]);
+  return call(next) === call(result)
+    ? {
+        ...current,
+        result: {
+          ...next,
+          facts: result.facts,
+          grantScope: result.grantScope,
+          category: result.category,
+        },
+      }
     : undefined;
 }
 

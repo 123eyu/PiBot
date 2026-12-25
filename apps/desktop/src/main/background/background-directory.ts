@@ -10,7 +10,9 @@ import {
   rename,
   unlink,
 } from "node:fs/promises";
+import { createConnection } from "node:net";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { sameFile } from "@pibot/execution/file-identity";
 import { claimOwnerGone } from "@pibot/execution/process-identity";
 import { BackgroundDescriptorSchema } from "@pibot/protocol/background";
@@ -98,6 +100,28 @@ export { readBackgroundDescriptor as readDescriptor };
  */
 export const descriptorPublishedAt = async (dataDir: string) =>
   (await lstat(join(await realpath(dataDir), "background-runtime", "owner.json"))).mtimeMs;
+/** An unreadable claim must stay unchanged this long, by our own clock, before it counts as left. */
+const INCOMPLETE_CLAIM_QUIET_MS = 5_000;
+const INCOMPLETE_CLAIM_WAIT_MS = 15_000;
+const errorCode = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "";
+const missingFile = (error: unknown) => errorCode(error) === "ENOENT";
+
+/** True only when nothing can be listening there; a timeout or any other answer is no proof. */
+const socketUnanswered = (endpoint: string) =>
+  new Promise<boolean>((resolve) => {
+    const socket = createConnection(endpoint);
+    const finish = (value: boolean) => {
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(false), 2_000);
+    socket.once("connect", () => finish(false));
+    socket.once("error", (error: NodeJS.ErrnoException) =>
+      finish(error.code === "ENOENT" || error.code === "ECONNREFUSED"),
+    );
+  });
+
 export async function reserveDescriptor(
   dataDir: string,
   version: string,
@@ -113,35 +137,164 @@ export async function reserveDescriptor(
   const lock = join(directory, "owner.lock");
   const createFile = (path: string, active?: AbortSignal) =>
     windows ? windows.createPrivateFile(directory, path, active) : open(path, "wx", 0o600);
+  const descriptor = BackgroundDescriptorSchema.parse({
+    protocol: 1,
+    instance: randomUUID(),
+    version,
+    endpoint,
+    token: randomBytes(32).toString("hex"),
+    pid: process.pid,
+    utilityPid: null,
+  });
+  /**
+   * Takes owner.lock; EEXIST when someone holds it. On POSIX the claim is written and synced under
+   * a private name first and linked into place, so owner.lock is never seen empty or half-written:
+   * a process killed in the first moments of a start (the sync alone can take 0.1 s and more on a
+   * busy disk) used to leave a claim no later start could judge. Windows accepts one-link files
+   * only and seals each file's ACL by path, so its lock is still created first and filled after.
+   */
+  const createClaim = async () => {
+    if (windows) return createFile(lock, signal);
+    const temporary = join(directory, `claim-${descriptor.instance}.tmp`);
+    const output = await open(temporary, "wx", 0o600);
+    try {
+      await output.writeFile(JSON.stringify(descriptor));
+      await output.sync();
+      await link(temporary, lock);
+      return output;
+    } catch (error) {
+      await output.close();
+      // A data folder on a disk without hard links (exFAT, some network shares) must still open.
+      if (!["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EPERM"].includes(errorCode(error))) throw error;
+      const direct = await createFile(lock, signal);
+      try {
+        await direct.writeFile(JSON.stringify(descriptor));
+        await direct.sync();
+        return direct;
+      } catch (failure) {
+        await direct.close();
+        throw failure;
+      }
+    } finally {
+      await unlink(temporary).catch((error: unknown) => {
+        if (!missingFile(error)) throw error;
+      });
+    }
+  };
+  const inspectClaim = async () => {
+    // Ownership is proven by exact (bigint) identity; NTFS IDs exceed a double's precision.
+    const stat = await lstat(lock, { bigint: true });
+    if (windows) await windows.file(directory, lock, signal);
+    if (
+      !stat.isFile() ||
+      stat.isSymbolicLink() ||
+      (windows
+        ? stat.nlink !== 1n
+        : Number(stat.uid) !== process.getuid?.() || Number(stat.mode) & 0o077) ||
+      stat.size > 4096n
+    )
+      throw new Error("background_claim_permissions");
+    return stat;
+  };
+  const readClaim = async () => {
+    try {
+      const parsed = BackgroundDescriptorSchema.safeParse(JSON.parse(await readFile(lock, "utf8")));
+      return parsed.success ? parsed.data : undefined;
+    } catch (error) {
+      if (error instanceof SyntaxError) return undefined;
+      throw error;
+    }
+  };
+  const removeStaleSocket = async () => {
+    if (loopback) return;
+    const socket = await lstat(endpoint).catch((failure: unknown) => {
+      if (missingFile(failure)) return undefined;
+      throw failure;
+    });
+    if (socket && (!socket.isSocket() || socket.uid !== process.getuid?.()))
+      throw new Error("background_socket_unknown");
+    if (socket) await unlink(endpoint);
+  };
+  /**
+   * owner.lock without owner.json: its writer was killed between taking the claim and publishing
+   * it, or between the two unlinks of a release or takeover. No start could pass this state, so the
+   * app never opened again until the file was deleted by hand. The caller holds the
+   * single-instance lock, so no other owner runs. A complete lock names its writer, which must be
+   * proven dead against the time the lock was written; its child is only bootstrapped after
+   * owner.json was published. A lock that names nobody must stay unchanged while we watch, with
+   * nothing answering on the owner's socket. Anything that cannot be checked keeps the lock.
+   */
+  const removeOrphanClaim = async () => {
+    const started = performance.now();
+    let watched: { stat: Awaited<ReturnType<typeof inspectClaim>>; since: number } | undefined;
+    for (;;) {
+      const stat = await inspectClaim();
+      const claimed = await readClaim();
+      const now = performance.now();
+      if (claimed) {
+        const gone = (pid: number) =>
+          claimOwnerGone(pid, Number(stat.mtimeMs), { read: windows?.processStart, signal });
+        if (
+          !(await gone(claimed.pid)) ||
+          (claimed.utilityPid !== null && !(await gone(claimed.utilityPid)))
+        )
+          throw new Error("background_claim_held");
+      } else {
+        if (
+          !watched ||
+          !sameFile(watched.stat, stat) ||
+          watched.stat.size !== stat.size ||
+          watched.stat.mtimeNs !== stat.mtimeNs
+        )
+          watched = { stat, since: now };
+        if (now - watched.since < INCOMPLETE_CLAIM_QUIET_MS) {
+          if (now - started > INCOMPLETE_CLAIM_WAIT_MS)
+            throw new Error("background_claim_incomplete");
+          await delay(500, undefined, { signal });
+          continue;
+        }
+      }
+      if (!loopback && !(await socketUnanswered(endpoint)))
+        throw new Error("background_claim_socket_live");
+      // Published after all: that owner is judged by its complete descriptor, not by this path.
+      const published = await lstat(path).catch((error: unknown) => {
+        if (missingFile(error)) return undefined;
+        throw error;
+      });
+      if (published || !sameFile(await lstat(lock, { bigint: true }), stat))
+        throw new Error("background_owner_changed");
+      await removeStaleSocket();
+      await unlink(lock);
+      return;
+    }
+  };
   // Never remove a previous owner's lock because of its age alone, including after a crash.
   const claim = async () => {
     try {
-      return await createFile(lock, signal);
+      return await createClaim();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !writerLockHeld) throw error;
-      const previous = await readBackgroundDescriptor(dataDir, windows, signal);
-      // Ownership is proven by exact (bigint) identity; NTFS IDs exceed a double's precision.
-      const claimStat = await lstat(lock, { bigint: true });
-      if (windows) await windows.file(directory, lock, signal);
-      if (
-        !claimStat.isFile() ||
-        claimStat.isSymbolicLink() ||
-        (windows
-          ? claimStat.nlink !== 1n
-          : Number(claimStat.uid) !== process.getuid?.() || Number(claimStat.mode) & 0o077) ||
-        claimStat.size > 4096n
-      )
-        throw error;
-      const claimed = BackgroundDescriptorSchema.parse(JSON.parse(await readFile(lock, "utf8")));
+      const previous = await readBackgroundDescriptor(dataDir, windows, signal).catch(
+        (failure: unknown) => {
+          if (missingFile(failure)) return undefined;
+          throw failure;
+        },
+      );
+      if (!previous) {
+        await removeOrphanClaim();
+        return createClaim();
+      }
+      const claimStat = await inspectClaim();
+      const claimed = await readClaim();
       // A complete descriptor alone cannot authorize deletion of an unrelated/unknown claim.
       if (
-        claimed.instance !== previous.instance ||
+        claimed?.instance !== previous.instance ||
         claimed.pid !== previous.pid ||
         claimed.version !== previous.version ||
         claimed.endpoint !== previous.endpoint ||
         claimed.token !== previous.token
       )
-        throw error;
+        throw new Error("background_claim_mismatch");
       const publishedAt = await descriptorPublishedAt(dataDir);
       const dead = (pid: number) =>
         claimOwnerGone(pid, publishedAt, { read: windows?.processStart, signal });
@@ -151,30 +304,25 @@ export async function reserveDescriptor(
         !(await dead(previous.pid)) ||
         (previous.utilityPid !== null && !(await dead(previous.utilityPid)))
       )
-        throw error;
+        throw new Error("background_claim_held");
       const current = await readBackgroundDescriptor(dataDir, windows, signal);
       const currentClaim = await lstat(lock, { bigint: true });
-      if (current.instance !== previous.instance || current.utilityPid !== previous.utilityPid)
-        throw error;
-      if (!sameFile(currentClaim, claimStat)) throw error;
-      const socket = loopback
-        ? undefined
-        : await lstat(endpoint).catch((failure: NodeJS.ErrnoException) => {
-            if (failure.code === "ENOENT") return undefined;
-            throw failure;
-          });
-      if (socket && (!socket.isSocket() || socket.uid !== process.getuid?.())) throw error;
-      if (socket) await unlink(endpoint);
+      if (
+        current.instance !== previous.instance ||
+        current.utilityPid !== previous.utilityPid ||
+        !sameFile(currentClaim, claimStat)
+      )
+        throw new Error("background_owner_changed");
+      await removeStaleSocket();
       await unlink(path);
       await unlink(lock);
-      return createFile(lock, signal);
+      return createClaim();
     }
   };
   const file = await claim().catch(async (error) => {
     await loopback?.close();
     throw error;
   });
-  let descriptor: ReturnType<typeof BackgroundDescriptorSchema.parse>;
   const identity = await file.stat({ bigint: true }).catch(async (error) => {
     // Without inode evidence the claim is unknown; retain it, but never leak the file handle.
     await file.close();
@@ -214,18 +362,11 @@ export async function reserveDescriptor(
     }
   };
   try {
-    descriptor = BackgroundDescriptorSchema.parse({
-      protocol: 1,
-      instance: randomUUID(),
-      version,
-      endpoint,
-      token: randomBytes(32).toString("hex"),
-      pid: process.pid,
-      utilityPid: null,
-    });
     try {
-      await file.writeFile(JSON.stringify(descriptor));
-      await file.sync();
+      if (windows) {
+        await file.writeFile(JSON.stringify(descriptor));
+        await file.sync();
+      }
     } finally {
       await file.close();
     }

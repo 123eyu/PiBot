@@ -71,7 +71,7 @@ export function installAgentNetwork(
         const fields = cacheRequestFields(init?.body);
         if (fields) record(fields);
       }
-      // Local model servers (Ollama, LM Studio, vLLM) and local MCP servers stay on this machine.
+      // Local model servers (Ollama, LM Studio, oMLX, vLLM) and local MCP servers stay on this machine.
       // A followed redirect would leave loopback without the proxy, so it fails instead.
       if (loopback && (dreamOrigin || pinnedOrigin || enabled())) {
         const response = await original(input, {

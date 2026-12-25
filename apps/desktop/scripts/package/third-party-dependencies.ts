@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 /** Main bundles workspace sources; bare third-party imports resolve from desktop at runtime. */
 export function isThirdPartyRuntimeDependency(name: string) {
@@ -21,6 +21,9 @@ export function desktopMainInputs(root: string, includeLocalGmail = false) {
     "linux-sandbox-check": join(root, "src/main/linux/sandbox-check.ts"),
     brain: join(root, "src/brain/index.ts"),
     "win-app-list-worker": join(root, "src/main/computer/win-app-list-worker.ts"),
+    "native-input-guard-worker": join(root, "src/main/computer/native-input-guard-worker.ts"),
+    // On-device speech recognition (Electron utility process, loads the sherpa-onnx addon).
+    "voice-worker": join(root, "src/main/voice/voice-worker.ts"),
     "attachment-worker": join(
       root,
       "../../packages/brain/src/conversations/attachments/attachment-worker.ts",
@@ -50,18 +53,37 @@ export function desktopMainInputs(root: string, includeLocalGmail = false) {
   return inputs;
 }
 
-/** Resolve the installed production graph at build time; never install or contact a registry. */
+export interface ThirdPartyPackage {
+  name: string;
+  version: string;
+  license: string;
+  /** The installed package's folder; not part of the shipped list. */
+  directory: string;
+}
+
+/** The shipped list: which libraries the app contains. */
 export function thirdPartyDependencies(manifest: string) {
+  return thirdPartyPackages(manifest).map(({ name, version, license }) => ({
+    name,
+    version,
+    license,
+  }));
+}
+
+/** Resolve the installed production graph at build time; never install or contact a registry. */
+export function thirdPartyPackages(manifest: string): ThirdPartyPackage[] {
   const queue = [manifest],
     seen = new Set<string>();
-  const result = new Map<string, { name: string; version: string; license: string }>();
+  const result = new Map<string, ThirdPartyPackage>();
   for (let i = 0; i < queue.length; i++) {
     const file = queue[i];
     if (!file || seen.has(file)) continue;
     seen.add(file);
     if (seen.size > 5000) throw new Error("dependency_manifest_limit");
     const pkg = JSON.parse(readFileSync(file, "utf8"));
-    if (isThirdPartyRuntimeDependency(pkg.name) && file !== manifest)
+    // By the installed package, not by isThirdPartyRuntimeDependency: that takes npm packages named
+    // like a Node module (events, https, punycode) for Node's own and left them out of the list.
+    if (!pkg.name.startsWith("@pibot/") && file !== manifest)
       result.set(`${pkg.name}@${pkg.version}`, {
         name: pkg.name,
         version: pkg.version,
@@ -71,6 +93,7 @@ export function thirdPartyDependencies(manifest: string) {
             : typeof pkg.license?.type === "string"
               ? pkg.license.type
               : "SEE LICENSE IN PACKAGE",
+        directory: dirname(file),
       });
     const require = createRequire(file);
     // Renderer-only libraries are devDependencies (Vite bundles them, so the package does not ship
@@ -105,6 +128,7 @@ export function thirdPartyDependencies(manifest: string) {
       name: "electron",
       version: electron.version,
       license: electron.license,
+      directory: dirname(electronFile),
     });
   }
   return [...result.values()].sort(

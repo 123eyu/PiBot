@@ -78,6 +78,9 @@
   flex-wrap: wrap;
   gap: 4px;
 }
+.undelivered {
+  display: block;
+}
 .statusDot {
   display: inline-block;
   width: 7px;
@@ -266,4 +269,14 @@
   margin: 0;
   font: inherit;
   font-weight: 600;
+}
+.qr {
+  display: block;
+  width: min(240px, 100%);
+  height: auto;
+  margin: 0 auto;
+  color: var(--logo-paper-ink);
+  background: var(--logo-ink-ink);
+  shape-rendering: crispEdges;
+  border-radius: var(--radius-row);
 }

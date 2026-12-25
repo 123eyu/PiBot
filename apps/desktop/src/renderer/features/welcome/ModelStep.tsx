@@ -9,6 +9,8 @@ import {
   ARK_AGENT_PLAN_AUTO_MODEL,
   ARK_AGENT_PLAN_ID,
   CHATGPT_PLAN_PROVIDER,
+  fastRouteOn,
+  isFastRouteModel,
   isSponsorProvider,
   MAGPIE_PROVIDER,
   magpiePort,
@@ -127,7 +129,7 @@ export function ModelStep({
   onSkipForExternalAgent?(): void;
 }) {
   const { peer } = useRpc();
-  const { network } = useSettings();
+  const { network, settings, update } = useSettings();
   const t = useT();
   const route = RECOMMENDED_ROUTE;
   // OpenRouter is expanded by default so the user sees one immediate decision on arrival.
@@ -269,7 +271,7 @@ export function ModelStep({
     .flatMap((group) => grouped.filter((entry) => entry.group === group && entry.auth !== "oauth"))
     .map((entry) => ({
       value: providerIdentity(entry),
-      label: `${entry.name}${entry.auth === "apiKey" ? "" : ` · ${t(entry.auth === "custom" && ["ollama", "lmstudio", "vllm"].includes(entry.id) ? "models.auth.local" : `models.auth.${entry.auth}`)}`}${entry.available ? "" : ` · ${t("common.comingSoon")}`}`,
+      label: `${entry.name}${entry.auth === "apiKey" ? "" : ` · ${t(entry.auth === "custom" && ["ollama", "lmstudio", "omlx", "vllm"].includes(entry.id) ? "models.auth.local" : `models.auth.${entry.auth}`)}`}${entry.available ? "" : ` · ${t("common.comingSoon")}`}`,
       group: t(`models.group.${providerGroups.find((group) => group === entry.group) ?? "other"}`),
       keywords: [entry.id, entry.name, entry.auth, t(`models.auth.${entry.auth}`)],
       disabled: !entry.available,
@@ -469,6 +471,13 @@ export function ModelStep({
     </div>
   );
 
+  // Said here to new users, before the first request goes to these providers; only if it starts on.
+  const fastRouteNote =
+    !!settings &&
+    settings.fastRoute === undefined &&
+    fastRouteOn(settings) &&
+    isFastRouteModel(selected && { provider: selected.provider, id: selected.id });
+
   const canConfirm =
     !!peer &&
     !!selected &&
@@ -536,6 +545,10 @@ export function ModelStep({
         );
         if (!gateway.running) throw new SetupError("models.magpie.modelsUnavailable");
       }
+      if (fastRouteNote)
+        await update({ fastRouteNotice: "seen" }).catch(() => {
+          // Not saved: the note appears once more in the chat, which is harmless.
+        });
       await choosePiModel(requirePeer(peer), selected.provider, selected.id, signal);
       signal.throwIfAborted();
       if (directory.current()) onContinue();
@@ -756,6 +769,12 @@ export function ModelStep({
           );
         })}
       </fieldset>
+
+      {fastRouteNote && (
+        <p className={styles.inlineSubNote} role="note">
+          {t("models.fastRoute.notice")}
+        </p>
+      )}
 
       {sponsors.length > 0 && (
         <fieldset className={styles.routeList} data-sponsor-category>

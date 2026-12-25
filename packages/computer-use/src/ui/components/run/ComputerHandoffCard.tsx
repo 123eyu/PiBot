@@ -1,5 +1,6 @@
 import { toolNameKey } from "@pibot/client-core";
 import type { ComputerHandoffNotice } from "@pibot/computer-use-contract/full";
+import { userStepLines } from "@pibot/computer-use-contract/i18n";
 import type { TranslationKey } from "@pibot/i18n";
 import { BotAvatar, useAction, useRpc, useT, useWorkspace } from "@pibot/renderer-kit";
 import { ActionCard, Button, Icon, IconTile } from "@pibot/ui";
@@ -52,6 +53,7 @@ const PER_PLATFORM: Record<Message, Partial<Record<Platform, TranslationKey>> | 
     linux: "computerHandoff.say.window_other.linux",
   },
   retry_limit: "computerHandoff.say.retry_limit",
+  user_step: "computerHandoff.say.user_step",
 };
 const isPermission = (message: Message) => message in PANES;
 const WINDOW_BRING_MESSAGES = new Set<Message>([
@@ -100,6 +102,11 @@ function useLiveCountdown(expiresAt: string, active: boolean): number {
 
 /** The card's one sentence, chosen by brain and worded here per platform. */
 export function handoffSentence(notice: ComputerHandoffNotice, botName: string, t: Translate) {
+  if (notice.message === "user_step") {
+    const lines = userStepLines(notice.ask, { app: notice.app.name, name: botName }, t);
+    // One line each (the card keeps line breaks): what happened, what to do, what comes next.
+    return [lines.title, lines.todo, lines.after].join("\n");
+  }
   const entry = PER_PLATFORM[notice.message];
   const key =
     typeof entry === "string" ? entry : (entry[notice.platform] ?? entry.darwin ?? entry.linux);

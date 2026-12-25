@@ -27,10 +27,12 @@ import {
   ApprovalsRepo,
   BotComputerAlwaysRepo,
   ComputerGrantsRepo,
+  ComputerSettingsRepo,
 } from "@pibot/storage";
 import type { ComputerContext } from "../../context.ts";
 import { browserAppGuard } from "../run/computer-browser-guard.ts";
 import { type ComputerRun, ComputerRuns } from "../run/computer-runs.ts";
+import { forPerson } from "../run/time-limit.ts";
 import {
   cardPayload,
   cardStillAllowed,
@@ -55,6 +57,19 @@ import {
   unionApps,
 } from "./computer-grants-issue.ts";
 
+export interface ComputerGateCall {
+  id: string;
+  tool: string;
+  input: Record<string, unknown>;
+  /** Pass on a grant or standing permission the person already gave; never a card. */
+  standingOnly?: true;
+  /**
+   * Pass on a card the person answers for this call, or on their always-list; never because the
+   * conversation approves everything. For a window Pi Bot reads before the model asked for it.
+   */
+  cardOnly?: true;
+}
+
 /** The operating-the-computer gate used by `LocalRun.authorize` and the computer tools' execution. */
 export interface ComputerGrantGate {
   // LocalRun.authorize calls this for computer tools: a valid covering grant passes; otherwise the
@@ -62,7 +77,7 @@ export interface ComputerGrantGate {
   // registers it with the host.
   authorize(
     context: ComputerRunContext,
-    call: { id: string; tool: string; input: Record<string, unknown> },
+    call: ComputerGateCall,
     signal: AbortSignal,
   ): Promise<ComputerDecision>;
   // The run's token for the tools' host calls (memory only, never stored or logged).
@@ -74,6 +89,7 @@ export interface ComputerGrantGate {
       app: string;
       description: string;
       visibilityReason?: NonNullable<ComputerState["foreground"]>["visibilityReason"];
+      raise?: true;
     },
     signal: AbortSignal,
   ): Promise<"allow" | "skip" | "timeout">;
@@ -100,8 +116,14 @@ const onRunner = (context: ComputerRunContext) =>
   !!context.runWorkplace?.boundary.location?.target.startsWith("runner:");
 const RUNNER_UNAVAILABLE =
   "这个执行端不支持操作电脑，或需要升级执行端 / This runner does not support computer control, or the runner needs to be upgraded";
+/**
+ * The model has no tool that lists apps, so "use the app list" alone sent it looking for the app
+ * in folders and processes (a window title passed as the app: it listed the home folder and
+ * grepped the disk). The text says where the name likely came from and what to do instead.
+ */
 const IDENTITY_UNAVAILABLE =
-  "未能确认已安装应用的身份，尚未生成审批；请使用应用列表中的名称或 ID，不是用户拒绝或审批通道不可用 / No approval was created because the installed app identity could not be verified. Use a name or ID from the app list; this is not a user refusal or an unavailable approval channel";
+  "未能确认已安装应用的身份，尚未生成审批；不是用户拒绝或审批通道不可用。app 要填应用名或 ID（如 Safari、com.apple.Safari），不是窗口或网页标题：标题放进 window，app 填显示它的应用；不知道是哪个应用就用 ask_user 问用户。不要去文件夹、进程或命令里找应用 / " +
+  "No approval was created because the installed app identity could not be verified; this is not a user refusal or an unavailable approval channel. `app` takes an app name or ID (Safari, com.apple.Safari), not a window or page title: put a title in `window` and name the app that shows it; if you cannot tell which app, ask the user with ask_user. Do not search folders, processes or commands for apps";
 /**
  * macOS permissions missing (often after an update changed Pi Bot's signature): no app can be
  * listed or resolved, so without this the model was told to try other names and every try failed.
@@ -111,10 +133,31 @@ const PERMISSION_MISSING =
   "Pi Bot does not have Accessibility and Screen Recording permission on this computer, so it cannot operate apps. Do not retry with other app names; ask the user to open Settings › Computer use and turn both on in System Settings as prompted, then continue. If Pi Bot is already on there (after an update macOS may still remember the old version's permission), ask them to select Pi Bot in that list, click − to remove it, click + to add it back, then try again (Screen Recording may also need Pi Bot reopened)";
 /** Linux Wayland: no app can be listed or reached, so other names would fail the same way. */
 const WAYLAND_SESSION =
-  "这台电脑当前的桌面会话是 Wayland，Pi Bot 在这里看不到也操作不了其他应用。不要换应用名重试；请告诉用户：注销后，在登录界面把会话改成 X11（Ubuntu 上叫「Ubuntu on Xorg」）再登录，就可以使用 / " +
-  'This computer\'s desktop session is Wayland, where Pi Bot cannot see or operate other apps. Do not retry with other app names; tell the user to log out and choose an X11 session on the login screen ("Ubuntu on Xorg" on Ubuntu), then it works';
+  "这台电脑当前的桌面会话是 Wayland，Pi Bot 在这里还看不到也操作不了其他应用。不要换应用名重试；请告诉用户：登录界面如果有 X11（Xorg）会话，注销后选它登录就可以使用。较新的 Ubuntu（25.10 起）和 Fedora（43 起）的 GNOME 桌面已经没有这种会话，在那里暂时不能操作电脑；聊天、文件、命令和用 Pi Bot 浏览器插件操作网页不受影响 / " +
+  "This computer's desktop session is Wayland, where Pi Bot cannot see or operate other apps yet. Do not retry with other app names; tell the user: if the login screen offers an X11 (Xorg) session, log out and choose it. GNOME on newer Ubuntu (from 25.10) and Fedora (from 43) no longer has one, so computer use is not available there yet. Chats, files, commands and web pages through the Pi Bot browser extension are not affected";
 const BLOCKED =
   "该应用在不能操作的应用名单里，请换办法 / This app is on the do-not-operate list; use another approach";
+const BLOCKED_FOR_NOW =
+  "该应用现在在不能操作的应用名单里，这一步没有执行。告诉用户：可以在「设置 › 操作电脑 › 不能操作的应用」里把它移出名单。这只是现在的情况，用户随时可以改：他们再要求时要重新调用工具，不要凭这次结果拒绝 / This app is on the do-not-operate list right now, so nothing was done. Tell the user that they can take it off in Settings › Computer use › Apps Bots can't use. That is only how it is now and they can change it at any time: when they ask again, call the tool again instead of refusing from this answer";
+/** Why none of these apps may be operated: entries the person can take off the list, or not. */
+export function blockedText(db: ConstructorParameters<typeof AppBlocklistRepo>[0], ids: string[]) {
+  const list = new AppBlocklistRepo(db);
+  const hits = list.blockedAmong(ids);
+  const theirs = list.list().filter((entry) => entry.removable);
+  return hits.size && [...hits].every((id) => theirs.some((entry) => sameAppId(entry.appId, id)))
+    ? BLOCKED_FOR_NOW
+    : BLOCKED;
+}
+/** What a call is told when the person said no on its card, or let the card run out. */
+export const CARD_DECLINED =
+  "用户拒绝，请换办法，不要重复请求。这只限这次任务：用户之后再要求操作电脑时要重新调用工具，届时会重新检查授权 / The user denied permission; use another approach rather than repeating the request. This applies to this task only: when they ask for the computer again later, call the tools again; permission is checked anew";
+export const CARD_UNANSWERED =
+  "用户未响应，请换办法，不要重复请求 / The user did not respond; use another approach rather than repeating the request";
+
+/** `standingOnly` refusals that a card could answer. */
+export const COMPUTER_NEEDS_CARD = "computer_needs_card";
+const NOT_ALLOWED_YET =
+  "用户还没有允许操作这个应用，这次没有读它；需要的话单独对它调用一次 ui_tree，会请用户确认 / The user has not allowed this app yet, so it was not read; if you need it, call ui_tree for it on its own, which asks them";
 const IDENTITY_LIST_LOADING =
   "这台电脑的应用列表还没读出来（开机后第一次读取可能要几十秒），尚未生成审批。不要换名字反复猜：稍等片刻再用同一个名字试一次 / No approval was created because this computer's app list has not been read yet (the first read after start-up can take tens of seconds). Do not keep guessing other names: wait a moment and retry with the same name";
 
@@ -139,7 +182,18 @@ const NAME_LOOKUP_WAIT_MS = 15_000;
  * 2026-11-14), so the model is told what happened and what it can still do.
  */
 export const STOPPED_BY_USER =
-  "用户停止了操作电脑，这次任务的操作授权已撤销；这次任务里不要再调用电脑工具。继续用其他工具完成（网页用 Bot 内置浏览器 browser_open），做不到的部分告诉用户需要他做什么 / The user stopped computer control and this run's grant is revoked; do not call computer tools again in this task. Continue with other tools (web pages in the Bot's built-in browser, browser_open), and tell the user what you need from them for anything left";
+  "用户停止了操作电脑，这次任务的操作授权已撤销；这次任务里不要再调用电脑工具。继续用其他工具完成（网页用 Bot 内置浏览器 browser_open），做不到的部分告诉用户需要他做什么。这只限这次任务：用户之后再要求操作电脑时要重新调用工具，届时会重新检查授权 / The user stopped computer control and this run's grant is revoked; do not call computer tools again in this task. Continue with other tools (web pages in the Bot's built-in browser, browser_open), and tell the user what you need from them for anything left. This applies to this task only: when they ask for the computer again later, call the tools again; permission is checked anew";
+/** Why a step was held back for something the person said; nothing was sent. */
+export const HELD_FOR_PERSON = {
+  added:
+    "用户刚补充了一句话，这一步是在看到它之前决定的，所以没有执行。先读用户的话，再决定下一步 / The person has just added something, and this step was decided before you saw it, so it was not carried out. Read what they said, then decide the next step",
+  unclear:
+    "用户说了很久，没有听清说的是什么，所以这一步没有执行。先读一次界面，再决定下一步；要提交或发送的，先问用户 / The person talked for a long time and what they said was not understood, so this step was not carried out. Read the window once, then decide the next step; ask them before anything is submitted or sent",
+  missed:
+    '用户在任务进行中说了一句话，但没能传给你。这一步可能会提交、发送、购买或删除，所以没有执行。先问用户刚才说了什么，等他们回答或者说“继续”再做；其他步骤可以照常做 / The person said something during this task that could not be passed on to you. This step may submit, send, buy or delete, so it was not carried out. Ask them what they said and wait until they answer or say "continue"; other steps can go on',
+  paused:
+    "用户让暂停，这一步没有执行 / The person asked to pause, so this step was not carried out",
+} as const;
 const WHOLE_DISPLAY =
   "整屏截图需要先授权具体应用：请先用 app 指定应用 / A whole-display screenshot needs an app grant first; name an app in `app`";
 const NOT_COVERED: Record<"apps" | "coordinates", string> = {
@@ -159,6 +213,7 @@ export class ComputerGrantService implements ComputerGrantGate {
   private readonly expiring = new WeakMap<ComputerRun, Promise<void>>();
   /** Cancels a run like `chat.abort` (wired by brain's entry, which owns the chat service). */
   abortRun?: (runId: string) => Promise<void>;
+  withdrawSpoken?: (runId: string) => Promise<void>;
   /** Display name of the model vendor that receives screenshots; null for a local model. */
   providerName: (botId: string) => string | null = () => null;
   readonly runs: ComputerRuns;
@@ -166,6 +221,7 @@ export class ComputerGrantService implements ComputerGrantGate {
   private readonly resolving = new Set<string>();
   private installed?: { at: number; apps: Promise<ComputerApp[]> };
   private blocklistMirrored = false;
+  private liveCaptureMirrored = false;
   private blocklistSync: Promise<void> = Promise.resolve();
   /** Runs whose computer control the user stopped; they keep running without it until drained. */
   private readonly stoppedRuns = new Set<string>();
@@ -192,25 +248,65 @@ export class ComputerGrantService implements ComputerGrantGate {
     return this.runs.valid(this.runs.map.get(runId))?.apps ?? [];
   }
 
-  foreground(
+  async foreground(
     context: ComputerRunContext,
     step: {
       app: string;
       description: string;
       visibilityReason?: NonNullable<ComputerState["foreground"]>["visibilityReason"];
+      raise?: true;
     },
     signal: AbortSignal,
   ): Promise<"allow" | "skip" | "timeout"> {
     const run = this.runs.map.get(context.runId);
     const grant = this.runs.valid(run);
+    if (!grant) return "skip";
+    const app = await this.heldAppId(context, grant.apps, step.app, signal);
     // A blocklist edit after the grant wins over it.
-    if (!grant || this.blocked([step.app])) return Promise.resolve("skip");
-    return this.runs.foreground(context, step, signal);
+    if (!app || this.blocked([app])) {
+      if (!app)
+        this.local.deps.logger.warn(
+          `computer foreground skipped run=${context.runId} reason=app_not_in_grant`,
+        );
+      return "skip";
+    }
+    return forPerson(context.runId, () => this.runs.foreground(context, { ...step, app }, signal));
+  }
+
+  /**
+   * The granted app a tool call's app name means, by identity. The model writes the name it knows
+   * ("Notepad") while the grant holds the app's ID and the name the system shows ("记事本" on a
+   * Chinese Windows); matching only the grant's own spellings skipped every foreground step of
+   * such a call without showing the card. The OS alias lookup the host uses to find the app maps
+   * any of its names to the same ID; that ID must be one the grant holds.
+   */
+  private async heldAppId(
+    context: ComputerRunContext,
+    apps: readonly ComputerApp[],
+    name: string,
+    signal: AbortSignal,
+  ): Promise<string | undefined> {
+    const direct = apps.find((held) => sameAppId(held.id, name) || sameAppId(held.name, name));
+    if (direct) return direct.id;
+    const host = this.local.computerHost(context);
+    if (!host) return undefined;
+    try {
+      const { id } = await host.call(
+        "host.computer.resolveAppName",
+        { name },
+        AbortSignal.any([signal, AbortSignal.timeout(NAME_LOOKUP_WAIT_MS)]),
+      );
+      return id ? apps.find((held) => sameAppId(held.id, id))?.id : undefined;
+    } catch {
+      signal.throwIfAborted();
+      // No identity proven: the step is skipped as before, never matched by a guess.
+      return undefined;
+    }
   }
 
   authorize(
     context: ComputerRunContext,
-    call: { id: string; tool: string; input: Record<string, unknown> },
+    call: ComputerGateCall,
     signal: AbortSignal,
   ): Promise<ComputerDecision> {
     const stopped = () => this.stoppedRuns.has(context.runId);
@@ -236,7 +332,7 @@ export class ComputerGrantService implements ComputerGrantGate {
 
   private async authorizeNow(
     context: ComputerRunContext,
-    call: { id: string; tool: string; input: Record<string, unknown> },
+    call: ComputerGateCall,
     signal: AbortSignal,
     run: ComputerRun,
   ): Promise<ComputerDecision> {
@@ -245,7 +341,16 @@ export class ComputerGrantService implements ComputerGrantGate {
     if (!host) return deny(onRunner(context) ? RUNNER_UNAVAILABLE : UNAVAILABLE);
     const target = computerTarget(call.tool, call.input);
     if (!target.ok) return deny(target.reason);
-    await this.runs.whilePaused(run, signal);
+    // A look changes nothing, and what they said reaches the model together with its result. The
+    // reads of a plan (`standingOnly`) still wait: the steps after them were written before.
+    const looks =
+      (call.tool === "ui_tree" || call.tool === "screenshot") && !call.standingOnly && !run.unclear;
+    if (!looks || !run.pausedByVoice)
+      await forPerson(run.runId, () => this.runs.whilePaused(run, signal));
+    // The model gets an added message only after this call has ended: "no, Friday" must not come
+    // after the step it was meant to change.
+    const held = looks ? undefined : await this.runs.heard(run, signal);
+    if (held) return deny(HELD_FOR_PERSON[held], "computer_person_added");
     let apps: ComputerApp[];
     try {
       apps = await this.resolveApps(context, target.apps, target.byName, signal);
@@ -277,7 +382,7 @@ export class ComputerGrantService implements ComputerGrantGate {
     }
     signal.throwIfAborted();
     const ids = apps.map((app) => app.id);
-    if (this.blocked(ids)) return deny(BLOCKED);
+    if (this.blocked(ids)) return deny(blockedText(this.local.deps.db, ids));
     // Before any card: asking the person to allow computer use on a browser and then refusing
     // the step in favour of the extension would waste their approval.
     const extensionFirst = await browserAppGuard(
@@ -316,6 +421,12 @@ export class ComputerGrantService implements ComputerGrantGate {
     const latestRestriction = this.local.connectionRestriction(context, call.tool, ids);
     if (latestRestriction) return deny(latestRestriction);
     if (run.closed) return deny(blockedReason("changed"));
+    if (
+      call.cardOnly &&
+      result.decision === "allow" &&
+      (allowedByYolo(result) || !ids.every((id) => always.some((app) => sameAppId(app.id, id))))
+    )
+      return deny(NOT_ALLOWED_YET, COMPUTER_NEEDS_CARD);
     const current = this.runs.valid(run);
     if (
       current &&
@@ -347,6 +458,7 @@ export class ComputerGrantService implements ComputerGrantGate {
       return this.pass(run, apps);
     }
     if (wholeDisplay) return deny(WHOLE_DISPLAY);
+    if (call.standingOnly) return deny(NOT_ALLOWED_YET, COMPUTER_NEEDS_CARD);
     return this.ask(run, call, apps, target.coordinates, always, result, signal);
   }
 
@@ -611,6 +723,16 @@ export class ComputerGrantService implements ComputerGrantGate {
     return next;
   }
 
+  /** Sends the user's live-capture switch to the host, which starts with it off. */
+  async mirrorLiveCapture(): Promise<void> {
+    this.liveCaptureMirrored = false;
+    const guard = this.local.deps.host.computerGuard;
+    if (!guard) return;
+    const enabled = new ComputerSettingsRepo(this.local.deps.db).get().liveCapture === true;
+    await guard.call("host.computerGuard.liveCapture", { enabled }, AbortSignal.timeout(5000));
+    this.liveCaptureMirrored = true;
+  }
+
   private async syncBlocklist(): Promise<void> {
     const guard = this.local.deps.host.computerGuard;
     if (!guard) {
@@ -663,6 +785,9 @@ export class ComputerGrantService implements ComputerGrantGate {
     if (!run || this.stoppedRuns.has(runId)) return;
     this.stoppedRuns.add(runId);
     this.runs.markStopped(runId);
+    void this.withdrawSpoken?.(runId).catch(() => {
+      // The computer is taken back all the same; what waits can be stopped in the chat.
+    });
     this.local.approvals.audit.append({
       botId: run.botId,
       runId,
@@ -745,12 +870,20 @@ export class ComputerGrantService implements ComputerGrantGate {
         throw onRunner(run.context)
           ? new RpcError(-32602, "runner_computer_unavailable")
           : new RpcError(-32603, "computer_host_unavailable");
-      if (
-        !run.context.runWorkplace?.boundary.location?.target.startsWith("runner:") &&
-        !this.blocklistMirrored
-      )
-        await this.mirrorBlocklist();
-      await registerGrant(host, grant, signal);
+      if (!run.context.runWorkplace?.boundary.location?.target.startsWith("runner:")) {
+        if (!this.blocklistMirrored) await this.mirrorBlocklist();
+        if (!this.liveCaptureMirrored)
+          await this.mirrorLiveCapture().catch(() => {
+            // Only how screenshots are taken: they use the ordinary path, and the next grant retries.
+            this.local.deps.logger.warn("computer live capture mirror unavailable");
+          });
+      }
+      await registerGrant(
+        host,
+        grant,
+        signal,
+        onRunner(run.context) ? undefined : run.context.conversationId,
+      );
     } catch (error) {
       new ComputerGrantsRepo(this.local.deps.db).revoke(row.id);
       throw error;
@@ -869,62 +1002,67 @@ export class ComputerGrantService implements ComputerGrantGate {
     let requestedApproval: Approval | undefined;
     let status: Awaited<ReturnType<ComputerContext["approvals"]["request"]>>;
     try {
-      status = await this.local.approvals.request(
-        { ...context, signal },
-        call,
-        explainPolicyResult(
-          { ...result, decision: "ask", canRemember: false },
-          "boundary",
-          "computer_grant_required",
-        ),
-        { available: true, reason: "command_isolation_not_applicable" },
-        async () =>
-          cardStillAllowed(
-            this.local,
-            card,
-            await evaluateComputerCall(
-              this.local,
-              context,
-              { tool: call.tool, apps: ids, coordinates: coordinates, always },
-              signal,
-            ),
+      status = await forPerson(context.runId, () =>
+        this.local.approvals.request(
+          { ...context, signal },
+          call,
+          explainPolicyResult(
+            { ...result, decision: "ask", canRemember: false },
+            "boundary",
+            "computer_grant_required",
           ),
-        () => commitCard(this.local, card),
-        {
-          requested: (approval) => {
-            requestedApproval = approval;
-            card.approvalId = approval.id;
-            this.cards.set(approval.id, card);
-          },
-          resolved: () => {},
-          resuming: (value) => {
-            const choice = ComputerGrantResolveSchema.parse(value);
-            if (choice.decision !== "allow")
-              throw new RpcError(-32602, "computer_grant_resolve_required");
-            card.chosen = chooseOnCard(
+          { available: true, reason: "command_isolation_not_applicable" },
+          async () =>
+            cardStillAllowed(
               this.local,
               card,
-              choice,
-              (id) => offered.find((app) => sameAppId(app.id, id))?.name ?? id,
-            );
-            card.approvalId = choice.approvalId;
+              await evaluateComputerCall(
+                this.local,
+                context,
+                { tool: call.tool, apps: ids, coordinates: coordinates, always },
+                signal,
+              ),
+            ),
+          () => commitCard(this.local, card),
+          {
+            requested: (approval) => {
+              requestedApproval = approval;
+              card.approvalId = approval.id;
+              this.cards.set(approval.id, card);
+            },
+            resolved: () => {},
+            resuming: (value) => {
+              const choice = ComputerGrantResolveSchema.parse(value);
+              if (choice.decision !== "allow")
+                throw new RpcError(-32602, "computer_grant_resolve_required");
+              card.chosen = chooseOnCard(
+                this.local,
+                card,
+                choice,
+                (id) => offered.find((app) => sameAppId(app.id, id))?.name ?? id,
+              );
+              card.approvalId = choice.approvalId;
+            },
           },
-        },
-        context.routineRunId
-          ? {
-              available: canPreauthorizeApps,
-              ...(canPreauthorizeApps
-                ? {
-                    scope: {
-                      category: "computer" as const,
-                      scope: { kind: "apps" as const, apps: ids },
-                    },
-                  }
-                : { nonRememberableReason: "unrestricted_computer" as const }),
-              allow: () => {},
-            }
-          : undefined,
-        { computer: payload, title: (language) => cardTitle(this.local, context.botId, language) },
+          context.routineRunId
+            ? {
+                available: canPreauthorizeApps,
+                ...(canPreauthorizeApps
+                  ? {
+                      scope: {
+                        category: "computer" as const,
+                        scope: { kind: "apps" as const, apps: ids },
+                      },
+                    }
+                  : { nonRememberableReason: "unrestricted_computer" as const }),
+                allow: () => {},
+              }
+            : undefined,
+          {
+            computer: payload,
+            title: (language) => cardTitle(this.local, context.botId, language),
+          },
+        ),
       );
     } finally {
       if (card.approvalId) this.cards.delete(card.approvalId);
@@ -976,8 +1114,8 @@ export class ComputerGrantService implements ComputerGrantGate {
           : status === "expired" || status === "auto_denied"
             ? context.routineRunId
               ? "这一步操作电脑因审批超时暂未执行（已记入运行记录，用户稍后可允许并补跑这一步）。请跳过这一步，继续其余互不依赖的工作。 / This computer step was skipped because approval timed out (recorded so the user can allow and rerun it later). Skip only this step and continue remaining independent work."
-              : "用户未响应，请换办法，不要重复请求 / The user did not respond; use another approach rather than repeating the request"
-            : "用户拒绝，请换办法，不要重复请求 / The user denied permission; use another approach rather than repeating the request",
+              : CARD_UNANSWERED
+            : CARD_DECLINED,
       );
     }
     if (context.routineRunId && !card.chosen.allowCoordinates)

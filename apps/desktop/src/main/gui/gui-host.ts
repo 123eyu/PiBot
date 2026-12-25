@@ -1,5 +1,13 @@
-import { createPeer, GuiHostMethods, type Port, RpcError, RpcErrorCodes } from "@pibot/protocol";
+import {
+  createPeer,
+  GuiHostMethods,
+  type Port,
+  RpcError,
+  RpcErrorCodes,
+  type VoiceAction,
+} from "@pibot/protocol";
 import { type BrowserWindow, dialog, shell } from "electron";
+import { browserExtensionPlatform } from "../browser-extension/platform/index.ts";
 import { folderDialogOptions, skillDialogOptions } from "../host/host-capabilities.ts";
 import { revealFile } from "../host/reveal-file.ts";
 import { teamExportFilename } from "../host/team-file-io.ts";
@@ -9,6 +17,7 @@ export function createGuiHost(
   port: Port,
   takeSkillDrop: (params: { dropId: string }) => string[] | null,
   setUpdateProxy: (url: string | null | undefined) => Promise<void>,
+  voiceAction: (action: VoiceAction) => void,
 ) {
   const peer = createPeer(port, { methods: GuiHostMethods, events: {} });
   const lifetime = new AbortController();
@@ -20,6 +29,11 @@ export function createGuiHost(
   peer.handle("gui.updates.proxy", async ({ url }) => {
     check();
     await setUpdateProxy(url);
+    return null;
+  });
+  peer.handle("gui.voice.act", async ({ action }) => {
+    check();
+    voiceAction(action);
     return null;
   });
   peer.handle("gui.pick", async (params) => {
@@ -100,12 +114,13 @@ export function createGuiHost(
     await revealFile(path, check, AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)]));
     return null;
   });
-  peer.handle("gui.openExternal", async ({ url }) => {
+  peer.handle("gui.openExternal", async ({ url, browser }) => {
     check();
     const parsed = new URL(url);
     if (parsed.username || parsed.password)
       throw new RpcError(RpcErrorCodes.invalidParams, "url_credentials");
-    await shell.openExternal(url);
+    if (browser) await browserExtensionPlatform().open(browser, parsed.href);
+    else await shell.openExternal(url);
     return null;
   });
   return {

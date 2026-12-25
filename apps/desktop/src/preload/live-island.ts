@@ -8,6 +8,7 @@ import {
   LIVE_ISLAND_STATE,
 } from "../shared/live-island.ts";
 import { type FaceAvatar, face } from "./avatar-face.ts";
+import { dropIslandVoice, renderIslandVoice } from "./live-island-voice.ts";
 
 // Live island page. The page itself has no script (CSP default-src 'none'); this sandboxed
 // preload draws the pill and expanded cards with DOM APIs and textContent only, and sends
@@ -413,6 +414,8 @@ type ItemCardSlot = {
   el: HTMLDivElement;
   title: HTMLDivElement;
   sub: HTMLDivElement;
+  /** A "needs you" card's third line (what the Bot does next). */
+  after: HTMLDivElement;
   ring: HTMLDivElement;
   openBtn: ManagedButton;
   actions: HTMLDivElement;
@@ -833,6 +836,8 @@ function ensureItemCard(item: IslandState["items"][number]) {
     title.className = "card-title";
     const sub = document.createElement("div");
     sub.className = "card-sub";
+    const after = document.createElement("div");
+    after.className = "card-sub";
     copy.append(title);
     const ring = countdownRing(cardData.expiresAt, cardData.durationMs);
     head.append(iconWrap, copy, ring);
@@ -848,7 +853,7 @@ function ensureItemCard(item: IslandState["items"][number]) {
     foot.append(left, actions);
     el.append(head, foot);
 
-    slot = { el, title, sub, ring, openBtn, actions, buttons: new Map() };
+    slot = { el, title, sub, after, ring, openBtn, actions, buttons: new Map() };
     itemCardPool.set(key, slot);
   }
 
@@ -864,6 +869,13 @@ function ensureItemCard(item: IslandState["items"][number]) {
     if (!slot.sub.isConnected) slot.title.parentElement?.append(slot.sub);
   } else if (slot.sub.isConnected) {
     slot.sub.remove();
+  }
+  const afterText = cardData.cardType === "handoff" ? cardData.after : undefined;
+  if (afterText) {
+    if (slot.after.textContent !== afterText) slot.after.textContent = afterText;
+    if (!slot.after.isConnected) slot.title.parentElement?.append(slot.after);
+  } else if (slot.after.isConnected) {
+    slot.after.remove();
   }
   updateRing(slot.ring, cardData.expiresAt, cardData.durationMs);
 
@@ -1267,6 +1279,7 @@ function clearDomPools() {
   tipSlot = undefined;
   othersSlot = undefined;
   activeTooltip = undefined;
+  dropIslandVoice();
 }
 
 function render() {
@@ -1334,7 +1347,13 @@ function render() {
     if (!state.items.length && state.feedback) {
       renderStandaloneFeedbackInto(primaryPill, state.feedback);
       desired.push(primaryPill.el);
-    } else if (state.mode === "avatars" && !hovering && !waiting && !state.feedback) {
+    } else if (
+      state.items.length > 0 &&
+      state.mode === "avatars" &&
+      !hovering &&
+      !waiting &&
+      !state.feedback
+    ) {
       renderAvatarsInto(primaryPill, state);
       desired.push(primaryPill.el);
     } else {
@@ -1368,6 +1387,12 @@ function render() {
         }
       }
     }
+  }
+
+  if (state.voice) desired.push(renderIslandVoice(state.voice, send));
+  else {
+    const gone = dropIslandVoice();
+    if (gone) animateExit.add(gone);
   }
 
   for (const [key, slot] of [...itemCardPool.entries()]) {

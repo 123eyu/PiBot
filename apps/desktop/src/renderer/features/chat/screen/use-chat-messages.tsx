@@ -11,6 +11,7 @@ import {
   type OfflineReceipt,
   useOfflineSends,
 } from "../../global-state/offline-sends.tsx";
+import { useSpokenDraft } from "../composer/composer-drafts.tsx";
 import { AdditionStatus } from "../composer/SendOptions.tsx";
 import { useMessageFocus } from "../messages/use-message-focus.ts";
 import { useMessageScroll } from "../messages/use-message-scroll.ts";
@@ -48,6 +49,7 @@ export function useChatMessages({
   catalog,
   activeModelOverride,
   draftId,
+  draftKey,
 }: ConnectedChatProps & ReturnType<typeof useChatState>) {
   const offline = useOfflineSends();
   const { navigate } = useNavigation();
@@ -290,6 +292,15 @@ export function useChatMessages({
       messageFocus.cancel,
     ],
   );
+  const spokenDraft = useSpokenDraft();
+  /** Sends the refused message again. A spoken one takes nothing along that is only drafted. */
+  const resend = async () => {
+    const { retryText, retrySpoken } = state;
+    if (retryText === undefined) return;
+    if (!retrySpoken) await send(retryText);
+    // Its words had been put into the composer.
+    else if (await send(retryText, [])) spokenDraft.takeOut(draftKey, retryText);
+  };
   useEffect(() => {
     if (startupSend.queued === undefined) return;
     if (disconnected || state.historyError || state.metadataError) {
@@ -312,5 +323,5 @@ export function useChatMessages({
     text,
     send,
   ]);
-  return { retries, userFooter, messageFocus, messageScroll, send };
+  return { retries, userFooter, messageFocus, messageScroll, send, resend };
 }

@@ -60,9 +60,13 @@ export interface ChatState {
   hasMore: boolean;
   pending: boolean;
   stopping: boolean;
+  /** Counts the stops asked for here, so that speech on its way is not sent after one. */
+  stops?: number;
   stopError: boolean;
   requestError?: ChatRequestError;
   retryText?: string;
+  /** The message to retry was spoken: it went without what is attached in the composer. */
+  retrySpoken?: boolean;
   appendUncertain?: boolean;
   /** The brain says the current model's context is too small for this topic. */
   contextHint?: boolean;

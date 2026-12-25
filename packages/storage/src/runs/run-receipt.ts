@@ -362,6 +362,7 @@ export class RunReceiptRepo {
     groupExecution: GroupExecutionReceipt | null;
     executionStall: ExecutionStall | null;
     outputContinuations: number | null;
+    fastRouteSkipped: boolean;
   } {
     const none = {
       model: null,
@@ -370,6 +371,7 @@ export class RunReceiptRepo {
       groupExecution: null,
       executionStall: null,
       outputContinuations: null,
+      fastRouteSkipped: false,
     };
     const row = this.db.prepare("SELECT usage FROM messages WHERE id=?").get(messageId);
     if (!row?.usage) return none;
@@ -377,6 +379,7 @@ export class RunReceiptRepo {
       runModel?: unknown;
       planAtEnd?: unknown;
       outputContinuations?: unknown;
+      fastRouteSkipped?: unknown;
       delivery?: unknown;
       groupExecution?: unknown;
       executionPause?: { stall?: unknown };
@@ -409,6 +412,7 @@ export class RunReceiptRepo {
         usage.outputContinuations <= 10
           ? usage.outputContinuations
           : null,
+      fastRouteSkipped: usage.fastRouteSkipped === true,
     };
   }
 

@@ -171,6 +171,7 @@ These sit below the message box. The choices come from the agent itself, so anyt
 - **macOS and Linux**: it runs in Pi Bot's sandbox by default, can write only to the topic's working folder, and reaches only the websites its own service needs.
 - **Windows**: external agents run directly as you, without isolation, and you confirm this before the first use. Only agents installed inside Pi Bot's own WSL2 isolation are isolated.
 - Every request it makes is judged by Pi Bot's permission rules, with approval cards when needed, which you can also answer on your phone. The commands it runs go into the log.
+- Some agents make certain changes without asking. On macOS and Linux the sandbox limits what they can reach, unless you let that agent run without isolation. On Windows there is no sandbox, except in Pi Bot's own WSL2 isolation.
 - When the sandbox blocks something, Pi Bot asks whether to run it once outside the sandbox, or writes files outside the working folder for the agent after you allow it. A command blocked only because it tried to reach a website is rerun inside Pi Bot's own sandbox instead, under your usual website rules.
 
 ![External coding agent (Codex) command approval card](../images/en/codex-approval.png)

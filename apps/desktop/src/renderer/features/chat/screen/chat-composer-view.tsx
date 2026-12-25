@@ -1,9 +1,12 @@
 import { ERROR_ACTION_LABELS, errorActionSpec } from "@pibot/client-core";
 import { attachmentContinuationOf } from "@pibot/protocol";
-import { LayoutHint } from "@pibot/renderer-kit";
+import { FastRouteNote, goneModelText, LayoutHint } from "@pibot/renderer-kit";
 import { Button, Card, IconButton } from "@pibot/ui";
 import type { ReactNode } from "react";
 import { ExecutionPanel } from "../../execution/ExecutionPanel.tsx";
+import { ConversationBar } from "../../voice/ConversationBar.tsx";
+import { ConversationButton } from "../../voice/ConversationButton.tsx";
+import { VoiceButton } from "../../voice/VoiceButton.tsx";
 import {
   MemoryNoticesStatus,
   MemoryPendingElsewhere,
@@ -79,6 +82,8 @@ export function renderChatComposer(
     startupSend,
     draftLocked,
     model,
+    goneModel,
+    goneModelProvider,
     attachments,
     skillCommands,
     modelsSettings,
@@ -86,6 +91,7 @@ export function renderChatComposer(
     workplaceSettings,
     openSettings,
     send,
+    resend,
     nextReply,
     requestKey,
     compactRequested,
@@ -94,6 +100,9 @@ export function renderChatComposer(
     dismissCompaction,
   } = screen;
   const failedCompaction = compactionFailure(state.messages);
+  const noModelText = goneModel
+    ? goneModelText(t, { provider: goneModelProvider, model: goneModel, bot: name })
+    : t("chat.noModel");
   const needsCompaction = !!failedCompaction && failedCompaction !== compactDismissed;
   const canOrganize =
     state.bot?.category !== "image" &&
@@ -168,12 +177,12 @@ export function renderChatComposer(
       <SendPending pending={state.pending} />
       {state.requestError === "no_model" && !model && (
         <Card className={styles.error} role="alert">
-          <p>{t("chat.noModel")}</p>
+          <p>{noModelText}</p>
           <Button
             variant="ghost"
             onClick={state.models.length > 0 && state.bot ? modelsSettings : credentialsSettings}
           >
-            {t("chat.configureModel")}
+            {t(goneModel ? "chat.chooseModel" : "chat.configureModel")}
           </Button>
         </Card>
       )}
@@ -227,7 +236,7 @@ export function renderChatComposer(
                       state.retryText === undefined ||
                       (state.requestError === "uncertain" && state.historyError)
                     }
-                    onClick={() => state.retryText !== undefined && void send(state.retryText)}
+                    onClick={() => void resend()}
                   >
                     {t(
                       state.requestError === "quota_exhausted"
@@ -377,6 +386,7 @@ export function renderChatComposer(
           </p>
         )}
       {screen.visible && state.bot && <LayoutHint kind="composer" />}
+      {screen.visible && state.bot && <FastRouteNote />}
       {state.bot && (
         <AdditionQueueStrip
           messages={state.messages}
@@ -392,6 +402,17 @@ export function renderChatComposer(
             );
             if (message.attachments?.length) retryDraft.add(message.attachments);
             textarea.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+      {state.bot && state.bot.category !== "image" && (
+        <ConversationBar
+          chat={{
+            target: screen.target,
+            botId: state.bot.id,
+            conversationId: state.conversationId,
+            composerKey: screen.draftKey,
+            ...(isDraft ? { draft: { mode: draftMode, options: screen.draftOptions } } : {}),
           }}
         />
       )}
@@ -499,6 +520,19 @@ export function renderChatComposer(
           <div className={styles.composerModel}>{modelControl}</div>
           <YoloBadgeHost className={styles.composerYolo} />
           <div className={styles.composerActions} data-composer-actions>
+            <VoiceButton
+              disabled={disconnected || state.loading || state.pending || attachments.reading}
+              input={textarea}
+              text={text}
+              edit={(value) => {
+                if (startupSend.queued !== undefined) startupSend.cancel();
+                nextReply.dismiss();
+                editText(value);
+              }}
+            />
+            {state.bot && state.bot.category !== "image" && (
+              <ConversationButton disabled={disconnected || state.loading} />
+            )}
             {state.appendUncertain ? (
               <IconButton
                 className={styles.composerButton}
@@ -627,12 +661,12 @@ export function renderChatComposer(
         state.requestError !== "no_model" &&
         state.bot?.kind !== "agent" && (
           <div className={styles.noModel} role="status">
-            <span>{t("chat.noModel")}</span>
+            <span>{noModelText}</span>
             <Button
               variant="ghost"
               onClick={state.models.length > 0 && state.bot ? modelsSettings : credentialsSettings}
             >
-              {t("chat.configureModel")}
+              {t(goneModel ? "chat.chooseModel" : "chat.configureModel")}
             </Button>
           </div>
         )}

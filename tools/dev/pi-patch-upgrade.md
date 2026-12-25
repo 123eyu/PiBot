@@ -6,7 +6,7 @@ Pi Bot applies three upgrade-related patches. The `pi-coding-agent` patch is **a
 | Package | What the patch adds |
 |---|---|
 | `@earendil-works/pi-coding-agent` | `dist/sdk.js` + `.d.ts` (headless SDK entry without `modes/*`), `dist/version.js` + `.d.ts`, `dist/truncate.js` + `.d.ts`, generated `dist/context-helpers.js` and `dist/async-session.js` with their declarations, and the five matching `exports` keys |
-| `@earendil-works/pi-ai` | OAuth GET/state check, Pi Bot callback page, and the `./env-api-keys` export |
+| `@earendil-works/pi-ai` | OAuth GET/state check, Pi Bot callback page, the `./env-api-keys` export, and streams that finish at their terminal event (`break` after `response.completed`/`response.incomplete` in `api/openai-responses-shared.js`; `return` after `message_stop` and `reader.cancel()` in `api/anthropic-messages.js`) so a relay that holds the connection open does not delay the turn |
 | `@google/genai` | Preserve errors carried by successful HTTP streams for every CJS/ESM/browser entry |
 
 ## Steps for a new pi version `X`
@@ -49,7 +49,7 @@ JSON record and SDK migration/indexing can still run synchronously.
 
 ## 无状态 context-helpers 的生成出处
 
-`packages/agent/scripts/pi-context-helpers.ts` 从锁定 pi-coding-agent 1.10.0 的三个原 dist 文件（与 1.8.0 逐字相同）逐字抽取 12 个纯函数（241 行）和一个不可变数值常量，只改变辅助函数的 export 可见性，不改函数体。生成代码零 import / I/O / 环境读取 / 可变模块状态；类型重导出原 API。原 SDK 文件与完整入口不改。不要把它或 ./sdk 入口称为完全 headless，动态 SDK 的 core 仍可能引入 theme/TUI。
+`packages/agent/scripts/pi-context-helpers.ts` 从锁定 pi-coding-agent 1.11.0 的三个原 dist 文件逐字抽取（messages.js、compaction.js 与 1.10.0 逐字相同；session-manager.js 只在 SessionManager 类里给 getSessionName 加了缓存，抽取的 7 个顶层函数不变） 12 个纯函数（241 行）和一个不可变数值常量，只改变辅助函数的 export 可见性，不改函数体。生成代码零 import / I/O / 环境读取 / 可变模块状态；类型重导出原 API。原 SDK 文件与完整入口不改。不要把它或 ./sdk 入口称为完全 headless，动态 SDK 的 core 仍可能引入 theme/TUI。
 
 生成命令（先用当前工作区精确安装包路径）：
 

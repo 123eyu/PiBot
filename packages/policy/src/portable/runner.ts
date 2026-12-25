@@ -42,6 +42,7 @@ export function decideRunnerPortable(
       publicReadDomain: unavailable,
       // Reading outside the work folders without asking is offered on the computer only.
       readsQuietly: () => false,
+      personalFileRead: () => undefined,
       serviceDecision: () => undefined,
       isProjectScopedDocker: () => false,
     },

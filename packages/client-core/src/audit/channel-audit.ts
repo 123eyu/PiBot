@@ -4,7 +4,15 @@ import type { AuditT } from "./facts.ts";
 import { safeAuditText } from "./text.ts";
 
 type Tone = "ok" | "warn" | "danger" | "muted";
-const platforms = ["telegram", "feishu", "dingtalk", "wecom", "slack", "discord"] as const;
+const platforms = [
+  "telegram",
+  "feishu",
+  "dingtalk",
+  "wecom",
+  "slack",
+  "discord",
+  "weixin",
+] as const;
 type Platform = (typeof platforms)[number];
 
 export function isChannelAudit(entry: Pick<AuditEntry, "kind">): boolean {

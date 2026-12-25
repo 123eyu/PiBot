@@ -2,12 +2,12 @@ import type {
   ChannelAccount,
   ChannelAlias,
   ChannelConversation,
-  ChannelCredentials,
   ChannelFailure,
   ChannelNotifySettings,
   ChannelPairing,
   ChannelPerson,
   ChannelTarget,
+  PastedChannelCredentials,
 } from "@pibot/channels-contract";
 import { ChannelFailureSchema, DEFAULT_NOTIFY_EVENTS } from "@pibot/channels-contract";
 import type { Bot, Group } from "@pibot/protocol";
@@ -44,7 +44,7 @@ export interface ChannelsState {
   bots: Bot[];
   groups: Group[];
   reload(): Promise<void>;
-  connect(credentials: ChannelCredentials): Promise<ChannelAccount>;
+  connect(credentials: PastedChannelCredentials): Promise<ChannelAccount>;
   setEnabled(id: string, enabled: boolean): Promise<void>;
   removeAccount(id: string): Promise<void>;
   resolvePairing(id: string, approve: boolean): Promise<void>;
@@ -136,7 +136,7 @@ export function useChannels(): ChannelsState {
   }, []);
 
   const connect = useCallback(
-    async (credentials: ChannelCredentials) => {
+    async (credentials: PastedChannelCredentials) => {
       if (!peer) throw new Error("channel_internal");
       return runAction(async () => {
         const account = await peer.call("channels.connect", {

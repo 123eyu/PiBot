@@ -1239,20 +1239,27 @@ export function createConnectorImportHost(options: {
           },
         );
         await host.materialize({ selectionId, installationId: id, expectedDigest });
-        await Promise.all([
-          rm(backup, { recursive: true, force: true }),
-          rm(dataBackup, { recursive: true, force: true }),
-        ]);
-        return { ok: true };
+        // What the plugin saved belongs to the installation, not to the version replaced here.
+        if (dataMoved) {
+          await rm(pluginData, { recursive: true, force: true });
+          await rename(dataBackup, pluginData);
+        }
       } catch (error) {
-        await Promise.all([
-          rm(destination, { recursive: true, force: true }),
-          rm(pluginData, { recursive: true, force: true }),
-          rename(backup, destination),
-          ...(dataMoved ? [rename(dataBackup, pluginData)] : []),
+        const putBack = async (from: string, to: string) => {
+          await rm(to, { recursive: true, force: true });
+          await rename(from, to);
+        };
+        // Each on its own, so trouble with the files never costs the data. Data that could not be
+        // moved aside is still in its place and must not be touched.
+        await Promise.allSettled([
+          putBack(backup, destination),
+          ...(dataMoved ? [putBack(dataBackup, pluginData)] : []),
         ]);
         throw error;
       }
+      // The new version is in place; a leftover copy of the old one must not undo that.
+      await rm(backup, { recursive: true, force: true }).catch(() => undefined);
+      return { ok: true };
     },
     async release({ selectionId }) {
       const id = IdSchema.parse(selectionId);
@@ -1346,7 +1353,24 @@ export function createConnectorImportHost(options: {
     ...(adopt
       ? { adopt: (input: Parameters<typeof adopt>[0]) => track("", () => adopt(input)) }
       : {}),
-    read: (input) => track(input.selectionId, () => host.read(input)),
+    read: async (input) => {
+      let started = false;
+      try {
+        return await track(input.selectionId, () => {
+          started = true;
+          return host.read(input);
+        });
+      } catch (error) {
+        // Nobody comes back for a pick that could not be read, and only a few may be open at once.
+        // Bringing a plugin over retries with the same selection, and one that was read before
+        // still belongs to its preview.
+        const entry = selections.get(input.selectionId);
+        if (started && entry && !entry.bringOver && !entry.digest)
+          await host.release({ selectionId: input.selectionId }).catch(() => undefined);
+        throw error;
+      }
+    },
     materialize: (input) => track(input.selectionId, () => host.materialize(input)),
+    replaceMaterialize: (input) => track(input.selectionId, () => host.replaceMaterialize(input)),
   };
 }

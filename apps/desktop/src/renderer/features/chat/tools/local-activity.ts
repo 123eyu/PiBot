@@ -247,9 +247,9 @@ const empty: ActivityState = { approvals: [], tools: [], error: false };
 const noopSubscribe = () => () => {};
 const emptySnapshot = () => empty;
 const noopRefresh = async () => {};
-export function useLocalActivity(peer: ChatPeer, botId?: string) {
+export function useLocalActivity(peer: ChatPeer | null, botId?: string) {
   const activity = useMemo(
-    () => (botId ? new LocalActivity(peer, botId) : undefined),
+    () => (peer && botId ? new LocalActivity(peer, botId) : undefined),
     [peer, botId],
   );
   useEffect(() => activity?.start(), [activity]);

@@ -4,7 +4,14 @@ import {
   type MethodResults,
   type RoutineCheckSummary,
 } from "@pibot/protocol";
-import { type Peer, useNavigation, useRpc, useSettings } from "@pibot/renderer-kit";
+import {
+  ModelErrorText,
+  type Peer,
+  useMissingModel,
+  useNavigation,
+  useRpc,
+  useSettings,
+} from "@pibot/renderer-kit";
 import { Button, type DotState, Icon, OneLineText, StatusDot } from "@pibot/ui";
 import { useCallback, useEffect, useState } from "react";
 import { routineTime } from "../format-time.ts";
@@ -71,10 +78,13 @@ export function RunRow({
 }) {
   const { t, language } = useSettings();
   const { peer } = useRpc();
-  const { navigate, closeSettings, openSettings } = useNavigation();
+  const { navigate, closeSettings, openSettings, openBotPanel } = useNavigation();
+  const noModel = run.errorCode === "model_not_configured" || run.errorCode === "no_model";
+  // Read only once the row is open, where the button is.
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const goneModel = useMissingModel(noModel && expanded, [run.botId]);
   const action = useRoutineAction();
   const { RunReceipt } = useRoutinesPorts();
-  const [expanded, setExpanded] = useState(defaultExpanded);
   const [copied, setCopied] = useState(false);
 
   const conversationId = run.conversationId;
@@ -122,7 +132,11 @@ export function RunRow({
             </span>
           </div>
           {summaryText && !expanded && <p className={styles.runRowSnippet}>{summaryText}</p>}
-          {run.errorCode && <p className={styles.error}>{t(runFailureKey(run.errorCode))}</p>}
+          {run.errorCode && (
+            <p className={styles.error}>
+              <ModelErrorText textKey={runFailureKey(run.errorCode)} botId={run.botId} />
+            </p>
+          )}
         </div>
         {duration && <span className={styles.runRowMeta}>{duration}</span>}
         <Icon
@@ -148,9 +162,14 @@ export function RunRow({
           )}
           {!activeRun(run) && run.runId && <RunReceipt runId={run.runId} />}
           <div className={styles.runRowActions}>
-            {run.errorCode === "model_not_configured" && (
-              <Button variant="ghost" onClick={() => openSettings("models")}>
-                {t("chat.configureModel")}
+            {noModel && (
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  goneModel ? openBotPanel(run.botId, "details") : openSettings("models")
+                }
+              >
+                {t(goneModel ? "chat.chooseModel" : "chat.configureModel")}
               </Button>
             )}
             {run.conversationId && (

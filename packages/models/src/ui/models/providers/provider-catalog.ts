@@ -30,6 +30,7 @@ function localCatalog(customName: string, paygLabel: string, t?: PresetTranslato
   return [
     { id: "ollama", name: "Ollama" },
     { id: "lmstudio", name: "LM Studio" },
+    { id: "omlx", name: "oMLX" },
     { id: "vllm", name: "vLLM" },
     ...Object.entries(customPresets)
       .filter(([id, preset]) => id.endsWith("-api") || preset.imageApi)

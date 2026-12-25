@@ -66,10 +66,13 @@ export function registerChatRpc(ctx: StartupContext) {
       draftOptions,
       mentions,
       imageGeneration,
+      spoken,
+      acceptBefore,
     } = params;
     const display = {
       inputOrigin: source === "acp" ? "acp" : phone ? "phone" : "user",
       phoneDeviceId,
+      ...(spoken && source !== "acp" && !phone ? { spoken: true as const } : {}),
     } as const;
     const help = source === "acp" ? undefined : slashHelpRequest(text);
     if (help) {
@@ -107,6 +110,8 @@ export function registerChatRpc(ctx: StartupContext) {
       imageGeneration,
       undefined,
       draftOptions,
+      source !== "acp" && !phone ? spoken : undefined,
+      acceptBefore,
     );
   });
   ctx.handle("groups.runs.stop", async ({ groupId, conversationId }) => {
@@ -125,7 +130,13 @@ export function registerChatRpc(ctx: StartupContext) {
     await ctx.chat.userStop(runId);
     return { ok: true };
   });
-  ctx.handle("chat.append", async (params) => ctx.chat.append(params));
+  ctx.handle("chat.append", async ({ spoken, ...params }, { source, phone }) =>
+    ctx.chat.append({
+      ...params,
+      ...(spoken && source !== "acp" && !phone ? { spoken } : {}),
+      ...(phone ? { fromPhone: true as const } : {}),
+    }),
+  );
   ctx.handle("chat.appendStatus", async (params) => ctx.chat.appendStatus(params));
   ctx.handle("chat.appendMode", (params) => ctx.chat.appendMode(params));
   ctx.handle("chat.appendCancel", (params) => ctx.chat.appendCancel(params));

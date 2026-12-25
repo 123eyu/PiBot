@@ -6,6 +6,7 @@ import { MemoryGraphMethods } from "../bots/memory-graph.ts";
 import { MemoryLocalModelMethods, MemoryOllamaHostMethods } from "../bots/memory-local-model.ts";
 import { MemorySemanticMethods } from "../bots/memory-semantic.ts";
 import { ImageGenerationOptionsSchema, MAX_GENERATED_IMAGES } from "../chat/media.ts";
+import { LevelsHostMethods } from "../computer/levels.ts";
 import {
   AcpEvents,
   AcpMethods,
@@ -103,6 +104,7 @@ import {
   PermissionEvents,
   PermissionMethods,
   PersonalTodoMethods,
+  PersonBrowserSchema,
   PhoneConsentEvents,
   PhoneConsentMethods,
   PreviewMethods,
@@ -276,6 +278,9 @@ export const KernelEventEnvelopeSchema = z.discriminatedUnion("method", [
   eventSchema("autoCheck.changed"),
 ]);
 
+export const SpokenInputSchema = z.enum(["words", "answer"]);
+export type SpokenInput = z.infer<typeof SpokenInputSchema>;
+
 /** RPC methods owned by the kernel. Capability methods are injected at the composition root. */
 export const KernelMethods = {
   ...AcpMethods,
@@ -427,6 +432,17 @@ export const KernelMethods = {
         draftOptions: DraftTopicOptionsSchema.optional(),
         mentions: z.array(IdSchema).max(6).optional(),
         imageGeneration: ImageGenerationOptionsSchema.optional(),
+        /**
+         * Said in conversation mode: stopping the task it was said to withdraws it while it waits
+         * to start, and more words join waiting `words`. `answer` is a bare yes or no, which
+         * stays a message of its own.
+         */
+        spoken: SpokenInputSchema.optional(),
+        /**
+         * Turned down once this time (ms since 1970) has passed. The sender gives up later than
+         * that, so what is not in the chat by then never gets there and may be sent again.
+         */
+        acceptBefore: z.number().int().positive().optional(),
       })
       .strict()
       .refine(
@@ -437,7 +453,8 @@ export const KernelMethods = {
           (!p.initialMode || !!p.newTopic) &&
           (!p.draftOptions || !!p.newTopic) &&
           (!p.mentions || (!!p.groupId && !p.threadId)) &&
-          (!p.imageGeneration || (!!p.botId && !p.groupId && !p.threadId)),
+          (!p.imageGeneration || (!!p.botId && !p.groupId && !p.threadId)) &&
+          (!p.spoken || (!!p.botId && !p.groupId && !p.threadId)),
         "Invalid chat target",
       )
       .refine(
@@ -543,6 +560,7 @@ export const KernelHostMethods = {
   },
   "host.skills.pickFile": { params: noParams, result: AbsolutePathSchema.nullable() },
   ...MemoryOllamaHostMethods,
+  ...LevelsHostMethods,
   "host.memoryDreamActivity": {
     params: noParams,
     result: z
@@ -563,6 +581,8 @@ export const KernelHostMethods = {
       routineRunId: IdSchema.optional(),
       approvalId: IdSchema.optional(),
       answerable: z.literal(true).optional(),
+      /** Something waits for the person: held back, it is told later. An approval always is. */
+      attention: z.literal(true).optional(),
     }),
     result: z.strictObject({
       shown: z.boolean(),
@@ -649,7 +669,11 @@ export const KernelHostMethods = {
   },
   "host.env.detect": { params: noParams, result: z.array(name) },
   "host.env.read": { params: z.strictObject({ name }), result: z.string().nullable() },
-  "host.openExternal": { params: z.strictObject({ url: WebUrlSchema }), result: z.null() },
+  "host.openExternal": {
+    // Without `browser` the system's default one opens it.
+    params: z.strictObject({ url: WebUrlSchema, browser: PersonBrowserSchema.optional() }),
+    result: z.null(),
+  },
   "host.setLoginItem": { params: z.strictObject({ openAtLogin: z.boolean() }), result: z.null() },
 } as const;
 

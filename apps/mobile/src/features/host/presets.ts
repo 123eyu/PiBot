@@ -10,7 +10,8 @@ import {
 } from "@pibot/protocol";
 
 export const OPENROUTER_ID = "openrouter";
-export const OPENROUTER_START_MODEL = "~deepseek/deepseek-v4-flash-latest";
+// Same as the desktop welcome: the alias for DeepSeek's newest Flash model, which takes images.
+export const OPENROUTER_START_MODEL = "~deepseek/deepseek-flash-latest";
 export const OPENROUTER_KEY_URL = "https://openrouter.ai/keys";
 
 export const RESIDENT_PROVIDER_GROUPS = [
@@ -83,6 +84,14 @@ export const RESIDENT_CUSTOM_PRESETS: Record<string, ResidentCustomPreset> = {
     name: "LM Studio",
     group: "local",
     urls: { local: "http://127.0.0.1:1234/v1" },
+    api: "openai-completions",
+    requiresKey: false,
+  },
+  omlx: {
+    id: "omlx",
+    name: "oMLX",
+    group: "local",
+    urls: { local: "http://127.0.0.1:8000/v1" },
     api: "openai-completions",
     requiresKey: false,
   },

@@ -213,6 +213,7 @@ export async function executeRunCommand(
       botHome: prepared.home,
       skillGroupId: runtime.commandGroupId(),
       skillPackageIds: runtime.commandSkillPackageIds?.(),
+      attachmentFiles: runtime.commandAttachmentFiles?.(),
       ...(skillToolIds?.length ? { skillToolIds } : {}),
       // Settings can send a prepared skill command outside after confirmation. Drop its runtime.
       ...(skillEnv && !outsideSandbox ? { skillEnv } : {}),

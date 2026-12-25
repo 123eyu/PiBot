@@ -39,6 +39,7 @@ import {
   BackgroundTaskHealthRepo,
   BotsRepo,
   MessagesRepo,
+  messengerGroupName,
   RunsRepo,
   SettingsRepo,
   transaction,
@@ -275,6 +276,10 @@ export class RoutineExecution {
       AbortSignal.any([this.deps.local.shutdown.signal, AbortSignal.timeout(20_000)]),
     );
     record = this.runs.require(record.id);
+    const previous = routine?.carryLastResult
+      ? new RoutineSchedulerStateRepo(this.deps.db).lastCompleted(routine.id)
+      : undefined;
+    const ownWords = this.ownWords(record, routine);
     // A bound workflow is re-read and pre-checked before every run; nothing starts on failure.
     const workflow = draft.workflow
       ? await this.workflow(record.id, bot.id, draft.workflow, ledger.outputFolder, !!verification)
@@ -285,9 +290,6 @@ export class RoutineExecution {
       : undefined;
     record = this.runs.require(record.id);
     if (record.status !== "scheduled" || this.cancelling.has(record.id)) return;
-    const previous = routine?.carryLastResult
-      ? new RoutineSchedulerStateRepo(this.deps.db).lastCompleted(routine.id)
-      : undefined;
     const summary = previous?.summary
       ? this.deps.redactor.redact(previous.summary).slice(0, 2000)
       : undefined;
@@ -332,6 +334,8 @@ export class RoutineExecution {
           run.routine = {
             id: record.id,
             source: record.reason === "trial" ? "trial" : "routine",
+            ownWords,
+            audience: this.audience(record, routine),
             name: draft.name,
             approvalWaitMs: this.deps.approvalWaitMs(),
             clock,
@@ -461,6 +465,27 @@ export class RoutineExecution {
     this.published.add(record.id);
     this.deps.queue.publish(execution, input);
     this.deps.changed(this.runs.require(record.id));
+  }
+  /** Whether this run's request, with the last result it carries, holds only the person's words. */
+  ownWords(
+    record: RoutineRun,
+    routine = record.routineId ? this.deps.routine(record.routineId) : undefined,
+  ) {
+    const previous = routine?.carryLastResult
+      ? new RoutineSchedulerStateRepo(this.deps.db).lastCompleted(routine.id)
+      : undefined;
+    // The last result goes into the request too, so what started that run counts here.
+    return (
+      this.triggerMessages.ownWords(record) &&
+      (!previous?.summary || this.triggerMessages.ownWords(previous))
+    );
+  }
+  /** The messenger group this routine's result is posted into, if it is one. */
+  audience(
+    record: RoutineRun,
+    routine = record.routineId ? this.deps.routine(record.routineId) : undefined,
+  ) {
+    return messengerGroupName(this.deps.db, routine?.imDelivery);
   }
   private language() {
     return resolvePersonaLanguage(

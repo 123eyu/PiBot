@@ -1,5 +1,6 @@
 import type { ComputerFailureCode } from "@pibot/protocol-base";
-import { ComputerError, scrubDriverText } from "../core/errors.ts";
+import { ComputerError, deliveryUnknown, STILL_ARRIVING, scrubDriverText } from "../core/errors.ts";
+import { PERSON_CAME, partIn } from "../drivers/native-input.ts";
 
 /** Tool error codes from Cua that mean "the element token is from an older snapshot". */
 const STALE = /stale|superseded|unknown_element|element_token/i;
@@ -95,10 +96,62 @@ export function toComputerError(
   const menu = menuError(c, text, diagnostic);
   if (menu) return menu;
   if (OUTSIDE_WINDOW.test(c)) return as("stale_element", "element_outside_target_window");
+  // Background keys Cua withheld because it could not prove where they would land: the element
+  // did not take keyboard focus (a web date field, a card that is not focusable), or the app's
+  // keyboard focus sits in another of its windows (Finder's inline rename field, a sheet). Cua
+  // sends nothing in either case ("no key was dispatched"). As driver_error / window_not_found
+  // the model read them as dead ends and gave up or reached for a shell command; as
+  // needs_foreground the step goes to the foreground with the user's confirmation instead.
+  if (c === "target_focus_unconfirmed" || c === "window_not_key") return as("needs_foreground", c);
+  // Windows, no code of its own: the keys were held back because the element never took the
+  // keyboard. To give it the focus Cua may have clicked it once by then, and its "no keyboard
+  // input was sent" does not say so: on a button that click may have done the button's work.
+  if (text.includes("did not confirm keyboard focus on exact UIA element"))
+    return deliveryUnknown("driver_error", "keys_held_element_maybe_clicked", diagnostic);
+  // A key name Cua does not know ("state" for "space"): nothing was pressed. As delivery_failed
+  // it read as "may have gone through" and cost a tree read before the corrected retry.
+  if (/unknown key name/i.test(text)) return as("unsupported", "unknown_key_name");
+  // Several rows in one step: refused before anything changed, or selected otherwise than asked.
+  if (c === "selection_unsupported")
+    return new ComputerError("unsupported", c, diagnostic, undefined, undefined, {
+      delivered: "no",
+      retry: "unsafe",
+    });
+  // Some of the presses of a run, or some of the rows, are in.
+  if (c === "selection_incomplete" || c === "press_key_incomplete")
+    return new ComputerError("unsupported", c, diagnostic, undefined, undefined, {
+      delivered: "yes",
+      retry: "after_check",
+    });
+  // All of the text was sent: whatever the field shows by now, it must not go out again.
+  if (c === STILL_ARRIVING)
+    return new ComputerError("driver_error", c, diagnostic, undefined, undefined, {
+      delivered: "yes",
+      retry: "unsafe",
+    });
+  // Part of a text is in, and the driver counted how much. It stops for the person as well: then
+  // that is what the run has to hear, as with a text of our own engine's. The last letter it sent
+  // may then have gone where the person went, so it does not count as in.
+  if (c === "type_text_incomplete") {
+    const [, sent, whole] = /\bdelivered (\d+) of (\d+)\b/.exec(text) ?? [];
+    const came = text.includes("the person used the keyboard or mouse");
+    const detail = came ? PERSON_CAME : c;
+    return deliveryUnknown(
+      came ? "cancelled" : "driver_error",
+      partIn(detail, Number(sent ?? 0) - (came ? 1 : 0), Number(whole ?? 0)),
+      diagnostic,
+    );
+  }
+  // The app answered an action with an error after it may have done its work. A driver that tells
+  // this apart says so itself; of an older one `explainUiFailure` knows it by the number.
+  if (c === "delivery_failed" && text.startsWith("AX action unconfirmed:"))
+    return as("unsupported", "action_reported_error_may_have_worked");
   const ax = AX_ERROR.exec(text)?.[1];
   const axMapped = ax ? AX_ERRORS[ax] : undefined;
   if (axMapped) return as(axMapped[0], axMapped[1]);
   if (STALE.test(c)) return as("stale_element", c);
+  // The element is behind a sheet: a fresh read gives the same element and the same refusal.
+  if (c === "blocked_by_sheet") return as("unsupported", c);
   // Cua refuses a coordinate action before sending it when its snapshot of the window has no
   // picture; to the model that is an expired screenshot, not a driver failure.
   if (/^(?:screenshot|zoom)_context_missing$/.test(c)) return as("stale_screenshot", c);
