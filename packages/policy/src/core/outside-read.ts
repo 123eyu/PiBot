@@ -78,19 +78,35 @@ export function outsideReadApplies(input: EvaluationInput) {
 }
 
 /**
+ * Whether a missing file is asked about like one that is there: in a personal folder, and nobody
+ * named it. Otherwise "no such file" would answer without the person whether they keep it. Not
+ * what the call asks to write: that has its own question.
+ */
+function asksAboutMissing(input: EvaluationInput, path: string, platform: Platform) {
+  return (
+    asksAboutHomeFolders(input) &&
+    containedIn(input.outsideReads?.personalRoots ?? [], path, platform) &&
+    !input.userReferencedPaths?.some((ref) => containsPath(ref, path, platform))
+  );
+}
+
+/**
  * The named outside paths this call may open. A protected place, or a folder wide enough to hold
- * one, is never opened: the command still runs and simply cannot see it.
+ * one, is never opened: the command still runs and simply cannot see it. `written`: what the call
+ * writes, which need not be there yet.
  */
 export function openableReads(
   reads: readonly ResolvedPath[],
   input: EvaluationInput,
   protectedRoots: readonly string[],
   platform: Platform,
+  written: readonly string[] = [],
 ) {
   const personal = input.outsideReads?.personalRoots ?? [];
   const opened: string[] = [];
   for (const { path, exists } of reads) {
-    if (!exists || opened.includes(path)) continue;
+    if (opened.includes(path)) continue;
+    if (!exists && (written.includes(path) || !asksAboutMissing(input, path, platform))) continue;
     if (containedIn(SYSTEM_READS[platform], path, platform) || sharedTempPath(path, platform))
       continue;
     if (

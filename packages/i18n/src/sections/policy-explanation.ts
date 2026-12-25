@@ -160,7 +160,7 @@ export const policyExplanationZh = {
   "policy.reason.sandboxed_command": "命令在安全隔离环境内运行，仅开放常用软件源网络和已有写入范围",
   "policy.reason.sandbox_contained": "命令在安全隔离沙箱内运行，改动可撤回，无需逐条确认",
   "policy.reason.outside_read_offline":
-    "只读查看了命令里写明的工作文件夹外的文件，这条命令不能联网",
+    "命令里写明了工作文件夹外的文件，只允许读取，这条命令不能联网",
   "policy.reason.outside_file_read": "只读查看了工作文件夹外的文件，没有改动",
   "policy.reason.routine_key_read_confirmation":
     "这个例行任务由外部内容触发，要读取一个看起来像密钥的文件；自动批准不包括这一步，每次都要确认",
@@ -607,7 +607,7 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.sandbox_contained":
     "Command runs inside the safety sandbox with undoable changes; no confirmation needed",
   "policy.reason.outside_read_offline":
-    "Reads a file outside the working folders that the command names; this command has no network",
+    "The command names a file outside the working folders; it may only be read, and this command has no network",
   "policy.reason.outside_file_read": "Reads a file outside the working folders without changing it",
   "policy.reason.routine_key_read_confirmation":
     "This routine was started by something from outside and wants to read a file that looks like a key; automatic approval does not cover it, so it asks every time",

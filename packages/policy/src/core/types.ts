@@ -581,6 +581,8 @@ export interface PolicyResult {
   outsideWriteRoots?: string[];
   /** Named outside paths this call opens read-only in the sandbox (or a file tool reads). */
   outsideReads?: string[];
+  /** Those of `outsideReads` that were not there when a command was judged. */
+  missingReads?: string[];
   /**
    * Home, a disk root or folders inside home this command would list or read, outside the work
    * folders. Only asked about: unlike `outsideReads` they are never opened for the command, so the

@@ -198,8 +198,8 @@ const warnings: Record<string, [string, string]> = {
     "Runs inside the safety sandbox with reversible changes",
   ],
   outside_read_offline: [
-    "只读查看了命令里写明的工作文件夹外的文件，这条命令不能联网",
-    "Reads a file outside the working folders that the command names; this command has no network",
+    "命令里写明了工作文件夹外的文件，只允许读取，这条命令不能联网",
+    "The command names a file outside the working folders; it may only be read, and this command has no network",
   ],
   outside_file_read: [
     "只读查看了工作文件夹外的文件，没有改动",

@@ -62,7 +62,7 @@ const SYSTEM_TEMP_ADVICE =
 
 /** A script that reaches a personal folder on its own finds it hidden; naming the path opens it. */
 const PERSONAL_READ_ADVICE =
-  "文稿、桌面、下载、图片、云盘等个人文件夹默认对沙箱里的命令隐藏。需要读其中的文件时，把完整路径写进命令本身（例如作为脚本的参数），就会只读打开这一处，不用问用户；这条命令同时不能联网，要联网的步骤另开一条。 / Personal folders (Documents, Desktop, Downloads, Pictures, cloud drives) are hidden from sandboxed commands. To read a file there, put its full path in the command line itself, for example as an argument to the script: that one path opens read-only without asking the user. The same command then has no network, so do the network step in a separate command.";
+  "文稿、桌面、下载、图片、云盘等个人文件夹默认对沙箱里的命令隐藏。需要读其中的文件时，把完整路径写进命令本身（例如作为脚本的参数），就会只读打开这一处；用户没提过的文件会先请用户确认，用户可以选择记住那个文件夹；这条命令同时不能联网，要联网的步骤另开一条。 / Personal folders (Documents, Desktop, Downloads, Pictures, cloud drives) are hidden from sandboxed commands. To read a file there, put its full path in the command line itself, for example as an argument to the script: that one path opens read-only. A file the user has not mentioned is asked about first, and the user can choose to remember its folder. The same command then has no network, so do the network step in a separate command.";
 
 const OFFLINE_READ_ADVICE =
   "这条命令被有意断网：它打开了工作文件夹外的文件，或者这段对话刚读过外面的文件和别人写的内容。不要请用户放行网站；把联网的步骤写成单独一条、命令里带上网址，需要时会请用户确认一次。 / This command was run without a network on purpose: it opened files outside the working folders, or this conversation has just read such files and content written by others. Do not ask the user to allow a website; put the network step in its own command with the address in it, and the user is asked once if needed.";

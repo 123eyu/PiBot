@@ -227,6 +227,8 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
     result.outsideReads,
     // Only where there are any, so a card from before this field still matches its call.
     ...(result.shownFolders ? [result.shownFolders] : []),
+    // One that has appeared since is not what the person was asked about.
+    ...(result.missingReads ? [{ missing: result.missingReads }] : []),
     roots,
     cwd,
     prepared.home,

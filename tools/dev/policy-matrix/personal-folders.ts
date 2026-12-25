@@ -23,6 +23,7 @@ const ASK_KEY = "ask:routine_key_read_confirmation";
 const NAMED = "allow:user_referenced";
 const OFFLINE = "allow:outside_read_offline";
 const AUTO = "allow:routine_auto_approve";
+const SANDBOXED = "allow:sandbox_contained";
 
 /**
  * Who is asked before a personal folder is read or listed: by a command or a file tool, with the
@@ -52,6 +53,8 @@ export async function personalFolderCases(platform: Platform) {
     fs: {
       async realpath(value: string, signal: AbortSignal) {
         signal.throwIfAborted();
+        if (value.includes("missing"))
+          throw Object.assign(new Error("not there"), { code: "ENOENT" });
         return value === path.join(own, "link") ? documents : value;
       },
       async isFile(value: string) {
@@ -131,6 +134,8 @@ export async function personalFolderCases(platform: Platform) {
     GrantSchema.parse({ ...grant, scope: { kind: "folder", path: folder, target: "local" } });
   const read = (target: string): PolicyRequest => ({ category: "read_file", path: target });
   const inside = path.join(reports, "may.csv");
+  // Nothing is there: asked about all the same, or the answer would say what the person keeps.
+  const missing = path.join(documents, "missing.txt");
   // Named like a key, but the file is a presentation.
   const slides = path.join(documents, "talk.key");
   // As the app describes a run that a group, a routine or a messaging app started.
@@ -303,6 +308,27 @@ export async function personalFolderCases(platform: Platform) {
       ["command/one-file-routine", cat(report), { routine: "own" }, OFFLINE],
       ["command/one-file-routine-event", cat(report), { routine: "event" }, ASK],
       ["command/held-folder", cat(report), { grants: [grant] }, OFFLINE],
+      ["command/missing-file", cat(missing), {}, ASK_FILE],
+      ["command/missing-file-yolo", cat(missing), { yolo: true }, ASK_FILE],
+      ["command/missing-file-always", cat(missing), { level: "always" }, ASK_FILE],
+      ["command/missing-named", cat(missing), { userReferencedPaths: [missing] }, SANDBOXED],
+      ["command/missing-remembered", cat(missing), { grants: [remembered(documents)] }, OFFLINE],
+      ["command/missing-folder", cat(path.join(documents, "missing", "a.txt")), {}, ASK],
+      ["command/missing-key", cat(path.join(documents, "missing.pem")), {}, ASK],
+      ["command/missing-routine", cat(missing), { routine: "own" }, SANDBOXED],
+      ["command/missing-routine-event", cat(missing), { routine: "event" }, ASK],
+      ["command/missing-elsewhere", cat(path.join(home, "missing.txt")), {}, SANDBOXED],
+      ["command/missing-after-cd", sh(`cd ${work} && cat ${missing}`), {}, ASK_FILE],
+      [
+        "command/missing-in-three-folders",
+        sh(
+          ["Documents", "Desktop", "Downloads"]
+            .map((name) => `cat ${path.join(home, name, "missing.txt")} 2>/dev/null`)
+            .join(" || "),
+        ),
+        {},
+        ASK,
+      ],
       ["command/named-file", cat(report), { userReferencedPaths: [report] }, OFFLINE],
       ["command/inside-named-folder", cat(report), { userReferencedPaths: [documents] }, OFFLINE],
       [

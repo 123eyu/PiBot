@@ -1214,8 +1214,14 @@ async function commandFacts(
       input,
       protectedRoots ?? [],
       context.platform,
+      [...analysis.writes, ...(result.outsideWrites ?? [])],
     );
     if (opened.length) result.outsideReads = opened;
+    // Two spellings of one path may have been looked up at different moments: seen once is there.
+    const missingReads = opened.filter(
+      (path) => !reads.some((read) => read.path === path && read.exists),
+    );
+    if (missingReads.length) result.missingReads = missingReads;
     const looked = await shownFolders(command, input, context, analyze, {
       readable: [...commandReadRoots, ...(await ownPlaces(input, context))],
       protectedRoots: protectedRoots ?? (await input.protectedWriteRoots?.(context.signal)) ?? [],
@@ -1223,8 +1229,15 @@ async function commandFacts(
     });
     if (looked.shown.length) result.shownFolders = looked.shown;
     startedIn = looked.startedIn;
-    for (const path of opened)
-      if (await context.fs.isFile?.(path, context.signal)) outsideFiles.push(path);
+    for (const path of opened) {
+      // A missing file counts as one, so that its folder can be remembered if that is there.
+      if (
+        missingReads.includes(path)
+          ? (await canonicalPath(pathApi(context.platform).dirname(path), context)).exists
+          : await context.fs.isFile?.(path, context.signal)
+      )
+        outsideFiles.push(path);
+    }
   } else if (
     outsideRiskPaths.some((path) =>
       protectedRoots?.some((root) => containsPath(root, path, context.platform)),

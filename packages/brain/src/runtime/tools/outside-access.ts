@@ -1,5 +1,6 @@
 // What one conversation has read outside its work folders, and whether strangers' content reached
 // it. Kept in memory only: it decides one question, and a path list is not worth storing.
+import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { personalReadRoots } from "@pibot/execution";
@@ -268,6 +269,8 @@ export function noteOutsideAccess(
       access.sharedFolders.add(dirname(path));
   for (const path of prepared.result.outsideReads ?? []) {
     if (access.paths.includes(path)) continue;
+    // Asked about, but there was nothing to read. One that has appeared since may have been read.
+    if (prepared.result.missingReads?.includes(path) && !existsSync(path)) continue;
     access.paths.push(path);
     if (access.paths.length > MAX_PATHS) access.paths.shift();
   }

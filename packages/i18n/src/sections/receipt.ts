@@ -192,8 +192,8 @@ export const receiptZh = {
   "receipt.approvals.automatic": "自动批准放行",
   "receipt.approvals.sandboxContained": "{count} 条命令在沙箱里运行，可撤回",
   "receipt.approvals.sandboxContained.one": "{count} 条命令在沙箱里运行，可撤回",
-  "receipt.approvals.outsideReads": "看了工作文件夹外的 {count} 处，只读，相关命令不能联网",
-  "receipt.approvals.outsideReads.one": "看了工作文件夹外的 {count} 处，只读，相关命令不能联网",
+  "receipt.approvals.outsideReads": "允许查看工作文件夹外的 {count} 处，只读，相关命令不能联网",
+  "receipt.approvals.outsideReads.one": "允许查看工作文件夹外的 {count} 处，只读，相关命令不能联网",
   "receipt.approvals.windowsSandboxContained": "{count} 条命令在 Windows 沙箱里运行，可撤回",
   "receipt.approvals.windowsSandboxContained.one": "{count} 条命令在 Windows 沙箱里运行，可撤回",
   "receipt.approvals.sandboxUpgradeNotice": "现在沙箱里的命令不再逐条问你，可在「设置 › 权限」修改",
@@ -465,9 +465,9 @@ export const receiptEn = {
   "receipt.approvals.sandboxContained": "{count} commands ran in the sandbox (undoable)",
   "receipt.approvals.sandboxContained.one": "{count} command ran in the sandbox (undoable)",
   "receipt.approvals.outsideReads":
-    "Looked at {count} places outside the working folders (read-only; those commands had no network)",
+    "Allowed to look at {count} places outside the working folders (read-only; those commands had no network)",
   "receipt.approvals.outsideReads.one":
-    "Looked at {count} place outside the working folders (read-only; that command had no network)",
+    "Allowed to look at {count} place outside the working folders (read-only; that command had no network)",
   "receipt.approvals.windowsSandboxContained": "{count} commands ran in Windows sandbox (undoable)",
   "receipt.approvals.windowsSandboxContained.one":
     "{count} command ran in Windows sandbox (undoable)",

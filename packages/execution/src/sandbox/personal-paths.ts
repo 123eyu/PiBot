@@ -154,9 +154,13 @@ export async function personalReadBoundary(input: {
   pathEntries?: readonly string[];
   grants?: readonly string[];
 }): Promise<{ denyRead: string[]; allowRead: string[] }> {
+  // The person may have been asked about a file that is not there: nothing to open, and Linux
+  // cannot mount it.
+  const found = await Promise.all((input.grants ?? []).map(async (path) => !!(await real(path))));
+  const grants = input.grants?.filter((_path, at) => found[at]);
   // Opening a whole personal folder leaves nothing in it to hide.
   const denyRead = (await personalReadRoots(input.platform, input.homes, input.env)).filter(
-    (deny) => !input.grants?.some((grant) => within(grant, deny)),
+    (deny) => !grants?.some((grant) => within(grant, deny)),
   );
   if (!denyRead.length) return { denyRead, allowRead: [] };
   const inside = (path: string) => denyRead.find((deny) => within(deny, path));
@@ -173,7 +177,7 @@ export async function personalReadBoundary(input: {
     }),
   );
   const readable = [
-    ...new Set([...candidates, ...repositories.flat(), ...(input.grants ?? []).filter(inside)]),
+    ...new Set([...candidates, ...repositories.flat(), ...(grants ?? []).filter(inside)]),
   ];
   if (input.platform !== "linux") return { denyRead, allowRead: readable };
   const roots = (await Promise.all(input.roots.map(real))).filter((path) => path !== undefined);
