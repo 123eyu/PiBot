@@ -20,8 +20,8 @@ let log = "";
 const speedUps = ["FIRST_VIEW", "ASK_FIRST", "CLOSING", "STREAM", "INSTANT"];
 const env = { ...process.env, PIBOT_DATA_DIR: data, ELECTRON_ENABLE_LOGGING: "1" };
 for (const name of speedUps) delete env[`PIBOT_COMPUTER_${name}`];
-// Measured on macOS only; elsewhere they stay off until they are.
-const expected = process.platform === "darwin" ? speedUps : [];
+// Measured on macOS only; elsewhere they stay off until they are. STREAM is off everywhere.
+const expected = process.platform === "darwin" ? speedUps.filter((name) => name !== "STREAM") : [];
 let failure = "owner_startup_timeout";
 let cancelled = false;
 const cancel = () => { cancelled = true; failure = "owner_cancelled"; };
