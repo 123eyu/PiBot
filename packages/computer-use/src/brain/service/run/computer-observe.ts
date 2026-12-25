@@ -310,6 +310,52 @@ const shownReads = new WeakMap<object, Map<string, readonly ShownRead[]>>();
 /** By app, as it is now: a plan compares with what it was written from, whatever is read later. */
 export const readsShown = (context: object) => new Map(shownReads.get(context) ?? []);
 
+/** The window of a view: by id, or by what the model called it when the picture says no more. */
+export interface Viewed {
+  title?: string;
+  id?: string;
+  named?: string;
+}
+// Per run: the window of the last view of each app, the newest last, and every window that was
+// viewed or listed beside one; `listed`: the apps of which all windows were listed.
+const views = new WeakMap<
+  object,
+  { last: Map<string, Viewed>; ids: Set<string>; listed: Set<string> }
+>();
+/** Whether a read says which windows the app has: one that names its window does not, a long list is cut. */
+export const listsWindows = (
+  seen: Extract<TreeResult, { ok: true }>,
+  asked: string | undefined,
+): boolean => asked === undefined && (seen.otherWindows?.length ?? 0) < 20;
+function noteViewed(
+  context: object,
+  app: string,
+  view: Viewed,
+  seen?: Extract<TreeResult, { ok: true }>,
+  asked?: string,
+) {
+  const all = views.get(context) ?? {
+    last: new Map<string, Viewed>(),
+    ids: new Set<string>(),
+    listed: new Set<string>(),
+  };
+  views.set(context, all);
+  // Set anew: the newest last, since one app can be read under two names.
+  all.last.delete(appKey(app));
+  all.last.set(appKey(app), view);
+  if (view.id !== undefined) all.ids.add(view.id);
+  for (const { id } of seen?.otherWindows ?? []) all.ids.add(id);
+  if (seen && listsWindows(seen, asked)) all.listed.add(appKey(app));
+}
+/** Whether this run ever got all windows of the app: else one it was not shown may be an old one. */
+export const windowsListed = (context: object, isApp: (name: string) => boolean) =>
+  [...(views.get(context)?.listed ?? [])].some(isApp);
+/** The window the model looked at last in the app `isApp` accepts, whichever name it used. */
+export const viewedLast = (context: object, isApp: (name: string) => boolean) =>
+  [...(views.get(context)?.last ?? [])].findLast(([name]) => isApp(name))?.[1];
+export const wasThere = (context: object, windowId: string) =>
+  views.get(context)?.ids.has(windowId) === true;
+
 /** The names the last steps of a run typed or set, to tell a list entry that got one of them. */
 const typed = new WeakMap<object, string[]>();
 export function noteTyped(context: object, text: string | undefined) {
@@ -366,6 +412,8 @@ export function rememberTree(
   result: Extract<TreeResult, { ok: true }>,
 ) {
   rememberShown(context, result.elements, result.window.id);
+  const { window } = result;
+  noteViewed(context, app, { id: window.id, title: window.title }, result, asked.window);
   if (!asked.window) {
     const apps = several.get(context) ?? new Map<string, boolean>();
     several.set(context, apps);
@@ -418,6 +466,10 @@ export function rememberShot(
   seen?: Extract<TreeResult, { ok: true }>,
 ) {
   keepPlaces(context, app, seen && placesOf(seen));
+  // A picture of whatever was in front says nothing new about which window that is.
+  if (seen)
+    noteViewed(context, app, { id: seen.window.id, title: seen.window.title }, seen, window);
+  else if (window) noteViewed(context, app, { named: window });
   forRun(context).set(appKey(app), { kind: "shot", ...(window ? { window } : {}) });
 }
 

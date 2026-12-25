@@ -26,6 +26,7 @@ import {
   ALERT_NODES,
   actsElsewhere,
   baselineOf,
+  listsWindows,
   loading,
   nameFieldText,
   onePage,
@@ -34,8 +35,12 @@ import {
   shownElement,
   shownInRun,
   treeChanges,
+  type Viewed,
+  viewedLast,
   viewLines,
+  wasThere,
   webElements,
+  windowsListed,
 } from "./computer-observe.ts";
 import {
   type AppDialog,
@@ -58,6 +63,7 @@ import {
   tellDialogs,
   toldDialogs,
   toldPanel,
+  toldPanelWindow,
   tookText,
   treeText,
   untrusted,
@@ -71,6 +77,7 @@ import { closingVerdict, renamedItem } from "./plan-closing.ts";
 import {
   isLocalApp,
   isMenuShortcut,
+  normalizedKeys,
   type OutwardFacts,
   onlyTells,
   outward,
@@ -265,6 +272,21 @@ const CODE_APPS =
   /securityagent|authenticationservices|coreauth|loginwindow|credentialui|consent\.exe|logonui|polkit|gcr-prompter|facetime|phone|dialer|linphone/i;
 const CHOICE = /pop ?up|combo/i;
 const FIELD = /text ?(?:field|area|box)|search ?field|^edit$|entry/i;
+
+const COMMAND_KEY = /^(?:cmd|ctrl|alt|option|opt|⌥|meta|super|win)$/;
+/** Copying, pasting, undoing and selecting all stay in their window. */
+const EDITS = /^(?:cmd|ctrl)\+(?:shift\+)?[acvxyz]$/;
+/** Whether a step can open, close or raise a window: not one that only fills in, selects or moves. */
+const movesWindows = (step: Step) =>
+  !!step.pointer ||
+  /^(?:open|press|menu|showMenu|drag)$/.test(step.action) ||
+  (step.action === "keys" &&
+    !EDITS.test(normalizedKeys(step.combo ?? []).join("+")) &&
+    (/[\n\r]/.test(step.text ?? "") ||
+      normalizedKeys(step.combo ?? []).some(
+        (key) =>
+          COMMAND_KEY.test(key) || /^(?:enter|return|space|spacebar|escape|esc|f\d+)$/.test(key),
+      )));
 
 /** Whether a step needs an item to be open: not one that copies or opens the selection, or only looks. */
 const needsOpen = (step: Step | undefined) =>
@@ -527,6 +549,19 @@ async function runPlan(
   /** All it had been shown by then, by app: a target has to be clear in that as well. */
   const plannedOn = readsShown(context);
   const windows = new Map<string, string>();
+  /**
+   * By app, when the plan names no window: the one its steps belong in. That is the one the model
+   * looked at last, and later the one the plan itself went on in; `at`: the step that settled it.
+   */
+  const belongs = new Map<string, Viewed & { openings: number; at: number }>();
+  /** The same app can be called by its name and by its id. */
+  const placeOf = (app: string) => key(appIdOf(app));
+  /** Windows that were there when the plan last looked: no step after that opened them. */
+  const there = new Set<string>();
+  /** Apps of which the plan got all windows: only then is one it did not see before a new one. */
+  const listed = new Set<string>();
+  /** How many steps so far can have opened, closed or raised a window. */
+  let openings = 0;
   const readBefore = new Map<string, boolean>();
   const meant = new Set<string>();
   /** `whole`: it replaced what the field held, so the field holds this and nothing else. */
@@ -1226,6 +1261,85 @@ async function runPlan(
     return hits[0] && /button/i.test(hits[0].role) ? hits[0] : undefined;
   };
   /**
+   * A step without a window goes to the one the host takes for the app's main one. When that is not
+   * the one the model looked at, nor one a step of this plan brought up, the same name there is
+   * another thing: "Send" in the other of two messages. This only stops a step, and it reads nothing
+   * itself: a read renews the host's window list, by which plain keys find their window.
+   */
+  const staysIn = (app: string, seen: Tree) => {
+    if (windows.has(key(app))) return;
+    const { id, title } = seen.window;
+    const was = belongs.get(placeOf(app));
+    const known =
+      !was ||
+      (was.id !== undefined
+        ? was.id === id
+        : was.named === undefined ||
+          was.named === id ||
+          (!/^\d+$/.test(was.named) && title.toLowerCase().includes(was.named.toLowerCase())));
+    const place = placeOf(app);
+    const all = listsWindows(seen, undefined);
+    const isNew =
+      !(there.has(id) || wasThere(context, id)) &&
+      (listed.has(place) || windowsListed(context, (name) => placeOf(name) === place));
+    // A step brought this one up, or closed the one it was in and this one is left.
+    const raised =
+      !!was &&
+      openings > was.openings &&
+      (isNew ||
+        (all &&
+          was.id !== undefined &&
+          !seen.otherWindows?.some((w) => w.id === was.id && !w.minimized)));
+    // A step since then names this window: waits for its title, or picks it from a menu or list.
+    const expected =
+      toldBefore.has(id) ||
+      toldPanelWindow(context, id) ||
+      (!!was &&
+        !!plain(title) &&
+        plain(title) !== plain(was.title) &&
+        steps.slice(was.at, Math.max(next - 1, 0)).some((s) => {
+          const names =
+            s.action === "wait"
+              ? s.target || s.elementId
+                ? undefined
+                : s.title
+              : s.action === "menu"
+                ? s.path?.at(-1)
+                : s.action === "press"
+                  ? s.target?.name
+                  : undefined;
+          return !!names && placeOf(appOf(s)) === placeOf(app) && plain(names) === plain(title);
+        }));
+    if (!known && !raised && !expected) {
+      // What is shown after the stop is the window this is about.
+      acted = app;
+      meantFor = id;
+      tookIt = undefined;
+      const closed =
+        all && was?.id !== undefined && !seen.otherWindows?.some((w) => w.id === was.id);
+      const back = closed
+        ? say("；你上次看的那个已经关闭", "; the one you looked at last has closed")
+        : say(
+            `；要在你上次看的窗口里操作，把它的 id${was?.id ? ` ${was.id}` : ""} 作为 window`,
+            `; to act in the one you looked at, pass its id${was?.id ? ` ${was.id}` : ""} as window`,
+          );
+      throw new PlanStop(
+        `没有执行：没有指定 window，这一步会落到这个应用的另一个窗口「${shownName(title)}」（id ${id}），不是你上次看的那个。要在那个窗口里操作，根据下面的界面重新计划${back}`,
+        `not run: without a window this step would go to another window of this app, "${shownName(title)}" (id ${id}), not the one you looked at last. To act there, plan again from the view below${back}`,
+      );
+    }
+    for (const w of seen.otherWindows ?? []) there.add(w.id);
+    there.add(id);
+    if (all) listed.add(place);
+    // Still the old one after a step that may open another: that one can be on its way.
+    belongs.set(placeOf(app), {
+      id,
+      title,
+      openings: known && was ? was.openings : openings,
+      at: next - 1,
+    });
+  };
+  /**
    * A name that fitted several elements when the plan was written is not clear because one of them
    * is left: after "Rename" the only name field Explorer still listed was that of the other file.
    */
@@ -1236,6 +1350,7 @@ async function runPlan(
     element: ComputerElement,
     own?: Tree,
   ) => {
+    staysIn(app, seen);
     const id = appIdOf(app);
     const shown = [...plannedOn].findLast(([name]) => sameAppId(appIdOf(name), id))?.[1] ?? [];
     const reads = shown.filter((one) => one.windowId === seen.window.id).map((one) => one.elements);
@@ -1268,6 +1383,9 @@ async function runPlan(
     if (ref.elementId !== undefined) {
       if (toldBefore.has(ref.elementId)) throw new PlanStop(windowIdText.zh, windowIdText.en);
       const known = shownElement(context, ref.elementId);
+      // It acts where it was seen, and what follows by name is meant for that window too.
+      if (known?.seenIn && !known.window && !windows.has(key(app)))
+        belongs.set(placeOf(app), { id: known.seenIn, openings, at: next - 1 });
       // An id nobody was shown is judged as a nameless web button; the host refuses it anyway.
       return { id: ref.elementId, role: "AXButton", web: true, ...known };
     }
@@ -1592,6 +1710,11 @@ async function runPlan(
         // A place on a screenshot can be clicked in a window whose elements cannot be read.
         const seen = await (atPlace ? look : tree)(app, { filter: asked });
         if (seen.ok) windows.set(key(app), seen.window.id);
+      } else if (!belongs.has(placeOf(app))) {
+        const id = appIdOf(app);
+        const view = viewedLast(context, (name) => sameAppId(appIdOf(name), id));
+        // Seen before the plan began: a step so far, also in another app, can have opened one here.
+        if (view) belongs.set(placeOf(app), { ...view, openings: 0, at: 0 });
       }
     }
     if (looksOnly || !blind(app) || meant.has(key(app))) return;
@@ -2222,6 +2345,7 @@ async function runPlan(
     if (!value.trim() || /[\n\r\t/]/.test(value)) return undefined;
     const seen = await look(app);
     if (!seen.ok || incomplete(seen) || openDialogs(seen.elements).length) return undefined;
+    staysIn(app, seen);
     const alike = seen.elements.filter((e) => e.role === field.role && e.name === field.name);
     const id = seen.elements.some((e) => e.id === field.id)
       ? field.id
@@ -2630,7 +2754,11 @@ async function runPlan(
     index: number,
   ) => {
     const from = (await find(app, step)) as Found;
+    const sourceWindow = belongs.get(placeOf(app))?.id;
     const to = (await find(app, step.to ?? {})) as Found;
+    // Both ends in one window, or the other one's item of the same name would be taken.
+    if (!windows.has(key(app)) && belongs.get(placeOf(app))?.id !== sourceWindow)
+      throw notDragged();
     if (covered.some((one) => one.app === key(app) && (isSame(one, from) || isSame(one, to))))
       throw notDragged();
     if (to.name)
@@ -2654,6 +2782,8 @@ async function runPlan(
         `the window could not be captured (${shot.code})`,
       );
     const seen = await tree(app);
+    // Looked for again by name below, which has to be in the same window.
+    staysIn(app, seen);
     const frame = seen.elements.find((e) => e.depth === 0 && e.bounds)?.bounds;
     // Rows shift when one is added, renamed or sorted, and with it an id can go. Its old place
     // then holds another item, so it is looked for again by name; without it nothing is dragged.
@@ -3621,6 +3751,7 @@ async function runPlan(
           return perform(step, index, label);
         });
         signal = outer;
+        if (movesWindows(step)) openings++;
         report.push(`${label} ${failed || unseenPaste?.index === index ? "⚠" : "✓"} ${did}`);
         if (failed) doubtful = true;
       } catch (error) {

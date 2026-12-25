@@ -15,7 +15,7 @@ const KEYS: Readonly<Record<string, string>> = {
   "⌫": "backspace",
   " ": "space",
 };
-const normalizedKeys = (combo: readonly string[]) =>
+export const normalizedKeys = (combo: readonly string[]) =>
   combo.map((key) => KEYS[key.toLowerCase()] ?? key.toLowerCase());
 
 const MENU_KEYS = new Set(["s", "n", "o", "f", "p"]);

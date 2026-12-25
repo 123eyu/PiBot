@@ -137,6 +137,9 @@ export const isPanel = (d: AppDialog) => d.fields > 0;
 const openPanels = new WeakMap<object, Map<string, string>>();
 const panelKey = (app: string, from: string, d: AppDialog) =>
   `${app.toLowerCase()}\n${d.window ?? (d.unlisted ? "unlisted" : `on ${from}`)}\n${d.title}`;
+/** Whether the run was told of an open panel that is this window. */
+export const toldPanelWindow = (context: object, window: string) =>
+  [...(openPanels.get(context)?.keys() ?? [])].some((told) => told.split("\n")[1] === window);
 // Counts and sizes change while someone looks around in a panel.
 const panelSays = (d: AppDialog) => (d.text ?? "").replace(/\d+/g, "#");
 export const toldPanel = (context: object, app: string, from: string, d: AppDialog) =>
