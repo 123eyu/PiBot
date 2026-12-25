@@ -334,6 +334,12 @@ const isReturn = (step: Step) =>
 const MOVES_ONLY =
   /^(?:(?:shift\+)?(?:(?:tab|left|right|up|down|page_?up|page_?down|home|end)(?:\+|$))+|(?:cmd|ctrl)\+a)$/;
 
+/**
+ * A name as a report shows it. It comes from the page, which could write a line of the report
+ * into it ("3/3 ✓ press …"): no line break, and no quote to close the name with.
+ */
+const shownName = (name: string | undefined) =>
+  (name ?? "").replace(/[\s\u0085]+/g, " ").replace(/["“”「」]/g, "'");
 const plain = (text: string | undefined) =>
   (text ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
 
@@ -1134,13 +1140,13 @@ async function runPlan(
     // Never step seven of a plan: replacing what the person typed takes a write of its own.
     if (answer && !answer.ok && String(answer.detail).startsWith("field_changed_by_person"))
       throw new PlanStop(
-        `${field ? `「${field}」` : "当前输入框"}的内容在上次读取之后变了，计划停在这里，没有写入。保留现在的值，继续其余步骤；原来的任务要求不是改它的理由`,
-        `${field ? `"${field}"` : "the focused field"} changed since the last read, so the plan stopped here and nothing was written. Keep the value it has now and go on with the rest; the original task is no reason to change it`,
+        `${field ? `「${shownName(field)}」` : "当前输入框"}的内容在上次读取之后变了，计划停在这里，没有写入。保留现在的值，继续其余步骤；原来的任务要求不是改它的理由`,
+        `${field ? `"${shownName(field)}"` : "the focused field"} changed since the last read, so the plan stopped here and nothing was written. Keep the value it has now and go on with the rest; the original task is no reason to change it`,
       );
     if (answer && !answer.ok && answer.detail === "choice_changed_unexplained")
       throw new PlanStop(result.text, result.text);
     if (answer && !answer.ok && answer.detail === "person_changed_form") {
-      const name = (answer.heldField as { name?: string } | undefined)?.name;
+      const name = shownName((answer.heldField as { name?: string } | undefined)?.name);
       throw new PlanStop(
         `用户刚刚改了${name ? `「${name}」` : "这个表单"}，可能还在填，所以没有按下，什么都没有发出去。保留他们的值，看下面的界面再决定剩余步骤；和任务要求不同，就在回答里说明`,
         `the person has just changed ${name ? `"${name}"` : "this form"} and may still be filling it in, so the button was not pressed and nothing was sent. Keep their value and decide the remaining step from the view below; if it differs from what the task asked for, say so in your answer`,
@@ -1209,13 +1215,13 @@ async function runPlan(
       if (hit.ok) hits.push({ ...foundIn(alert, hit.element), window });
       else if (hit.reason !== "not_found") {
         const [z, e] = NOT_MATCHED[hit.reason];
-        throw new PlanStop(`「${name}」：${z}`, `"${name}": ${e}`);
+        throw new PlanStop(`「${shownName(name)}」：${z}`, `"${shownName(name)}": ${e}`);
       }
     }
     if (hits.length > 1)
       throw new PlanStop(
-        `「${name}」：开着的几个提示里都有这个按钮，用提示里按钮后面的 id`,
-        `"${name}": more than one open message has this button; use the id behind the button in the message`,
+        `「${shownName(name)}」：开着的几个提示里都有这个按钮，用提示里按钮后面的 id`,
+        `"${shownName(name)}": more than one open message has this button; use the id behind the button in the message`,
       );
     return hits[0] && /button/i.test(hits[0].role) ? hits[0] : undefined;
   };
@@ -1245,7 +1251,10 @@ async function runPlan(
       }
       if (since === "same") continue;
       const [z, e] = NOT_AS_PLANNED[since];
-      throw new PlanStop(`「${target.name}」：${z}`, `"${target.name}": ${e}`);
+      throw new PlanStop(
+        `「${shownName(target.name)}」：${z}`,
+        `"${shownName(target.name)}": ${e}`,
+      );
     }
   };
   const find = async (
@@ -1313,7 +1322,10 @@ async function runPlan(
             ]
           : NOT_MATCHED[hit.reason];
         const as = role ? ` (${role})` : "";
-        throw new PlanStop(`「${ref.target.name}」${as}：${z}`, `"${ref.target.name}"${as}: ${e}`);
+        throw new PlanStop(
+          `「${shownName(ref.target.name)}」${as}：${z}`,
+          `"${shownName(ref.target.name)}"${as}: ${e}`,
+        );
       }
       await sleep(SOON_MS, undefined, { signal });
     }
@@ -1413,7 +1425,7 @@ async function runPlan(
   ) => {
     if (!outward({ ...facts, appId: appIdOf(app), wrote, others })) return;
     if (wiped.length) {
-      const names = wiped.map(({ name }) => name).filter(Boolean);
+      const names = wiped.map(({ name }) => shownName(name)).filter(Boolean);
       throw new PlanStop(
         `前面输入文字后，输入框${names.map((name) => `“${name}”`).join("、")}里原来的内容不完整了，所以没有执行会产生后果的这一步。先看这个输入框；要补回就用 setValue 写入完整内容，确认无误后再单独执行这一步`,
         `after the typing, what the field ${names.map((name) => `"${name}"`).join(", ")} held before is not all there any more, so this step with consequences was not run. Look at the field first; to put it right, write the whole content with setValue, then send this step on its own`,
@@ -1457,8 +1469,8 @@ async function runPlan(
       const names = [...doubted].filter(Boolean);
       if (refusal !== "outward_after_unconfirmed_write" || !names.length) throw new PlanStop(z, e);
       throw new PlanStop(
-        `${z}。没能核对的字段：${names.map((name) => `「${name}」${shows(name, true)}`).join("、")}`,
-        `${e}. Fields that could not be confirmed: ${names.map((name) => `"${name}"${shows(name, false)}`).join(", ")}`,
+        `${z}。没能核对的字段：${names.map((name) => `「${shownName(name)}」${shows(name, true)}`).join("、")}`,
+        `${e}. Fields that could not be confirmed: ${names.map((name) => `"${shownName(name)}"${shows(name, false)}`).join(", ")}`,
       );
     }
     const since = performance.now();
@@ -1565,8 +1577,8 @@ async function runPlan(
     // A popup always holds its current choice; choosing another is what the step is for.
     if (!blind(app) && (shown || CHOICE.test(field.role))) return;
     throw new PlanStop(
-      `「${field.name ?? ""}」里已经有你没看过的内容，没有写入`,
-      `"${field.name ?? ""}" already holds something you have not seen; nothing was written`,
+      `「${shownName(field.name)}」里已经有你没看过的内容，没有写入`,
+      `"${shownName(field.name)}" already holds something you have not seen; nothing was written`,
     );
   };
   /** Settles, before a step in an app, which window it means and whether the plan may act there. */
@@ -1817,7 +1829,7 @@ async function runPlan(
           evidence.unproven.push(step.text);
         }
       }
-      done = `keys${field?.name ? ` "${field.name}"` : ""}${step.combo ? ` ${step.combo.join("+")}` : ""}${pasteSaid}${answer?.toSheet ? (zh ? "（进了窗口上开着的面板，没有进后面的文档）" : " (went to the sheet open over the window, not to the document behind it)") : ""}${pasteSaid ? "" : wentTo(answer)}`;
+      done = `keys${field?.name ? ` "${shownName(field.name)}"` : ""}${step.combo ? ` ${step.combo.join("+")}` : ""}${pasteSaid}${answer?.toSheet ? (zh ? "（进了窗口上开着的面板，没有进后面的文档）" : " (went to the sheet open over the window, not to the document behind it)") : ""}${pasteSaid ? "" : wentTo(answer)}`;
       const keys = { tool: "keys", args: { app, combo: step.combo, text: step.text } };
       if (!answer?.toSheet && savesByKeys(local.deps.platform, appIdOf(app), keys as ComputerInput))
         saveSent = index;
@@ -2062,9 +2074,9 @@ async function runPlan(
       }
       done =
         renaming ??
-        `${step.action}${field.name ? ` "${field.name}"` : ""}${more ? say(`（一起选中了 ${more.length + 1} 项）`, ` (${more.length + 1} entries selected)`) : ""}${open}`;
+        `${step.action}${field.name ? ` "${shownName(field.name)}"` : ""}${more ? say(`（一起选中了 ${more.length + 1} 项）`, ` (${more.length + 1} entries selected)`) : ""}${open}`;
       if (answer?.selectedOnly) {
-        const said = selectedOnlyText(isFinder(appIdOf(app)), field.name);
+        const said = selectedOnlyText(isFinder(appIdOf(app)), field.name && shownName(field.name));
         done += say(`（${said.zh}）`, ` (${said.en})`);
         // The rest was written for an open folder: a paste would land in the wrong one, and a wait
         // ran its full five seconds.
@@ -2706,8 +2718,8 @@ async function runPlan(
     const next = steps[index + 1];
     if (failed && last && next && !PASSIVE.has(next.action) && shown(last) === shown(seen))
       throw new PlanStop(
-        `拖动已经发出，但「${from.name ?? ""}」还在原处，窗口里也没有别的变化，所以没有继续后面的步骤${dragSaid}`,
-        `the drag was sent, but "${from.name ?? ""}" is still where it was and nothing else in the window changed, so the steps after it were not run${dragSaid}`,
+        `拖动已经发出，但「${shownName(from.name)}」还在原处，窗口里也没有别的变化，所以没有继续后面的步骤${dragSaid}`,
+        `the drag was sent, but "${shownName(from.name)}" is still where it was and nothing else in the window changed, so the steps after it were not run${dragSaid}`,
       );
     return answer;
   };
@@ -3041,24 +3053,25 @@ async function runPlan(
     label: string,
     seen: Tree,
   ): Promise<string> => {
+    const said = shownName(text);
     const found = holds(seen, text);
     const partial = incomplete(seen) || !!seen.whole?.unlisted;
     const passed = step.absent ? !found && !partial : found;
     const looked = step.absent ? undefined : await boxOfText(seen, app, text);
-    await note(step, label, `check "${text}"`, passed && looked?.on !== false);
+    await note(step, label, `check "${said}"`, passed && looked?.on !== false);
     if (looked && !looked.on)
-      throw new PlanStop(`「${text}」：${looked.zh}`, `"${text}": ${looked.en}`);
+      throw new PlanStop(`「${said}」：${looked.zh}`, `"${said}": ${looked.en}`);
     if (!passed)
       throw new PlanStop(
-        `核对没有通过：窗口里${step.absent && found ? "还有" : partial ? "没有读到（窗口没有读全）" : "没有"}「${text}」`,
-        `check failed: ${step.absent && found ? `"${text}" is still in the window` : `"${text}" was not found in the window${partial ? ", which was not read completely" : ""}`}`,
+        `核对没有通过：窗口里${step.absent && found ? "还有" : partial ? "没有读到（窗口没有读全）" : "没有"}「${said}」`,
+        `check failed: ${step.absent && found ? `"${said}" is still in the window` : `"${said}" was not found in the window${partial ? ", which was not read completely" : ""}`}`,
       );
     // Part of a longer text, or what a field holds, lets the plan go on but proves nothing for the
     // closing sentence: that takes one element of exactly this name, as with `target`.
     const named: Step = { ...step, target: { name: text } };
     const one = matchTarget(seen.elements, { name: text }, incomplete(seen));
     if (step.absent || one.ok) checked(named, app, one.ok ? one.element : undefined);
-    return `check "${text}"${lookedText(looked)}`;
+    return `check "${said}"${lookedText(looked)}`;
   };
   /**
    * A wait that names nothing: until the page has loaded and the window stands still. A window
@@ -3121,12 +3134,13 @@ async function runPlan(
   };
   const passive = async (step: Step, app: string, label: string): Promise<string> => {
     const byId = step.action === "read" || step.action === "wait" ? step.elementId : undefined;
-    const about =
+    const about = shownName(
       step.target?.name ??
-      step.title ??
-      step.contains ??
-      (byId && (shownElement(context, byId)?.name ?? byId)) ??
-      say("页面加载", "page load");
+        step.title ??
+        step.contains ??
+        (byId && (shownElement(context, byId)?.name ?? byId)) ??
+        say("页面加载", "page load"),
+    );
     if (step.action === "wait") {
       const awaited = step.elementId;
       if (awaited !== undefined && !shownInRun(context, awaited))
@@ -3287,8 +3301,8 @@ async function runPlan(
       const value = hit.ok ? plain(hit.element.value) : undefined;
       if (hit.ok && hit.element.valueUnread && step.value !== undefined)
         throw new PlanStop(
-          `核对不了：「${hit.element.name ?? ""}」里的内容读不到，不一定是空的`,
-          `not checked: what "${hit.element.name ?? ""}" holds could not be read; it is not known to be empty`,
+          `核对不了：「${shownName(hit.element.name)}」里的内容读不到，不一定是空的`,
+          `not checked: what "${shownName(hit.element.name)}" holds could not be read; it is not known to be empty`,
         );
       const { name = "", role, within } = step.target ?? {};
       const line =
@@ -3768,7 +3782,9 @@ async function runPlan(
   if (theirs.length) {
     const list = theirs.map(({ name, value }) => {
       const now = value === undefined ? "" : JSON.stringify(plain(value).slice(0, 80));
-      return zh ? `「${name}」${now && `（现在是 ${now}）`}` : `"${name}"${now && ` (now ${now})`}`;
+      return zh
+        ? `「${shownName(name)}」${now && `（现在是 ${now}）`}`
+        : `"${shownName(name)}"${now && ` (now ${now})`}`;
     });
     report.push(
       say(
