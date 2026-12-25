@@ -227,7 +227,7 @@ export const computerUseZh = {
   "computerUse.liveCapture.title": "实验功能",
   "computerUse.liveCapture.label": "用实时画面截图",
   "computerUse.liveCapture.note":
-    "窗口截图更快更稳，只采集 Bot 正在操作的那个窗口。Bot 操作电脑期间，菜单栏会一直显示录屏图标；一分钟没有截图就自动停止。",
+    "窗口截图从实时画面里取，只采集 Bot 正在操作的那个窗口。Bot 操作电脑期间，菜单栏会一直显示录屏图标；一分钟没有截图就自动停止。",
 
   "computerUse.profile.follow": "跟随全局：{level}",
   "computerUse.profile.always": "总是允许",
@@ -509,7 +509,7 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.liveCapture.title": "Experimental",
   "computerUse.liveCapture.label": "Take screenshots from live capture",
   "computerUse.liveCapture.note":
-    "Faster, steadier window screenshots, capturing only the window the Bot is working in. The menu bar shows the recording icon while the Bot operates the computer; capture stops after a minute without screenshots.",
+    "Window screenshots come from a live capture of only the window the Bot is working in. The menu bar shows the recording icon while the Bot operates the computer; capture stops after a minute without screenshots.",
 
   "computerUse.profile.follow": "Global: {level}",
   "computerUse.profile.always": "Always allow",
