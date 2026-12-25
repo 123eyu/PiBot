@@ -95,6 +95,7 @@ import { workQualityFacts, workQualityReceipt } from "../review/work-quality-run
 import { spokenBrowserFact } from "../tools/browser/spoken-browser.ts";
 import { commandScanGuidance } from "../tools/command-guidance.ts";
 import { unavailableConnectionSummary } from "../tools/connectors/connection-summary.ts";
+import { hiddenFolderRule } from "../tools/hidden-folders.ts";
 import { groupAuthorization } from "../tools/local-prepare.ts";
 import { noteUntrustedContent } from "../tools/untrusted-content.ts";
 import { DeliveryRun } from "../workflows/delivery-run.ts";
@@ -1286,7 +1287,16 @@ export async function generateRun(
         const scans = tools?.ports.definitions.some((tool) => tool.name === "run_command")
           ? commandScanGuidance(deps.language(), wslLocalRun)
           : "";
-        return deps.redactor.redact([system, scans].filter(Boolean).join("\n\n"));
+        // Inside WSL and on a runner it has not been measured what commands see.
+        const hidden =
+          scans &&
+          local &&
+          !wslLocalRun &&
+          !local.deps.executionLocation &&
+          (toolContext.runWorkplace?.boundary.location?.target ?? "local") === "local"
+            ? hiddenFolderRule(deps.language(), local.deps.platform)
+            : "";
+        return deps.redactor.redact([system, scans, hidden].filter(Boolean).join("\n\n"));
       },
       ...(local
         ? {

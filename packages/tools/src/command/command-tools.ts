@@ -462,6 +462,22 @@ export async function executeRunCommand(
           (prepared.result.analysis?.commands ?? []).map(({ program }) => program),
         )
       : undefined;
+  const hiddenHint =
+    !result.stopped &&
+    !result.timedOut &&
+    isolation.available &&
+    !allowUnisolated &&
+    !windowsUnisolated &&
+    !wslFallback &&
+    !outsideSandbox &&
+    !prepared.docker
+      ? runtime.commandHiddenFolderGuidance?.(
+          prepared,
+          args.command,
+          result.truncatedOutput,
+          succeeded,
+        )
+      : undefined;
   const outcome = result.stopped
     ? "已停止 / Stopped"
     : result.timedOut
@@ -470,7 +486,7 @@ export async function executeRunCommand(
         ? "没有匹配 / no matches (exit 1)"
         : `退出码 / Exit code: ${result.exitCode ?? "unknown"}`;
   return {
-    text: `${prepared.docker && runtime.platform !== "darwin" ? "注意：本次 Docker 客户端未隔离，Docker 可访问工作文件夹外的宿主文件，容器可能继续运行 / Warning: this Docker client is not isolated; Docker can access host files outside the workspace and containers may keep running.\n" : ""}${result.truncatedOutput}${dockerHint ? `\n\n诊断提示 / Diagnostic note: ${dockerHint}` : ""}${commandHint ? `\n\n${commandHint}` : ""}${missingProgramHint ? `\n\n${missingProgramHint}` : ""}${skillDependencyHint ? `\n\n${skillDependencyHint}` : ""}${repeatHint ? `\n\n${repeatHint}` : ""}${readHint ? `\n\n${readHint}` : ""}${browserHint ? `\n\n${browserHint}` : ""}${processHint ? `\n\n${processHint}` : ""}\n${outcome}`,
+    text: `${prepared.docker && runtime.platform !== "darwin" ? "注意：本次 Docker 客户端未隔离，Docker 可访问工作文件夹外的宿主文件，容器可能继续运行 / Warning: this Docker client is not isolated; Docker can access host files outside the workspace and containers may keep running.\n" : ""}${result.truncatedOutput}${dockerHint ? `\n\n诊断提示 / Diagnostic note: ${dockerHint}` : ""}${commandHint ? `\n\n${commandHint}` : ""}${missingProgramHint ? `\n\n${missingProgramHint}` : ""}${skillDependencyHint ? `\n\n${skillDependencyHint}` : ""}${repeatHint ? `\n\n${repeatHint}` : ""}${readHint ? `\n\n${readHint}` : ""}${browserHint ? `\n\n${browserHint}` : ""}${processHint ? `\n\n${processHint}` : ""}${hiddenHint ? `\n\n${hiddenHint}` : ""}\n${outcome}`,
     untrustedContent: result.truncatedOutput.length > 0,
     isError: result.stopped || result.timedOut || (!noMatches && result.exitCode !== 0),
     details: {

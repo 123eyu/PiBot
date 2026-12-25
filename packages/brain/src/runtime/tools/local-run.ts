@@ -140,6 +140,7 @@ import { connectorToolIndex } from "./connectors/connector-index.ts";
 import { ConnectorSchemaError } from "./connectors/connector-schema.ts";
 import { ConnectorToolError, connectorError } from "./connectors/connector-tools.ts";
 import { desktopRequest } from "./desktop-request.ts";
+import { hiddenFolderRule, mayConcernHiddenFolder } from "./hidden-folders.ts";
 import { auditInput } from "./input-audit.ts";
 import { ToolJournalError } from "./journal/journal.ts";
 import {
@@ -1416,6 +1417,25 @@ export class LocalRun implements ToolRuntime {
     const hint = commandProcessGuidance(this.context.language, this.platform, programs);
     if (hint) this.processHintShown = true;
     return hint;
+  }
+  commandHiddenFolderGuidance(
+    prepared: PreparedToolView,
+    command: string,
+    output: string,
+    succeeded: boolean,
+  ) {
+    // macOS reports a refused read itself. Inside WSL the folders have other paths, and what is
+    // hidden there has not been measured.
+    if (
+      this.platform === "darwin" ||
+      this.remote ||
+      this.local.deps.executionLocation ||
+      prepared.wslBinding
+    )
+      return undefined;
+    const { userHome } = this.local.deps;
+    const seen = mayConcernHiddenFolder({ userHome, command, output, succeeded });
+    return seen ? hiddenFolderRule(this.context.language, this.platform) : undefined;
   }
   async retrySandboxWebsite(prepared: PreparedToolView, block: SandboxBlock, signal: AbortSignal) {
     const checked = prepared as PreparedTool;

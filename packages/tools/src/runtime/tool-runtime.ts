@@ -374,6 +374,13 @@ export interface ToolRuntime {
   commandBrowserOpenGuidance(literal: CommandLiteralView | undefined): string | undefined;
   /** One hint per run that a sandboxed process check's result can be trusted (macOS lsof/fuser). */
   commandProcessGuidance?(programs: readonly string[]): string | undefined;
+  /** A sandboxed command that may have looked into a personal folder hidden from it. */
+  commandHiddenFolderGuidance?(
+    prepared: PreparedToolView,
+    command: string,
+    output: string,
+    succeeded: boolean,
+  ): string | undefined;
   /** Remember a block of this call; true when running outside the sandbox may be offered. */
   retrySandboxWebsite?(
     prepared: PreparedToolView,
