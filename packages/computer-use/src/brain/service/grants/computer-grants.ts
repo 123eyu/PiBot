@@ -184,8 +184,9 @@ const JUST_LISTED_MS = 10_000;
 const IDENTITY_LIST_WAIT_MS = 45_000;
 const NAME_LOOKUP_WAIT_MS = 15_000;
 /**
- * The overlay's / indicator's 停止 takes computer control away; the task itself goes on (owner
- * 2026-11-14), so the model is told what happened and what it can still do.
+ * Stopping in the settings or the tray menu takes computer control away and the task itself goes
+ * on, so the model is told what happened and what it can still do. The island's stop and the stop
+ * shortcut end the task as well.
  */
 export const STOPPED_BY_USER =
   "用户停止了操作电脑，这次任务的操作授权已撤销；这次任务里不要再调用电脑工具。继续用其他工具完成（网页用 Bot 内置浏览器 browser_open），做不到的部分告诉用户需要他做什么。这只限这次任务：用户之后再要求操作电脑时要重新调用工具，届时会重新检查授权 / The user stopped computer control and this run's grant is revoked; do not call computer tools again in this task. Continue with other tools (web pages in the Bot's built-in browser, browser_open), and tell the user what you need from them for anything left. This applies to this task only: when they ask for the computer again later, call the tools again; permission is checked anew";
@@ -650,6 +651,11 @@ export class ComputerGrantService implements ComputerGrantGate {
 
   release(runId: string): Promise<void> {
     this.runs.ended(runId);
+    return this.takeBack(runId);
+  }
+
+  /** Without the end of the run: a pause the person asked for holds its other steps all the same. */
+  private takeBack(runId: string): Promise<void> {
     const existing = this.closing.get(runId);
     if (existing) return existing;
     const run = this.runs.map.get(runId);
@@ -833,7 +839,7 @@ export class ComputerGrantService implements ComputerGrantGate {
     return { ok: true, grant: card.row ?? null };
   }
 
-  /** Stops the Bot's runs that operate the computer (`computer.stop`, indicator, shortcut). */
+  /** Takes the computer away from the Bot's runs; their tasks go on (`computer.stop`). */
   async stop(botId: string): Promise<void> {
     this.appChoices.stop(botId);
     await Promise.all(this.runs.ofBot(botId).map((run) => this.stopRun(run.runId, "user")));
@@ -919,9 +925,9 @@ export class ComputerGrantService implements ComputerGrantGate {
 
   /**
    * Revokes the run's computer control and lets the run continue: its next computer call, and
-   * one still in flight, get STOPPED_BY_USER as their result. Ending the task is the composer's
-   * stop button (chat.abort). Only when the host cannot confirm the revoke is the run aborted,
-   * because native input may still be running.
+   * one still in flight, get STOPPED_BY_USER as their result. The island's stop and the shortcut
+   * end the task on top of this (`ComputerRuns.onAction`). Otherwise the run is aborted only when
+   * the host cannot confirm the revoke, because native input may still be running.
    */
   private async stopRun(runId: string, actor: "user" | "shortcut"): Promise<void> {
     const run = this.runs.map.get(runId);
@@ -957,7 +963,7 @@ export class ComputerGrantService implements ComputerGrantGate {
           // Already answered or expired: the waiting call settles on its own.
         });
     try {
-      await this.release(runId);
+      await this.takeBack(runId);
     } catch (error) {
       await this.abortRun?.(runId);
       throw error;

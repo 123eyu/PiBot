@@ -674,7 +674,7 @@ function renderGuardRowInto(
   row: NonNullable<IslandState["guard"]>["rows"][number],
 ) {
   const pill = slot.el;
-  const nextClass = `pill guard ${row.mode}${row.hasTarget ? " clickable" : ""}`;
+  const nextClass = `pill guard ${row.stopped ? "stopped" : row.mode}${row.hasTarget ? " clickable" : ""}`;
   if (pill.className !== nextClass) pill.className = nextClass;
   delete pill.dataset.tone;
   pill.removeAttribute("aria-description");

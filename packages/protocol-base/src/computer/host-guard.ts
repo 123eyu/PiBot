@@ -43,6 +43,8 @@ export const ComputerGuardEntrySchema = z.strictObject({
   /** None for a task that waits with a step outside the computer (`unread`). */
   apps: z.array(label(200)).max(MAX_COMPUTER_APPS),
   mode: ComputerGuardModeSchema,
+  /** With `done`: the person stopped the task, it did not finish. */
+  stopped: z.literal(true).optional(),
   pausedBy: z.enum(["user", "voice", "activity", "locked"]).nullable(),
   /** A step that may submit or send waits for something the person said that was not read yet. */
   unread: z.literal(true).optional(),
@@ -76,8 +78,9 @@ export const ComputerGuardActionSchema = z.discriminatedUnion("kind", [
     botId: IdSchema,
     runId: IdSchema.optional(),
   }),
-  // The global shortcut stops every run that holds a grant.
-  z.strictObject({ kind: z.literal("stopAll") }),
+  // The global shortcut ends every task that is operating the computer. With `computerOnly` (the
+  // tray menu's "Stop all computer control") those tasks go on without it.
+  z.strictObject({ kind: z.literal("stopAll"), computerOnly: z.literal(true).optional() }),
   z.strictObject({
     kind: z.literal("foreground"),
     requestId: IdSchema,

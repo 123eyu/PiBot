@@ -445,6 +445,38 @@ export class RunsRepo {
       .all(root, JSON.stringify(ids), JSON.stringify(asked))
       .map((row) => String(row.id));
   }
+  /**
+   * Upwards what `userStopTree` follows downwards: whom to stop so that the whole task of this run
+   * ends, also what it does for another Bot or as an external agent. First the topmost run, over
+   * already if it only waits for its sub-tasks, then the topmost one still going on. What the
+   * person began anew (a retry, or going on with it after its end) works for nobody above it.
+   */
+  taskToStop(runId: string): string[] {
+    const above = this.db.prepare(`SELECT r.finished_at AS finishedAt, CASE
+        WHEN coalesce(r.trigger_key,'') GLOB 'chat-model-recovery:*'
+          OR coalesce(r.trigger_key,'') GLOB 'group-task-retry:*' THEN NULL
+        WHEN x.resumed_from IS NOT NULL THEN
+          (SELECT x.resumed_from FROM chat_approval_pauses WHERE resumed_run_id=r.id)
+        ELSE coalesce(CASE WHEN r.automatic=1 THEN r.parent_run_id END,
+          (SELECT from_run_id FROM bot_messages WHERE id=json_extract(m.usage,'$.botContact.contactId')),
+          json_extract(m.usage,'$.delegatedBy'),
+          (SELECT pi_run_id FROM pi_dispatches WHERE target_run_id=r.id),
+          CASE WHEN r.automatic=1 THEN x.root_run_id END) END AS above
+      FROM runs r LEFT JOIN run_recovery x ON x.run_id=r.id
+      LEFT JOIN messages m ON m.id=r.user_message_id AND m.role='user' AND json_valid(m.usage)
+      WHERE r.id=?`);
+    let top = runId;
+    let goingOn = runId;
+    const seen = new Set<string>();
+    for (let id: unknown = runId; typeof id === "string" && !seen.has(id) && seen.size < 64; ) {
+      seen.add(id);
+      const row = above.get(id);
+      if (row) top = id;
+      if (row && !row.finishedAt) goingOn = id;
+      id = row?.above;
+    }
+    return [...new Set([top, goingOn])];
+  }
   /** The person went on with it after it had ended. */
   continued(id: string) {
     return !!this.db

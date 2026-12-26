@@ -211,7 +211,7 @@ While a Bot operates your computer, **Pause** and **Stop** buttons sit in the **
 
 - **In use now**: which Bot is operating the computer, with a way to stop it.
 - **System permissions** (macOS): Accessibility, Screen Recording, Automation. Windows needs no extra permission, but windows running as administrator can't be controlled. Linux needs none in an X11 session. Computer use isn't supported in a Wayland session yet. If the login screen offers an X11 (Xorg) session, log out and choose it. GNOME on newer Ubuntu (from 25.10) and Fedora (from 43) no longer has one, so computer use isn't available there yet. Chats, files, commands and web pages through the Pi Bot browser extension aren't affected.
-- **Stop anytime**: a **Global shortcut** (⌃⌥⌘. on macOS) stops all computer work by every Bot and revokes the current permission.
+- **Stop anytime**: a **Global shortcut** (⌃⌥⌘. on macOS) stops every task that is using the computer and revokes the current permission.
 - **Apps Bots can't use**: password managers, terminals and system security apps are **Always blocked**; chat and mail apps are in **Added by you** by default and can be removed; **Add app** adds more.
 - **Step screenshots**: keep for 3, 7 or 30 days; they're deleted automatically when they expire.
 

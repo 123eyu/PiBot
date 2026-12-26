@@ -30,6 +30,7 @@ export type GuardRenderState = {
     /** Avatar colour token name (`--avatar-<color>`); the dot falls back to the default. */
     color?: string;
     mode: "background" | "foreground" | "paused" | "waiting" | "done";
+    stopped?: true;
     text: string;
     resumeLabel?: string;
     pausedAt?: number;

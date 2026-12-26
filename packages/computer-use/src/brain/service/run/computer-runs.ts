@@ -90,6 +90,8 @@ export interface ComputerRun {
   closed: boolean;
   /** True only when the user actively stopped computer use (button, Esc shortcut, stop RPC). */
   stoppedByUser: boolean;
+  /** That stop ends the whole task, not only its use of the computer. */
+  taskStopped?: true;
   /** Aborted together with it. */
   stop: AbortController;
   paused: boolean;
@@ -982,6 +984,16 @@ export class ComputerRuns {
     }
   }
 
+  /** The task a stop on this run ends. A lookup that fails must not keep the stop from working. */
+  private taskOver(runId: string): string[] {
+    try {
+      return new RunsRepo(this.local.deps.db).taskToStop(runId);
+    } catch {
+      this.local.deps.logger.error(`task of a stopped run not found run=${runId}`);
+      return [runId];
+    }
+  }
+
   private onAction(action: ComputerGuardAction) {
     if (action.kind === "foreground") {
       try {
@@ -995,6 +1007,8 @@ export class ComputerRuns {
     else if (action.kind === "stop" && action.runId)
       this.local.computerGrants.appChoices.close(action.runId);
     else if (action.kind === "stop") this.local.computerGrants.appChoices.stop(action.botId);
+    const computerOnly = action.kind === "stopAll" && action.computerOnly;
+    const ends = new Set<string>();
     if (action.kind === "stop" || action.kind === "stopAll") {
       // Whoever names no task ends one only if no other one of this Bot waits.
       const only =
@@ -1005,14 +1019,12 @@ export class ComputerRuns {
           if (action.runId ? runId !== action.runId : this.asked(context).runId !== only?.runId)
             return false;
         }
-        const { withdrawSpoken, abortRun } = this.local.computerGrants;
+        const { withdrawSpoken } = this.local.computerGrants;
         // What was said to it and waits for its turn goes with it, before its end could start that.
         void withdrawSpoken?.(runId).catch(() =>
           this.local.deps.logger.warn(`queued speech not withdrawn run=${runId}`),
         );
-        void abortRun?.(runId).catch(() =>
-          this.local.deps.logger.warn(`held task stop failed run=${runId}`),
-        );
+        for (const id of computerOnly ? [runId] : this.taskOver(runId)) ends.add(id);
         return true;
       });
     }
@@ -1026,11 +1038,27 @@ export class ComputerRuns {
       else
         for (const run of this.ofBot(botId)) {
           if (action.kind === "stop" && action.runId && run.runId !== action.runId) continue;
+          // Read before the stop takes the grant away. A run without one no longer uses the
+          // computer: unless its own row was clicked, its task is not what the person stops. One
+          // whose time has just run out still counts: its row stays until that is settled.
+          if (
+            !computerOnly &&
+            ((action.kind === "stop" && action.runId) || (run.grant && !run.closed))
+          ) {
+            run.taskStopped = true;
+            for (const id of this.taskOver(run.runId)) ends.add(id);
+          }
           void this.stopRun(run.runId, action.kind === "stopAll" ? "shortcut" : "user").catch(() =>
             this.local.deps.logger.warn(`computer stop failed run=${run.runId}`),
           );
         }
     }
+    // From here on every computer step of these runs is refused; now the tasks themselves end, in
+    // the same way as with the chat's stop button.
+    for (const id of ends)
+      void this.local.computerGrants
+        .abortRun?.(id)
+        .catch(() => this.local.deps.logger.warn(`task stop failed run=${id}`));
   }
 
   state(run: ComputerRun, final = false): ComputerState {
@@ -1275,8 +1303,12 @@ export class ComputerRuns {
   }
 
   private showDone(run: ComputerRun): void {
+    // Every other stop (chat, voice, phone) is written down before the run lets the computer go.
+    const stopped =
+      run.taskStopped ||
+      new RunsRepo(this.local.deps.db).get(run.runId)?.stopReason === "user_stopped";
     if (
-      run.stoppedByUser ||
+      (run.stoppedByUser && !stopped) ||
       !run.hadGrant ||
       run.stepCount === 0 ||
       run.context.runWorkplace?.boundary.location?.target.startsWith("runner:")
@@ -1305,6 +1337,7 @@ export class ComputerRuns {
         : {}),
       apps: [clean(appName, 200, "App")],
       mode: "done",
+      ...(stopped ? { stopped: true as const } : {}),
       pausedBy: null,
       step: null,
       stepCount: run.stepCount,

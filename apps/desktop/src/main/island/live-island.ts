@@ -411,6 +411,7 @@ export function createLiveIsland(options: {
       avatar: row.avatar,
       ...(row.color ? { color: row.color } : {}),
       mode: row.mode,
+      ...(row.stopped ? { stopped: true as const } : {}),
       text: slowText(row, t) ?? row.text,
       ...(row.resumeLabel ? { resumeLabel: row.resumeLabel } : {}),
       ...(row.pausedAt ? { pausedAt: row.pausedAt } : {}),

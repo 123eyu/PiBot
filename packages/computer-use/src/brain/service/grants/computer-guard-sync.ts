@@ -84,7 +84,13 @@ export class ComputerGuardSync {
             { waitMs: POLL_WAIT_MS },
             signal,
           );
-          for (const action of actions) this.deps.onAction(action);
+          for (const action of actions)
+            try {
+              this.deps.onAction(action);
+            } catch {
+              // The ones behind it are taken all the same: one of them may be a stop.
+              this.deps.logger.warn(`computer indicator action failed kind=${action.kind}`);
+            }
         } catch {
           if (signal.aborted) break;
           this.deps.logger.warn("computer indicator actions unavailable");

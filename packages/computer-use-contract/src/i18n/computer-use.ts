@@ -201,7 +201,7 @@ export const computerUseZh = {
   "computerUse.shortcut.change": "改键",
   "computerUse.shortcut.record": "按新键",
   "computerUse.shortcut.unavailable": "该组合键无法使用。请改用其他键。",
-  "computerUse.shortcut.note": "停止所有 Bot 正在做的电脑操作，并撤销这次授权",
+  "computerUse.shortcut.note": "停止所有正在操作电脑的任务，并撤销这次授权",
   "computerUse.browserData.title": "Bot 的浏览器",
   "computerUse.browserData.note":
     "每个 Bot 一个独立的浏览器，和你的浏览器完全分开；代理用「通用」里的手动代理。",
@@ -480,7 +480,7 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.shortcut.record": "Press a new key",
   "computerUse.shortcut.unavailable": "This shortcut is unavailable. Try another key.",
   "computerUse.shortcut.note":
-    "Stops all computer work by every Bot and revokes the current permission",
+    "Stops every task that is using the computer and revokes the current permission",
   "computerUse.browserData.title": "Bot browsers",
   "computerUse.browserData.note":
     "Each Bot has its own browser, fully separate from yours. It uses the manual proxy from General.",

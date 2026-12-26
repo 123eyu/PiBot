@@ -222,12 +222,10 @@ export function createComputerGuard(options: {
         const vars = { bot: entry.botName, app, step, count: entry.stepCount ?? 0 };
         const line =
           entry.mode === "done"
-            ? app
-              ? t(vars.count === 1 ? "computerGuard.done.one" : "computerGuard.done", vars)
-              : t(
-                  vars.count === 1 ? "computerGuard.doneGeneric.one" : "computerGuard.doneGeneric",
-                  vars,
-                )
+            ? t(
+                `computerGuard.${entry.stopped ? "stopped" : "done"}${app ? "" : "Generic"}${vars.count === 1 ? ".one" : ""}`,
+                vars,
+              )
             : entry.mode === "paused"
               ? t(
                   entry.pausedBy === "activity"
@@ -278,6 +276,7 @@ export function createComputerGuard(options: {
           avatar,
           ...(color ? { color } : {}),
           mode: entry.mode,
+          ...(entry.stopped ? { stopped: true as const } : {}),
           text,
           resumeLabel: t("computerGuard.resume", { bot: entry.botName }),
           ...(entry.pausedAt ? { pausedAt: entry.pausedAt } : {}),
@@ -476,9 +475,10 @@ export function createComputerGuard(options: {
       paint();
       return overlays.travels(runId, entry.botId);
     },
-    /** Stops every active computer-use run (e.g. from the tray menu emergency stop). */
+    /** The tray menu's stop: every Bot loses the computer, its task goes on without it. */
     stopAll() {
-      if (entries.some((entry) => entry.mode !== "done")) push({ kind: "stopAll" });
+      if (entries.some((entry) => entry.mode !== "done"))
+        push({ kind: "stopAll", computerOnly: true });
     },
     /** Whether at least one Bot is currently operating the computer. */
     isActive() {

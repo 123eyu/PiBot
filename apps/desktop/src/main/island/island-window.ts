@@ -77,7 +77,7 @@ body[data-dragging="true"] .pill{cursor:grabbing}
 .dot.wait{background:var(--avatar-amber);animation:none}
 .guard-dot{width:8px;height:8px;border-radius:50%;background:var(--avatar-pink);flex:none}
 .pill.guard.background .guard-dot,.pill.guard.foreground .guard-dot{animation:pulse var(--dur-pulse) ease-in-out infinite}
-.pill.guard.paused .guard-dot,.pill.guard.waiting .guard-dot,.pill.guard.done .guard-dot{background:currentColor;animation:none}
+.pill.guard.paused .guard-dot,.pill.guard.waiting .guard-dot,.pill.guard.done .guard-dot,.pill.guard.stopped .guard-dot{background:currentColor;animation:none}
 .guard-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .guard-hint{flex:none;font-size:var(--font-size-small);opacity:.72;margin-right:2px;font-variant-numeric:tabular-nums}
 .guard-btn{height:30px;padding:0 13px;border:0;border-radius:var(--radius-pill);font:inherit;font-size:var(--font-size-secondary);

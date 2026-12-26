@@ -19,6 +19,10 @@ export const computerGuardZh = {
   "computerGuard.done.one": "{bot} · 做完了：在「{app}」里操作了 {count} 步，已交还鼠标",
   "computerGuard.doneGeneric": "{bot} · 做完了：操作了 {count} 步，已交还鼠标",
   "computerGuard.doneGeneric.one": "{bot} · 做完了：操作了 {count} 步，已交还鼠标",
+  "computerGuard.stopped": "{bot} · 已停止：在「{app}」里操作了 {count} 步，已交还鼠标",
+  "computerGuard.stopped.one": "{bot} · 已停止：在「{app}」里操作了 {count} 步，已交还鼠标",
+  "computerGuard.stoppedGeneric": "{bot} · 已停止：操作了 {count} 步，已交还鼠标",
+  "computerGuard.stoppedGeneric.one": "{bot} · 已停止：操作了 {count} 步，已交还鼠标",
   "computerGuard.confirm": "{bot} 要用一下你的鼠标和键盘",
   "computerGuard.confirmDetail":
     "在「{app}」里{action}，大约 10 秒。期间你一动鼠标，它就停下等你。",
@@ -57,6 +61,10 @@ export const computerGuardEn: Record<keyof typeof computerGuardZh, string> = {
   "computerGuard.done.one": "{bot} · Done: {count} step in {app}, mouse returned",
   "computerGuard.doneGeneric": "{bot} · Done: {count} steps, mouse returned",
   "computerGuard.doneGeneric.one": "{bot} · Done: {count} step, mouse returned",
+  "computerGuard.stopped": "{bot} · Stopped: {count} steps in {app}, mouse returned",
+  "computerGuard.stopped.one": "{bot} · Stopped: {count} step in {app}, mouse returned",
+  "computerGuard.stoppedGeneric": "{bot} · Stopped: {count} steps, mouse returned",
+  "computerGuard.stoppedGeneric.one": "{bot} · Stopped: {count} step, mouse returned",
   "computerGuard.confirm": "{bot} needs to use your mouse and keyboard",
   "computerGuard.confirmDetail":
     "In {app}: {action} (~10 s). Move your mouse anytime and it pauses for you.",

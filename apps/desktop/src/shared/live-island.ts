@@ -109,6 +109,7 @@ export const IslandGuardRowSchema = z.strictObject({
     .regex(/^[a-z]{1,20}$/)
     .optional(),
   mode: z.enum(["background", "foreground", "paused", "waiting", "done"]),
+  stopped: z.literal(true).optional(),
   text: line,
   resumeLabel: line.optional(),
   pausedAt: z.number().int().nonnegative().optional(),
