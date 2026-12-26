@@ -660,7 +660,7 @@ async function sendStep(
           );
           if (!seen.ok && window && messagingApp(held ? outwardId(held) : app)) {
             const exact = seen.windows?.find((item) => item.id === window);
-            if (exact) return { window: exact, elements: [], partial: true };
+            if (exact) return { window: exact, elements: [], partial: true, cut: true };
           }
           return viewOf(seen);
         };

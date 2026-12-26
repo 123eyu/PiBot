@@ -22,11 +22,13 @@ import {
   isLocalApp,
   keyLabel,
   losesWork,
+  mailApp,
   mayBeWindowButton,
   messageField,
   messagingApp,
   normalizedKeys,
   type OutwardFacts,
+  opensDraft,
   outward,
   outwardId,
   ownOutward,
@@ -117,6 +119,8 @@ type View = {
   elements: readonly ComputerElement[];
   /** Something in the window was not read. */
   partial?: boolean;
+  /** More than texts that only show something: a filled field may be missing too. */
+  cut?: boolean;
 };
 /** A read as the question needs it; undefined when the window could not be read at all. */
 export const viewOf = (seen: Read): View | undefined =>
@@ -125,6 +129,7 @@ export const viewOf = (seen: Read): View | undefined =>
         window: seen.window,
         elements: seen.elements,
         partial: incomplete(seen) || !!seen.whole?.unlisted,
+        cut: incomplete(seen),
       }
     : undefined;
 export interface OutwardStep {
@@ -318,6 +323,7 @@ function recipient({ local, context }: ComputerExecutionRun) {
 
 type Spoken = { typed?: string | undefined; recipient?: string | undefined };
 function messageFields(view: View, app: ComputerApp, spoken: Spoken, zh: boolean) {
+  const mail = mailApp(outwardId(app));
   const fields = view.elements.filter(
     (e) =>
       !e.secure &&
@@ -326,13 +332,17 @@ function messageFields(view: View, app: ComputerApp, spoken: Spoken, zh: boolean
       (WRITTEN.test(e.role) || CHOSEN.test(e.role) || /textbox|textarea|multiline/i.test(e.role)) &&
       !searchField(e.role, e.name),
   );
-  const recipients = fields.some((e) => TO.test(e.name ?? ""));
+  // Mail shows each recipient as an object in the field; without a letter nobody is named.
+  const recipients = fields.some(
+    (e) => TO.test(e.name ?? "") && (!mail || /[\p{L}\p{N}]/u.test(e.value ?? "")),
+  );
   const body = fields.filter(
     (e) => !TO.test(e.name ?? "") && !/^(?:subject|主题|主旨)$/i.test(e.name ?? ""),
   );
   const nobody =
     !recipients &&
-    (!messagingApp(app.id) ||
+    (mail ||
+      !messagingApp(app.id) ||
       !namesSomebody(titleOf(view), app.name, []) ||
       messagingApp(titleOf(view)));
   const read = body.some(
@@ -432,7 +442,9 @@ export const PERSON_SENDS =
   "没有发送。这个窗口里读不到会话对象，所以最后一步由用户自己做。告诉用户：内容已经填好（没填好就先填），请他核对收件人后自己按回车或点发送。不要换别的方法发送 / Not sent. This window does not show whose chat it is, so the person does the last step. Tell them the text is filled in (fill it in first if it is not) and ask them to check the recipient and press Enter or Send themselves. Do not send it another way";
 /** Neither who gets it nor the whole conversation can be read: another chat would look the same. */
 function cannotBind(view: View, app: ComputerApp) {
-  if (!messagingApp(outwardId(app))) return false;
+  // A mail's title is its subject and its recipients may not be readable at all. The card says so,
+  // and the person who asked for the mail decides.
+  if (!messagingApp(outwardId(app)) || mailApp(outwardId(app))) return false;
   // The message itself may be in the part that was not read.
   const filled = view.elements.some(
     (e) => FIELD_ROLE.test(e.role) && !searchField(e.role, e.name) && e.value?.trim(),
@@ -518,6 +530,22 @@ async function maySend(
   );
 }
 
+/** "Reply" beside a text that is already written may send it instead of opening a draft. */
+async function besideText({ step }: OutwardFacts, view: OutwardStep["view"]) {
+  if (step.kind === "keys") return false;
+  const seen = await view();
+  return (
+    !seen ||
+    !!seen.cut ||
+    seen.elements.some(
+      (e) =>
+        WRITTEN.test(e.role) &&
+        !searchField(e.role, e.name) &&
+        (e.valueUnread || !!e.value?.trim()),
+    )
+  );
+}
+
 /** Words about a task cannot bind a recipient, amount or number of actions. Ask for each step. */
 export async function askOutward(
   run: ComputerExecutionRun,
@@ -541,6 +569,8 @@ export async function askOutward(
     composed: !!draft?.target && composerField(draft.target.role, draft.target.name),
   };
   const facts = others ? { ...given, others } : ownFacts;
+  if (!others && opensDraft(facts, local.deps.platform) && !(await besideText(facts, view)))
+    return undefined;
   if (
     others
       ? !outward(facts, local.deps.platform)

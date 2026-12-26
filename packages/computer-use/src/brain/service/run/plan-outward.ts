@@ -307,6 +307,31 @@ export function messagingApp(appId: string): boolean {
   return MESSAGING.has(id) || MESSAGING.has(id.replace(/\.(?:desktop|exe)$/, ""));
 }
 
+const MAIL =
+  /^(?:com\.apple\.mail|mail|邮件|com\.microsoft\.outlook|microsoft outlook|outlook|olk|(?:org\.mozilla\.|net\.thunderbird\.)?thunderbird)(?:\.(?:desktop|exe))?$/i;
+const MAIL_TEXT = /text ?area|multi[ -]?line|web ?area|^document$|^text$/i;
+/** Answering there opens a draft with a Send of its own; in a chat app the same word may send. */
+export const mailApp = (appId: string) => MAIL.test(appId);
+/** The whole name only: "Reply and archive" or "Send again" may send at once. */
+const OPENS_DRAFT =
+  /^(?:reply(?: (?:to )?all| to sender(?: only)?)?|forward(?: as attachment)?|new (?:message|mail|e-?mail)|(?:全部)?(?:回复|回覆)|(?:回复|回覆)(?:全部|所有人)|转发|轉發|轉寄|作为附件转发|(?:新建|新)(?:邮件|郵件)|写(?:新)?邮件)$/i;
+/** Whether a step in a mail program only opens a draft, going by its name or its shortcut. */
+export function opensDraft({ appId, step }: OutwardFacts, platform?: string): boolean {
+  if (!mailApp(appId) || step.kind === "drag") return false;
+  if (step.kind === "keys") {
+    if (step.text !== undefined) return false;
+    const keys = normalizedKeys(step.combo ?? []);
+    const at = keys.indexOf(platform === "darwin" ? "cmd" : "ctrl");
+    return at >= 0 && /^(?:r|r\+shift|f\+shift)$/.test(keys.toSpliced(at, 1).sort().join("+"));
+  }
+  const name = (step.kind === "menu" ? step.path.at(-1) : step.name) ?? "";
+  return OPENS_DRAFT.test(
+    name
+      .replace(/\s*(?:…|\.{3}|[(（](?:\p{L}|(?:ctrl|cmd|command|⌘|⇧|⌃)[^)）]*)[)）])\s*$/iu, "")
+      .trim(),
+  );
+}
+
 /** The id to judge an app by: some platforms only tell a chat app by its name. */
 export const outwardId = (app: { id: string; name: string }) =>
   !messagingApp(app.id) && messagingApp(app.name) ? app.name : app.id;
@@ -408,6 +433,15 @@ export function ownOutward(facts: OutwardFacts, platform?: string): boolean {
   if (unknownShortcut(keys, platform)) return true;
   // Tab can move the next key away from the named field.
   if (!keys.includes("tab") && searchField(role, name)) return false;
+  // A line break in the text of a mail sends nothing; Enter with another key may. Thunderbird has
+  // chats as well, where it does.
+  if (
+    mailApp(facts.appId) &&
+    !/thunderbird/i.test(facts.appId) &&
+    MAIL_TEXT.test(role) &&
+    keys.every((key) => key === "enter")
+  )
+    return false;
   if (keys.includes("enter") || /[\r\n]/.test(step.text ?? "")) return true;
   return (keys.includes("space") || keys.includes("spacebar")) && press(role, name);
 }
