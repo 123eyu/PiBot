@@ -30,6 +30,7 @@ import { noteOutsideAccess } from "../outside-access.ts";
 import { policyWebsiteGuidance } from "../policy-website-notices.ts";
 import { openPrivateTargets } from "../private-network.ts";
 import { revealIntentReason } from "../reveal-intent.ts";
+import { refusedInSpokenTask } from "../spoken-command.ts";
 import { runnerLinkLost } from "../target-tools.ts";
 import { authorizationCheckText } from "../tool-error-text.ts";
 import { toolSecretContent } from "../tool-secret-content.ts";
@@ -232,6 +233,12 @@ export async function executeStep(
     this.state(call).auditFacts = { policySteps: ["plan_readonly"], reasonCode: "plan_readonly" };
     this.blocked(call, PLAN_READ_ONLY);
     return { text: PLAN_READ_ONLY, isError: true };
+  }
+  // Words added by voice while the command waited for its card make it a spoken task.
+  const spoken = refusedInSpokenTask(this.local.deps.db, this.context.runId, call);
+  if (spoken) {
+    this.blocked(call, spoken);
+    return { text: spoken, isError: true };
   }
   if (this.context.executionClock) this.local.budgets.dispatch(this.context, call);
   this.start(state);

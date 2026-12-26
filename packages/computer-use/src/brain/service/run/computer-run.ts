@@ -87,10 +87,24 @@ import {
 import { saysWhatToDo, waitForUser, waitsForPage } from "./computer-user-step.ts";
 import { focusValueText } from "./computer-value.ts";
 import { noEffectText } from "./no-effect.ts";
-import { askBeforeStep, viewOf } from "./outward-ask.ts";
+import {
+  askBeforeStep,
+  clearEntry,
+  noteEntry,
+  PERSON_SENDS,
+  type SpokenCheck,
+  viewOf,
+} from "./outward-ask.ts";
 import { confirmPersonValue, confirmRepeatPress, personValueText } from "./person-value.ts";
 import { keepPicture, namedPlaces, pictureFrom, pictureOf } from "./picture-places.ts";
-import { changesCall, isSaveShortcut, outwardCall, savesByKeys } from "./plan-outward.ts";
+import {
+  changesCall,
+  isSaveShortcut,
+  messagingApp,
+  outwardCall,
+  outwardId,
+  savesByKeys,
+} from "./plan-outward.ts";
 import { NOT_SETTABLE, TAKES_KEYS } from "./plan-rename.ts";
 import { executePlan, type PlanArgs, type PlanHooks, type PointerArgs } from "./plan-run.ts";
 import { openPlanStream, otherPlansEnded, streamedPlan, takeAbandoned } from "./plan-stream-run.ts";
@@ -196,7 +210,8 @@ export async function executeComputer(
     const { tool, input: written } = prepared.call;
     const unused = ignoredComputerFields(tool, written);
     const said = unused.length ? `${unusedText(unused, run.context.language)}\n` : "";
-    const stuck = noEffectText(run.context, input, result);
+    // Advice to try another route must never follow a declined or uncertain send.
+    const stuck = sent.spokenSend ? "" : noEffectText(run.context, input, result);
     const acted = tool !== "ui_tree" && tool !== "screenshot";
     noteAnswer(run.context, result.text, acted, acted && result.isError === true);
     return said || stuck ? { ...result, text: `${said}${result.text}${stuck}` } : result;
@@ -222,7 +237,9 @@ export async function executeComputer(
     if (error instanceof TookTooLong) {
       noteBrokenAfter(run, input.tool, error);
       return finishComputerProgress(run, input, {
-        text: tookTooLongText(run.context.language, error.seconds, sent.delivered),
+        text: sent.spokenSend
+          ? sendAdvice[run.context.language]
+          : tookTooLongText(run.context.language, error.seconds, sent.delivered),
         isError: true,
       });
     }
@@ -284,6 +301,7 @@ const namesAnother = (context: object, input: ComputerInput) => {
 /** Whether this call's input reached the app; absent while nothing was handed to it. */
 interface Sent {
   delivered?: "yes" | "unknown";
+  spokenSend?: boolean;
   /** The host held it back and the person is being asked whether it may go out. */
   atCard?: true;
 }
@@ -349,6 +367,11 @@ async function executeStep(
 ): Promise<LocalToolResult> {
   noteName(run, input);
   const result = await sendStep(run, prepared, input, signal, sent, plan);
+  if (sent.spokenSend && sent.delivered) {
+    const advice = sendAdvice[run.context.language];
+    plan?.onSend?.(advice);
+    return { ...result, text: `${result.text}\n${advice}` };
+  }
   if (!result.isError) noteStep(run.context, input);
   // Refused, with nothing sent: a model went on to other steps and then said that it was saved.
   if (!result.isError || sent.delivered || !isSaveShortcut(run.local.deps.platform, input))
@@ -373,6 +396,11 @@ function noteName({ local, context }: ComputerExecutionRun, input: Input) {
     .find((item) => sameAppId(item.id, app) || item.name.toLowerCase() === app.toLowerCase());
   if (FILE_LISTS.test(granted?.id ?? app)) noteTyped(context, text);
 }
+
+const sendAdvice = {
+  zh: "查看窗口，向用户如实说明结果。无法确认是否发出时不要再发。",
+  en: "Check the window and tell the person what it shows. If sending is uncertain, do not send again.",
+};
 
 const NOT_SAVED = {
   zh: "这个保存快捷键没有发出去，它什么都没有保存。要对用户说已保存，先再保存一次并核对",
@@ -493,6 +521,12 @@ async function sendStep(
     });
   const extensionFirst = await browserAppGuard(local, context, input, signal);
   if (extensionFirst) return { text: extensionFirst, isError: true };
+  const check: SpokenCheck = {
+    ...(plan?.target ? { target: plan.target } : {}),
+    ...(plan?.early ? { early: true } : {}),
+  };
+  let inApp = false;
+  let outwardRefusal: string | undefined;
   if (input.tool === "ui_action" || input.tool === "pointer" || input.tool === "keys") {
     const { app } = input.args;
     // The button of an alert is judged by what the alert says, whatever window the call names.
@@ -503,25 +537,33 @@ async function sendStep(
       .find((item) => sameAppId(item.id, app) || item.name.toLowerCase() === app.toLowerCase());
     const typed = input.tool === "keys" && typedAlready(context, held?.id ?? app, input.args);
     if (typed) return { text: typed, isError: true };
-    const refused = await askBeforeStep(
-      run,
-      prepared,
-      input,
-      held ?? { id: app, name: app },
-      async () => {
-        const seen = await direct.call(
-          "host.computer.uiTree",
-          { token, app, ...(window ? { window } : {}), settle: { intervalMs: 50, budgetMs: 0 } },
-          signal,
-        );
-        return viewOf(seen);
-      },
-      local.computerGrants.runs.untilStopped(context.runId, signal),
-      !!plan,
-    ).catch((error: unknown) => {
-      if (stoppedByUser()) return STOPPED_BY_USER;
-      throw error;
-    });
+    inApp = true;
+    const refused = !local.startedByOthers(context)
+      ? undefined
+      : await askBeforeStep(
+          run,
+          prepared,
+          input,
+          held ?? { id: app, name: app },
+          async () => {
+            const seen = await direct.call(
+              "host.computer.uiTree",
+              {
+                token,
+                app,
+                ...(window ? { window } : {}),
+                settle: { intervalMs: 50, budgetMs: 0 },
+              },
+              signal,
+            );
+            return viewOf(seen);
+          },
+          local.computerGrants.runs.untilStopped(context.runId, signal),
+          !!plan,
+        ).catch((error: unknown) => {
+          if (stoppedByUser()) return STOPPED_BY_USER;
+          throw error;
+        });
     if (refused) return { text: refused, isError: true };
   }
   // The retry guard's host wrapper, plus the "come help for a moment" card on failures
@@ -586,13 +628,129 @@ async function sendStep(
         const words = now && (await runs.lateWords(now, active ?? signal));
         if (words) return { ...HELD_BACK, detail: `${LATE_WORDS}${words}` } as never;
       }
+      const action =
+        inApp && SENDS.has(method)
+          ? (params as { token: string; app: string; window?: string })
+          : undefined;
+      if (action && check.consumed) {
+        outwardRefusal = sendAdvice[context.language];
+        return HELD_BACK as never;
+      }
+      if (action && (check.reference || local.spokenTask(context))) {
+        // A voice addition can arrive during an app grant, handoff or foreground wait.
+        const app = action.app;
+        const held = local.computerGrants
+          .grantedApps(context.runId)
+          .find((item) => sameAppId(item.id, app) || item.name.toLowerCase() === app.toLowerCase());
+        const window = alertOf(run, input) ?? shownIn(context, input) ?? action.window;
+        const view = async () => {
+          const seen = await direct.call(
+            "host.computer.uiTree",
+            {
+              token,
+              app,
+              ...(window ? { window } : {}),
+              keepIds: true,
+              maxNodes: TREE_NODES_MAX,
+              settle: { intervalMs: 50, budgetMs: 0 },
+            },
+            signal,
+          );
+          if (!seen.ok && window && messagingApp(held ? outwardId(held) : app)) {
+            const exact = seen.windows?.find((item) => item.id === window);
+            if (exact) return { window: exact, elements: [], partial: true };
+          }
+          return viewOf(seen);
+        };
+        const live = runs.untilStopped(context.runId, signal);
+        check.picture = async (windowCheck) => {
+          try {
+            const result = await direct.call(
+              "host.computer.userActivity",
+              { token: action.token, windowCheck },
+              live,
+            );
+            return result?.ok && "comparison" in result ? result.comparison : "unavailable";
+          } catch {
+            // Older hosts and runners may reject the extra parameter outright.
+            return "unavailable";
+          }
+        };
+        for (;;) {
+          const since = performance.now();
+          outwardRefusal = await askBeforeStep(
+            run,
+            prepared,
+            input,
+            held ?? { id: app, name: app },
+            view,
+            live,
+            !!plan,
+            check,
+            "spoken",
+          );
+          if (check.approved || outwardRefusal) plan?.waited?.(performance.now() - since);
+          if (outwardRefusal) {
+            sent.spokenSend = true;
+            return HELD_BACK as never;
+          }
+          if (!check.approved) break;
+          const now = runs.map.get(context.runId);
+          // Never wait for speech to end with an approved view in hand.
+          heldFor = now?.paused ? "paused" : now && (await runs.heard(now, active ?? signal));
+          if (!heldFor && now && missedFor(now, method, params)) heldFor = "missed";
+          if (heldFor || stoppedByUser()) return HELD_BACK as never;
+          sent.spokenSend = true;
+          if (!check.reference) break;
+          // Every delivery attempt, including a retry after a handoff, needs its own match.
+          const match = await check.picture({
+            app: held?.id ?? app,
+            window: check.approved.window.id,
+            reference: check.reference,
+            mode: "compare",
+          });
+          if (match === "different") {
+            check.approved = undefined;
+            continue;
+          }
+          if (match !== "same") {
+            outwardRefusal = PERSON_SENDS;
+            return HELD_BACK as never;
+          }
+          // A correction or stop may have arrived during capture.
+          const current = runs.map.get(context.runId);
+          heldFor = current && runs.heardNow(current);
+          if (!heldFor && current && missedFor(current, method, params)) heldFor = "missed";
+          if (heldFor || stoppedByUser() || live.aborted || active?.aborted)
+            return HELD_BACK as never;
+          break;
+        }
+      }
       dispatched ||= SENDS.has(method);
       const until = SENDS.has(method) && !remote ? endOf(signal) : undefined;
-      return direct.call(
+      const bound =
+        action && check.approved
+          ? ({ ...params, window: check.approved.window.id } as typeof params)
+          : params;
+      const result = await direct.call(
         method,
-        until === undefined ? params : ({ ...params, until } as typeof params),
+        until === undefined ? bound : ({ ...bound, until } as typeof params),
         active,
       );
+      if (action && result && "ok" in result) {
+        const delivery = result.ok
+          ? "yes"
+          : "disposition" in result
+            ? result.disposition?.delivered
+            : undefined;
+        if (check.approved && delivery !== "no") {
+          // Only a definite non-delivery may take the foreground or handoff retry path.
+          check.consumed = true;
+          clearEntry(context, appIdOf(action.app));
+        } else if (delivery === "yes" || delivery === "unknown")
+          noteEntry(context, appIdOf(action.app), input, plan?.target);
+      }
+      return result;
     },
   };
   const handoff = handoffCall(run, prepared, input, timed, guard);
@@ -726,6 +884,7 @@ async function sendStep(
   // The revoke cancelled this call mid-way; its "cancelled" / "skipped" result would read as a
   // failure to retry, and it is no lack of progress either.
   if (stoppedByUser()) return { text: STOPPED_BY_USER, isError: true };
+  if (outwardRefusal) return { text: outwardRefusal, isError: true };
   if (otherInFront)
     return {
       text: "另一个应用在最前面，所以没有按键 / another app is in front, so no key was sent",

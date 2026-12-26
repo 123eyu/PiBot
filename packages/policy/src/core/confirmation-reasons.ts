@@ -56,6 +56,12 @@ export const REPEAT_PRESS_CONFIRM = "repeat_press_confirmation";
  */
 export const OUTWARD_STEP_CONFIRM = "outward_step_confirmation";
 
+/**
+ * A script or interpreter started in a task given by voice asks every time: what it does can't be
+ * read from the command, and a message must not go out by voice without a card.
+ */
+export const SPOKEN_SCRIPT_CONFIRM = "spoken_task_script";
+
 /** A security settings change requires an explicit answer to its own card. */
 export const SETTINGS_SECURITY_CONFIRM = "settings_security_confirm";
 /** Importing, removing or creating a language pack always asks on its own card. */

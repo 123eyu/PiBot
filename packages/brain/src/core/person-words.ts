@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { MessagesRepo, RunRecoveryRepo, RunsRepo } from "@pibot/storage";
+import { ChatAdditionsRepo, MessagesRepo, RunRecoveryRepo, RunsRepo } from "@pibot/storage";
 
 /** Where the program starts what it adds to a routine's text: file names, event titles, payloads. */
 const TRIGGER_DATA =
@@ -234,4 +234,47 @@ export function startedByOthers(
     if (!id) return false;
   }
   return true;
+}
+
+/**
+ * A continuation can have its own user message and still carry an earlier spoken instruction, and
+ * so does work handed to another Bot or an external agent.
+ */
+export function spokenTask(db: DatabaseSync, runId: string): boolean {
+  const runs = new RunsRepo(db);
+  const messages = new MessagesRepo(db);
+  const additions = new ChatAdditionsRepo(db);
+  const recovery = new RunRecoveryRepo(db);
+  const seen = new Set<string>();
+  const pending = [runId];
+  while (pending.length) {
+    const id = pending.pop() as string;
+    if (seen.has(id)) continue;
+    // Long typed histories are ordinary; past this many the origin counts as unknown.
+    if (seen.size >= 256) return true;
+    seen.add(id);
+    const run = runs.get(id);
+    if (!run) {
+      if (id === runId) return true;
+      // An earlier run may have been deleted with its chat.
+      continue;
+    }
+    if (additions.spoken(id)) return true;
+    const first = run.userMessageId ? messages.get(run.userMessageId) : undefined;
+    const usage = first?.usage as { spoken?: unknown; inputOrigin?: unknown } | undefined;
+    if (first?.role === "user" && usage?.inputOrigin === "user" && usage.spoken === true)
+      return true;
+    const record = recovery.get(id);
+    const handedBy = (first?.usage as { delegatedBy?: unknown } | undefined)?.delegatedBy;
+    for (const next of [
+      askingRun(db, usage),
+      run.parentRunId,
+      sender(db, usage),
+      typeof handedBy === "string" ? handedBy : undefined,
+      record?.resumedFrom,
+      record?.rootRunId,
+    ])
+      if (next) pending.push(next);
+  }
+  return false;
 }

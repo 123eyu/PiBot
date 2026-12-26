@@ -19,7 +19,6 @@ import {
 import { abortable } from "../../core/abort.ts";
 import { externalRequest } from "../../core/external-request.ts";
 import type { ToolRunContext } from "../../core/local-types.ts";
-import { startedByOthers } from "../../core/person-words.ts";
 import { runPermissions } from "../../core/run-permissions.ts";
 import type { LocalService } from "../../local-service.ts";
 import { capabilitySelectionMatches } from "../../runtime/tools/connectors/capability-adapter.ts";
@@ -30,7 +29,7 @@ import {
   type PreparedConnector,
 } from "../../runtime/tools/connectors/connector-tools.ts";
 import { connectorNetworkApproval } from "../../runtime/tools/connectors/network-approval.ts";
-import { automaticDraftAllowed, evaluateDraft } from "./draft-authorization.ts";
+import { asksForEverySend, automaticDraftAllowed, evaluateDraft } from "./draft-authorization.ts";
 import { contentDigest, fail, snapshot } from "./draft-content.ts";
 import { connectionToolRememberable, rememberConnectionTool } from "./draft-tool-grants.ts";
 
@@ -134,10 +133,7 @@ export async function resolveDraft(
   )
     return fail("draftDenied", "external_request_owner_only");
   // A card created before the change may still offer to remember the answer.
-  if (
-    (input.rememberTool || input.rememberTarget) &&
-    startedByOthers(deps.local.deps.db, context.runId, { ownWorkers: true })
-  )
+  if ((input.rememberTool || input.rememberTarget) && asksForEverySend(deps.local, context))
     return fail("draftDenied", "target_cannot_be_remembered");
   if (
     payload.capabilityId &&

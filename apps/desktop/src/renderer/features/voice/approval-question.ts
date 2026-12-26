@@ -63,7 +63,7 @@ function contentOf(
   }
   const looks = /^(?:read_file|list_dir)$/.test(approval.category) && !approval.action;
   // An outward step's fixed sentence lists every kind there is; its title names the button.
-  if (approval.outward) parts.push(t("voice.conversation.say.notYours"));
+  if (approval.outward && !approval.outward.asked) parts.push(t("voice.conversation.say.notYours"));
   else if (lead) parts.push(lead);
   for (const fact of facts) {
     if (fact.value === approval.command) continue;

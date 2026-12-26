@@ -62,7 +62,7 @@ export function computerCardText(
     if (outward?.deed !== "send" || !localized) return undefined;
     const line = ({ label, value }: ApprovalFact) => (label ? `${label}: ${value}` : value);
     return [
-      say.notYours,
+      ...(outward.asked ? [] : [say.notYours]),
       ...localized[language].facts.map(line),
       ...(outward.fields ?? []).map(({ label, value }) => `${label ?? say.filled}: ${value}`),
     ].join(" · ");

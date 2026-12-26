@@ -207,6 +207,8 @@ const reasonKeys: Record<string, TranslationKey> = {
   group_permission_scope: "policy.reason.group_permission_scope",
   task_frozen_permissions: "policy.reason.task_frozen_permissions",
   plan_readonly: "policy.reason.plan_readonly",
+  spoken_task_command: "policy.reason.spoken_task_command",
+  spoken_task_script: "policy.reason.spoken_task_script",
   task_conversation_scope: "policy.reason.task_conversation_scope",
   changed: "policy.reason.changed",
   project_notes_confirmation: "policy.reason.project_notes_confirmation",

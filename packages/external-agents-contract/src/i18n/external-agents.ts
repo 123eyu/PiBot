@@ -320,6 +320,8 @@ export const externalAgentsZh = {
     "WSL 里的外部 Agent 只能访问本机本地盘符上的文件夹，不支持网络共享或映射盘。请改选本地盘符上的工作文件夹。",
   "errors.agent_login_required":
     "这个外部 Agent 还没登录。请在终端运行它自己的登录命令（用你自己的账号或 API Key），登录好后再发一次。",
+  "errors.agent_spoken_message":
+    "用语音请人发消息时，不能交给不隔离运行的外部 Agent：它发出前可能不会先问你。请直接让 Pi Bot 的 Bot 用操作电脑的步骤来发，或打字告诉这个 Agent。",
   "errors.agent_unconfirmed":
     "在 Windows 上使用前，请先在这个 Bot 资料的「Agent」标签确认不隔离运行。",
   "errors.agent_auth_failed":
@@ -706,6 +708,8 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
     "External agents in WSL can only work in folders on a local Windows drive, not network shares or mapped drives. Choose a folder on a local drive.",
   "errors.agent_login_required":
     "This external agent is not signed in. Run its own sign-in command in a terminal (with your own account or API key), then send again.",
+  "errors.agent_spoken_message":
+    "A message you ask for by voice can't go to an external agent that runs without isolation: it might send without asking you first. Ask one of your Pi Bot Bots to send it with the computer steps, or type the request to this agent.",
   "errors.agent_unconfirmed":
     "On Windows, first confirm running it without isolation in the Agent tab of this Bot's panel.",
   "errors.agent_auth_failed":

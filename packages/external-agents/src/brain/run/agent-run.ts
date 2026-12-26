@@ -11,6 +11,7 @@ import {
   type ChatRun,
   type ExternalAgentRunHost,
   type LocalService,
+  messageForAgentByVoice,
   RoutineClock,
   resolveRunWorkplace,
   restrictRunMemory,
@@ -583,6 +584,9 @@ export async function runExternalAgent(
     const isolation = service.isolation(record);
     if (isolation === "unconfirmed") throw new AgentRunError("agent_unconfirmed");
     if (isolation === "unavailable") throw new AgentRunError("agent_unavailable");
+    const spokenMessage = (words: string) =>
+      isolation === "unisolated" && messageForAgentByVoice(deps.db, run.runId, words);
+    if (spokenMessage(text)) throw new AgentRunError("agent_spoken_message");
     const denyWriteRoots = agentDenyWriteRoots(local, place.boundary, isolation, record.wslDistro);
     if (!denyWriteRoots) throw new AgentRunError("agent_folder_required");
     // S4: the launch itself is a policy decision (Bot levels), audited either way.
@@ -1088,6 +1092,7 @@ export async function runExternalAgent(
       const note = agentNotes.shift();
       const next = note === undefined ? followUps.take() : undefined;
       if (note === undefined && !next) break;
+      if (next && spokenMessage(next.text)) throw new AgentRunError("agent_spoken_message");
       if (next) replies.event({ type: "addition", id: next.id });
       replies.event({ type: "replyStart" });
       result = await settle(

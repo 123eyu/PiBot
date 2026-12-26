@@ -63,6 +63,8 @@ export interface OutwardFacts {
   web: boolean;
   /** An earlier step of this plan typed, set, selected or dropped something. */
   wrote: boolean;
+  /** A field for a message, not a search, was filled in before. */
+  composed?: boolean;
   /** Another Bot or somebody outside started the run: throwing unsaved work away counts too. */
   others?: boolean;
   step:
@@ -237,6 +239,120 @@ function unknownShortcut(keys: string[], platform?: string): boolean {
   const rest = keys.toSpliced(at, 1).sort().join("+");
   if (platform === "darwin" && /^[[\]]\+shift$/.test(rest)) return false;
   return !/^(?:[acflnopstvxz]|shift\+[vz])$/.test(rest);
+}
+
+// The desktop entry suffix is optional. Some drivers return only the process name.
+const MESSAGING = new Set([
+  "com.tencent.xinwechat",
+  "com.tencent.wechat",
+  "wechat",
+  "weixin",
+  "微信",
+  "com.tencent.wework",
+  "com.tencent.weworkmac",
+  "wxwork",
+  "企业微信",
+  "wecom",
+  "com.tencent.qq",
+  "com.qq.qq",
+  "qq",
+  "com.alibaba.dingtalkmac",
+  "dingtalk",
+  "钉钉",
+  "com.electron.lark",
+  "com.bytedance.lark",
+  "com.bytedance.feishu",
+  "飞书",
+  "lark",
+  "feishu",
+  "com.apple.mobilesms",
+  "messages",
+  "信息",
+  "ru.keepcoder.telegram",
+  "org.telegram.desktop",
+  "com.tdesktop.telegram",
+  "telegram-desktop",
+  "telegram desktop",
+  "telegram",
+  "net.whatsapp.whatsapp",
+  "whatsapp",
+  "com.tinyspeck.slackmacgap",
+  "com.slack.slack",
+  "slack",
+  "com.microsoft.teams2",
+  "com.microsoft.teams",
+  "microsoft teams",
+  "ms-teams",
+  "msteams",
+  "teams",
+  "com.hnc.discord",
+  "com.discordapp.discord",
+  "discord",
+  "com.apple.mail",
+  "mail",
+  "邮件",
+  "com.microsoft.outlook",
+  "microsoft outlook",
+  "outlook",
+  "olk",
+  "org.mozilla.thunderbird",
+  "net.thunderbird.thunderbird",
+  "thunderbird",
+]);
+export function messagingApp(appId: string): boolean {
+  const id = appId.toLowerCase();
+  return MESSAGING.has(id) || MESSAGING.has(id.replace(/\.(?:desktop|exe)$/, ""));
+}
+
+/** The id to judge an app by: some platforms only tell a chat app by its name. */
+export const outwardId = (app: { id: string; name: string }) =>
+  !messagingApp(app.id) && messagingApp(app.name) ? app.name : app.id;
+
+/** A place inside these may be a control of its own that has no name. */
+const AREA = /group|web ?area|window|scroll|split|pane|toolbar|image|layout|^document$|custom/i;
+export const addressField = (name = "") => ADDRESS_FIELD.test(name);
+export const messageField = (role: string, name = "") =>
+  !searchField(role, name) && (MULTILINE.test(role) || MESSAGE.test(spaced(name)));
+const MESSAGE = /\b(?:message|reply|comment)\b|消息|回复|回覆|评论|評論/i;
+const MULTILINE = /text ?area|multi[ -]?line|^document$|^text$/i;
+const SEARCH = /\b(?:search|find)\b|搜索|搜尋|查找/i;
+export const searchField = (role: string, name = "") =>
+  /search ?(?:field|box|entry)|^search$/i.test(role) ||
+  (!BUTTON.test(role) && SEARCH.test(spaced(name)));
+
+/** A spoken request can prepare a message, but it cannot authorise sending one. */
+export function spokenOutward(facts: OutwardFacts, platform?: string): boolean {
+  const { step, wrote } = facts;
+  const chat = messagingApp(facts.appId);
+  const sends = (label: string) =>
+    deedOf(facts, label) === "send" || (chat && kindsOf(spaced(label)).includes("send"));
+  const press = (role: string, name: string) =>
+    (chat &&
+      wrote &&
+      (!/[\p{L}\p{N}]/u.test(name) ||
+        AREA.test(role) ||
+        (BUTTON.test(role) && !harmlessName(name)))) ||
+    (!chat &&
+      !!facts.composed &&
+      (BUTTON.test(role) || AREA.test(role)) &&
+      !/[\p{L}\p{N}]/u.test(name)) ||
+    (!FIELD.test(role) && sends(name));
+  if (step.kind === "press") return press(step.role, step.name?.trim() ?? "");
+  if (step.kind === "menu") return step.path.some(sends);
+  if (step.kind === "drag") return sends(step.toName ?? "");
+  const keys = normalizedKeys(step.combo ?? []);
+  const role = step.role ?? "";
+  const name = step.name?.trim() ?? "";
+  // A send shortcut works from any field of the window, the search too.
+  if (chat && unknownShortcut(keys, platform)) return true;
+  // Tab can move the next key away from the named field.
+  if (!keys.includes("tab") && searchField(role, name)) return false;
+  const enter = keys.includes("enter") || /[\r\n]/.test(step.text ?? "");
+  if (enter && chat) return true;
+  if (!chat && !BUTTON.test(role) && ADDRESS_FIELD.test(name)) return false;
+  if (enter && (keys.includes("cmd") || keys.includes("ctrl"))) return true;
+  if (enter && (MULTILINE.test(role) || MESSAGE.test(spaced(name)))) return true;
+  return (enter || keys.includes("space") || keys.includes("spacebar")) && press(role, name);
 }
 
 /**

@@ -186,6 +186,10 @@ export interface PlanSource {
 /** How a plan follows one of its steps through the ordinary single-step code. */
 export interface PlanHooks {
   watch(host: Host): Host;
+  /** A target resolved inside the plan may never have been shown to the model by id. */
+  target?: { role: string; name?: string | undefined };
+  waited?(ms: number): void;
+  onSend?(advice: string): void;
   /** The step runs before the model finished writing the plan. */
   early?: boolean;
   label(row: StepInput): StepInput;
@@ -665,6 +669,7 @@ async function runPlan(
   let dragSaid = "";
   /** What to say about a button that went out again after the person's yes. */
   let repeat: { text: string; index: number } | undefined;
+  let sendAdvice: string | undefined;
   /** The step just carried out was seen to have done nothing of what it was for. */
   let failed = false;
   /** The last read of each app, for the dialogs in it. */
@@ -1124,6 +1129,13 @@ async function runPlan(
       }),
       // "x,y" targets of pointer steps are parsed by the step view and stay as they are.
       early: !whole(),
+      waited: (ms) => {
+        waited += ms;
+      },
+      onSend: (advice) => {
+        sendAdvice = advice;
+        evidence.outward = true;
+      },
       repeated: (text) => {
         repeat = { text, index: next - 1 };
       },
@@ -1134,7 +1146,13 @@ async function runPlan(
     };
     return { plan, last: () => last };
   };
-  const act = async (input: ComputerInput, app: string, label: string, field?: string) => {
+  const act = async (
+    input: ComputerInput,
+    app: string,
+    label: string,
+    target?: PlanHooks["target"],
+  ) => {
+    const field = target?.name;
     // It may say that the step before failed, and this one was planned as if that had worked. What
     // lies over the window itself needs no stop: the app takes nothing from the window under it.
     const alert = input.tool === "open_app" ? undefined : alerts(app)[0];
@@ -1151,6 +1169,7 @@ async function runPlan(
     trail.handed = next - 1;
     priors.set(key(app), latest.get(key(app))?.tree);
     const { plan, last } = hooks(app, label);
+    if (target) plan.target = target;
     const result = await single(
       run,
       { ...prepared, call: { ...prepared.call, tool: input.tool, input: input.args } },
@@ -1593,6 +1612,8 @@ async function runPlan(
         `${e}. Fields that could not be confirmed: ${names.map((name) => `"${shownName(name)}"${shows(name, false)}`).join(", ")}`,
       );
     }
+    // Own spoken steps are checked after authorisation, including those outside this plan guard.
+    if (!others) return;
     const since = performance.now();
     const refused = await askOutward(
       run,
@@ -1656,7 +1677,7 @@ async function runPlan(
       } as ComputerInput,
       app,
       label,
-      now.name,
+      now,
     );
     const since = performance.now();
     const text = treeText(seen.elements);
@@ -1931,7 +1952,7 @@ async function runPlan(
         } as ComputerInput,
         app,
         label,
-        field?.name,
+        receiver,
       );
       if (taker === "sheet" && steps.slice(index + 1).some((s) => !PASSIVE.has(s.action)))
         await sheetCloses(app);
@@ -2092,7 +2113,7 @@ async function runPlan(
             } as ComputerInput,
             app,
             label,
-            field.name,
+            field,
           );
       } catch (error) {
         if (
@@ -2123,7 +2144,7 @@ async function runPlan(
             } as ComputerInput,
             app,
             label,
-            field.name,
+            field,
           );
           if (enter) returnSent = index + 1;
         } else if (
@@ -2139,7 +2160,7 @@ async function runPlan(
             } as ComputerInput,
             app,
             label,
-            field.name,
+            field,
           );
         } else {
           const entry =
@@ -2382,7 +2403,7 @@ async function runPlan(
       } as ComputerInput,
       app,
       label,
-      entry.name,
+      { role: "row", name: entry.name },
     );
     // The command acts on the selection.
     if (chosen?.effect !== "confirmed") throw refusal;
@@ -2420,7 +2441,7 @@ async function runPlan(
       { tool: "keys", args: { app, ...args, text: name, combo: ["enter"] } } as ComputerInput,
       app,
       label,
-      entry.name,
+      { role: "row", name: entry.name },
     );
     for (const typed = performance.now(); ; ) {
       halt();
@@ -2830,7 +2851,7 @@ async function runPlan(
     const hold = gripPoint(target, seen.elements, to.web);
     const end = place(inView(target, goal && dropPoint(source, goal, from.role === to.role, hold)));
     const picture = pictureFrom(seen, { width: shot.width, scope: "window" });
-    const answer = await act(pointer(shot.screenshotId, start.x, start.y, end), app, label);
+    const answer = await act(pointer(shot.screenshotId, start.x, start.y, end), app, label, target);
     // Said here as well: the view at the end of a plan shows what is there, not what did not move.
     // A move can take a moment to show, and the row is marked before that.
     const since = performance.now();
@@ -4003,6 +4024,8 @@ async function runPlan(
         ),
       );
   }
+  const advice = sendAdvice;
+  if (advice && !report.some((line) => line.includes(advice))) report.push(advice);
   const again = repeat?.text;
   if (again && !report.some((line) => line.includes(again))) report.push(again);
   // On Linux a file name typed next has no field when the save dialog can't be seen, and the only

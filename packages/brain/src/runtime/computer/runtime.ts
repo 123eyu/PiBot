@@ -12,7 +12,7 @@ import {
 import type { ChatService } from "../../conversations/chat/chat.ts";
 import { externalRequest } from "../../core/external-request.ts";
 import type { HostCall } from "../../core/host-call.ts";
-import { startedByOthers } from "../../core/person-words.ts";
+import { spokenTask, startedByOthers } from "../../core/person-words.ts";
 import {
   explainRunScope,
   runPermissionScope,
@@ -204,6 +204,14 @@ export function computerRuntime(
       );
     },
     startedByOthers: (value) => startedByOthers(local.deps.db, value.runId),
+    spokenTask(value) {
+      try {
+        return spokenTask(local.deps.db, value.runId);
+      } catch {
+        // An unreadable history cannot rule out a spoken instruction.
+        return true;
+      }
+    },
     askOutward: (value, ...args) => outwardWaits(local).ask(context(value), ...args),
     grants: (botId, value) => local.grants(botId, context(value)),
     async evaluate(value, call, signal) {

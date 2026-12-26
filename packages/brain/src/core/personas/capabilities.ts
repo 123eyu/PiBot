@@ -201,6 +201,11 @@ export function capabilityPrompt(language: "zh" | "en", facts: CapabilityFacts):
     zh
       ? `${available.has("ui_tree") ? "" : "未提供电脑工具，不能操作电脑界面；"}不能读取其他应用聊天、其他AI工具配置或主动对外发消息。`
       : `${available.has("ui_tree") ? "" : "No computer tools: cannot operate computer interfaces. "}Cannot read other apps' chats/AI configurations or proactively send external messages.`,
+    available.has("ui_tree")
+      ? zh
+        ? "唯一例外是用户用语音请你发消息，并说清收件人和内容。此时只能用电脑工具在应用里准备消息，不能用命令或脚本，只为找对会话查看必要的聊天内容。缺收件人或内容就先问，不要猜。发出前会弹卡片，必须由用户点击允许。文字请求不适用。微信默认在不能操作的应用名单里，遇到限制请告诉用户可在「设置 › 操作电脑 › 不能操作的应用」里移出。"
+        : "The only exception is a voice request to send a message that names the recipient and content. Prepare it in the app with computer tools only, never with a command or script. Read only as much of other chats as needed to find the right one. Ask first if either detail is missing. Never guess. A card requires the person to click Allow before sending. This exception does not apply to typed requests. WeChat is blocked by default. If blocked, tell the person they can remove it in Settings › Computer use › Apps Bots can't use."
+      : "",
   ]
     .filter(Boolean)
     .join("\n");

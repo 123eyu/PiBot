@@ -79,6 +79,8 @@ export const AgentErrorCodeSchema = z.enum([
   "agent_login_required",
   "agent_version_incompatible",
   "agent_unconfirmed",
+  // A message asked for by voice, and an agent that could send it without asking.
+  "agent_spoken_message",
   "agent_auth_failed",
   "agent_quota",
   "agent_rate_limited",
@@ -101,5 +103,6 @@ export const AGENT_SETUP_ERROR_CODES: ReadonlySet<string> = new Set<AgentErrorCo
   "agent_login_required",
   "agent_version_incompatible",
   "agent_unconfirmed",
+  "agent_spoken_message",
   "image_unsupported",
 ]);

@@ -15,6 +15,7 @@ import { startedByOthers } from "../../core/person-words.ts";
 import { runPermissionSources, runPermissions } from "../../core/run-permissions.ts";
 import { runYolo } from "../../core/yolo.ts";
 import type { LocalService } from "../../local-service.ts";
+import { isSpoken } from "../../runtime/tools/spoken-command.ts";
 import { connectorPreauthIssue } from "../../runtime/unattended/connector-preauth.ts";
 import { fail } from "./draft-content.ts";
 import { hasRememberedConnectionTool } from "./draft-tool-grants.ts";
@@ -25,6 +26,15 @@ import { hasRememberedConnectionTool } from "./draft-tool-grants.ts";
  */
 export function confirmsEverySend(local: LocalService, botId: string): boolean {
   return local.permissions.overrides(botId).confirmEverySend === true;
+}
+
+/** Nothing remembered answers a send on someone else's task, nor in one given by voice. */
+export function asksForEverySend(local: LocalService, context: ToolRunContext): boolean {
+  const { db } = local.deps;
+  return (
+    startedByOthers(db, context.runId, { ownWorkers: true }) ||
+    (!context.routineRunId && isSpoken(db, context.runId))
+  );
 }
 
 function routineGrant(
@@ -71,12 +81,8 @@ export function automaticDraftAllowed(
     true,
   );
   if (confirmation === "blocked") return false;
-  // Only the card for this exact call can cover a send on someone else's task.
-  if (
-    externalRequest(local, context) ||
-    startedByOthers(local.deps.db, context.runId, { ownWorkers: true })
-  )
-    return confirmedNow;
+  // Only the card for this exact call can cover such a send.
+  if (externalRequest(local, context) || asksForEverySend(local, context)) return confirmedNow;
   // Before remembered tool consent, routine pre-approval, YOLO and target grants: none of them
   // answers for a Bot that confirms every send; only the person's answer to this call does.
   if (confirmsEverySend(local, context.botId)) return confirmedNow;

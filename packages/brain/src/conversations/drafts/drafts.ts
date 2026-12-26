@@ -10,7 +10,6 @@ import { type DraftPayload, DraftsRepo, transaction } from "@pibot/storage";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import { externalRequest } from "../../core/external-request.ts";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
-import { startedByOthers } from "../../core/person-words.ts";
 import { runPermissions } from "../../core/run-permissions.ts";
 import type { LocalService } from "../../local-service.ts";
 import {
@@ -21,7 +20,7 @@ import {
 } from "../../runtime/tools/connectors/connector-tools.ts";
 import { routineOperationHash } from "../../runtime/unattended/operation.ts";
 import { CalendarDirectory } from "./calendar-directory.ts";
-import { confirmsEverySend, evaluateDraft } from "./draft-authorization.ts";
+import { asksForEverySend, confirmsEverySend, evaluateDraft } from "./draft-authorization.ts";
 import { canonicalDraftValue, draftCallDigest, fail, makeDraft } from "./draft-content.ts";
 import { draftContext } from "./draft-context.ts";
 import { resolveDraft } from "./draft-resolution.ts";
@@ -263,7 +262,7 @@ export class DraftService {
     // A Bot that confirms every send offers nothing to remember on its card.
     const confirmEvery =
       externalRequest(this.local, context) ||
-      startedByOthers(this.local.deps.db, context.runId, { ownWorkers: true }) ||
+      asksForEverySend(this.local, context) ||
       confirmsEverySend(this.local, context.botId);
     if (confirmEvery) draft.canRememberTarget = false;
     draft.canRememberTool =
@@ -591,7 +590,7 @@ export class DraftService {
         try {
           const context = this.context(row, stored.payload);
           if (context.routineRunId || context.routineSource) continue;
-          if (startedByOthers(this.local.deps.db, context.runId, { ownWorkers: true })) continue;
+          if (asksForEverySend(this.local, context)) continue;
           const source = context.executionTaskId ? this.local.tasks.source(context) : context;
           if (groupId ? source.groupId !== groupId : source.conversationId !== conversationId)
             continue;

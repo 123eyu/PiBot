@@ -4,6 +4,7 @@ import {
   applyWindowsCommandConsent,
   explainPolicyResult,
   type PolicyResult,
+  SPOKEN_SCRIPT_CONFIRM,
   WINDOWS_READ_ONLY,
   WINDOWS_REQUIRES_APPROVAL,
   YOLO_NOT_COVERED,
@@ -17,6 +18,7 @@ import type { LocalService } from "../../local-service.ts";
 import { approvedUnchanged, prepareTool, toolFingerprint } from "../tools/local-prepare.ts";
 import { SandboxBlockRegistry } from "../tools/outside-sandbox.ts";
 import { markSandboxRerun, recordSandboxNotices } from "../tools/sandbox-notices.ts";
+import { asksEachTime, refusedInSpokenTask } from "../tools/spoken-command.ts";
 import { refuseDelegated, requiresOutsideExecution } from "./delegated-boundary.ts";
 
 export interface DelegatedDecision {
@@ -111,6 +113,20 @@ export async function authorizeDelegatedAction(
           "permission_ask",
         );
       }
+    }
+    // The agent's own command must not become the way around the card of a message asked for by voice.
+    const { db } = local.deps;
+    if (result.decision !== "deny" && refusedInSpokenTask(db, context.runId, call))
+      result = refuseDelegated(result, "spoken_task_command");
+    if (result.decision !== "deny" && asksEachTime(db, context.runId, call)) {
+      if (result.decision === "allow")
+        result = explainPolicyResult(
+          { ...result, decision: "ask", reason: SPOKEN_SCRIPT_CONFIRM },
+          "boundary",
+          SPOKEN_SCRIPT_CONFIRM,
+        );
+      result = { ...result, canRemember: false };
+      delete result.grantScope;
     }
     const scope = result.grantScope;
     // Keep the ordinary exact policy scopes. A broad web-read grant, an external folder,

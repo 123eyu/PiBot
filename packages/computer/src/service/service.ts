@@ -4,7 +4,7 @@ import type {
   HostComputerResults,
 } from "@pibot/protocol-base";
 import { aimProcess, forgetProcess } from "../actions/app-process.ts";
-import { screenshot } from "../actions/capture.ts";
+import { createWindowCheck, screenshot } from "../actions/capture.ts";
 import { keepEarlierIds } from "../actions/earlier-ids.ts";
 import { createFrameRegistry } from "../actions/frames.ts";
 import type { ImageCodec } from "../actions/image.ts";
@@ -192,6 +192,7 @@ export function createComputerService(options: ComputerServiceOptions) {
     now,
     ...(options.acted ? { acted: options.acted } : {}),
   };
+  const checkWindow = createWindowCheck(ctx);
   // The live grant per run, and the old tokens whose state moved to a replacement.
   const runGrantKeys = new Map<string, string>();
   const superseded = new Set<string>();
@@ -595,6 +596,7 @@ export function createComputerService(options: ComputerServiceOptions) {
     },
     userActivity: (p: HostComputerParams["host.computer.userActivity"]) =>
       run("host.computer.userActivity", p, undefined, async (call) => {
+        if (p.windowCheck) return { ok: true, comparison: await checkWindow(call, p.windowCheck) };
         const state = await ctx.driver.session(call.signal);
         return {
           ok: true,

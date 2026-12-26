@@ -334,6 +334,10 @@ export const ERROR_ACTION_CATALOG: Readonly<Record<UserFacingErrorCode, ErrorAct
     textKey: "errors.agent_version_incompatible",
     primaryAction: "open_agent_settings",
   },
+  agent_spoken_message: {
+    textKey: "errors.agent_spoken_message",
+    primaryAction: "open_agent_settings",
+  },
   agent_unconfirmed: {
     textKey: "errors.agent_unconfirmed",
     primaryAction: "open_agent_settings",

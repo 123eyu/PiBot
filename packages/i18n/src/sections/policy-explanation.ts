@@ -277,6 +277,8 @@ export const policyExplanationZh = {
   "policy.reason.group_permission_scope": "按此群的独立权限范围核验",
   "policy.reason.task_frozen_permissions": "子任务只能使用冻结权限与当前权限的交集",
   "policy.reason.plan_readonly": "当前为只读规划模式，不能执行此操作",
+  "policy.reason.spoken_task_command": "语音任务不能用命令操作聊天或邮件应用",
+  "policy.reason.spoken_task_script": "语音任务里运行脚本每次都要确认",
   "policy.reason.task_conversation_scope": "子任务只能读取父任务提供的对话范围",
   "policy.reason.changed": "目标、权限或运行身份已经变化",
   "policy.reason.workspace_folder_added": "用户已把文件夹加入工作范围，原请求已作废，请重试",
@@ -754,6 +756,9 @@ export const policyExplanationEn: Record<keyof typeof policyExplanationZh, strin
   "policy.reason.task_frozen_permissions":
     "A subtask uses the intersection of frozen and current permissions",
   "policy.reason.plan_readonly": "Read-only Plan mode does not permit this operation",
+  "policy.reason.spoken_task_script": "In a task given by voice, scripts ask every time",
+  "policy.reason.spoken_task_command":
+    "A task given by voice can't use commands to drive a chat or mail app",
   "policy.reason.task_conversation_scope":
     "A subtask may only read conversation references supplied by its parent",
   "policy.reason.changed": "The target, permissions or run identity changed",

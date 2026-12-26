@@ -1,10 +1,18 @@
 import type { HostComputerParams, HostComputerResults } from "@pibot/protocol-base";
-import { type Call, resolveApp, resolveWindow, type ServiceContext } from "../core/context.ts";
+import {
+  type Call,
+  forgetWindows,
+  resolveApp,
+  resolveWindow,
+  type ServiceContext,
+} from "../core/context.ts";
 import { ComputerError, notDelivered } from "../core/errors.ts";
 import type { Rect, WindowInfo } from "../core/types.ts";
 import { offscreenDetail } from "../core/window-visibility.ts";
 import { clock, shownNow } from "./aimed-at.ts";
+import { aimProcess } from "./app-process.ts";
 import { captureDisplay, intersect, regionPixels } from "./capture-mask.ts";
+import { assertNotTheirsSince } from "./field-guard.ts";
 import { clampRect, compressToBudget, crop, type RawImage } from "./image.ts";
 
 type Params = HostComputerParams["host.computer.screenshot"];
@@ -61,6 +69,154 @@ function isEmptyCapture(image: RawImage): boolean {
     }
   }
   return !anyOpaque || uniform;
+}
+
+type WindowCheck = NonNullable<HostComputerParams["host.computer.userActivity"]["windowCheck"]>;
+const REFERENCE_MS = 10 * 60_000;
+
+/** One bounding box for all changed pixels, including alpha, in native pixels. */
+function samePixels(before: RawImage, now: RawImage) {
+  const { width, height, data } = now;
+  if (width !== before.width || height !== before.height) return false;
+  let left = width;
+  let right = -1;
+  let top = height;
+  for (let i = 0; i < data.length; i++) {
+    if (data[i] === before.data[i]) continue;
+    const pixel = Math.floor(i / 4);
+    const x = pixel % width;
+    const y = Math.floor(pixel / width);
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    if (right - left >= 4 || y - top >= 60) return false;
+  }
+  return true;
+}
+
+/** Never use the model's live JPEG, frame registry, display fallback or screenshot result. */
+async function privateWindow(ctx: ServiceContext, call: Call, check: WindowCheck) {
+  await aimProcess(ctx, call, check, false);
+  const app = await resolveApp(ctx, call, check.app);
+  forgetWindows(ctx, app.pid);
+  const window = await resolveWindow(ctx, call, app, check.window, true);
+  if (window.id !== check.window || offscreenDetail(window)) return;
+  const visible = await ctx.driver.onScreenWindows(call.signal);
+  const target = visible.find((w) => w.pid === window.pid && w.id === window.id);
+  if (!target || offscreenDetail(target) || target.title !== window.title) return;
+  // Unknown stacking cannot prove an overlapping window is behind this one.
+  if (
+    visible.some(
+      (w) =>
+        w !== target &&
+        !offscreenDetail(w) &&
+        (w.z === undefined || target.z === undefined || w.z >= target.z) &&
+        intersect(w.bounds, target.bounds),
+    )
+  )
+    return;
+  const shot = await ctx.driver.captureWindow(window, call.signal);
+  // Windows and X11 report physical pixels. A 1x Mac bitmap cannot be distinguished here
+  // from a downscaled Retina window when the driver inherits a session size cap.
+  const scale = ctx.driver.platform === "darwin" ? 2 : 1;
+  if (
+    shot.mimeType !== "image/png" ||
+    ("covered" in shot && shot.covered) ||
+    ("masked" in shot && shot.masked) ||
+    ("scope" in shot && shot.scope !== "window") ||
+    ![137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => shot.bytes[i] === byte) ||
+    shot.bounds.x !== target.bounds.x ||
+    shot.bounds.y !== target.bounds.y ||
+    shot.bounds.width !== target.bounds.width ||
+    shot.bounds.height !== target.bounds.height ||
+    shot.bounds.width !== window.bounds.width ||
+    shot.bounds.height !== window.bounds.height ||
+    shot.pixels.width !== shot.bounds.width * scale ||
+    shot.pixels.height !== shot.bounds.height * scale
+  )
+    return;
+  const image = ctx.codec.decode(shot.bytes);
+  if (
+    image.width !== shot.pixels.width ||
+    image.height !== shot.pixels.height ||
+    image.data.length !== image.width * image.height * 4 ||
+    isEmptyCapture(image)
+  )
+    return;
+  return { window, image };
+}
+
+/** The grant signal survives renewal and is aborted on every revoke path, including disposal. */
+export function createWindowCheck(ctx: ServiceContext) {
+  type Slot = {
+    reference: string;
+    at: number;
+    picture?: Awaited<ReturnType<typeof privateWindow>>;
+    drop(): void;
+  };
+  const slots = new WeakMap<AbortSignal, Slot>();
+  function reserve(signal: AbortSignal, reference: string) {
+    slots.get(signal)?.drop();
+    const drop = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", drop);
+      slot.picture = undefined;
+      slots.delete(signal);
+    };
+    const slot: Slot = { reference, at: clock(ctx), drop };
+    const timer = setTimeout(drop, REFERENCE_MS);
+    timer.unref();
+    signal.addEventListener("abort", drop, { once: true });
+    slots.set(signal, slot);
+    return slot;
+  }
+  return async (call: Call, check: WindowCheck): Promise<"same" | "different" | "unavailable"> => {
+    const grant = call.scope.signal;
+    const remember = check.mode === "remember";
+    const slot = remember ? reserve(grant, check.reference) : slots.get(grant);
+    if (!slot || slot.reference !== check.reference) return "unavailable";
+    if (clock(ctx) - slot.at >= REFERENCE_MS) {
+      slot.drop();
+      return "unavailable";
+    }
+    try {
+      const now = await privateWindow(ctx, call, check);
+      // A replacement or revoke during capture must never resurrect an old reference.
+      if (slots.get(grant) !== slot) return "unavailable";
+      const age = clock(ctx) - slot.at;
+      if (!now || call.signal.aborted || age < 0 || age >= REFERENCE_MS) {
+        slot.drop();
+        return "unavailable";
+      }
+      if (remember) {
+        slot.picture = now;
+        return "same";
+      }
+      const before = slot.picture;
+      if (!before) return "unavailable";
+      const { window } = now;
+      // HID idle is global. Neither it nor the front app at poll time identifies the target of
+      // a past click (including Allow in Pi Bot). Only count edits attributed to this window.
+      try {
+        assertNotTheirsSince(ctx, call, window, age);
+      } catch (error) {
+        if (error instanceof ComputerError && error.code === "unsupported") return "different";
+        throw error;
+      }
+      return before.window.pid === window.pid &&
+        before.window.id === window.id &&
+        before.window.title === window.title &&
+        before.window.bounds.width === window.bounds.width &&
+        before.window.bounds.height === window.bounds.height &&
+        samePixels(before.image, now.image)
+        ? "same"
+        : "different";
+    } catch {
+      // Even a driver/codec error must not put private capture diagnostics into the audit log.
+      if (slots.get(grant) === slot) slot.drop();
+      return "unavailable";
+    }
+  };
 }
 
 /**

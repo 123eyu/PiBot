@@ -304,6 +304,11 @@ export class ComputerRuns {
         while (talking()) await delay(TALK_POLL_MS, signal);
       });
     signal.throwIfAborted();
+    return this.heardNow(run);
+  }
+
+  /** A private window match has just come back. Check intervening words without waiting. */
+  heardNow(run: ComputerRun): "added" | "unclear" | "paused" | undefined {
     const unclear = run.unclear;
     run.unclear = false;
     // Said to the task that started this one, it is about its steps too.
@@ -954,7 +959,7 @@ export class ComputerRuns {
           { token: grant.token },
           AbortSignal.any([signal, AbortSignal.timeout(5000)]),
         );
-        if (!activity.ok) return false;
+        if (!activity.ok || "comparison" in activity) return false;
         run.screenLocked = activity.locked;
         run.userActive = !skipIdleWait && activity.idleSeconds < IDLE_SECONDS;
         // Injected input into a locked screen lands in the login window's password field.

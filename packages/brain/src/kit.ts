@@ -262,6 +262,7 @@ export type {
   SkillProposalContext,
   SkillsPort,
 } from "./runtime/tools/skills/port.ts";
+export { messageForAgentByVoice } from "./runtime/tools/spoken-command.ts";
 export { blockedReason } from "./runtime/tools/tools.ts";
 export { RoutineClock } from "./runtime/unattended/clock.ts";
 export { connectorPreauthIssue } from "./runtime/unattended/connector-preauth.ts";

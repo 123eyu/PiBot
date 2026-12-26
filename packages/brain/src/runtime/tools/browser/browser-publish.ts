@@ -185,6 +185,11 @@ type Args = {
   screenshotId?: string;
 };
 
+const searchFieldName = (entry: ComposerEntry) =>
+  !entry.upload &&
+  (/^searchbox\|/i.test(entry.field) ||
+    /search|find|filter|搜索|搜尋|查找|筛选|篩選/i.test(entry.label));
+
 /** The element a step names, as far as Pi Bot knows it; undefined when it cannot tell. */
 function elementOf(local: LocalService, key: string, args: Args): Element | undefined {
   if (args.ref)
@@ -300,6 +305,7 @@ export function browserPublishFor(
   key: string,
   pending?: readonly ComposerEntry[],
   others = false,
+  spoken = false,
 ): BrowserPublish | undefined {
   if (!["browser_click", "browser_type", "browser_keys"].includes(input.tool)) return undefined;
   if (input.tool === "browser_type" && !(input.args as Args).submit) return undefined;
@@ -316,7 +322,9 @@ export function browserPublishFor(
   // reason to ask. In somebody else's it is, but what was let go out with another such icon is not
   // asked about again until it changes.
   if (input.tool === "browser_click" && !/[\p{L}\p{N}]/u.test(element?.name ?? "")) {
-    if (!others && element) return undefined;
+    // By voice too, once something other than a search is filled in.
+    const message = entries.some((entry) => !entry.account && !searchFieldName(entry));
+    if (!others && element && !(spoken && message)) return undefined;
     const by = pressedBy(args, element);
     if (others)
       entries = entries.filter((entry) => entry.offered === undefined || entry.offered === by);

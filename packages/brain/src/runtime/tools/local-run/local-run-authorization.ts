@@ -72,6 +72,7 @@ import { policyWebsiteGuidance } from "../policy-website-notices.ts";
 import { answeredPrivateCard, openPrivateTargets, scriptCardCovers } from "../private-network.ts";
 import { routineConsentRecheck } from "../routine-consent-recheck.ts";
 import { linkSandboxApproval } from "../sandbox-notices.ts";
+import { asksEachTime, refusedInSpokenTask } from "../spoken-command.ts";
 import { RunnerToolUnsupportedError, runnerFailure } from "../target-tools.ts";
 import { authorizationCheckText } from "../tool-error-text.ts";
 import { blockedReason, isCollaboration, toolInputFailure } from "../tools.ts";
@@ -108,14 +109,18 @@ export function applyExplicitUnisolatedTarget(
     (reason !== "windows_unisolated" && reason !== EDITOR_TERMINAL_UNISOLATED)
   )
     return;
+  const askAgain = asksEachTime(this.local.deps.db, this.context.runId, prepared.call);
   const consent =
+    !askAgain &&
     runYolo(this.local, this.context) &&
     new SettingsRepo(this.local.deps.db).get().yoloUnisolatedCommands === true;
   // "Allow this round" on a Windows command card answers that run's later ordinary commands
   // without the device-wide consent: the person saw this run's card and chose it, and it ends
   // with the run. Danger and the other Windows confirmations still ask.
   const round =
-    reason === "windows_unisolated" && this.local.approvals.runAllowsDirect(this.context);
+    !askAgain &&
+    reason === "windows_unisolated" &&
+    this.local.approvals.runAllowsDirect(this.context);
   const bounded =
     reason === EDITOR_TERMINAL_UNISOLATED
       ? applyYolo(
@@ -207,6 +212,11 @@ export async function authorizeStep(
       this.local.collaboration?.planInputFailure?.(this.context, call, failure) ?? failure;
     this.failInput(state, { ...failure, text: reported.text });
     return refuse("invalid_tool_input", reported.text);
+  }
+  const spoken = refusedInSpokenTask(this.local.deps.db, this.context.runId, call);
+  if (spoken) {
+    this.blocked(call, spoken);
+    return refuse("spoken_task_command", spoken);
   }
   if (isComputerTool(call.tool)) return this.authorizeComputer(state, call, signal);
   let prepared: PreparedTool;

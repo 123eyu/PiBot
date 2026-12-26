@@ -740,8 +740,25 @@ export const HostComputerMethods = {
     result: z.strictObject({ closed: z.boolean() }),
   },
   "host.computer.userActivity": {
-    params: z.strictObject({ token: ComputerGrantTokenSchema }),
-    result: outcome({ idleSeconds: z.number().nonnegative(), locked: z.boolean() }),
+    params: z.strictObject({
+      token: ComputerGrantTokenSchema,
+      /** Private spoken approval. The reference stays on this host and belongs to one card. */
+      windowCheck: z
+        .strictObject({
+          app: ComputerAppIdSchema,
+          window: z.string().min(1).max(200),
+          reference: z.uuid(),
+          mode: z.enum(["remember", "compare"]),
+        })
+        .optional(),
+    }),
+    result: z.union([
+      outcome({ idleSeconds: z.number().nonnegative(), locked: z.boolean() }),
+      z.strictObject({
+        ok: z.literal(true),
+        comparison: z.enum(["same", "different", "unavailable"]),
+      }),
+    ]),
   },
 } as const;
 
