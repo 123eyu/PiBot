@@ -8,8 +8,10 @@ import {
   afterStop,
   bareAnswer,
   callable,
+  calledWith,
   isEcho,
   isNoise,
+  misheardStop,
   readAloud,
   type SpokenCommand,
   saysGoodbye,
@@ -207,14 +209,21 @@ function letGo(id: string, hold: Hold, placed: boolean) {
 /**
  * What was heard: a whole command, or a stop with other words after it (`next`). The louder retry
  * can stop a task, but cannot give it new work. `lines` is what is being read aloud just now.
+ * `stoppable`: there is something to stop, so a word that only sounds like "停" is `meant` as one.
  */
 function heardAs(
   { text, again }: { text: string; again?: string | undefined },
   botName: string,
   lines: readonly string[],
+  stoppable: (meant: string, said: string) => boolean,
 ) {
   const read = (words: string) => {
-    const whole = words.trim();
+    const said = words.trim();
+    const meant = misheardStop(said, botName);
+    // "停，听。" says it twice.
+    const twice = misheardStop(afterStop(said, botName) ?? "", botName);
+    const stops = meant && !isEcho(said, lines) && stoppable(meant, said);
+    const whole = twice ? "停" : stops ? meant : said;
     const command = spokenCommand(whole, botName);
     const rest = command ? undefined : afterStop(whole, botName);
     const next = rest && !readAloud(whole, rest, lines) ? rest : undefined;
@@ -804,7 +813,18 @@ export function useConversation(
       entries = entries.filter((item) => item !== start);
       const botName = start?.botName ?? last.botName ?? "";
       const lines = player.current?.said() ?? [];
-      const { whole, command: said, next, named, retry } = heardAs(event, botName, lines);
+      const {
+        whole,
+        command: said,
+        next,
+        named,
+        retry,
+      } = heardAs(
+        event,
+        botName,
+        lines,
+        (meant) => meant === "停" && !!(start ? start.run || start.send || start.asked : last.run),
+      );
       const own = next ?? whole;
       const stop = start ? start.stop : unheard;
       if (!own) return lost();
@@ -1029,11 +1049,46 @@ export function useConversation(
           const { botName, nameOnly } = start;
           const clear = start.clear && voiced.current < start.at;
           const lines = clear ? [] : (voice?.said() ?? []);
-          const { whole, next, named, retry } = heardAs(event, botName, lines);
+          const owner = latest.current;
+          const { whole, next, named, retry } = heardAs(event, botName, lines, (meant, said) => {
+            const reading = !start.clear || !!voice?.speaking;
+            // At a question it may be the answer.
+            if (start.card) return reading && owner.answers?.(said, start.card) !== "choose";
+            const task = start.run || start.send;
+            // "把文件发给 … 婷婷" goes on with a sentence, and may answer what was just asked.
+            if (said.includes("婷")) return !!task && !waiting.current;
+            // Only what was there as they began to speak: a later task isn't meant.
+            if (task) return true;
+            return !!(
+              reading ||
+              start.asked ||
+              start.unstopped ||
+              owner.draftPending ||
+              owner.sending?.() ||
+              carrying.current ||
+              pending.current ||
+              (meant === "停" && waiting.current && !waiting.current.own)
+            );
+          });
           const own = next ?? whole;
           // "Continue" is never for a task that was just stopped.
           if (start.halted && spokenCommand(own, botName) === "resume") start.run = undefined;
-          const owner = latest.current;
+          // Nothing to stop, and hardly a request either: shown, not sent. "婷婷" may be an answer.
+          if (
+            !start.card &&
+            !next &&
+            !waiting.current &&
+            !pending.current &&
+            !(calledWith(own, botName) ?? own).includes("婷") &&
+            misheardStop(own, botName)
+          ) {
+            setHeard(own);
+            setNotice("not_sure");
+            voice?.duck(false);
+            setPhase("listening");
+            unhold();
+            return;
+          }
           const stale = replaced(start.run, owner) || start.stops !== owner.stops?.();
           // Both stopping and falling silent can reopen the conversation window.
           const liveBeforeStop = next && inConversation();

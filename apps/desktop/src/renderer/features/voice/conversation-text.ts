@@ -189,6 +189,25 @@ export function spokenCommand(text: string, botName = "") {
   return spokenGoodbye(text, botName) ? "goodbye" : undefined;
 }
 
+/** What a short "停" is written as when it is misheard. */
+const LIKE_STOP = /[听聽挺亭廷庭厅廳艇婷]/g;
+
+/**
+ * The "停" or "停一下" that `text` is when a word in it was only misheard ("听。", "小派，听一下");
+ * undefined for anything else: "听歌", "听一下这个" and "挺好" are what they say. Whether it is
+ * meant depends on whether there is something to stop.
+ */
+export function misheardStop(text: string, botName = "") {
+  const said = bare(text);
+  if (QUOTED.test(text) || said === bare(botName) || spokenCommand(text, botName)) return undefined;
+  for (const words of [said, afterName(text, botName) ?? ""]) {
+    const meant = words.replace(LIKE_STOP, "停");
+    if (/^(?:停+|停下来?)$/.test(meant)) return "停";
+    if (/^停一下$/.test(meant)) return "停一下";
+  }
+  return undefined;
+}
+
 /** After a "stop" in the same breath these take it back, or are about something else. */
 const TAKEN_BACK =
   /继续|接着|算了|别停|不用停|不要停|没事|\b(?:continue|resume|go on|carry on|keep going|never mind|don['’]t stop)\b/i;
