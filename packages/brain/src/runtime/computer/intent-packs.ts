@@ -710,5 +710,5 @@ export const EN_INTENT_PACK: IntentPack = {
   ],
 };
 
-/** Default reviewed packs for 0.3.1. Other languages stay with the model until reviewed. */
+/** Default reviewed packs for 0.4.0. Other languages stay with the model until reviewed. */
 export const INTENT_PACKS: readonly IntentPack[] = [ZH_INTENT_PACK, EN_INTENT_PACK];

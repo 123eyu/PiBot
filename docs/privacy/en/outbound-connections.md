@@ -2,7 +2,7 @@
 
 [中文](../zh/outbound-connections.md)
 
-This page lists every network connection Pi Bot can make: the desktop app, the phone app (Android and iPhone / iPad) and Pi Bot Runner, the program on other work locations. For each one it says who receives it, what is sent, when it happens, whether it is on by default, and how to turn it off. The list is taken from the source code (Pi Bot 0.3.1); when a change adds or changes a connection, this page changes in the same release.
+This page lists every network connection Pi Bot can make: the desktop app, the phone app (Android and iPhone / iPad) and Pi Bot Runner, the program on other work locations. For each one it says who receives it, what is sent, when it happens, whether it is on by default, and how to turn it off. The list is taken from the source code (Pi Bot 0.4.0); when a change adds or changes a connection, this page changes in the same release.
 
 ## In short
 
@@ -51,7 +51,7 @@ Pi Bot's own servers are reached only over HTTPS or WSS. STUN is a small UDP que
 ### Update checks
 
 - **Receiver:** `pibot.space` (`/updates/` for version information, `/downloads/` for the update itself).
-- **What is sent:** an ordinary request for the latest version information. The User-Agent carries only the app version, the operating system and the CPU type, for example `PiBot/0.3.1 (darwin; arm64)`. The update library normally adds a persistent random ID; Pi Bot replaces it with a fixed all-zero value, so no request can be linked to one installation. From 0.1.3, the first automatic check of each day (UTC) also carries one fixed header, `x-pibot-daily: 1`, so the server can count how many installations ran that day; the app keeps only the date of that last check, in its data folder. The server counts checks per day by version and platform (and, separately, those first-of-the-day checks), and these counts are the only thing it keeps. This is not telemetry: nothing about what you do in Pi Bot is sent, no request carries an identifier, and no extra request is made. Like any web server it sees your IP address; it does not store it.
+- **What is sent:** an ordinary request for the latest version information. The User-Agent carries only the app version, the operating system and the CPU type, for example `PiBot/0.4.0 (darwin; arm64)`. The update library normally adds a persistent random ID; Pi Bot replaces it with a fixed all-zero value, so no request can be linked to one installation. From 0.1.3, the first automatic check of each day (UTC) also carries one fixed header, `x-pibot-daily: 1`, so the server can count how many installations ran that day; the app keeps only the date of that last check, in its data folder. The server counts checks per day by version and platform (and, separately, those first-of-the-day checks), and these counts are the only thing it keeps. This is not telemetry: nothing about what you do in Pi Bot is sent, no request carries an identifier, and no extra request is made. Like any web server it sees your IP address; it does not store it.
 - **When:** about one minute after the app starts, then every four hours while it runs, and whenever you click **Check for updates**. An update is downloaded only when you click **Update**, and installed only when you restart or quit.
 - **Default:** on, in the installed app.
 - **To stop it:** there is no setting for automatic checks. They only ever read version information; if you want none at all, block `pibot.space` in your firewall and update by downloading new versions yourself.

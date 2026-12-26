@@ -41,12 +41,46 @@ One API key, every model.
 
 ## Yenilikler
 
-**v0.3.0**
-- **Daha az kart, aynı güvenlik:** Korumalı alanda (Windows'ta WSL2 veya Windows Sandbox) geri alınabilen komutlar ve ağ erişimi olmadan çalışma klasörü dışındaki dosyaları yalnızca okuyan komutlar artık tek tek onay istemez. Korumalı alan dışında kartlar işlemin neden onay gerektirdiğini açıkça anlatır (#77) — kurulumlara ve testlere kalıcı izin verebilirsiniz, ancak dışarıya veri gönderme, ödeme ve kalıcı silme işlemleri her seferinde onay gerektirir.
-- **Yenilenen arayüz:** Klasör, model ve düşünme düzeyi mesaj kutusunun altına taşındı, sizi bekleyen işler tek yerde toplandı, Settings artık arama yapabileceğiniz tam sayfa bir görünümde ve avatar renginizi seçebilirsiniz. Herhangi bir uygulamada Option + Space (Windows ve Linux'ta Alt + Space) ile Quick ask'ı açın, @ yazarak Bot değiştirin veya menü çubuğundan ya da sistem tepsisinden ilerlemeyi izleyip rutinleri duraklatın.
-- **Sohbetler ve gruplar:** Yanıtı yeniden oluşturabilir, mesajınızı düzenleyip tekrar gönderebilir ve sıradaki mesajları değiştirebilirsiniz — her yanıtın altında Bot'un ne okuduğunu, ne yaptığını ve maliyeti gösteren tek satırlık bir döküm yer alır. Grubu üç şablondan biriyle başlatın, bir adım başarısız olursa tek karttan nasıl devam edeceğinizi seçin ve sonunda adımların, üyelerin ve dosyaların özetini görün.
-- **Daha fazla yerde çalışın:** GitHub Copilot, Kimi Code, Qwen Code, Cline ve Windows'ta WSL içinde kurulu ajanları model anahtarı olmadan kullanabilir, Bot'unuzu bir SSH sunucusunda veya WSL içinde çalıştırabilirsiniz. Yenilenen telefon uygulamasında beş sekme ve rutinleri açıp kapatma seçenekleri var, web sitesinden indirilen Android sürümünde Bot'un telefonunuzu kullanmasına da izin verebilirsiniz (varsayılan olarak kapalı).
-- **Daha fazlası:** Rutinler için webhook desteği, ön kontrollerde daha az yanlış alarm, yenilenen To-dos, Routines ve Records sayfaları, isteğe bağlı değerlendirme modeli Jev (varsayılan olarak kapalı) ve daha sade karşılama ve Connections sayfaları. Bu sürüm ayrıca Live Island üzerinden yüksek riskli işlemleri onaylama ve geri alınan değişiklikleri kısa süre içinde geri yükleme seçeneklerini, kararlılık iyileştirmelerini ve Electron 44.9.1 ile gelen güvenlik düzeltmelerini içerir.
+**v0.4.0**
+- **Bilgisayarınızı kullanırken daha az kesinti.** Botlar macOS, Windows ve X11 kullanan Linux
+  sistemlerinde arka planda çalışabilir. Farenizi veya klavyenizi kullanmaları gerektiğinde
+  genellikle önce izin ister, ardından önceki pencerenize dönmeye çalışırlar. Pi Bot doldurulan
+  formları, kaydetme işlemlerini ve Finder ile Dosya Gezgini'ndeki dosya adı değişikliklerini de kontrol eder.
+- **Bilgisayarınızda sesli giriş.** Settings › Voice bölümünden özelliği açıp modelleri indirin.
+  Sohbette sesle yazmak için Mac'te ⌘⇧M, Windows ve Linux'ta Ctrl+Shift+M tuşlarına basın.
+  İki model de yüklüyse varsayılan ayarda metin siz konuşurken görünür ve durakladığınızda
+  düzeltilir. Accurate only seçeneğinde metin konuşmanız bittikten sonra görünür. Ses kaydı bilgisayarınızda kalır.
+- **Konuşma modu.** Bot çalışırken başka bir uygulamadan bile onunla konuşabilirsiniz. Görevi
+  bitirmek için “stop”, duraklatmak için “wait”, devam etmek için “continue”, konuşma modunu
+  kapatmak için “goodbye” deyin. İlk mesaj gönderilmeden önce kısa bir süre geri alınabilir.
+  Botun adıyla başlarsanız bu beklemeyi atlayabilirsiniz. Bot Çince ve İngilizce sesli yanıt verebilir.
+  Pi Bot her açıldığında bu mod kapalıdır. Açtığınızda mikrofonu sessize alana veya modu kapatana
+  kadar dinlemeye devam eder.
+- **Seçenekler ve onaylar.** Bir seçeneği adını söyleyerek seçebilirsiniz. Yüksek riskli işlemler
+  dahil, bir onay isteğini “no” diyerek reddedebilirsiniz. İzin vermek için Live Island'da veya
+  Pi Bot penceresinde “Allow” düğmesine tıklayın. Live Island'da yüksek riskli işlemler için
+  ayrıca onay düğmesine tıklamanız gerekir.
+- **Dosyalara erişim.** Pi Bot, ana klasörünüzün tamamını veya bir sürücünün kök dizinini
+  listelemeden ya da aramadan önce YOLO açıkken bile izin ister. Masaüstü, Belgeler veya
+  İndirilenler'de belirtmediğiniz dosyaları okumadan önce de sorabilir. Önceden verdiğiniz
+  izinler ve kendi rutinleriniz hangi durumlarda sorulacağını etkileyebilir.
+- **Yeni modeller.** Claude Opus 5.6 ve Sonnet 5.6 desteği eklendi. Apple silicon işlemcili
+  Mac'lerde yerel modeller için oMLX kullanabilirsiniz.
+
+**Bilinen sınırlamalar**
+- Konuşma modu kimin konuştuğunu ayırt edemez. Başkalarının sözlerini veya bir videodaki
+  konuşmaları komut olarak algılayabilir. Botun çalıştırdığı bir komut yüklü programları
+  listelerse program adları modele gönderilebilir.
+- Kullanılan tarayıcıda Pi Bot uzantısı bağlı değilse web sayfalarında sesle verilen görevler
+  (örneğin arama yapıp bir şeyi açmak veya oynatmak) yavaş olabilir ve tamamlanmayabilir. Uzantıyı
+  bağlayın veya görevi yazarak verin.
+- Görevi bitirmek için “Stop” düğmesine basın. Fareyi hareket ettirmek veya yazı yazmak görevi
+  durdurmayabilir. Daha önce gönderilmiş bir tıklama veya yapıştırma işlemi durdurduktan sonra
+  da gerçekleşebilir. Kendi tarayıcınızda, Pi Bot uzantısının 0.0.4.7 sürümü yayımlandığında
+  uzantıyı güncelleyin. Durdurma daha çabuk etki eder ve nadir durumlarda bir tıklamanın veya
+  yüklemenin iki kez gönderilmesi önlenir.
+- Linux'ta bilgisayar kullanımı için X11 gerekir. Wayland henüz desteklenmiyor. ARM üzerinde
+  çalışan Windows ve Linux sürümleri fiziksel cihazlarda test edilmedi.
 
 Önceki sürümler: [Web sitesindeki sürüm notları (İngilizce)](https://pibot.space/en/releases/) ·
 [Tüm sürümler](https://github.com/pibotspace/PiBot/releases)

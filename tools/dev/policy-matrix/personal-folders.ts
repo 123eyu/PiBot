@@ -236,7 +236,7 @@ export async function personalFolderCases(platform: Platform) {
     ["list/link-out-of-own-folder", list(path.join(own, "link")), { botData }, ASK],
     ["list/skill-programs", list(path.join(appData, "skill-envs", "a1")), { botData }, OFFLINE],
     ["search/skill-programs", search(path.join(appData, "skill-envs", "a1")), { botData }, OFFLINE],
-    // Decided for 0.3.1: Pi Bot's own data is closed to file tools, not offered with a card.
+    // Decided for 0.4.0: Pi Bot's own data is closed to file tools, not offered with a card.
     ["list/app-data", list(appData), { botData }, "deny:sensitive_path"],
     ["search/app-data", search(appData), { botData }, "deny:sensitive_path"],
     ["list/other-bot", list(path.join(appData, "bots", "b")), { botData }, "deny:sensitive_path"],

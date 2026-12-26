@@ -24,7 +24,7 @@ const flag = (name: string) => {
 };
 const minApp = flag("--min-app");
 // The first app with this library. It never goes up: that would close the library to older apps.
-const FIRST_APP = "0.3.1";
+const FIRST_APP = "0.4.0";
 const [source, output = join(root, "connector-catalog")] = args;
 if (!source) throw new Error("usage: connector-catalog:build <connectors dist> [catalog dir]");
 

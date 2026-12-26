@@ -29,7 +29,7 @@ type Meta = { id: string; version: number; name: Localized; category?: string };
 const output = process.argv[2] ?? join(root, "role-catalog");
 // Apps before this refuse a pack that holds setup files. With `minApp` on the entry they say "needs
 // a newer app" and keep the version they have.
-const SETUP_MIN_APP = "0.3.1";
+const SETUP_MIN_APP = "0.4.0";
 async function buildItem(
   kind: "roles" | "groups",
   directory: string,

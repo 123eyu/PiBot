@@ -51,27 +51,40 @@ One API key, every model.
 
 ## What's new
 
-**v0.3.0**
-- **Fewer cards, same safety:** Undoable commands in the sandbox (WSL2 or Windows Sandbox on
-  Windows) and read-only checks outside the work folder without network access no longer prompt you
-  each time. Outside the sandbox, Pi Bot checks the action and clearer cards explain why it asks
-  (#77) — you can always allow installs and tests, but sending, spending and permanent deletion
-  still need approval every time.
-- **A reworked interface:** Folder, model and thinking level sit below the message box, things that need
-  you are in one place, Settings has a full page with search, and you can choose avatar colours. Use Quick
-  ask in any app with Option + Space (Alt + Space on Windows and Linux), type @ to switch Bots, or
-  check progress and pause routines from the menu bar or tray.
-- **Chats and groups:** Regenerate replies, edit and resend messages or edit queued ones — a receipt
-  under each reply shows what the Bot read, did and spent. Groups start with a choice of three
-  templates, show one card if a step fails and finish with a summary of steps, members and files.
-- **Work in more places:** Use GitHub Copilot, Kimi Code, Qwen Code, Cline or agents installed in
-  WSL without a model key, and let Bots work on an SSH host or in WSL. The redesigned phone app has
-  five tabs and routine switches, and the Android version from the website lets a Bot operate your
-  phone (off by default).
-- **More:** Routine webhooks, fewer false alarms from routines that check first, redesigned To-dos,
-  Routines and Records pages, the optional Jev judgment model (off by default) and simpler welcome
-  and Connections pages. This release also adds high-risk approvals on the Live Island, a chance to
-  restore changes just after undoing them, reliability fixes and security fixes in Electron 44.9.1.
+**v0.4.0**
+- **Computer use with fewer interruptions.** Bots can work in the background on macOS, Windows and
+  Linux with X11. When they need your mouse or keyboard, they normally ask first and try to return
+  you to your window afterward. Pi Bot checks filled forms, saves and file name changes in Finder
+  and File Explorer.
+- **Voice input on your computer.** Turn it on and download the models in Settings › Voice. Press
+  ⌘⇧M on Mac or Ctrl+Shift+M on Windows and Linux to dictate into chat. With both models, the
+  default shows words as you speak and revises them at pauses. Accurate only shows text after you
+  finish. Audio stays on your computer.
+- **Conversation mode.** Talk to a Bot while it works, even from another app. Say “stop” to end the
+  task, “wait” to pause, “continue” to resume or “goodbye” to turn the mode off. The first message
+  waits briefly with Undo unless you start with the Bot’s name. The Bot can answer aloud in
+  Chinese and English. The mode starts off each time you open Pi Bot and listens until muted or
+  switched off.
+- **Choices and approvals.** Say an option’s name to choose it. Say “no” to decline an approval,
+  including a high-risk one. To agree, click Allow on the Live Island or in the Pi Bot window.
+  High-risk approvals on the island require a separate confirmation click.
+- **More control over files.** Pi Bot asks before listing or searching your whole home folder or a
+  drive’s top folder, even in YOLO. It can also ask before reading files you didn’t mention in
+  Desktop, Documents or Downloads. Existing permissions and your own routines can affect these checks.
+- **More models.** Claude Opus 5.6, Sonnet 5.6 and oMLX for local models on Apple silicon Macs.
+
+**Known limits**
+- Conversation mode can’t tell people apart. It may take another person’s words or video dialogue
+  as orders. A command that lists installed programs can send their names to the model.
+- Spoken tasks inside web pages, such as searching and then opening or playing something, can be
+  slow and may not finish if that browser has no Pi Bot extension connected. Connect the extension
+  or type the task instead.
+- Use Stop to end a task. Moving the mouse or typing may leave it running. A click or paste already
+  on its way may still go through. In your own browser, update the Pi Bot extension once 0.0.4.7
+  is available. Stop then acts sooner, and in rare cases it keeps a click or an upload from being
+  sent twice.
+- Linux computer use requires X11. Wayland isn’t supported. Windows and Linux on ARM haven’t been
+  tested on physical devices.
 
 Earlier versions: [release notes on the website](https://pibot.space/en/releases/) ·
 [all releases on GitHub](https://github.com/pibotspace/PiBot/releases)

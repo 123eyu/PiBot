@@ -164,7 +164,7 @@ export function portConnection(input: {
           options,
         )
         .catch(
-          // A computer from before 0.3.1 does not say why a model is slow.
+          // A computer from before 0.4.0 does not say why a model is slow.
           fallback({
             extendedThinking: 1,
             residentHost: 1,
