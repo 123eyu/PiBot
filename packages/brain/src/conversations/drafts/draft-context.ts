@@ -37,6 +37,9 @@ export function draftContext(
   const bot = new BotsRepo(db).get(view.botId);
   if (!approval || !conversation || conversation.archivedAt || !bot || bot.archivedAt)
     return fail("draftUnavailable", "draft_source_unavailable");
+  // A recovered card has no live signal, but Stop still owns its original run.
+  if (new RunsRepo(db).get(approval.runId)?.stopReason === "user_stopped")
+    return fail("draftUnavailable", "draft_source_unavailable");
   const origin = payload.origin;
   const context: ToolRunContext = {
     capabilities: local.capabilities.resolve({

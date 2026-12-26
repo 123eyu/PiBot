@@ -36,7 +36,7 @@ import {
   HostManagedMcpError,
 } from "./adapter/host-managed.ts";
 import { argumentValidator } from "./arguments.ts";
-import { createHttpTransport } from "./http-transport.ts";
+import { createHttpTransport, toolCallSignal } from "./http-transport.ts";
 import { authorizeConnectorOAuth, connectorAuthError } from "./oauth.ts";
 
 const PAGE_SIZE = 50;
@@ -69,6 +69,7 @@ class StreamBridgeTransport implements Transport {
   constructor(
     private readonly stream: ConnectorStream,
     private readonly signal: AbortSignal,
+    private readonly calls: ReadonlyMap<string, AbortSignal>,
     private readonly nativeFailure?: (value: unknown) => void,
   ) {}
 
@@ -87,7 +88,11 @@ class StreamBridgeTransport implements Transport {
   }
 
   async send(message: JSONRPCMessage): Promise<void> {
-    await this.stream.write(JSON.stringify(message), this.signal);
+    // Backpressure can leave the frame queued after the caller has already stopped.
+    const call = toolCallSignal(message, this.calls);
+    const signal = call ? AbortSignal.any([this.signal, call]) : this.signal;
+    signal.throwIfAborted();
+    await this.stream.write(JSON.stringify(message), signal);
   }
 
   async close(): Promise<void> {
@@ -172,7 +177,7 @@ export function createConnectorConnectionFactory(
       let openDiagnostics: ConnectorNativeDiagnostics | undefined;
       const transport: Transport =
         options.transport === "stdio"
-          ? new StreamBridgeTransport(options.stream, options.signal, (data) => {
+          ? new StreamBridgeTransport(options.stream, options.signal, callSignals, (data) => {
               if (!options.trustedNativeErrors || !data || typeof data !== "object") return;
               const code = ConnectorNativeFailureSchema.safeParse(
                 (data as Record<string, unknown>)[CONNECTOR_NATIVE_FAILURE_META],

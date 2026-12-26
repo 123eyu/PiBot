@@ -115,7 +115,7 @@ export class ResumableSession {
   private lastAckedByPeer = 0n;
   private lastRecvSeq = 0n;
   private lastAckSent = 0n;
-  private unacked: { seq: bigint; bytes: Uint8Array }[] = [];
+  private unacked: { seq: bigint; bytes: Uint8Array; requestId?: string }[] = [];
   private unackedBytes = 0;
   private bufferOverflowed = false;
   private pendingRecv = new Map<bigint, Uint8Array>();
@@ -174,8 +174,19 @@ export class ResumableSession {
         }
         return () => this.listeners.delete(listener);
       },
-      cancelRequest: (id) =>
-        this.sendBusiness(PortCancelMessageSchema.parse({ $pibot: "rpc.cancel", id })),
+      cancelRequest: (id) => {
+        const cancel = PortCancelMessageSchema.parse({ $pibot: "rpc.cancel", id });
+        // Preserve sequence continuity on reconnect without replaying a cancelled operation.
+        // Also send cancellation at a fresh sequence in case the first copy arrived.
+        const queued = this.unacked.find((item) => item.requestId === id);
+        if (queued) {
+          const bytes = utf8(JSON.stringify(cancel));
+          this.unackedBytes += bytes.length - queued.bytes.length;
+          queued.bytes = bytes;
+          delete queued.requestId;
+        }
+        this.sendBusiness(cancel);
+      },
       onRequestCancel: (listener) => {
         if (this.closed.aborted) throw new LinkError("port_closed");
         this.cancelListeners.add(listener);
@@ -278,7 +289,18 @@ export class ResumableSession {
     const bytes = utf8(JSON.stringify(message));
     if (bytes.length > MAX_SESSION_PLAINTEXT) throw new LinkError("frame_too_large");
     const seq = ++this.nextSendSeq;
-    this.unacked.push({ seq, bytes });
+    const requestId =
+      message &&
+      typeof message === "object" &&
+      "method" in message &&
+      "id" in message &&
+      typeof message.id === "string" &&
+      typeof message.method === "string" &&
+      /^(phoneControl|phoneData|runner)\./.test(message.method) &&
+      !/\.(stop|cancel)$/.test(message.method)
+        ? message.id
+        : undefined;
+    this.unacked.push({ seq, bytes, requestId });
     this.unackedBytes += bytes.length;
     if (this.unacked.length > this.maxUnackedFrames || this.unackedBytes > this.maxUnackedBytes) {
       this.bufferOverflowed = true;

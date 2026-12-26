@@ -31,6 +31,7 @@ export class DraftService {
   readonly repo: DraftsRepo;
   readonly calendars = new CalendarDirectory();
   private readonly waiting: DraftWaitRegistry;
+  private readonly automatic = new Map<string, AbortSignal>();
   private readonly jobs = new Set<Promise<unknown>>();
   /** Send replies held only until the waiting tool call reads them (see execute). */
   private readonly replies = new Map<string, unknown>();
@@ -186,8 +187,9 @@ export class DraftService {
   }
   private context(view: DraftView, payload: DraftPayload): ToolRunContext {
     const current = draftContext(this.local, view, payload);
-    const live = this.waiting.context(view.approvalId);
-    return live ? { ...current, signal: live.signal } : current;
+    const signal =
+      this.automatic.get(view.approvalId) ?? this.waiting.context(view.approvalId)?.signal;
+    return signal ? { ...current, signal } : current;
   }
   receipt(id: string) {
     const row = this.repo.get(id);
@@ -376,6 +378,9 @@ export class DraftService {
       this.changed(approval.id);
     }
     if (created && automatic) {
+      // Immediate sends resolve inside create(), before execute() installs the live waiter.
+      const owner = AbortSignal.any([context.signal, signal]);
+      this.automatic.set(approval.id, owner);
       try {
         await this.resolve({ approvalId: approval.id, action: "send" }, "automatic", {
           confirmedNow,
@@ -390,6 +395,9 @@ export class DraftService {
           outcome === "sending"
         )
           throw error;
+      } finally {
+        this.automatic.delete(approval.id);
+        if (owner.aborted && !context.isParking?.()) this.cancel(approval.id);
       }
     }
     return {

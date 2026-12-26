@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import {
   SSEClientTransport,
   StreamableHTTPClientTransport,
@@ -20,6 +21,20 @@ function isInitialize(body: RequestInit["body"]): boolean {
   }
 }
 
+export function toolCallSignal(
+  message: Parameters<Transport["send"]>[0],
+  calls: ReadonlyMap<string, AbortSignal>,
+): AbortSignal | undefined {
+  if (!("method" in message) || message.method !== "tools/call") return undefined;
+  const meta = message.params?._meta;
+  const id =
+    meta && typeof meta === "object"
+      ? (meta as Record<string, unknown>)[TOOL_CALL_ID_REQUEST_META_KEY]
+      : undefined;
+  // An id without a signal belongs to a call that has ended: its late send stays here.
+  return typeof id === "string" ? (calls.get(id) ?? AbortSignal.abort()) : undefined;
+}
+
 export async function createHttpTransport(
   options: Extract<ConnectorConnectionOptions, { transport: "http" }>,
   setAuthFailure: (value: boolean) => void,
@@ -28,6 +43,7 @@ export async function createHttpTransport(
   networkFetch: typeof fetch = fetch,
   legacyEndpoint?: () => void,
 ): Promise<Transport> {
+  const sending = new AsyncLocalStorage<AbortSignal>();
   const endpoint = new URL(options.url);
   const resourceHeaders = new Headers(options.headers);
   const transportOptions = {
@@ -47,8 +63,11 @@ export async function createHttpTransport(
       const persistent = get && headers.get("accept")?.includes("text/event-stream") === true;
       const resumed = get && headers.has("last-event-id");
       const initialize = init?.method === "POST" && isInitialize(init.body);
+      const call = sending.getStore();
       const signal = AbortSignal.any([
         options.signal,
+        // A sign-in renewal is shared and may already have used up the old token: it finishes.
+        ...(call && resourceRequest ? [call] : []),
         ...(resumed
           ? [AbortSignal.timeout(RESUMED_STREAM_TIMEOUT_MS)]
           : persistent
@@ -56,6 +75,7 @@ export async function createHttpTransport(
             : [AbortSignal.timeout(initialize ? (options.startupTimeoutMs ?? 30_000) : 30_000)]),
         ...(init?.signal ? [init.signal] : []),
       ]);
+      signal.throwIfAborted();
       // Keep credentialed requests inside the SDK's same-origin redirect loop.
       const response = await networkFetch(url, {
         ...init,
@@ -88,27 +108,13 @@ export async function createHttpTransport(
       : new StreamableHTTPClientTransport(new URL(options.url), transportOptions);
   const send = transport.send.bind(transport);
   transport.send = (message, sendOptions) => {
-    const meta =
-      "method" in message && message.method === "tools/call" ? message.params?._meta : undefined;
-    const callId =
-      meta && typeof meta === "object"
-        ? (meta as Record<string, unknown>)[TOOL_CALL_ID_REQUEST_META_KEY]
-        : undefined;
-    const signal = typeof callId === "string" ? callSignals.get(callId) : undefined;
-    // 2.3.1 omits requestSignal for legacy peers. The public transport option is still honored
-    // by the POST body, resume GET and reconnect scheduler, without closing concurrent calls.
-    return send(
-      message,
-      signal
-        ? {
-            ...sendOptions,
-            requestSignal: AbortSignal.any([
-              signal,
-              ...(sendOptions?.requestSignal ? [sendOptions.requestSignal] : []),
-            ]),
-          }
-        : sendOptions,
-    );
+    const call = toolCallSignal(message, callSignals);
+    if (!call) return send(message, sendOptions);
+    const signal = sendOptions?.requestSignal
+      ? AbortSignal.any([call, sendOptions.requestSignal])
+      : call;
+    // Legacy SSE drops requestSignal. Its header lookup, OAuth and retry still reach our fetch.
+    return sending.run(signal, () => send(message, { ...sendOptions, requestSignal: signal }));
   };
   return transport;
 }
