@@ -1043,6 +1043,14 @@ const details: [prefix: string, text: string][] = [
     "系统对这个动作报了错，但应用可能已经照做了（例如对话框已经打开）。先看现在的界面，确认没有生效之后才能再做一次；不要换成按键重复它 / The system reported an error for this action, but the app may have performed it all the same (a dialog may be open now). Look at the window first and repeat it only once you have seen that nothing happened; do not repeat it with keys either",
   ],
   [
+    "send_disabled_behind",
+    "什么都没有发出去，也不算按过：应用在后台，所以它的发送按钮是灰的，再按也一样。改用这个应用自己的发送快捷键，用 keys 发给这个窗口（Apple 邮件是 cmd+shift+d），在后台也有效；要用户确认的，Pi Bot 会自己出卡片 / Nothing was sent and it does not count as pressed: the app is in the background, which greys out its Send button, so pressing it again will not help. Use the app's own Send shortcut instead, with keys to this window (Apple Mail: cmd+shift+d); it works in the background, and Pi Bot shows the card itself where the person has to confirm",
+  ],
+  [
+    "control_disabled",
+    "这个控件现在是灰的（不可用），所以什么都没有发出去，也不算按过。用 ui_tree 再读一次窗口；它可用了就再按一次，还是灰的就看窗口里还缺什么 / This control is disabled (greyed out) right now, so nothing was sent and it does not count as pressed. Read the window again with ui_tree; press it once more when it is enabled, and if it stays disabled see what the window still needs",
+  ],
+  [
     "blocked_by_sheet",
     "这个元素被上面的一个对话框（sheet）挡住了，什么都没发生。重读界面也一样：先处理最上面的那个对话框，用它自己的按钮（同名按钮里选对话框内的那个），再回来 / A sheet on top blocks this element, so nothing happened. Reading again does not change that: deal with the topmost sheet first, with its own buttons (of several with the same name, the one inside the sheet), then come back",
   ],

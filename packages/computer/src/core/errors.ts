@@ -51,6 +51,9 @@ export function notDelivered(
   });
 }
 
+/** The control was disabled when it was to be pressed, so nothing was sent to it. */
+export const PRESS_DISABLED = "control_disabled";
+
 /** A written value that the driver then read back as unchanged; `explainUiFailure` words it. */
 export const READ_UNCHANGED = "delivery_failed_unchanged";
 

@@ -67,6 +67,8 @@ export function handoffMessage(
 ): ComputerHandoffMessage | undefined {
   if (NEVER.has(failure.code)) return undefined;
   const detail = failure.detail ?? "";
+  // "Continue" would press again under a yes given before the person changed the window.
+  if (detail === "control_disabled") return undefined;
   if (failure.code === "permission_missing") {
     const permission = detail.startsWith("screen_recording_not_effective")
       ? "screen_recording_not_effective"

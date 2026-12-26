@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { type Call, type ServiceContext, windowKey } from "../core/context.ts";
+import { ComputerError, PRESS_DISABLED } from "../core/errors.ts";
 import type { WindowInfo } from "../core/types.ts";
 import { assertNotTheirsSince, heldNow } from "./field-guard.ts";
 import { sameChoice } from "./open-list.ts";
@@ -64,7 +65,13 @@ export async function chooseEntry(
       if (!seen.entries.length) {
         if (opened) continue;
         opened = true;
-        await ctx.driver.uiAction(window, seen.token, "press", undefined, call.signal);
+        try {
+          await ctx.driver.uiAction(window, seen.token, "press", undefined, call.signal);
+        } catch (error) {
+          // The value written before this went out, so the step as a whole is not "never sent".
+          if (error instanceof ComputerError && error.detail === PRESS_DISABLED) return "none";
+          throw error;
+        }
         continue;
       }
       const [entry, another] = seen.entries.filter((e) => sameChoice(e.label ?? "", asked.wanted));

@@ -12,6 +12,7 @@ import {
   DEFAULT_CALL_TIMEOUT_MS,
   deliveryUnknown,
   notDelivered,
+  PRESS_DISABLED,
   READ_UNCHANGED,
   STILL_ARRIVING,
   scrubDriverText,
@@ -169,6 +170,15 @@ const INPUT_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Cua looks whether a control is enabled right before the one press of a click and refuses it
+ * then. Only for clicks: a text can have been tried another way before that look.
+ */
+const pressed = (tool: string, error: ComputerError) =>
+  tool === "click" && error.detail === "element_disabled"
+    ? notDelivered("unsupported", PRESS_DISABLED, error.diagnostic)
+    : error;
+
+/**
  * Cua's own target check refuses input into a minimized window before sending anything ("refused
  * (window_minimized): The window is minimized, so input would miss"). Read as "may have been
  * delivered", that refusal both told the model the step might have gone through and kept the
@@ -176,6 +186,7 @@ const INPUT_TOOLS: ReadonlySet<string> = new Set([
  */
 function refusedBeforeSending(error: ComputerError) {
   return (
+    error.detail === PRESS_DISABLED ||
     (error.code === "window_not_found" && error.detail === "window_minimized") ||
     // Cua's "this input has no background route" (a key combination into a classic Windows
     // window) is likewise a refusal, not a half-sent input; reading it as "may have gone through"
@@ -287,7 +298,7 @@ export function createCuaClient(
   ) => {
     allow(name);
     return lifetime.call(`cua.${name}`, signal, run).catch((error: unknown) => {
-      const mapped = error instanceof ComputerError ? error : fromThrown(error);
+      const mapped = error instanceof ComputerError ? error : pressed(name, fromThrown(error));
       // A timeout, a cancelled call or a driver error on an input tool may have
       // injected part of the input. Only a refusal raised before the call (which carries its
       // own disposition) may say nothing was delivered; the rest must be checked on screen.
@@ -382,7 +393,7 @@ export function createCuaClient(
         true,
       );
       if (result.effect === cua.ActionEffect.Refused)
-        throw toComputerError(result.error?.code ?? "action_refused", "");
+        throw pressed("click", toComputerError(result.error?.code ?? "action_refused", ""));
       // An unexpected foreground receipt may already have injected input; never retry it.
       if (
         input.delivery === "background" &&
@@ -407,10 +418,13 @@ export function createCuaClient(
           result.errorCode ??
           result.action?.error?.code ??
           (refused ? "action_refused" : undefined);
-        const error = toComputerError(
-          code,
-          result.text,
-          `cua ${name}/${result.errorCode ?? ""}: ${scrubDriverText(result.text)}`,
+        const error = pressed(
+          name,
+          toComputerError(
+            code,
+            result.text,
+            `cua ${name}/${result.errorCode ?? ""}: ${scrubDriverText(result.text)}`,
+          ),
         );
         if (error.detail === STILL_ARRIVING) throw error;
         if (result.isError && !refused && focusLeft(name, result.text))

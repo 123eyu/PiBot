@@ -18,7 +18,12 @@ import type {
   ImageContent,
   Result,
 } from "@pibot/computer-use-contract/full";
-import { RpcError, sameAppId, windowVisibilityReason } from "@pibot/computer-use-contract/full";
+import {
+  buttonAction,
+  RpcError,
+  sameAppId,
+  windowVisibilityReason,
+} from "@pibot/computer-use-contract/full";
 import { MessagesRepo, RunsRepo } from "@pibot/storage";
 import type { ComputerExecutionRun } from "../../context.ts";
 import { INPUT_STUCK } from "../grants/computer-foreground.ts";
@@ -101,6 +106,7 @@ import { keepPicture, namedPlaces, pictureFrom, pictureOf } from "./picture-plac
 import {
   changesCall,
   isSaveShortcut,
+  mailApp,
   messagingApp,
   outwardCall,
   outwardId,
@@ -1871,6 +1877,18 @@ async function executeWith(
         return { text: personValueText[answer], isError: true };
       }
       result = await act(result.heldField.id);
+    }
+    // Mail greys Send out while it is behind; read again and again, it would stay like that.
+    if (
+      !result.ok &&
+      result.detail === "control_disabled" &&
+      local.deps.platform === "darwin" &&
+      mailApp(outwardId(appOf(app))) &&
+      buttonAction(shownElement(context, elementId)?.name ?? "") === "send"
+    ) {
+      const front = await host.call("host.computer.frontmostApp", { token }, signal);
+      if (front.ok && front.app && !sameAppId(front.app.id, appOf(app).id))
+        result = { ...result, detail: "send_disabled_behind" };
     }
     if (!result.ok) return refused(result, appOf(app), "ui", target);
     await step(appOf(app), "ui", target, "done");
