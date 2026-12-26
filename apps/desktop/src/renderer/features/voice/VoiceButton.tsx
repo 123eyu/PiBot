@@ -1,13 +1,20 @@
 import { hostPlatform, useNavigation, useT } from "@pibot/renderer-kit";
 import { formatShortcut, Icon, IconButton, type Shortcut } from "@pibot/ui";
-import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import chatStyles from "../chat/chat.module.css";
 import { shouldSend } from "../chat/composer/input.ts";
 import { insertDictation } from "./insert-dictation.ts";
 import { LiveTextLayer } from "./LiveTextLayer.tsx";
 import { useLiveDictation } from "./use-live-dictation.ts";
 import { useVoiceRecorder } from "./use-voice-recorder.ts";
-import { useConversationReady, useVoiceInput } from "./use-voice-status.ts";
+import { CONVERSATION_END, useConversationReady, useVoiceInput } from "./use-voice-status.ts";
 import styles from "./voice.module.css";
 
 /** ⌘⇧M / Ctrl+Shift+M: free in Chromium and in Pi Bot's own shortcuts. */
@@ -144,6 +151,25 @@ export function VoiceButton({
       window.removeEventListener("pointerdown", menu, true);
     };
   }, [dictating, input]);
+
+  const { cancel: cancelRecording, stop: stopRecording } = afterwards;
+  const { disable, stop: stopLive } = live;
+  useLayoutEffect(() => {
+    // Closing keeps the draft. Turning input off must work even if saving the setting fails.
+    const off = () => {
+      cancelRecording();
+      disable();
+    };
+    const unsubscribe = window.pibotVoice?.onDictationClose(() => {
+      stopRecording();
+      stopLive();
+    });
+    window.addEventListener(CONVERSATION_END, off);
+    return () => {
+      unsubscribe?.();
+      window.removeEventListener(CONVERSATION_END, off);
+    };
+  }, [cancelRecording, disable, stopLive, stopRecording]);
 
   // Turning voice off or deleting the model mid-recording drops the recording.
   useEffect(() => {

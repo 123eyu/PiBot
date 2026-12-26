@@ -18,6 +18,7 @@ export const VOICE_DICTATE_END_CHANNEL = "pibot:voice:dictate-end";
 /** Renderer → main, fire and forget: ~50 ms of 16 kHz mono microphone audio. */
 export const VOICE_DICTATE_AUDIO_CHANNEL = "pibot:voice:dictate-audio";
 export const VOICE_DICTATE_EVENT_CHANNEL = "pibot:voice:dictate-event";
+export const VOICE_DICTATE_CLOSE_CHANNEL = "pibot:voice:dictate-close";
 /** Conversation mode: always-on listening (VAD → recognition) and spoken replies. */
 export const VOICE_LISTEN_START_CHANNEL = "pibot:voice:listen-start";
 export const VOICE_LISTEN_STOP_CHANNEL = "pibot:voice:listen-stop";

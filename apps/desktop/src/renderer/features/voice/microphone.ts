@@ -1,4 +1,4 @@
-import { VOICE_SAMPLE_RATE } from "../../../shared/voice.ts";
+import { VOICE_MAX_SECONDS, VOICE_SAMPLE_RATE } from "../../../shared/voice.ts";
 import type { VoiceNotice } from "./use-voice-recorder.ts";
 import workletUrl from "./voice-capture.worklet.ts?worker&url";
 
@@ -16,6 +16,61 @@ export function resample(samples: Float32Array, from: number) {
   return out;
 }
 
+/** Silence produces chunks too. Neither deadline can depend on the device delivering samples. */
+export function watchRecording(stream: MediaStream, end: (why: VoiceNotice) => void) {
+  const owner = new AbortController();
+  const { signal } = owner;
+  const lost = () => {
+    if (!signal.aborted) end("interrupted");
+  };
+  const limit = setTimeout(() => end("too_long"), VOICE_MAX_SECONDS * 1_000);
+  let gap = setTimeout(lost, 5_000);
+  const track = stream.getAudioTracks()[0];
+  track?.addEventListener("ended", lost, { signal });
+  // A headset that switches over mutes the track for a moment, and silence still arrives as chunks.
+  let muted: ReturnType<typeof setTimeout> | undefined;
+  track?.addEventListener(
+    "mute",
+    () => {
+      clearTimeout(muted);
+      muted = setTimeout(lost, 5_000);
+    },
+    { signal },
+  );
+  track?.addEventListener("unmute", () => clearTimeout(muted), { signal });
+  // Let the caller take ownership before reporting a track already lost during acquisition.
+  if (!track || track.readyState === "ended") queueMicrotask(lost);
+  void (async () => {
+    try {
+      const status = await navigator.permissions.query({ name: "microphone" as PermissionName });
+      if (signal.aborted) return;
+      const check = () => {
+        if (status.state === "denied") lost();
+      };
+      status.addEventListener("change", check, { signal });
+      check();
+    } catch {
+      // Where permission changes are unavailable, track loss and the deadlines still apply.
+    }
+  })();
+  return {
+    lost,
+    chunk() {
+      if (signal.aborted) return;
+      clearTimeout(gap);
+      gap = setTimeout(lost, 5_000);
+    },
+    stop() {
+      if (signal.aborted) return;
+      owner.abort();
+      clearTimeout(gap);
+      clearTimeout(muted);
+      clearTimeout(limit);
+      for (const input of stream.getTracks()) input.stop();
+    },
+  };
+}
+
 /**
  * Asks for the microphone and hands over its sound in small pieces until stopped. `closed`: closes
  * the microphone at once, also while it is still being opened.
@@ -23,7 +78,7 @@ export function resample(samples: Float32Array, from: number) {
 export async function openCapture(options: {
   batchMs: number;
   onChunk(chunk: Float32Array, rate: number): void;
-  onLost(): void;
+  onLost(why: VoiceNotice): void;
   closed: AbortSignal;
 }) {
   if ((await window.pibotVoice?.microphone()) !== "granted")
@@ -37,12 +92,10 @@ export async function openCapture(options: {
       autoGainControl: true,
     },
   });
-  const free = () => {
-    for (const track of stream.getTracks()) track.stop();
-  };
-  if (options.closed.aborted) free();
+  const watch = watchRecording(stream, options.onLost);
+  if (options.closed.aborted) watch.stop();
   options.closed.throwIfAborted();
-  options.closed.addEventListener("abort", free, { once: true });
+  options.closed.addEventListener("abort", watch.stop, { once: true });
   let context: AudioContext | undefined;
   try {
     try {
@@ -52,6 +105,7 @@ export async function openCapture(options: {
       context = new AudioContext({ latencyHint: "interactive" });
     }
     await context.audioWorklet.addModule(workletUrl);
+    options.closed.throwIfAborted();
     const node = new AudioWorkletNode(context, "pibot-voice-capture", {
       numberOfInputs: 1,
       numberOfOutputs: 0,
@@ -60,20 +114,18 @@ export async function openCapture(options: {
       processorOptions: { batchMs: options.batchMs },
     });
     const rate = context.sampleRate;
+    node.onprocessorerror = watch.lost;
     node.port.onmessage = (event: MessageEvent) => {
       const { chunk } = event.data as { chunk?: Float32Array };
-      if (chunk instanceof Float32Array) options.onChunk(chunk, rate);
+      if (!(chunk instanceof Float32Array) || !chunk.length) return;
+      watch.chunk();
+      options.onChunk(chunk, rate);
     };
     context.createMediaStreamSource(stream).connect(node);
     const opened = context;
-    let stopped = false;
-    stream.getAudioTracks()[0]?.addEventListener("ended", () => {
-      if (!stopped) options.onLost();
-    });
     return {
       stop() {
-        stopped = true;
-        free();
+        watch.stop();
         node.port.onmessage = null;
         node.disconnect();
         void opened.close().catch(() => {
@@ -82,7 +134,7 @@ export async function openCapture(options: {
       },
     };
   } catch (error) {
-    free();
+    watch.stop();
     void context?.close().catch(() => {
       // Never started.
     });

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { VOICE_MAX_SECONDS, VOICE_SAMPLE_RATE, type VoiceModelId } from "../../../shared/voice.ts";
+import { watchRecording } from "./microphone.ts";
 import workletUrl from "./voice-capture.worklet.ts?worker&url";
 
 export type VoicePhase = "idle" | "starting" | "recording" | "transcribing";
@@ -7,6 +8,7 @@ export type VoiceNotice =
   | "denied"
   | "no_device"
   | "empty"
+  | "interrupted"
   | "failed"
   | "busy"
   | "no_model"
@@ -19,7 +21,7 @@ const MIN_SECONDS = 0.4;
 const SILENCE_PEAK = 0.003;
 
 interface Session {
-  stream: MediaStream;
+  watch: ReturnType<typeof watchRecording>;
   context: AudioContext;
   node: AudioWorkletNode;
   chunks: Float32Array[];
@@ -29,7 +31,7 @@ interface Session {
 }
 
 function release(session: Session) {
-  for (const track of session.stream.getTracks()) track.stop();
+  session.watch.stop();
   session.node.port.onmessage = null;
   session.node.disconnect();
   void session.context.close().catch(() => {
@@ -88,12 +90,30 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
         setPhase("idle");
         return;
       }
-      current.node.port.postMessage("flush");
-      // The audio thread answers within one render quantum; the timeout covers a closed context.
-      await Promise.race([current.done, new Promise((resolve) => setTimeout(resolve, 500))]);
-      const rate = current.context.sampleRate;
-      release(current);
+      // Only the worklet's partial batch needs draining. No new input belongs to this recording.
+      current.watch.stop();
       setStartedAt(undefined);
+      const rate = current.context.sampleRate;
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        current.node.port.postMessage("flush");
+        await Promise.race([
+          current.done,
+          new Promise<void>((resolve) => {
+            timeout = setTimeout(() => {
+              if (run === generation.current) setNotice("interrupted");
+              resolve();
+            }, 500);
+          }),
+        ]);
+      } catch {
+        // A broken port cannot return the partial batch. Keep the complete chunks.
+        if (run === generation.current) setNotice("interrupted");
+      } finally {
+        clearTimeout(timeout);
+        release(current);
+      }
+      if (run !== generation.current) return;
       if (!model) {
         setPhase("idle");
         return;
@@ -107,7 +127,7 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
         for (const value of chunk) peak = Math.max(peak, Math.abs(value));
       }
       if (samples.length < rate * MIN_SECONDS || peak < SILENCE_PEAK) {
-        setNotice("empty");
+        setNotice((now) => (now === "interrupted" ? now : "empty"));
         setPhase("idle");
         return;
       }
@@ -132,14 +152,14 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
   );
 
   /** The microphone while its sound is not taken in yet. */
-  const opening = useRef<MediaStream | undefined>(undefined);
+  const opening = useRef<ReturnType<typeof watchRecording> | undefined>(undefined);
   const closeOpening = useCallback(() => {
-    for (const track of opening.current?.getTracks() ?? []) track.stop();
+    opening.current?.stop();
     opening.current = undefined;
   }, []);
   const start = useCallback(async () => {
     const api = window.pibotVoice;
-    if (!api || !model || session.current) return;
+    if (!api || !model || session.current || opening.current) return;
     const run = ++generation.current;
     setNotice(undefined);
     setPhase("starting");
@@ -179,13 +199,23 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
       for (const track of stream.getTracks()) track.stop();
       return;
     }
-    opening.current = stream;
+    const watch = watchRecording(stream, (why) => {
+      if (stale()) return;
+      setNotice(why);
+      if (session.current) void finish(true);
+      else {
+        generation.current++;
+        closeOpening();
+        setPhase("idle");
+      }
+    });
+    opening.current = watch;
     let opened: Awaited<ReturnType<typeof openContext>>;
     try {
       opened = await openContext(stream);
     } catch {
-      for (const track of stream.getTracks()) track.stop();
       if (stale()) return;
+      closeOpening();
       setNotice("failed");
       setPhase("idle");
       return;
@@ -194,16 +224,19 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
     const done = new Promise<void>((resolve) => {
       finished = resolve;
     });
-    const current: Session = { stream, ...opened, chunks: [], length: 0, done, finished };
+    const current: Session = { watch, ...opened, chunks: [], length: 0, done, finished };
     if (stale()) {
       release(current);
       return;
     }
     const limit = VOICE_MAX_SECONDS * opened.context.sampleRate;
+    opened.node.onprocessorerror = watch.lost;
     opened.node.port.onmessage = (event: MessageEvent) => {
       const data = event.data as { chunk?: Float32Array; done?: boolean };
       if (data.done) current.finished();
       if (!(data.chunk instanceof Float32Array) || current.length >= limit) return;
+      if (!data.chunk.length) return;
+      watch.chunk();
       current.chunks.push(data.chunk);
       current.length += data.chunk.length;
       if (current.length >= limit && session.current === current) {
@@ -211,15 +244,11 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
         void finish(true);
       }
     };
-    // A device unplugged mid-recording ends the track; decode what was said so far.
-    stream.getAudioTracks()[0]?.addEventListener("ended", () => {
-      if (session.current === current) void finish(true);
-    });
     opening.current = undefined;
     session.current = current;
     setStartedAt(Date.now());
     setPhase("recording");
-  }, [finish, model]);
+  }, [closeOpening, finish, model]);
 
   const cancel = useCallback(() => {
     generation.current++;
@@ -228,6 +257,11 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
     setPhase("idle");
   }, [closeOpening, finish]);
 
+  const stop = useCallback(() => {
+    if (session.current) void finish(true);
+    else if (phase === "starting" || phase === "idle") cancel();
+  }, [cancel, finish, phase]);
+
   const toggle = useCallback(() => {
     if (phase === "recording") void finish(true);
     else if (phase === "starting") cancel();
@@ -235,7 +269,7 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
   }, [cancel, finish, phase, start]);
 
   // Leaving the conversation (or turning voice off) drops the recording and frees the device.
-  useEffect(
+  useLayoutEffect(
     () => () => {
       generation.current++;
       closeOpening();
@@ -251,6 +285,7 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
     notice,
     startedAt,
     toggle,
+    stop,
     cancel,
     dismiss: () => setNotice(undefined),
   };

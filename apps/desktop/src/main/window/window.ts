@@ -17,6 +17,7 @@ import { STARTUP_SNAPSHOT_CHANNEL } from "../../shared/startup-snapshot.ts";
 import { parseSystemProxy, SYSTEM_PROXY_CHANNEL } from "../../shared/system-proxy.ts";
 import { SYSTEM_RESUME_CHANNEL } from "../../shared/system-resume.ts";
 import { TITLE_OVERLAY_ARG } from "../../shared/title-overlay.ts";
+import { VOICE_DICTATE_CLOSE_CHANNEL } from "../../shared/voice.ts";
 import type { Bounds } from "../gui/desktop-state.ts";
 import { createStartupSnapshotStore } from "../gui/startup-snapshot.ts";
 import { openExternalUrl } from "./external-url.ts";
@@ -318,6 +319,8 @@ export function createWindow(options: {
     save();
     if (!options.isQuitting()) {
       event.preventDefault();
+      // Close keeps the page alive for conversation mode. Composer recording ends here.
+      window.webContents.send(VOICE_DICTATE_CLOSE_CHANNEL);
       window.hide();
       options.onClose();
     }

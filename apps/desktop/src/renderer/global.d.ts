@@ -56,6 +56,7 @@ declare global {
       dictateAudio(samples: Float32Array): void;
       /** `keep`: settle what was said (an `end` event follows); otherwise drop it. */
       endDictation(keep: boolean): Promise<boolean>;
+      onDictationClose(listener: () => void): () => void;
       onDictation(
         listener: (event: import("../shared/voice.ts").VoiceDictationEvent) => void,
       ): () => void;

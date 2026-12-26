@@ -26,6 +26,7 @@ let slowTold = false;
 
 interface Session {
   id: number | undefined;
+  earlyEnds: Set<number>;
   capture: { stop(): void } | undefined;
   /** Closes the microphone, also one that is still being opened. */
   closed: AbortController;
@@ -199,12 +200,15 @@ export function useLiveDictation({
     return parts.length > 0 ? done.text : "";
   }, [catchUp, field, flush]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const api = window.pibotVoice;
     if (!enabled || !api) return;
     return api.onDictation((event) => {
       const current = session.current;
-      if (!current || event.id !== current.id) return;
+      if (!current) return;
+      // The worker can finish before the invoke reply identifies our session.
+      if (current.id === undefined && event.type === "end") current.earlyEnds.add(event.id);
+      if (event.id !== current.id) return;
       if (event.type === "end") current.end(event.failed);
       else if (event.type === "slow") {
         if (!slowTold) setNotice("slow");
@@ -222,6 +226,7 @@ export function useLiveDictation({
     // Still opening the microphone: nothing has been said yet.
     if (!current || current.id === undefined) return false;
     if (current.capture) {
+      current.closed.abort();
       current.capture.stop();
       current.capture = undefined;
       setStartedAt(undefined);
@@ -234,7 +239,7 @@ export function useLiveDictation({
     session.current = undefined;
     const kept = close();
     setPhase("idle");
-    if (!kept) setNotice(failed ? "failed" : "empty");
+    if (!kept) setNotice((now) => (now === "interrupted" ? now : failed ? "failed" : "empty"));
     return true;
   }, [close]);
 
@@ -281,6 +286,7 @@ export function useLiveDictation({
     });
     const current: Session = {
       id: undefined,
+      earlyEnds: new Set(),
       capture: undefined,
       closed: new AbortController(),
       early: [],
@@ -295,10 +301,29 @@ export function useLiveDictation({
       state.current = undefined;
       setNotice(why);
     };
-    // The model loads while the microphone opens; what is said meanwhile is kept.
-    const [started, capture] = await Promise.all([
-      // Failed, it must not leave the microphone open.
-      api.dictate(accurate).catch(() => ({ ok: false, reason: "engine_failed" }) as const),
+    // Either side can fail while the other is still waiting for permission or a model.
+    const lost = (why: VoiceNotice) => {
+      if (session.current !== current) return;
+      if (!current.capture || current.id === undefined) return fail(why);
+      setNotice(why);
+      void finish();
+    };
+    void ended.then(() => {
+      if (!current.closed.signal.aborted) lost("interrupted");
+    });
+    await Promise.all([
+      api.dictate(accurate).then(
+        (started) => {
+          if (session.current !== current) return;
+          if (!started.ok) {
+            const { reason } = started;
+            return fail(reason === "no_model" ? "no_model" : reason === "busy" ? "busy" : "failed");
+          }
+          if (current.earlyEnds.has(started.id)) return fail("failed");
+          current.id = started.id;
+        },
+        () => fail("failed"),
+      ),
       openCapture({
         batchMs: 50,
         closed: current.closed.signal,
@@ -308,28 +333,18 @@ export function useLiveDictation({
           if (current.id === undefined) current.early.push(samples);
           else api.dictateAudio(samples);
           current.seconds += samples.length / VOICE_SAMPLE_RATE;
-          if (current.seconds >= VOICE_MAX_SECONDS && current.capture) {
-            setNotice("too_long");
-            void finish();
-          }
+          if (current.seconds >= VOICE_MAX_SECONDS) lost("too_long");
         },
-        // A device unplugged mid-recording: keep what was said so far.
-        onLost: () => void finish(),
-      }).catch(captureFailure),
+        onLost: lost,
+      }).then(
+        (capture) => {
+          if (session.current !== current) capture.stop();
+          else current.capture = capture;
+        },
+        (error: unknown) => fail(captureFailure(error)),
+      ),
     ]);
-    if (session.current !== current) {
-      if (typeof capture !== "string") capture.stop();
-      return;
-    }
-    if (typeof capture === "string") return fail(capture);
-    if (!started.ok) {
-      capture.stop();
-      return fail(
-        started.reason === "no_model" ? "no_model" : started.reason === "busy" ? "busy" : "failed",
-      );
-    }
-    current.id = started.id;
-    current.capture = capture;
+    if (session.current !== current) return;
     for (const samples of current.early) api.dictateAudio(samples);
     current.early = [];
     const input = field.current;
@@ -340,10 +355,6 @@ export function useLiveDictation({
     state.current = dictated(input?.value ?? latest.current.text);
     setStartedAt(Date.now());
     setPhase("recording");
-    // The worker gave up: what is shown stays, as it is.
-    void ended.then((failed) => {
-      if (failed && session.current === current && current.capture) void finish();
-    });
   }, [accurate, drop, enabled, field, finish]);
 
   const toggle = useCallback(() => {
@@ -353,14 +364,22 @@ export function useLiveDictation({
   }, [cancel, finish, phase, start]);
 
   // Leaving the conversation (or turning voice off) frees the microphone; the draft keeps the text.
-  useEffect(() => {
-    if (enabled) return;
+  const disable = useCallback(() => {
     if (session.current) {
       drop();
       close();
     }
-  }, [enabled, drop, close]);
-  useEffect(
+  }, [drop, close]);
+  useLayoutEffect(() => {
+    if (!enabled) disable();
+  }, [enabled, disable]);
+  const stop = useCallback(() => {
+    const current = session.current;
+    if (!current || current.closed.signal.aborted) return;
+    if (current.capture && current.id !== undefined) void finish();
+    else disable();
+  }, [disable, finish]);
+  useLayoutEffect(
     () => () => {
       const current = session.current;
       session.current = undefined;
@@ -378,7 +397,9 @@ export function useLiveDictation({
     startedAt,
     toggle,
     cancel,
+    disable,
     finish,
+    stop,
     spans,
     announced,
     dismiss: () => setNotice(undefined),

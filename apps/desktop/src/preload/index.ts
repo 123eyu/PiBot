@@ -69,6 +69,7 @@ import {
   VOICE_COMPUTER_MUTED_CHANNEL,
   VOICE_CONVERSATION_EVENT_CHANNEL,
   VOICE_DICTATE_AUDIO_CHANNEL,
+  VOICE_DICTATE_CLOSE_CHANNEL,
   VOICE_DICTATE_END_CHANNEL,
   VOICE_DICTATE_EVENT_CHANNEL,
   VOICE_DICTATE_START_CHANNEL,
@@ -233,6 +234,13 @@ contextBridge.exposeInMainWorld(
     },
     endDictation: (keep: boolean) =>
       ipcRenderer.invoke(VOICE_DICTATE_END_CHANNEL, keep) as Promise<boolean>,
+    onDictationClose(listener: () => void) {
+      const receive = () => listener();
+      ipcRenderer.on(VOICE_DICTATE_CLOSE_CHANNEL, receive);
+      return () => {
+        ipcRenderer.off(VOICE_DICTATE_CLOSE_CHANNEL, receive);
+      };
+    },
     onDictation(listener: (event: import("../shared/voice.ts").VoiceDictationEvent) => void) {
       const receive = (_event: Electron.IpcRendererEvent, value: unknown) => {
         const parsed = VoiceDictationEventSchema.safeParse(value);

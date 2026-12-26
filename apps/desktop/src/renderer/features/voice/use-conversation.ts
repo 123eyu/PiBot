@@ -19,6 +19,7 @@ import {
 import { resample } from "./microphone.ts";
 import { SpeechQueue } from "./speech-queue.ts";
 import { joinSpeech, unfinished } from "./unfinished-speech.ts";
+import { CONVERSATION_END } from "./use-voice-status.ts";
 import workletUrl from "./voice-capture.worklet.ts?worker&url";
 
 /**
@@ -761,6 +762,10 @@ export function useConversation(
     const shutdown = () => {
       if (!live) return;
       live = false;
+      // Close before draft or hold callbacks, even if one of them throws.
+      window.removeEventListener(CONVERSATION_END, shutdown);
+      if (capture) release(capture);
+      capture = undefined;
       listening.current = 0;
       stopping.current = undefined;
       last = heardBy.current;
@@ -787,8 +792,6 @@ export function useConversation(
         left(command.text, last.run);
       }
       if (words?.own) left(words.text, words.run);
-      if (capture) release(capture);
-      capture = undefined;
       if (permission) permission.onchange = null;
       clearTimeout(soundless);
       clearInterval(tick);
@@ -800,6 +803,7 @@ export function useConversation(
       }, HOLD_LIMIT_MS);
     };
     close.current = shutdown;
+    window.addEventListener(CONVERSATION_END, shutdown);
 
     const display = (start: (typeof begun.current)[number], raw: string, final: boolean) => {
       if (start.overdue || start !== begun.current.at(-1)) return;
@@ -1224,6 +1228,8 @@ export function useConversation(
       }
       const held: Capture = { stream };
       capture = held;
+      // The flow watchdog below only starts after both the worklet and main have answered.
+      soundless = setTimeout(() => fail("failed"), HOLD_LIMIT_MS);
       // An unplugged device or a permission taken back in System Settings ends listening, also
       // while it is still starting.
       const track = stream.getAudioTracks()[0];
@@ -1272,6 +1278,7 @@ export function useConversation(
       if (!live) return;
       if (!started.ok) return fail(started.reason === "no_model" ? "no_model" : "failed");
       for (const piece of early.splice(0)) api.hear(piece);
+      clearTimeout(soundless);
       ready = true;
       // Ticks and not the clock: after a sleep the clock has jumped, and the sound may come again.
       tick = setInterval(() => {
@@ -1286,6 +1293,7 @@ export function useConversation(
         });
         if (!live) return;
         permission = status;
+        if (status.state === "denied") return fail("mic_lost");
         permission.onchange = () => {
           if (status.state === "denied") fail("mic_lost");
         };
