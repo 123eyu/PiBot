@@ -139,6 +139,7 @@ async function backgroundProcess(s: Startup, isolation: IsolationStatus) {
     env: r.env,
     logPath: s.logPath,
     callbacks: input.callbacks ?? {},
+    signal,
     async beforeSpawn() {
       await verifyScriptPins(input.scriptPins, signal);
       await verifyScriptInterpreters(

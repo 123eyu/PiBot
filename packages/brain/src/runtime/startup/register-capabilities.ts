@@ -95,7 +95,7 @@ export async function registerCapabilities(ctx: StartupContext) {
         runtime: computerRuntime(
           ctx.capabilities,
           ctx.chat,
-          (id) => ctx.chat.abort(id),
+          (id) => ctx.chat.userStop(id),
           (id) => ctx.chat.withdrawSpoken(id),
         ),
         handoffWaitMs: ctx.capabilities.deps.computerHandoffWaitMs,

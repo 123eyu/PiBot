@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { BrainRedactor, LocalService, RunQueue } from "@pibot/brain/kit";
-import type { RoutineRun } from "@pibot/protocol";
+import type { RoutineRun, RunStopCause } from "@pibot/protocol";
 import { ApprovalsRepo, AuditRepo, MessagesRepo, RunsRepo, transaction } from "@pibot/storage";
 import { RoutineRunsRepo } from "../../store/index.ts";
 
@@ -11,6 +11,8 @@ export async function cancelRoutineExecution(
     queue: RunQueue;
     local: LocalService;
     redactor: BrainRedactor;
+    /** Absent: the person ended the run, by its stop or by changing the routine. */
+    cause?: RunStopCause;
     finish(): void;
     changed(run: RoutineRun): void;
   },
@@ -20,7 +22,10 @@ export async function cancelRoutineExecution(
   const pending = record.waitCheckpoint
     ? approvals.get(record.waitCheckpoint.approvalId)
     : undefined;
-  if (record.runId) await deps.queue.abort(record.runId);
+  const cause = deps.cause ?? { code: "user_stopped" };
+  // A run parked at an approval has left the queue, but its commands may still run.
+  if (record.runId && cause.code === "user_stopped") deps.local.background.stopRuns([record.runId]);
+  if (record.runId) await deps.queue.abort(record.runId, undefined, cause);
   const cancelled = transaction(deps.db, () => {
     deps.finish();
     const current = runs.require(record.id);

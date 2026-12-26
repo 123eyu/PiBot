@@ -104,7 +104,8 @@ export async function saveYoloRoutine(
     );
     await assertCheckAccess(local, checkOwner(draft, old), draft.check, old, signal);
     const captured = await prepareAssociations(local, draft, signal, retained);
-    if (old) await owner.s.execution.cancelRoutine(old.id, undefined, signal);
+    if (old)
+      await owner.s.execution.cancelRoutine(old.id, undefined, signal, { code: "superseded" });
     const currentBoundary = await prepareAssociations(local, draft, signal, retained);
     signal.throwIfAborted();
     const result = transaction(owner.s.deps.db, () => {

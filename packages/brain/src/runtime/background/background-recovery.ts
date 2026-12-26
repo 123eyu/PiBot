@@ -5,6 +5,7 @@ import {
   MessagesRepo,
   transaction,
 } from "@pibot/storage";
+import { abortable } from "../../core/abort.ts";
 import type { LocalService } from "../../local-service.ts";
 
 /** Terminal UI state is separate from retained OS cleanup evidence. */
@@ -25,9 +26,16 @@ export class BackgroundRecovery {
   async recover(signal: AbortSignal) {
     const { db, peer } = this.local.deps;
     const topics = new Map<string, { botId: string; runId: string; messageId: string }>();
+    let after = "";
     for (;;) {
-      const rows = this.repo.running();
-      if (!rows.length) break;
+      const page = this.repo.running(after);
+      const last = page.at(-1);
+      if (!last) break;
+      after = last.id;
+      // An unconfirmed user stop must remain visible and must not stall the next page.
+      for (const row of page) if (row.stopReason === "user") await this.recoverStop(row, signal);
+      const rows = page.filter((row) => row.stopReason !== "user");
+      if (!rows.length) continue;
       let confirmed = false;
       try {
         confirmed = !(await this.local.target.background.killOrphans(
@@ -120,7 +128,59 @@ export class BackgroundRecovery {
     this.schedule();
   }
 
-  private schedule() {
+  private async recoverStop(
+    row: ReturnType<BackgroundCommandsRepo["running"]>[number],
+    signal: AbortSignal,
+  ) {
+    if (this.local.background.owns(row.id)) {
+      await this.local.background.stopAgain(row.id).catch(() => {
+        this.local.deps.logger.warn(
+          JSON.stringify({ module: "background", event: "stop_unconfirmed", jobId: row.id }),
+        );
+      });
+      return;
+    }
+    const target = this.local.target;
+    try {
+      signal.throwIfAborted();
+      // A Runner may still own the job even if its first PID snapshot never arrived.
+      const job =
+        target.background.get(row.id) ??
+        (await target.adoptBackground?.(row.id, row.runId, undefined, signal));
+      if (job) {
+        await abortable(
+          job.stop().then(() => job.ended),
+          signal,
+        );
+      } else if (
+        !row.processes.length ||
+        (await target.background.killOrphans(
+          [{ group: row.group, processes: row.processes }],
+          signal,
+        ))
+      )
+        throw new Error("background_stop_unconfirmed");
+      signal.throwIfAborted();
+      transaction(this.local.deps.db, () => {
+        if (this.repo.get(row.id)?.status !== "running") return;
+        this.repo.finish(row.id, { status: "stopped", stopReason: "user", exitCode: null });
+        this.local.approvals.audit.append({
+          botId: row.botId,
+          runId: row.runId,
+          kind: "exec.background.stopped",
+          summary: "Background command ended / 后台命令结束",
+          detail: { actor: "user", target: row.id, reasonCode: "user" },
+        });
+      });
+      this.local.background.refreshStatus(row.id);
+    } catch {
+      this.local.deps.logger.warn(
+        JSON.stringify({ module: "background", event: "stop_unconfirmed", jobId: row.id }),
+      );
+    }
+  }
+
+  schedule(delay = 30_000) {
     if (this.timer || this.work) return;
     if (this.lifetime.signal.aborted || this.local.shutdown.signal.aborted || !this.pending) return;
     this.timer = setTimeout(() => {
@@ -133,7 +193,7 @@ export class BackgroundRecovery {
           this.work = undefined;
           this.schedule();
         });
-    }, 30_000);
+    }, delay);
     this.timer.unref?.();
   }
 
@@ -149,6 +209,10 @@ export class BackgroundRecovery {
       signal.throwIfAborted();
       // Rotate even on a failed target call; one unkillable process cannot starve later rows.
       this.after = row.id;
+      if (row.stopReason === "user") {
+        await this.recoverStop(row, signal);
+        continue;
+      }
       const left = await this.local.target.background.killOrphans(
         [{ group: row.group, processes: row.processes }],
         signal,

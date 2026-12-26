@@ -45,6 +45,28 @@ function parse(row: Record<string, unknown>): BackgroundCommandRow {
   };
 }
 
+// A run that continues a paused or interrupted one is the same task, so stopping it reaches the
+// commands of the earlier part. Never traverse after_run_id: that request has its own lifetime.
+// Dispatch and Bot messages open a fresh topic without setting parent_run_id.
+// A retry is a new request of the person: what stops the failed task does not reach it.
+const retried = `(COALESCE(r.trigger_key,'') GLOB 'chat-model-recovery:*'
+  OR COALESCE(r.trigger_key,'') GLOB 'group-task-retry:*')`;
+const owners = `WITH RECURSIVE owners(id) AS (
+  SELECT b.run_id
+  UNION
+  SELECT link.value FROM owners o JOIN runs r ON r.id=o.id
+    LEFT JOIN run_recovery rr ON rr.run_id=r.id
+    LEFT JOIN messages m ON m.id=r.user_message_id
+    LEFT JOIN pi_dispatches d ON d.id=json_extract(m.usage,'$.dispatch.dispatchId')
+    LEFT JOIN bot_messages c ON c.id=json_extract(m.usage,'$.botContact.contactId')
+    JOIN json_each(json_array(CASE WHEN ${retried} THEN NULL ELSE r.parent_run_id END,
+      CASE WHEN rr.resumed_from IS NULL AND NOT ${retried} THEN rr.root_run_id END,
+      d.pi_run_id,c.from_run_id,json_extract(m.usage,'$.delegatedBy'))) link
+    WHERE link.type='text'
+  UNION
+  SELECT later.run_id FROM owners o JOIN run_recovery later ON later.resumed_from=o.id
+)`;
+
 const short = (value: unknown) => (typeof value === "string" ? value.slice(0, 200) : null);
 function placeOf(row: Record<string, unknown>): BackgroundPlace | null {
   const groupName = short(row.groupName);
@@ -86,6 +108,48 @@ export class BackgroundCommandsRepo {
   get(id: string): BackgroundCommandRow | undefined {
     const row = this.db.prepare(`SELECT ${columns} FROM background_commands WHERE id=?`).get(id);
     return row ? parse(row) : undefined;
+  }
+
+  /** The same intent for one command. */
+  requestStop(id: string) {
+    this.db
+      .prepare("UPDATE background_commands SET stop_reason='user' WHERE id=? AND status='running'")
+      .run(id);
+  }
+
+  /** Keep process identities and running status until the target confirms exit. */
+  requestStops(runIds: readonly string[]) {
+    if (!runIds.length) return [];
+    return this.db
+      .prepare(`UPDATE background_commands AS b SET stop_reason='user'
+        WHERE status='running' AND stop_reason IS NOT 'user'
+        AND EXISTS (${owners} SELECT 1 FROM owners WHERE id IN (SELECT value FROM json_each(?)))
+        RETURNING id`)
+      .all(JSON.stringify(runIds))
+      .map((row) => String(row.id));
+  }
+
+  /**
+   * A stop that was over before this run was created does not count: the person has started the
+   * work again since, and a retry keeps its links to the stopped parent.
+   */
+  ownerStopped(runId: string) {
+    return !!this.db
+      .prepare(`SELECT 1 FROM (SELECT ? AS run_id) b WHERE EXISTS (
+        ${owners} SELECT 1 FROM owners o JOIN runs r ON r.id=o.id
+        WHERE r.stop_reason='user_stopped' AND (r.finished_at IS NULL OR r.finished_at>=
+          COALESCE((SELECT created_at FROM runs WHERE id=b.run_id),'')))`)
+      .get(runId);
+  }
+
+  userStops(botId: string, conversationId: string) {
+    return this.db
+      .prepare(`SELECT ${columns} FROM background_commands b WHERE stop_reason='user'
+        AND EXISTS (${owners} SELECT 1 FROM owners o JOIN runs r ON r.id=o.id
+          WHERE r.bot_id=? AND r.conversation_id=?)
+        ORDER BY COALESCE(ended_at,started_at) DESC,id DESC LIMIT 20`)
+      .all(botId, conversationId)
+      .map(parse);
   }
 
   conversationBusy(conversationId: string): boolean {
@@ -175,12 +239,12 @@ export class BackgroundCommandsRepo {
   }
 
   /** Rows a previous brain left as running, with their recorded processes. */
-  running(): (BackgroundCommandRow & BackgroundProcesses)[] {
+  running(after = ""): (BackgroundCommandRow & BackgroundProcesses)[] {
     return this.db
       .prepare(
-        `SELECT ${columns},process_group AS processGroup,processes FROM background_commands WHERE status='running' LIMIT 500`,
+        `SELECT ${columns},process_group AS processGroup,processes FROM background_commands WHERE status='running' AND id>? ORDER BY id LIMIT 500`,
       )
-      .all()
+      .all(after)
       .map((row) => ({
         ...parse(row),
         group: Number(row.processGroup ?? 0),
@@ -208,14 +272,16 @@ export class BackgroundCommandsRepo {
 
   hasUnverified(): boolean {
     return !!this.db
-      .prepare("SELECT 1 FROM background_commands WHERE stop_reason='restart_unverified' LIMIT 1")
+      .prepare(
+        "SELECT 1 FROM background_commands WHERE stop_reason='restart_unverified' OR (status='running' AND stop_reason='user') LIMIT 1",
+      )
       .get();
   }
 
   unverified(after = ""): (BackgroundCommandRow & BackgroundProcesses)[] {
     return this.db
       .prepare(
-        `SELECT ${columns},process_group AS processGroup,processes FROM background_commands WHERE stop_reason='restart_unverified' AND id>? ORDER BY id LIMIT 500`,
+        `SELECT ${columns},process_group AS processGroup,processes FROM background_commands WHERE (stop_reason='restart_unverified' OR (status='running' AND stop_reason='user')) AND id>? ORDER BY id LIMIT 500`,
       )
       .all(after)
       .map((row) => ({

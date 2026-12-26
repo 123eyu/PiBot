@@ -436,7 +436,8 @@ export class GroupTools {
           runId: context.runId,
         }),
       );
-    if (external) await this.service.completion.drain(task);
+    // A Bot closes this task, not the person.
+    if (external) await this.service.completion.drain(task, { code: "cancelled" });
     try {
       const completed = this.service.completion.complete(
         context,

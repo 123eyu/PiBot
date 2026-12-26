@@ -11,6 +11,7 @@ import {
   type KernelMethodParams,
   RpcError,
   type Run,
+  type RunStopCause,
 } from "@pibot/protocol-base";
 import { BotsRepo, ExecutionRepo, MessagesRepo, transaction } from "@pibot/storage";
 import { z } from "zod";
@@ -365,7 +366,7 @@ export class GroupCompletion {
       this.release(task.id);
     }
   }
-  async drain(task: GroupTask) {
+  async drain(task: GroupTask, cause: RunStopCause = { code: "user_stopped" }) {
     if (this.service.changing(task.groupId) || this.closing.has(task.id))
       throw new RpcError(-32011, "Task busy");
     this.closing.set(task.id, task.groupId);
@@ -379,6 +380,7 @@ export class GroupCompletion {
               r.botId === task.assigneeBotId &&
               r.conversationId === task.threadConversationId),
           "aborted",
+          { cause },
         );
       } finally {
         await preparing;

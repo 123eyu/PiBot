@@ -99,6 +99,7 @@ export interface Spec {
    * instance: it receives `payload` on stdin, reports readiness on fd 3, and its own proxy
    * listeners are not the Bot's ports.
    */
+  signal?: AbortSignal;
   beforeSpawn?(): void | Promise<void>;
   host?: {
     payload: string;

@@ -93,19 +93,29 @@ export function createCommandChannel(deps: RemoteDeps) {
         runId: input.runId ?? input.jobId,
       });
       const key = issueKey();
+      // Cancellation can still veto dispatch. Once authorized, keep the receipt channel open
+      // so a late job can be stopped even when the tool's caller has already gone away.
+      const handoff = callSignal(AbortSignal.timeout(75_000));
+      let authorized = false;
+      const authorize = async () => {
+        input.signal.throwIfAborted();
+        await confirm();
+        input.signal.throwIfAborted();
+        authorized = true;
+      };
       const snapshot = await tracked(
         key,
         "background.start",
         () =>
-          withDispatch(confirm, async (dispatchOpId) => {
+          withDispatch(authorize, async (dispatchOpId) => {
             const descriptor = await call(
               "runner.background.start",
               { ...key, dispatchOpId, input: { ...command, jobId: input.jobId } },
-              { signal: callSignal(input.signal), timeoutMs: 75_000 },
+              { signal: handoff, timeoutMs: 75_000 },
             );
             const value = await deps.transfer.pullJson(
               descriptor,
-              callSignal(input.signal),
+              handoff,
               RunnerBackgroundSnapshotSchema.parse,
             );
             if (value.id !== input.jobId)
@@ -116,7 +126,11 @@ export function createCommandChannel(deps: RemoteDeps) {
             return value;
           }),
         { jobId: input.jobId },
-      );
+      ).catch((error: unknown) => {
+        if (authorized && input.signal.aborted)
+          throw new ExecError("command_failed", "cleanup_unconfirmed");
+        throw error;
+      });
       const job = remoteJob(
         deps,
         snapshot,

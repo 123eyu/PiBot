@@ -73,6 +73,7 @@ export class BackgroundContinuation {
     const bot = new BotsRepo(db).get(row.botId);
     if (
       this.suppressed.has(row.id) ||
+      row.stopReason === "user" ||
       (row.status === "stopped" && row.stopReason !== "time_limit") ||
       !source ||
       this.local.background?.foreground?.accepting(row.botId) === false ||

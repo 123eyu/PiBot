@@ -439,6 +439,7 @@ export class TaskService extends TaskAuthorityService {
     return this.inputs.message(task, requestId, message);
   }
 
+  /** With `context` a Bot's tool call ends the task; without it, the person does. */
   cancel(scope: ExecutionScope, id: string, context?: ToolRunContext) {
     let task = this.scoped(scope, id, context);
     if (task.archivedAt) throw new RpcError(-32602, "task_unavailable");
@@ -446,10 +447,11 @@ export class TaskService extends TaskAuthorityService {
       task = this.tasks.update(id, task.version, { status: "stopping" });
       this.emit(task);
     }
-    if (task.runId && !this.stopping.has(id)) {
+    // The person's stop also ends the task's commands, so it still counts after a Bot's.
+    if (task.runId && (!context || !this.stopping.has(id))) {
       const runId = task.runId;
       const pending = this.queuePort()
-        .abortTree(runId)
+        .abortTree(runId, { code: context ? "cancelled" : "user_stopped" })
         .finally(() => this.stopping.delete(id));
       this.stopping.set(id, pending);
       void pending.catch(() =>

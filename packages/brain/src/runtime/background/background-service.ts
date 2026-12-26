@@ -4,6 +4,7 @@ import type { LocalToolResult } from "@pibot/agent";
 import {
   type BackgroundJob,
   commandLogRoot,
+  ExecError,
   type FileContext,
   type RunCommandOptions,
 } from "@pibot/execution";
@@ -91,6 +92,8 @@ export class BackgroundService {
   private readonly scans = new ScanRegistry<Entry>();
   /** Starts between the limit check and the row insert, per Bot. */
   private readonly starting = new Map<string, number>();
+  private readonly earlyStops = new WeakMap<BackgroundJob, Promise<void>>();
+  private readonly handoffs = new Map<string, AbortController>();
   private readonly startingTopics = new Map<string, number>();
   /** BrowserService pushes new `localPorts` to the host when a Bot's ports change. */
   onPortsChanged?: (botId: string) => void;
@@ -230,6 +233,7 @@ export class BackgroundService {
   owns(id: string) {
     return (
       this.live.has(id) ||
+      this.handoffs.has(id) ||
       [...this.cleanups.values()].some((entry) => entry.rows.some((row) => row.id === id))
     );
   }
@@ -243,6 +247,10 @@ export class BackgroundService {
     if (this.owns(id)) return "live";
     const row = this.repo.running().find((value) => value.id === id);
     if (!row) return "ended";
+    if (row.stopReason === "user") {
+      this.recovery.schedule(0);
+      return "live";
+    }
     const left = await this.local.target.background.killOrphans(
       [{ group: row.group, processes: row.processes }],
       signal,
@@ -337,7 +345,14 @@ export class BackgroundService {
     return undefined;
   }
 
-  async start(input: BackgroundStart): Promise<LocalToolResult> {
+  /** A stop can precede either the final dispatch check or the target's job receipt. */
+  start(input: BackgroundStart): Promise<LocalToolResult> {
+    const stop = new AbortController();
+    const signal = AbortSignal.any([input.signal, input.context.signal, stop.signal]);
+    return abortable(this.launch({ ...input, signal }, stop), stop.signal);
+  }
+
+  private async launch(input: BackgroundStart, stop: AbortController): Promise<LocalToolResult> {
     const { context, prepared } = input;
     const language = context.language;
     input.signal.throwIfAborted();
@@ -365,6 +380,7 @@ export class BackgroundService {
     }
     scanSignal.throwIfAborted();
     input.assertAuthorized();
+    if (this.repo.ownerStopped(context.runId)) throw new ExecError("closed");
     const scope = scanScope(context, source, prepared);
     const reservation = roots ? this.scans.acquire(scope, roots, platform) : undefined;
     if (reservation?.previous) {
@@ -435,6 +451,7 @@ export class BackgroundService {
     try {
       // Insert first: a crash right after the spawn still leaves a row to clean up from.
       this.repo.insert(row);
+      this.handoffs.set(id, stop);
       const privateNetworkHosts =
         platform !== "win32" &&
         (!prepared.boundary?.location || prepared.boundary.location.target === "local")
@@ -457,6 +474,11 @@ export class BackgroundService {
               return undefined;
             })
         : undefined;
+      const assertAuthorized = () => {
+        input.signal.throwIfAborted();
+        input.assertAuthorized();
+      };
+      assertAuthorized();
       const job = await this.local.target.startBackground({
         ...input.file,
         command: input.command,
@@ -498,10 +520,10 @@ export class BackgroundService {
         ...(prepared.result.analysis?.scriptInterpreters?.length
           ? { scriptInterpreters: prepared.result.analysis.scriptInterpreters }
           : {}),
-        assertAuthorized: input.assertAuthorized,
+        assertAuthorized,
         signal: input.signal,
         callbacks: {
-          onChange: () => this.changed(id),
+          onChange: (job) => this.changed(id, job),
           onProgress: () => {
             const current = this.live.get(id);
             if (current) this.emit(current.row);
@@ -519,6 +541,7 @@ export class BackgroundService {
         input: { command: input.command, cwd: prepared.cwd, scope: backgroundInputScope(prepared) },
       };
       this.live.set(id, entry);
+      this.record(job);
       this.limits.add(id, row.startedAt);
       scan?.accept(entry);
       if (scan)
@@ -529,15 +552,39 @@ export class BackgroundService {
           },
         );
       this.continuation.register(row, !!context.routineSource || !!context.executionTaskId);
-      void job.ended.then((result) => this.finished(id, result));
+      void job.ended.then(
+        (result) => this.finished(id, result),
+        () => this.unconfirmed(id),
+      );
+      if (stop.signal.aborted) {
+        entry.reason = "user";
+        if (job.running) this.stopRequested([id]);
+      }
     } catch (error) {
       if (!entry) {
         scan?.reject(error);
         scan?.release();
       }
-      this.repo.finish(id, { status: "failed", stopReason: null, exitCode: null });
+      if (stop.signal.aborted) {
+        const job = this.local.target.background.get(id);
+        if (job) {
+          this.record(job);
+          void job.ended.then(
+            (result) => this.finishStart(id, result.exitCode),
+            () => this.unconfirmed(id),
+          );
+          if (!this.earlyStops.has(job)) void job.stop().catch(() => this.unconfirmed(id));
+        } else if (
+          error instanceof ExecError &&
+          (error.reason === "cleanup_unconfirmed" || error.reason === "cleanup_failed")
+        ) {
+          this.unconfirmed(id);
+          this.recovery.schedule(0);
+        } else this.finishStart(id, null);
+      } else this.repo.finish(id, { status: "failed", stopReason: null, exitCode: null });
       throw error;
     } finally {
+      this.handoffs.delete(id);
       for (const topic of topics) {
         const left = (this.startingTopics.get(topic) ?? 1) - 1;
         if (left > 0) this.startingTopics.set(topic, left);
@@ -591,7 +638,8 @@ export class BackgroundService {
     seconds: number,
   ) {
     const { context, prepared } = source;
-    if (this.refusal(context) || !job.running) return false;
+    if (this.refusal(context) || !job.running || this.repo.ownerStopped(context.runId))
+      return false;
     const parent = this.local.tasks.source(context);
     const row: BackgroundCommandRow = {
       id: job.id,
@@ -739,16 +787,87 @@ export class BackgroundService {
     }
   }
 
+  /** The person ended these runs: end the commands that they and their sub-tasks started. */
+  stopRuns(runIds: readonly string[]) {
+    this.stopRequested(transaction(this.local.deps.db, () => this.repo.requestStops(runIds)));
+  }
+
+  /** Issue all stops before the queue waits for any session to drain. */
+  stopRequested(ids: readonly string[]) {
+    for (const id of ids)
+      try {
+        this.issueStop(id);
+      } catch {
+        // One command must not keep the others, or the run itself, from being stopped.
+        this.unconfirmed(id);
+        this.recovery.schedule(0);
+      }
+  }
+
+  private issueStop(id: string) {
+    const entry = this.live.get(id);
+    if (entry) {
+      entry.reason = "user";
+      void this.stop(entry.row.botId, id, "user").catch(() => {
+        // Not ended: it stays listed as running, and the recovery tries again.
+        this.unconfirmed(id);
+        this.recovery.schedule();
+      });
+    } else {
+      const handoff = this.handoffs.get(id);
+      if (!handoff) {
+        this.recovery.schedule(0);
+        return;
+      }
+      handoff.abort();
+      // The target can own a process before its start promise has resolved.
+      const job = this.local.target.background.get(id);
+      if (job) {
+        this.record(job);
+        const stopping = job.stop();
+        this.earlyStops.set(job, stopping);
+        void stopping.catch(() => this.unconfirmed(id));
+      }
+    }
+  }
+
+  private unconfirmed(id: string) {
+    this.local.deps.logger.warn(
+      JSON.stringify({ module: "background", event: "stop_unconfirmed", jobId: id }),
+    );
+  }
+
+  /** A stop that failed while this process owns the command. */
+  async stopAgain(id: string) {
+    const entry = this.live.get(id);
+    if (entry?.job.running) await entry.job.stop();
+  }
+
+  private finishStart(id: string, exitCode: number | null) {
+    const row = this.repo.get(id);
+    if (row?.status !== "running") return;
+    this.repo.finish(id, { status: "stopped", stopReason: "user", exitCode });
+    this.audit(row, "stopped", "user", "user");
+    this.emit(row);
+  }
+
   /** Stops one command (user from the chat line, or the Bot); resolves with its final row. */
   async stop(botId: string, id: string, actor: "user" | "bot"): Promise<BackgroundCommand> {
     const row = this.repo.get(id);
     if (!row || row.botId !== botId) throw new RpcError(RpcErrorCodes.invalidParams, "unknown");
     const entry = this.live.get(id);
+    // It is listed before its process exists: the start is withdrawn, as with a stopped run.
+    if (!entry && actor === "user" && this.handoffs.has(id)) {
+      this.repo.requestStop(id);
+      this.stopRequested([id]);
+    }
     // Start process cancellation before awaiting a continuation that may itself be draining it.
     const stopping = entry
       ? (async () => {
           entry.reason ??= actor;
-          await entry.job.stop();
+          // An early stop that failed is no answer to this one.
+          const early = this.earlyStops.get(entry.job);
+          await (early ? early.catch(() => entry.job.stop()) : entry.job.stop());
           await entry.job.ended;
         })()
       : Promise.resolve();
@@ -836,7 +955,7 @@ export class BackgroundService {
   }
 
   private async settle(entry: Entry, signal: AbortSignal) {
-    if (entry.job.ports().length || !entry.job.running) return;
+    if (signal.aborted || entry.job.ports().length || !entry.job.running) return;
     await new Promise<void>((resolve) => {
       const done = () => {
         clearTimeout(timer);
@@ -850,19 +969,28 @@ export class BackgroundService {
       const timer = setTimeout(done, SETTLE_MS);
       signal.addEventListener("abort", done, { once: true });
       entry.waiters.add(check);
-      void entry.job.ended.then(done);
+      void entry.job.ended.then(done, done);
     });
   }
 
-  private changed(id: string) {
-    const entry = this.live.get(id);
-    if (!entry) return;
+  private record(job: BackgroundJob) {
     try {
-      this.repo.setProcesses(id, entry.job.record());
+      const record = job.record();
+      // The last nonempty snapshot may be our only proof after a crash during termination.
+      if (record.processes.length) this.repo.setProcesses(job.id, record);
     } catch {
       // A failed record only weakens restart cleanup; the process itself is still tracked.
-      this.local.deps.logger.warn(`Background record failed id=${id}`);
+      this.local.deps.logger.warn(`Background record failed id=${job.id}`);
     }
+  }
+
+  private changed(id: string, starting?: BackgroundJob) {
+    const entry = this.live.get(id);
+    if (!entry) {
+      if (starting && this.handoffs.has(id)) this.record(starting);
+      return;
+    }
+    this.record(entry.job);
     for (const check of [...entry.waiters]) check();
     this.emit(entry.row);
     this.onPortsChanged?.(entry.row.botId);
@@ -884,7 +1012,13 @@ export class BackgroundService {
       this.continuation.forget(oldest);
     }
     const status =
-      result.reason === "exited" ? "exited" : result.reason === "failed" ? "failed" : "stopped";
+      entry.reason === "user"
+        ? "stopped"
+        : result.reason === "exited"
+          ? "exited"
+          : result.reason === "failed"
+            ? "failed"
+            : "stopped";
     const stopReason: BackgroundStopReason | null =
       result.reason === "exposed"
         ? "exposed"

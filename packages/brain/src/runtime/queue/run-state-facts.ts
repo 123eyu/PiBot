@@ -34,9 +34,7 @@ export function runStateFacts(local: LocalService, context: ToolRunContext) {
     : [];
   // Only user stops need correcting; listing every command would add a state message per change.
   const commands = context.conversationId
-    ? new BackgroundCommandsRepo(local.deps.db)
-        .list(context.botId, 20, context.conversationId)
-        .filter((row) => row.status === "stopped" && row.stopReason === "user")
+    ? new BackgroundCommandsRepo(local.deps.db).userStops(context.botId, context.conversationId)
     : [];
   return [
     // The model read UTC timestamps (…Z) from tool results as local time ("1:37 PM" at 08:37
@@ -82,9 +80,10 @@ export function runStateFacts(local: LocalService, context: ToolRunContext) {
       (run) =>
         `Historical run / 历史运行 ${run.id}: status=aborted; 已停止（用户） / Stopped by user; createdAt=${run.createdAt}; startedAt=${run.startedAt ?? "not_started"}; finishedAt=${run.finishedAt ?? "unknown"}. ${run.startedAt === null ? "Cancelled before execution / 执行前取消." : "Stopped after execution began / 开始执行后停止."}`,
     ),
-    ...commands.map(
-      (row) =>
-        `Background command / 后台命令 ${row.id} (owner run=${row.runId}; ${row.runId === current?.id ? "current run" : "historical run"}): status=stopped; 已停止（用户） / Stopped by user; startedAt=${row.startedAt}; endedAt=${row.endedAt ?? "unknown"}; no continuation will be scheduled for this command.`,
+    ...commands.map((row) =>
+      row.status === "running"
+        ? `Background command / 后台命令 ${row.id} (owner run=${row.runId}): 用户已请求停止，尚未确认退出，不要重启 / User stop requested, exit unconfirmed. Do not restart.`
+        : `Background command / 后台命令 ${row.id} (owner run=${row.runId}; ${row.runId === current?.id ? "current run" : "historical run"}): status=stopped; 已停止（用户） / Stopped by user; startedAt=${row.startedAt}; endedAt=${row.endedAt ?? "unknown"}; no continuation will be scheduled for this command.`,
     ),
     "Historical stops apply only to the identified runs/commands; they do not mean the current run was stopped. Handle the current request within its authorization. A new run, parent/child relationship or automatic continuation does not authorize resuming a stopped goal; that requires an explicit user request for that goal. Never describe a stopped command as running or promise its automatic continuation. Earlier replies and command outputs may be stale; program cancellation and policy remain authoritative.",
   ].join("\n");

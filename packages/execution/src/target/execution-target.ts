@@ -78,6 +78,13 @@ export interface ExecutionTarget {
   convertOfficeDocument?: LocalExec["convertOfficeDocument"];
   releaseRun: LocalExec["releaseRun"];
   startBackground: LocalExec["startBackground"];
+  /** Recover the target-owned handle when a restart interrupted background dispatch. */
+  adoptBackground?(
+    jobId: string,
+    runId: string,
+    roots: Parameters<LocalExec["startBackground"]>[0]["rootIdentities"],
+    signal?: AbortSignal,
+  ): Promise<Awaited<ReturnType<LocalExec["startBackground"]>> | undefined>;
   writeBackground: LocalExec["writeBackground"];
   background: LocalExec["background"];
   inspectPath?: typeof inspectPath;

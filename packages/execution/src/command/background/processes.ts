@@ -190,6 +190,8 @@ export function createBackgroundProcesses(deps: BackgroundDependencies) {
           grew = true;
         }
       }
+      // Keep verified children in the next snapshot even if their parent exits on TERM.
+      for (const row of found.values()) wanted.add(`${row.pid}:${row.started}`);
       return [...found.values()];
     };
     let rows = await targets();

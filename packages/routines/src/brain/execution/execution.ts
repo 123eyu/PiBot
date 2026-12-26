@@ -30,6 +30,7 @@ import {
   type RoutineRun,
   type RoutineWaitCheckpoint,
   RpcError,
+  type RunStopCause,
   SkillContractSchema,
   type WorkflowBinding,
 } from "@pibot/protocol";
@@ -819,7 +820,7 @@ export class RoutineExecution {
     await this.cancelRecord(record);
     return true;
   }
-  private async cancelRecord(record: RoutineRun) {
+  private async cancelRecord(record: RoutineRun, cause?: RunStopCause) {
     const pending = this.cancelling.get(record.id);
     if (pending) return pending;
     if (!["scheduled", "running", "waiting", "missed"].includes(record.status)) return;
@@ -828,6 +829,7 @@ export class RoutineExecution {
       await this.parking.get(record.id);
       await cancelRoutineExecution(this.runs.require(record.id), {
         ...this.deps,
+        ...(cause ? { cause } : {}),
         finish: () => this.finish(record.id, "cancelled", "cancelled"),
       });
       this.published.delete(record.id);
@@ -841,11 +843,19 @@ export class RoutineExecution {
     );
     return work;
   }
-  async cancelRoutine(id: string, conversationId?: string, signal = AbortSignal.timeout(20000)) {
+  /** Without `cause` it is the person who stops, changes or deletes the routine. */
+  async cancelRoutine(
+    id: string,
+    conversationId?: string,
+    signal = AbortSignal.timeout(20000),
+    cause?: RunStopCause,
+  ) {
     for (const status of ["scheduled", "running", "waiting", "missed"] as const)
       for await (const r of routineRunPages(this.runs, status, signal, id))
-        await this.cancelRecord(r);
+        await this.cancelRecord(r, cause);
     if (conversationId)
-      await this.deps.queue.cancel((r) => r.conversationId === conversationId, "cancelled");
+      await this.deps.queue.cancel((r) => r.conversationId === conversationId, "cancelled", {
+        cause: cause ?? { code: "user_stopped" },
+      });
   }
 }

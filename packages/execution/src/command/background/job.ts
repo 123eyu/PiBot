@@ -58,6 +58,7 @@ export function createBackgroundStarter(deps: JobDependencies) {
       spec.host?.signal.throwIfAborted();
       await spec.beforeSpawn?.();
       lifetime.signal.throwIfAborted();
+      (spec.host?.signal ?? spec.signal)?.throwIfAborted();
       child = spawn(spec.shell, spec.args, {
         cwd: spec.cwd,
         env: spec.env,
@@ -169,6 +170,14 @@ export function createBackgroundStarter(deps: JobDependencies) {
         const next = key(members);
         if (next === membersKey) return false;
         membersKey = next;
+        // Termination can discover children between monitor ticks, before its grace period.
+        if (requested && members.length) {
+          try {
+            job.callbacks.onChange?.(job);
+          } catch {
+            // A failed observer must never interrupt termination.
+          }
+        }
         return true;
       },
       setListeners(scan) {

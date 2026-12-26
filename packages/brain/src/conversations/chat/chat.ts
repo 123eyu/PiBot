@@ -1020,10 +1020,11 @@ export class ChatService {
     }
   }
 
-  async abort(runId: string): Promise<void> {
+  // Delegation also calls abort on timeout or shutdown.
+  async abort(runId: string, code: "cancelled" | "user_stopped" = "cancelled"): Promise<void> {
     this.local?.computerUse?.appChoices?.close(runId);
     await this.abortRoutine?.(runId);
-    await this.queue.abortTree(runId, { code: "user_stopped" });
+    await this.queue.abortTree(runId, { code });
   }
   /**
    * The person's stop (the stop button, or Pi's repair on their request): the intent is recorded
@@ -1034,7 +1035,7 @@ export class ChatService {
     this.recordUserStops([runId, ...spoken]);
     // In this order: what was queued by voice is gone before the end of this run could start it.
     const withdrawn = this.withdraw(spoken);
-    await Promise.all([withdrawn, this.abort(runId)]);
+    await Promise.all([withdrawn, this.abort(runId, "user_stopped")]);
   }
   /** The person took the computer back: the run goes on without it, but no queued speech does. */
   async withdrawSpoken(runId: string): Promise<void> {
@@ -1085,12 +1086,14 @@ export class ChatService {
   }
   private recordUserStops(runIds: string[]): void {
     const local = this.local;
-    if (local)
-      transaction(this.db, () => {
+    if (local) {
+      const jobs = transaction(this.db, () => {
         const runs = new RunsRepo(this.db);
+        const stopped: string[] = [];
         for (const runId of runIds) {
           const run = runs.get(runId);
-          if (run && runs.requestUserStop(runId))
+          if (run && runs.requestUserStop(runId)) {
+            stopped.push(runId);
             local.approvals.audit.append({
               botId: run.botId,
               runId,
@@ -1102,8 +1105,12 @@ export class ChatService {
                 conversationId: run.conversationId,
               },
             });
+          }
         }
+        return local.background.repo.requestStops(stopped);
       });
+      local.background.stopRequested(jobs);
+    }
   }
   async stop() {
     this.stopping = true;

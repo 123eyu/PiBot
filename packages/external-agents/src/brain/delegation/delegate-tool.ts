@@ -176,6 +176,7 @@ function handOver(ctx: CapabilityContext, context: ToolRunContext, handoff: Hand
     undefined,
     undefined,
     {
+      delegatedBy: context.runId,
       // The agent's topic shows who handed the work over, not a message the user never wrote.
       forward: {
         messageCount: 1,

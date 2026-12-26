@@ -166,6 +166,7 @@ async function finishPlanLimit(
     await service.deps.chat.queue.cancel(
       (run) => run.groupId === groupId && run.cycleId === cycleId,
       "cancelled",
+      { cause: { code: "user_stopped" } },
     );
 }
 

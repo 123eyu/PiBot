@@ -36,6 +36,8 @@ export interface UserMessageDisplay {
     /** Unaddressed IM group chatter was prepended: the run starts having seen untrusted content. */
     untrustedContext?: true;
   };
+  /** Trusted owner of work handed to an external agent in a separate topic. */
+  delegatedBy?: string;
   forward?: MessageForward;
   /** The default Pi sent this message on the person's request (display label only). */
   dispatch?: MessageDispatch;
@@ -66,6 +68,7 @@ export function userMessageUsage(quote: MessageQuote | undefined, display?: User
     ...(display?.spoken ? { spoken: true } : {}),
     ...(display?.channel ? { channel: display.channel } : {}),
     ...(quote ? { messageQuote: quote } : {}),
+    ...(display?.delegatedBy ? { delegatedBy: display.delegatedBy } : {}),
     ...(display?.forward ? { forward: display.forward } : {}),
     ...(display?.dispatch ? { dispatch: display.dispatch } : {}),
     ...(display?.botContact ? { botContact: display.botContact } : {}),

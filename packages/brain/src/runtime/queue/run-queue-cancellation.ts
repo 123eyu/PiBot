@@ -111,6 +111,35 @@ export function cancelQueuedStep(this: RunQueueOperations, entry: Entry): void {
   }
 }
 
+/**
+ * Group workflows and direct queue stops can arrive without ChatService.userStop. A queued run
+ * counts too: it may continue a paused one whose commands still run.
+ */
+function recordStop(queue: RunQueueOperations, id: string, cause: RunStopCause): string[] {
+  if (cause.code !== "user_stopped") return [];
+  try {
+    return transaction(queue.deps.db, () => {
+      queue.repo.requestUserStop(id);
+      return queue.deps.local?.background.repo.requestStops([id]) ?? [];
+    });
+  } catch (error) {
+    // A stop that cannot be written down still has to end the run.
+    logStopFailure(queue, "record", error);
+    return [];
+  }
+}
+
+export function logStopFailure(queue: RunQueueOperations, step: string, error: unknown) {
+  queue.deps.logger.error(
+    JSON.stringify({
+      module: "runs",
+      event: "stop_step_failed",
+      step,
+      error: error instanceof Error ? error.name : "unknown",
+    }),
+  );
+}
+
 /** Single-run stop: abort and wait for the session. */
 export async function abortStep(
   this: RunQueueOperations,
@@ -122,8 +151,10 @@ export async function abortStep(
   // No entry means the run already ended (or never started here): stopping is idempotent.
   if (!entry) return;
   if (this.repo.get(id)?.status === "queued") {
+    const jobs = recordStop(this, id, cause);
     entry.run.routineFailureCode = routineFailureCode;
     abortRun(entry.run, cause);
+    this.deps.local?.background.stopRequested(jobs);
     this.cancelQueued(entry);
     this.pump();
     return;
@@ -140,9 +171,11 @@ export async function abortStep(
    */
   const ended = () => entry.drained === true || !!this.repo.get(entry.record.id)?.finishedAt;
   if (ended()) return;
+  const jobs = recordStop(this, id, cause);
   run.routineFailureCode = routineFailureCode;
   run.aborted = true;
   abortRun(run, cause);
+  this.deps.local?.background.stopRequested(jobs);
   try {
     await stopSession(run);
   } catch (error) {
@@ -249,7 +282,9 @@ export async function cancelStep(
   // Cancel all queued entries first; releasing an active lock must not launch a cancelled sibling.
   for (const entry of entries)
     if (this.repo.get(entry.record.id)?.status === "queued") {
+      const jobs = recordStop(this, entry.record.id, cause);
       abortRun(entry.run, cause);
+      this.deps.local?.background.stopRequested(jobs);
       this.cancelQueued(entry);
     }
   if (entries.length)
