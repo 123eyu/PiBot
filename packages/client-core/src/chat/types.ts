@@ -59,10 +59,13 @@ export interface ChatState {
   loadingMore: boolean;
   hasMore: boolean;
   pending: boolean;
-  pendingSend?: { clientMessageId: string; acceptBefore: number };
+  /** `runId` is filled in when the answer names it: speech begun meanwhile still holds this object. */
+  pendingSend?: { clientMessageId: string; acceptBefore: number; runId?: string };
   stopping: boolean;
   /** Counts the stops asked for here, so that speech on its way is not sent after one. */
   stops?: number;
+  /** Counts the messages sent from here: a stop does not mean those sent after it was said. */
+  sends?: number;
   /** The tasks that were stopped, here or from another window; the newest last. */
   stoppedRuns?: readonly string[];
   stopError: boolean;

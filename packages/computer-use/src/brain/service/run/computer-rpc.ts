@@ -185,13 +185,13 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     await gate.stop(botId);
     return { ok: true };
   });
-  handle("computer.pause", async ({ botId, by, runId, everything }) => {
+  handle("computer.pause", async ({ botId, by, runId, everything, holdId }) => {
     if (everything && runId) gate.runs.standStill(botId, runId);
-    gate.runs.pause(botId, true, by, false, runId);
+    gate.runs.pause(botId, true, by, false, runId, holdId);
     return { ok: true };
   });
-  handle("computer.resume", async ({ botId, by, said, runId }) => {
-    gate.runs.pause(botId, false, by, said, runId);
+  handle("computer.resume", async ({ botId, by, said, runId, holdId, lost }) => {
+    gate.runs.pause(botId, false, by, said, runId, holdId, lost);
     return { ok: true };
   });
   handle("computer.handoff.resolve", async ({ id, action }) => {

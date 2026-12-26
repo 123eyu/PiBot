@@ -46,8 +46,11 @@ export class ChatSession {
   /** The run a stop is on its way for, and every such stop. */
   stoppingRun: string | undefined;
   aborts = new Map<string, Promise<void>>();
-  /** Speech sent after a stop while the stopped run was still ending, by the run it became. */
-  readonly spokenAfter = new Map<string, string>();
+  /**
+   * Messages sent after a stop while the stopped run was still shown, typed ones too, by the run
+   * they became; `sends` is their place among all messages sent.
+   */
+  readonly sentAfter = new Map<string, { stopped: string; sends: number }>();
   /** The same for speech that has not been taken yet. */
   sendingAfter: string | undefined;
   /** Speech sent while a task ran, by the run it became; a stop of that task means it too. */

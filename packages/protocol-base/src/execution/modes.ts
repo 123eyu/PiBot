@@ -124,6 +124,7 @@ export const ExecutionMethods = {
       reply: UserQuestionReplySchema,
       /** Chosen in conversation mode: the task that goes on is a spoken one. */
       spoken: z.literal(true).optional(),
+      voiceRun: z.strictObject({ id: IdSchema, sentAt: z.number().int().positive() }).optional(),
     }),
     result: z.strictObject({
       ok: z.literal(true),

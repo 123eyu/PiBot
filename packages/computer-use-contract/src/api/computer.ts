@@ -49,6 +49,7 @@ export const ComputerMethods = {
       botId: IdSchema,
       runId: IdSchema.optional(),
       by: z.literal("voice").optional(),
+      holdId: IdSchema.optional(),
       // Asked for by word: also commands, pages and whatever else changes something wait.
       everything: z.literal(true).optional(),
     }),
@@ -62,6 +63,8 @@ export const ComputerMethods = {
       botId: IdSchema,
       runId: IdSchema.optional(),
       by: z.literal("voice").optional(),
+      holdId: IdSchema.optional(),
+      lost: z.literal(true).optional(),
       said: z.union([z.literal(true), z.literal("unsure")]).optional(),
     }),
     result: ok,

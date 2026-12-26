@@ -77,6 +77,9 @@ export interface SendTicket {
   runId?: string;
 }
 
+/** How long a spoken answer to a question may be on its way, and a stop for it is remembered. */
+const ANSWER_LIFE_MS = 35_000;
+
 export class ChatService {
   /**
    * Sends from conversation mode still being accepted (their entry in `preparing`), with the run
@@ -86,6 +89,9 @@ export class ChatService {
   /** Group messages still being prepared have no run a stop could name. */
   stopGroupPreparation?: (groupId: string, conversationId: string) => void;
   stopGroupPlans?: (groupId: string, conversationId: string) => void;
+  // A stop can overtake the spoken answer to a question, in a queue or while content is locked.
+  private readonly stoppedAnswers = new Set<string>();
+  private refuseAnswersThrough = 0;
   readonly queue: RunQueue;
   abortRoutine?: (runId: string) => Promise<boolean>;
   retiring?: (botId: string) => Promise<void>;
@@ -671,6 +677,7 @@ export class ChatService {
     signal: AbortSignal,
     display?: UserMessageDisplay,
     accepted?: (runId: string) => void,
+    voiceRun?: KernelMethodParams["execution.question.answer"]["voiceRun"],
   ) {
     const pending = this.prepare(
       botId,
@@ -682,6 +689,7 @@ export class ChatService {
       {
         commit,
         accepted,
+        voiceRun,
         beforeCommit,
         signal,
       },
@@ -708,6 +716,7 @@ export class ChatService {
       beforeCommit(): Promise<void>;
       signal: AbortSignal;
       accepted?(runId: string): void;
+      voiceRun?: KernelMethodParams["execution.question.answer"]["voiceRun"];
     },
     workplace?: FolderSelection,
     initialMode?: ExecutionMode,
@@ -750,7 +759,8 @@ export class ChatService {
     // Reserve before async availability lookup; concurrent sends cannot both pass preflight.
 
     let accepted = false;
-    const runId = randomUUID();
+    const voice = confirmation?.voiceRun;
+    const runId = voice?.id ?? randomUUID();
     const admission = `${botId}:${selected?.id ?? runId}`;
     if (this.preparing.has(admission)) throw new RpcError(-32011, "busy");
     if (
@@ -914,6 +924,16 @@ export class ChatService {
           this.redactor,
           quote,
         );
+        // Stopped while the answer was still on its way, or sent long ago: the question stays open.
+        if (
+          voice &&
+          (voice.sentAt <= this.refuseAnswersThrough ||
+            voice.sentAt > Date.now() ||
+            Date.now() - voice.sentAt >= ANSWER_LIFE_MS ||
+            this.stoppedAnswers.has(runId) ||
+            this.queue.repo.get(runId))
+        )
+          throw new RpcError(-32602, "question_changed");
         confirmation?.commit();
         dispatchTopic?.assertCurrent();
         signal.throwIfAborted();
@@ -1062,6 +1082,14 @@ export class ChatService {
    * and audited with the run's state, then the run tree is aborted.
    */
   async userStop(runId: string): Promise<void> {
+    if (!this.queue.repo.get(runId) && !this.stoppedAnswers.has(runId)) {
+      // Never forget a stop that still counts: at the limit, refuse every answer sent until now.
+      if (this.stoppedAnswers.size >= 2048) this.refuseAnswersThrough = Date.now();
+      else {
+        this.stoppedAnswers.add(runId);
+        setTimeout(() => this.stoppedAnswers.delete(runId), ANSWER_LIFE_MS).unref();
+      }
+    }
     const spoken = this.spokenWith(runId);
     this.recordUserStops([runId, ...spoken]);
     // In this order: what was queued by voice is gone before the end of this run could start it.

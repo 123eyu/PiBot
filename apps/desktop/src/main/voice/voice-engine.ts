@@ -89,6 +89,8 @@ export interface VoiceEngine {
 }
 
 export function createVoiceEngine(options: {
+  /** The computer has little memory: an idle worker goes sooner. */
+  lowMemory?: boolean;
   previewDir?: () => Promise<string | undefined>;
   outputDir: string;
   engineDir: string | undefined;
@@ -236,7 +238,7 @@ export function createVoiceEngine(options: {
     awake();
     if (disposed || busy || listening || ending.size > 0) return;
     if (dictating !== undefined || speeches.size > 0) return;
-    idle = setTimeout(stop, IDLE_MS);
+    idle = setTimeout(stop, options.lowMemory ? SHORT_MS.warning : IDLE_MS);
     if (worker) watchMemory(idle, performance.now());
   };
   /** Beside the idle timer: it can only end this same rest sooner. */

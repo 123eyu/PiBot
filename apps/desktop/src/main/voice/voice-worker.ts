@@ -899,7 +899,10 @@ async function handleVoice(event: { data: unknown }) {
     else if (request.type === "speak") send({ type: "speak.failed", id: request.id });
     else if (request.type === "dictate.start")
       send({ type: "dictate.end", id: request.id, failed: true });
-    else send({ type: "listen.failed", session: request.session, reason: "engine_unavailable" });
+    else {
+      send({ type: "listen.failed", session: request.session, reason: "engine_unavailable" });
+      send({ type: "listen.over", session: request.session });
+    }
     return;
   }
   if (request.type === "dictate.warm") {
@@ -927,6 +930,8 @@ async function handleVoice(event: { data: unknown }) {
     } catch {
       listener = undefined;
       send({ type: "listen.failed", session: request.session, reason: "engine_failed" });
+      // No listener answers a stop that is already on its way.
+      send({ type: "listen.over", session: request.session });
     }
     return;
   }

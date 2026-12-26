@@ -36,7 +36,7 @@ export function registerUserQuestionRpc(
   handle(
     "execution.question.answer",
     async (
-      { messageId, reply, spoken }: KernelMethodParams["execution.question.answer"],
+      { messageId, reply, spoken, voiceRun }: KernelMethodParams["execution.question.answer"],
       { signal, source, phone, phoneDeviceId },
     ) => {
       // What a program itself asks, a higher limit for example, is answered by a click.
@@ -166,8 +166,10 @@ export function registerUserQuestionRpc(
               ...display,
               phoneDeviceId,
             },
+            undefined,
+            display.spoken ? voiceRun : undefined,
           );
-          if (source === "acp")
+          if (source === "acp" || (display.spoken && voiceRun))
             continuation = { runId: receipt.runId, assistantMessageId: receipt.assistantMessageId };
         }
         local.deps.peer.emit("inbox.changed", {});

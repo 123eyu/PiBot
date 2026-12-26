@@ -136,6 +136,7 @@ export const voiceInputZh = {
     "不确定有没有发出去，已放在输入框里，发送前先看一眼聊天记录。",
   "voice.conversation.notice.cannot_pause":
     "现在没有可以暂停的步骤；它要动手时会先等你说「继续」。说「停」可以结束它。",
+  "voice.conversation.notice.not_paused": "没能暂停，任务还在继续。请再说一次，或说「停」结束它。",
   "voice.conversation.notice.not_called": "这句没有先叫名字，没有发送。",
   "voice.conversation.notice.not_sure": "不确定是不是你说的，没有发送。请再说一遍，或者点按操作。",
   "voice.conversation.notice.computer_muted": "电脑已静音",
@@ -327,6 +328,8 @@ export const voiceInputEn = {
     "This may have been sent. Check the chat before sending it again; it's in the message box.",
   "voice.conversation.notice.cannot_pause":
     'There\'s no step to pause right now. Before its next one it waits for your "continue". Say "stop" to end it.',
+  "voice.conversation.notice.not_paused":
+    'Couldn\'t pause: the task is still going. Say it again, or say "stop" to end it.',
   "voice.conversation.notice.not_called": "Not sent: it didn't start with the Bot's name.",
   "voice.conversation.notice.not_sure":
     "Not sure that was you, so it wasn't sent. Say it again, or click.",

@@ -43,6 +43,8 @@ export async function send(
   replyToMessageId?: string,
   draftOptions?: DraftTopicOptions,
   spoken?: SpokenInput,
+  /** Told which message this call sends; never called when it sends none. */
+  onStart?: (send: PendingSend) => void,
 ): Promise<boolean> {
   const bot = this.state.bot;
   if (
@@ -99,17 +101,20 @@ export async function send(
     // Speech the run could not take because it was stopped does not start another one.
     if (this.disposed || (spoken && stops !== this.state.stops)) return false;
   }
-  const pendingSend = {
+  const pendingSend: PendingSend = {
     clientMessageId: crypto.randomUUID(),
     acceptBefore: Date.now() + (spoken ? SPOKEN_ACCEPT_MS : 30_000),
   };
+  onStart?.(pendingSend);
   this.earlyEvents = [];
   this.earlySize = 0;
   // An older history request can return a checkpoint of the newly accepted send.
   this.historyVersion++;
   this.sendingBehind = spoken && !ending ? currentRun : undefined;
-  this.sendingAfter = spoken && ending ? currentRun : undefined;
+  this.sendingAfter = ending ? currentRun : undefined;
+  const sends = (this.state.sends ?? 0) + 1;
   this.patch({
+    sends,
     pending: true,
     pendingSend,
     requestError: undefined,
@@ -129,7 +134,7 @@ export async function send(
       ...(attachmentIds.length ? { attachmentIds } : {}),
       ...pendingSend,
       ...(spoken ? { spoken } : {}),
-      ...(this.sendingAfter ? { afterStop: this.sendingAfter } : {}),
+      ...(spoken && this.sendingAfter ? { afterStop: this.sendingAfter } : {}),
     });
     const now = new Date().toISOString();
     const base = {
@@ -142,6 +147,7 @@ export async function send(
       createdAt: now,
       updatedAt: now,
     };
+    if (base.runId) pendingSend.runId = base.runId;
     const existingIds = new Set(this.state.messages.map((message) => message.id));
     const accepted: Message[] = [
       {
@@ -175,7 +181,9 @@ export async function send(
     this.earlyEvents = [];
     this.earlySize = 0;
     if (this.sendingBehind && base.runId) this.spokenBehind.set(base.runId, this.sendingBehind);
-    if (this.sendingAfter && base.runId) this.spokenAfter.set(base.runId, this.sendingAfter);
+    // Several messages can become one run: it is as old as the first of them.
+    if (this.sendingAfter && base.runId && !this.sentAfter.has(base.runId))
+      this.sentAfter.set(base.runId, { stopped: this.sendingAfter, sends });
     this.sendingBehind = undefined;
     this.sendingAfter = undefined;
     this.patch({ pending: false, pendingSend: undefined });
@@ -272,7 +280,8 @@ type PendingSend = NonNullable<ChatState["pendingSend"]>;
 
 async function stopSend(session: ChatSession, send: PendingSend) {
   try {
-    const { runId } = await session.peer.call("chat.abort", send);
+    const { clientMessageId, acceptBefore } = send;
+    const { runId } = await session.peer.call("chat.abort", { clientMessageId, acceptBefore });
     if (runId) session.patch(withStop(session.state, runId, false));
   } catch {
     // The voice owner retries this exact stop on reconnect, even if the receipt was lost.
@@ -281,49 +290,73 @@ async function stopSend(session: ChatSession, send: PendingSend) {
   }
 }
 
+/** Forgotten only once it is stopped: whoever says stop meanwhile waits for it too. */
+async function stopLinked(
+  session: ChatSession,
+  links: Map<string, unknown>,
+  run: string,
+  sends: number,
+) {
+  const failed = await session.abort(run, undefined, sends);
+  if (!failed.length) links.delete(run);
+  return failed;
+}
+
 /**
  * Stops the task that runs, or `meant`: the one that ran when the stop was said, with what was
- * said to it before. A task sent after the stop, or after that one had ended, is never meant.
+ * said to it before; with both, `send` as well. A task sent after the stop, or after that one had
+ * ended, is never meant; nor is one sent later than the first `sends` messages, when the stop was
+ * said before it.
+ * Resolves once each stop has its outcome, to those that did not arrive.
  */
 export async function abort(
   this: ChatSession,
   meant?: string,
   send?: PendingSend,
-): Promise<PendingSend | undefined> {
+  sends = Number.POSITIVE_INFINITY,
+): Promise<(string | PendingSend)[]> {
   const active = activeRun(this.state) ?? undefined;
   const runId = meant ?? (send ? undefined : active);
   if (!runId) {
     const target = send ?? this.state.pendingSend;
     if (target || this.state.pending) this.patch(withStop(this.state));
-    return target && stopSend(this, target);
+    const failed = target && (await stopSend(this, target));
+    return failed ? [failed] : [];
   }
   // Said to that task, but a run of its own by now: it may have begun when the other ended.
+  const others: Promise<(string | PendingSend)[]>[] = [];
   for (const [run, behind] of this.spokenBehind)
-    if (behind === runId) {
-      this.spokenBehind.delete(run);
-      void this.abort(run);
-    }
+    if (behind === runId) others.push(stopLinked(this, this.spokenBehind, run, sends));
   // Whoever stops the same task again waits for the same stop.
   const underWay = this.aborts.get(runId);
   const pending = this.state.pendingSend;
-  const stopping =
-    pending && (this.sendingBehind === runId || (underWay && this.sendingAfter === runId))
-      ? stopSend(this, pending)
+  const linked =
+    pending &&
+    (this.sendingBehind === runId ||
+      (this.sendingAfter === runId && (this.state.sends ?? 0) <= sends))
+      ? pending
       : undefined;
-  if (underWay) {
-    // Said once more after a new message, it means that one.
-    for (const [run, stopped] of this.spokenAfter)
-      if (stopped === runId) {
-        this.spokenAfter.delete(run);
-        void this.abort(run);
-      }
-    await underWay;
-    return stopping;
+  const stopping = linked && stopSend(this, linked);
+  // Theirs as well, although the page may still show the task it was said to.
+  if (send && send !== linked && send.runId !== runId)
+    others.push(this.abort(send.runId, send.runId ? undefined : send, sends));
+  // Said once more after a new message, a stop means that one, although the page may still show the
+  // task that was stopped before, or that stop did not arrive.
+  for (const [run, link] of this.sentAfter)
+    if (link.stopped === runId && link.sends <= sends)
+      others.push(stopLinked(this, this.sentAfter, run, sends));
+  if (underWay) await underWay;
+  else {
+    const stop = stopRun.call(this, runId, active);
+    this.aborts.set(runId, stop);
+    await stop.finally(() => this.aborts.delete(runId));
   }
-  const stop = stopRun.call(this, runId, active);
-  this.aborts.set(runId, stop);
-  await stop.finally(() => this.aborts.delete(runId));
-  return stopping;
+  const failed = await stopping;
+  return [
+    ...(this.state.stoppedRuns?.includes(runId) ? [] : [runId]),
+    ...(failed ? [failed] : []),
+    ...(await Promise.all(others)).flat(),
+  ];
 }
 
 /**

@@ -57,14 +57,18 @@ export class ChatAdditionsRepo {
       AND json_extract(usage,'$.fromPhone')=1 LIMIT 1`)
       .get(runId);
   }
+  // A steer already stored at release cannot settle another utterance lost during that hold.
+  lastRow() {
+    return Number(this.db.prepare("SELECT max(rowid) AS n FROM messages").get()?.n ?? 0);
+  }
   /** Something the person added to the task since then reached the model or is about to. */
-  steeredSince(runId: string, since: number) {
+  steeredSince(runId: string, since: number, after = 0) {
     return !!this.db
-      .prepare(`SELECT 1 FROM messages WHERE run_id=? AND created_at>=?
+      .prepare(`SELECT 1 FROM messages WHERE run_id=? AND created_at>=? AND rowid>?
       AND json_extract(usage,'$.chatAddition.state') IN ('queued','received','processed')
       AND json_extract(usage,'$.chatAddition.mode')='steer'
       AND json_extract(usage,'$.appendFingerprint') IS NOT NULL LIMIT 1`)
-      .get(runId, new Date(since).toISOString());
+      .get(runId, new Date(since).toISOString(), after);
   }
   hasApproval(runId: string) {
     return !!this.db

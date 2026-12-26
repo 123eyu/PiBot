@@ -166,8 +166,10 @@ export class ComputerRuns {
   /** Bots whose person is talking right now: a run that starts meanwhile is held as well. */
   private readonly talking = new Map<
     string,
-    { since: number; timer: ReturnType<typeof setTimeout> }
+    { since: number; timer: ReturnType<typeof setTimeout>; id?: string; lost: boolean }
   >();
+  // Only a later correction can settle speech that never made it to the model.
+  private readonly lostThrough = new Map<string, number>();
   /** When the last words to a Bot began that were meant for its task, however they arrived. */
   private readonly spokenTo = new Map<string, number>();
   private readonly murmurs = new Map<string, number>();
@@ -450,11 +452,12 @@ export class ComputerRuns {
     const passed = said === this.murmurs ? this.murmursPassed : this.letGo;
     if (spoken === undefined || passed.has(runId)) return undefined;
     const { db } = this.local.deps;
-    if (new ChatAdditionsRepo(db).steeredSince(runId, spoken)) return undefined;
+    if (new ChatAdditionsRepo(db).steeredSince(runId, spoken, this.lostThrough.get(botId)))
+      return undefined;
     // A run that began after those words was started by them, or has nothing to do with them; nor
     // has a routine's.
     const run = new RunsRepo(db).get(runId);
-    return run && !run.automatic && Date.parse(run.createdAt) < spoken ? spoken : undefined;
+    return run && !run.automatic && Date.parse(run.createdAt) <= spoken ? spoken : undefined;
   }
 
   /** A routine's run: words in a chat are not for it. */
@@ -469,21 +472,22 @@ export class ComputerRuns {
    * step that comes next.
    */
   missedWords(run: ComputerRun): boolean {
-    if (
-      run.missed !== undefined &&
-      new ChatAdditionsRepo(this.local.deps.db).steeredSince(this.asked(run).runId, run.missed)
-    )
-      this.wordsRead(run);
+    if (run.missed !== undefined && this.corrected(run, run.missed)) this.wordsRead(run);
     return run.missed !== undefined;
+  }
+
+  private corrected(run: ComputerRun, since: number) {
+    const task = this.asked(run);
+    return new ChatAdditionsRepo(this.local.deps.db).steeredSince(
+      task.runId,
+      since,
+      this.lostThrough.get(task.botId),
+    );
   }
 
   /** Whether they made a sound like "um" that may have been a "stop", and nothing since. */
   private murmured(run: ComputerRun): boolean {
-    if (
-      run.murmur !== undefined &&
-      new ChatAdditionsRepo(this.local.deps.db).steeredSince(this.asked(run).runId, run.murmur)
-    )
-      this.wordsRead(run);
+    if (run.murmur !== undefined && this.corrected(run, run.murmur)) this.wordsRead(run);
     return run.murmur !== undefined;
   }
 
@@ -523,7 +527,7 @@ export class ComputerRuns {
   }
 
   /** Notes that the person started or stopped talking; true when a stop came too late to trust. */
-  private talk(botId: string, on: boolean): boolean {
+  private talk(botId: string, on: boolean, id?: string): boolean {
     const now = this.talking.get(botId);
     clearTimeout(now?.timer);
     if (!on) {
@@ -532,10 +536,18 @@ export class ComputerRuns {
     }
     // The window is gone or has lost its connection: what they said is not known, so the steps wait
     // for the person as after any other words that were lost.
-    const timer = setTimeout(() => this.pause(botId, false, "voice", true), TALK_MAX_MS);
+    const timer = setTimeout(
+      () => this.pause(botId, false, "voice", true, undefined, id, true),
+      TALK_MAX_MS,
+    );
     timer.unref();
     if (!now) this.speechStarts.set(botId, (this.speechStarts.get(botId) ?? 0) + 1);
-    this.talking.set(botId, { since: now?.since ?? Date.now(), timer });
+    this.talking.set(botId, {
+      since: now?.since ?? Date.now(),
+      timer,
+      ...(id ? { id } : {}),
+      lost: !!now && (now.lost || now.id !== id),
+    });
     return false;
   }
 
@@ -576,7 +588,18 @@ export class ComputerRuns {
     by?: "voice",
     said: boolean | "unsure" = false,
     runId?: string,
+    holdId?: string,
+    lost = false,
   ): void {
+    const speech = this.talking.get(botId);
+    if (by && !paused) {
+      if (speech?.id !== holdId) return;
+      if (speech?.lost) lost = true;
+      if (lost || said === "unsure") {
+        this.lostThrough.set(botId, new ChatAdditionsRepo(this.local.deps.db).lastRow());
+        if (lost) said = true;
+      }
+    }
     const task = runId !== undefined ? this.taskOf(botId, runId) : this.onlyWaiting(botId);
     if (!by && task === undefined && (runId !== undefined || !paused)) return;
     const only = by || (paused && runId === undefined) ? undefined : task;
@@ -584,9 +607,10 @@ export class ComputerRuns {
     const words = unsure ? this.murmurs : this.spokenTo;
     // Said again after a lost connection, it is about the same words: not about older ones, which
     // a task begun since would have nothing to do with.
-    const since =
-      this.talking.get(botId)?.since ?? Math.max(Date.now() - TALK_MAX_MS, words.get(botId) ?? 0);
-    const unclear = by === "voice" && this.talk(botId, paused);
+    const since = lost
+      ? Date.now()
+      : (speech?.since ?? Math.max(Date.now() - TALK_MAX_MS, words.get(botId) ?? 0));
+    const unclear = by === "voice" && this.talk(botId, paused, holdId);
     if (!paused && said) words.set(botId, since);
     if (!paused && said)
       for (const [id, bot] of unsure ? this.murmursPassed : this.letGo)

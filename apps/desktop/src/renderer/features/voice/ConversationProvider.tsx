@@ -42,7 +42,7 @@ import {
 } from "./conversation-question.ts";
 import { bareAnswer, type SpokenCommand, spokenCommand } from "./conversation-text.ts";
 import { FRESH, nextPieces, type PieceState } from "./spoken-pieces.ts";
-import { type Caption, MUTED_KEY, useConversation } from "./use-conversation.ts";
+import { type Caption, MUTED_KEY, type StopTarget, useConversation } from "./use-conversation.ts";
 import { CONVERSATION_END, endConversation, useConversationReady } from "./use-voice-status.ts";
 import { matchesVoiceShortcut } from "./VoiceButton.tsx";
 
@@ -224,11 +224,14 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     void (async () => {
       for (const { stop, send } of all) {
         if (stop) await peer.call("chat.abort", { runId: stop });
-        if (send && Date.now() <= send.acceptBefore + 90_000) await peer.call("chat.abort", send);
+        if (send && Date.now() <= send.acceptBefore + 90_000) {
+          const { clientMessageId, acceptBefore } = send;
+          await peer.call("chat.abort", { clientMessageId, acceptBefore });
+        }
       }
       // Whatever they said did not reach the task, so its steps wait for the person.
-      for (const botId of new Set(all.map((one) => one.botId)))
-        await peer.call("computer.resume", { botId, by: "voice", said: true });
+      for (const { botId, holdId } of all)
+        if (holdId) await peer.call("computer.resume", { botId, holdId, by: "voice", lost: true });
     })().catch(() => {
       // Lost again: both can be said twice.
       owed.current.push(...all);
@@ -453,6 +456,8 @@ interface Owed {
   /** The task a "stop" was said to. */
   stop?: string;
   send?: ChatState["pendingSend"];
+  /** The hold to give back. */
+  holdId?: string;
 }
 
 function ConversationEngine({
@@ -608,7 +613,10 @@ function ConversationEngine({
         alone: boolean;
         /** The stops asked for when it was said. */
         stops: number | undefined;
+        run: string | undefined;
         begun: boolean;
+        /** Which of their words it was made from, the oldest first. */
+        parts: { by: number; text: string }[];
         done: Promise<boolean | "unsure">;
       }
     | undefined
@@ -625,10 +633,12 @@ function ConversationEngine({
   const stoodStill = useRef<string | undefined>(undefined);
   /** Every step of this task that changes something waits, in whatever tool. */
   const standStill = async (to: NonNullable<typeof peer>, bot: string) => {
-    await to.call("computer.pause", {
-      botId: bot,
-      ...(runId ? { runId, everything: true } : {}),
-    });
+    const pause = () =>
+      to.call("computer.pause", {
+        botId: bot,
+        ...(runId ? { runId, everything: true } : {}),
+      });
+    await pause().catch(pause);
     stoodStill.current = runId ?? undefined;
   };
 
@@ -881,8 +891,23 @@ function ConversationEngine({
    * `rest` is left to be sent: all of it when it is something else, or what came after "不用了".
    */
   const askedCard = useRef<ReturnType<typeof openCard>>(undefined);
-  /** Counts spoken stops, also those with nothing running: a card may be on its way. */
+  /** Counts what they said to be passed on; `halted`: a stop, also with nothing running, came after. */
+  const saying = useRef(0);
   const halted = useRef(0);
+  /** The spoken choice last given to a card, and the task that goes on with it. */
+  const chosen = useRef<{ card: string; id: string } | undefined>(undefined);
+  /**
+   * Their last spoken messages that started a task, the newest at the end. `by`: from which words,
+   * the oldest ones when several went out as one message.
+   */
+  const spokenSends = useRef<
+    {
+      send: ChatState["pendingSend"];
+      by: number;
+      parts: readonly { by: number; text: string }[];
+      key: string;
+    }[]
+  >([]);
   const answerCard = async (
     text: string,
     card: string | undefined,
@@ -935,19 +960,23 @@ function ConversationEngine({
       tell(outcome === "closed" ? "dismissed" : outcome === "gone" ? "settled" : "closeFailed");
       return { sent: outcome === "failed" ? "unsure" : true };
     }
-    const halts = halted.current;
+    const id = crypto.randomUUID();
+    chosen.current = { card: messageId, id };
     try {
-      const going = await peer.call(
+      await peer.call(
         "execution.question.answer",
-        { messageId, reply: { optionId: reply.optionId }, spoken: true },
+        {
+          messageId,
+          reply: { optionId: reply.optionId },
+          spoken: true,
+          voiceRun: { id, sentAt: Date.now() },
+        },
         { timeoutMs: QUESTION_TIMEOUT_MS },
       );
-      // Stopped while the answer was on its way: so is what it let go on.
-      if (halts !== halted.current && going.continuation)
-        await controller?.abort(going.continuation.runId);
       return { sent: true };
     } catch (error) {
       if (!(error instanceof Error && QUESTION_GONE.has(error.message))) return { sent: "unsure" };
+      if (chosen.current?.id === id) chosen.current = undefined;
       // Answered elsewhere meanwhile: sent as a message it would start a second task.
       tell("settled");
       return { sent: true };
@@ -973,7 +1002,7 @@ function ConversationEngine({
     return () => window.removeEventListener(CONVERSATION_END, end);
   }, []);
   /** Tasks ended by what the person said next. */
-  const tookOver = useRef(new Set<string>());
+  const tookOver = useRef(new Map<string, NonNullable<ChatState["pendingSend"]>>());
   /**
    * The reply that was being written when they said something new. It is not read any further:
    * only what the task writes once it has their words is an answer to them.
@@ -1001,17 +1030,79 @@ function ConversationEngine({
   const listens = !!peer && !!bound && !ended && !strayed;
   /** A stop has not arrived: what it was meant for must not go on because the talking is over. */
   const unstopped = useRef(false);
-  const halt = async (meant?: string, send?: ChatState["pendingSend"]) => {
-    const run = send ? undefined : (meant ?? runId ?? undefined);
-    const failed = await controller?.abort(run, send);
-    if (botId && failed) {
+  const halt = async (meant?: string, send?: ChatState["pendingSend"], sends?: number) => {
+    const run = meant ?? (send ? undefined : (runId ?? undefined));
+    const failed = controller ? await controller.abort(run, send, sends) : [run, send];
+    for (const target of failed) {
+      if (!botId || !target) continue;
       unstopped.current = true;
-      owe({ botId, send: failed });
+      owe(typeof target === "string" ? { botId, stop: target } : { botId, send: target });
     }
-    if (!botId || !run || controller?.getSnapshot().stoppedRuns?.includes(run)) return;
-    unstopped.current = true;
-    owe({ botId, stop: run });
+    return !failed.length;
   };
+  /**
+   * Whether what was said to `run` is still for the task that runs now: the same one, the one their
+   * own words started instead of it, or none at all. Without `run`, nothing ran when they began.
+   */
+  const sameRun = (run?: string) => {
+    const state = controller?.getSnapshot();
+    const active = (state && activeRun(state)) ?? undefined;
+    if (!active || active === run) return true;
+    let id = run;
+    for (let next = id && tookOver.current.get(id); next; next = id && tookOver.current.get(id)) {
+      if (next.runId === active) return true;
+      if (next.runId === id) break;
+      id = next.runId;
+    }
+    return !run && spokenSends.current.at(-1)?.send?.runId === active;
+  };
+  /** Taken when they begin to speak; called, it ends what it was said to, also in a chat left since. */
+  const stopTarget = (meant?: string): StopTarget => {
+    const state = controller?.getSnapshot();
+    const run = meant ?? runId ?? (state && activeRun(state)) ?? lapsed?.runId;
+    const send = run ? undefined : state?.pendingSend;
+    const sends = state?.sends ?? 0;
+    const open = cardFor(state?.messages);
+    const answer = chosen.current;
+    const earlier = spokenSends.current;
+    const before = earlier.at(-1)?.send;
+    // Said earlier and still on its way behind that task: its receipt may be lost.
+    const behind = run && before && before === state?.pendingSend ? before : undefined;
+    return async (then) => {
+      const said = then?.said ?? saying.current;
+      halted.current = Math.max(halted.current, said);
+      const ends: Promise<boolean>[] = [];
+      if (run) ends.push(halt(run, behind, sends));
+      if (send) ends.push(halt(undefined, send, sends));
+      // Speech is recognised in order: what was started since came from words before this stop.
+      // Once the microphone was off, only what they had said by then.
+      for (const item of spokenSends.current)
+        if (item.send && item.by <= said && !earlier.includes(item) && item.send !== send) {
+          // Words said after that stop had joined it: they are not sent again by themselves. While
+          // it is still on its way, its whole text comes back anyway.
+          const later = item.parts.filter(({ by }) => by > said).map(({ text }) => text);
+          if (later.length && item.send.runId) spokenDraft.keep(item.key, later.join("\n"));
+          ends.push(halt(undefined, item.send, sends));
+        }
+      const choice = then ? then.choice : chosen.current;
+      if (choice && (choice !== answer || (!run && !send && !over(choice.id))))
+        ends.push(halt(choice.id, undefined, sends));
+      // The task ended on a choice of app and would go on with a click.
+      if (open?.kind === "appChoice" && (await closeAppChoice(open.messageId)) === "failed") {
+        tell("closeFailed");
+        ends.push(Promise.resolve(false));
+      }
+      return (await Promise.all(ends)).every(Boolean);
+    };
+  };
+  /** Whether that task has come to its end. */
+  const over = (id: string) =>
+    !!controller
+      ?.getSnapshot()
+      .messages.some(
+        (message) =>
+          message.runId === id && message.role === "assistant" && message.status !== "streaming",
+      );
   const conversation = useConversation(listens, model, {
     botId,
     speaks: canSpeak,
@@ -1021,46 +1112,49 @@ function ConversationEngine({
     draftPending: activity.approvals.some(
       (item) => item.botId === botId && item.status === "pending" && !!item.draft,
     ),
-    async hold() {
+    async hold(holdId) {
       if (!peer || !botId) return false;
       try {
-        await peer.call("computer.pause", { botId, by: "voice" });
+        await peer.call("computer.pause", { botId, holdId, by: "voice" });
       } catch {
         // It may have arrived all the same: it is given back like any other.
       }
       return true;
     },
-    release(said) {
+    release(said, holdId, missed) {
       if (!peer || !botId) return;
-      const lost = unstopped.current || said;
+      const failed = unstopped.current;
+      const lost = failed || said;
       unstopped.current = false;
       void peer
-        .call("computer.resume", { botId, by: "voice", ...(lost ? { said: lost } : {}) })
-        .catch(() => owe({ botId }));
+        .call("computer.resume", {
+          botId,
+          holdId,
+          by: "voice",
+          ...(lost ? { said: lost } : {}),
+          ...(missed || failed ? { lost: true as const } : {}),
+        })
+        .catch(() => owe({ botId, holdId }));
     },
     keep(text) {
       if (bound) spokenDraft.keep(draftKey(bound), text);
     },
-    async left(text, run, sending, send) {
+    stopTarget: () => stopTarget(),
+    async left(text, run, stop) {
       if (spokenCommand(text, botName) !== "stop") {
         if (bound) spokenDraft.keep(draftKey(bound), text);
         return;
       }
-      halted.current++;
-      if (send) return halt(undefined, send);
-      const open = cardFor(controller?.getSnapshot().messages);
-      if (open?.kind === "appChoice") void closeAppChoice(open.messageId);
-      if (!controller) return;
-      const now = controller.getSnapshot();
-      const meant = run ?? (sending ? (activeRun(now) ?? undefined) : undefined);
-      if (meant || now.pending) await halt(meant);
+      if (stop) await stop();
+      else if (run) await stopTarget(run)();
     },
     run: runId ?? undefined,
     stops: () => controller?.getSnapshot().stops ?? 0,
-    tookOver: (run) => tookOver.current.has(run),
+    started: () => ({ said: saying.current, choice: chosen.current }),
+    tookOver: sameRun,
     sending: () => !!controller?.getSnapshot().pending || !!handing.current,
     pendingSend: () => controller?.getSnapshot().pendingSend,
-    async command(command: SpokenCommand, run?: string, send?: ChatState["pendingSend"]) {
+    async command(command: SpokenCommand, run?: string) {
       const now = live.current;
       if (command === "goodbye") {
         leaveTaking();
@@ -1068,7 +1162,8 @@ function ConversationEngine({
       }
       if (command === "resume") {
         // Said to a task that has ended meanwhile: the next one was not meant.
-        if (run && runId && run !== runId) return "done";
+        // Nor is the one their own next words started: only words go over to that.
+        if (runId && run !== runId) return "done";
         // With a card open "continue" answers it as little as "yes" does.
         const stood = !!runId && stoodStill.current === runId;
         if (!now.paused && !stood) {
@@ -1100,29 +1195,13 @@ function ConversationEngine({
         tell("stopOrGoOn");
         return "done";
       }
-      if (command === "stop") halted.current++;
-      const target = send ?? (!run && !runId ? controller?.getSnapshot().pendingSend : undefined);
-      if (command === "stop" && target) {
-        await halt(undefined, target);
-        return "done";
-      }
-      const open = command === "stop" ? cardFor(controller?.getSnapshot().messages) : undefined;
-      // The task ended on a choice of app and would go on with a click.
-      if (open?.kind === "appChoice" && (await closeAppChoice(open.messageId)) === "failed")
-        tell("closeFailed");
-      // Only just sent, or ended since it was said: neither lets anything go on.
-      if (command === "stop" && controller && (run || controller.getSnapshot().pending)) {
-        await halt(run);
-        return "done";
-      }
-      // Nothing is running: there is nothing to stop or hold, and nothing to ask the model.
-      if (!now.running || !controller || !peer || !botId) return "done";
       if (command === "stop") {
-        // The same as the Stop button. Awaited, so the held step ends with the run instead of
-        // being let go just before it.
-        await halt();
+        // Awaited, so the held step ends with the run instead of being let go just before it.
+        await stopTarget(run)();
         return "done";
       }
+      // Nothing is running, or another task by now: there is nothing to hold.
+      if (!now.running || !controller || !peer || !botId || (run && !sameRun(run))) return "done";
       await standStill(peer, botId);
       // Its next step will wait; what it is doing now, thinking or writing, goes on.
       const steps = controller
@@ -1156,7 +1235,7 @@ function ConversationEngine({
       }
       return questionReply(text, open, botName)?.kind;
     },
-    async say(text, card) {
+    async say(text, card, run) {
       if (!bound) return false;
       const now = controller?.getSnapshot().conversationId;
       if (bound.conversationId && now && now !== bound.conversationId) {
@@ -1169,10 +1248,17 @@ function ConversationEngine({
       const key = draftKey(bound);
       // What a plain Enter in the composer does, minus anything drafted there.
       const isDraft = !!target.draftId && !conversationId;
+      const stops = controller?.getSnapshot().stops;
+      const own = ++saying.current;
+      let parts = [{ by: own, text }];
+      const currentTarget = () =>
+        (parts[0]?.by ?? own) > halted.current &&
+        stops === controller?.getSnapshot().stops &&
+        sameRun(run) &&
+        (!conversationId || controller?.getSnapshot().conversationId === conversationId);
       const send = async (said: string, card?: string): Promise<boolean | "unsure"> => {
-        const halts = halted.current;
         const answer = await answerCard(said, card);
-        if (halts !== halted.current && "rest" in answer) {
+        if ("rest" in answer && !currentTarget()) {
           spokenDraft.keep(key, answer.rest);
           return false;
         }
@@ -1195,23 +1281,27 @@ function ConversationEngine({
         }
         const written = goOnWith(text);
         if (written) {
-          tookOver.current.add(written);
           controller?.takeOver(written);
         }
         const before = controller?.getSnapshot();
         const passedOver = cardFor(before?.messages);
-        const sent = await controller
-          ?.send(
-            text,
-            [],
-            undefined,
-            waiting ? "queue" : chat?.bot?.kind === "agent" ? "followUp" : "steer",
-            isDraft ? bound.draft?.mode : undefined,
-            undefined,
-            isDraft ? bound.draft?.options : undefined,
-            bareAnswer(text) ? "answer" : "words",
-          )
-          .catch(() => undefined);
+        // Only this message: another one may be on its way, and this one refused for it.
+        const posted = controller?.send(
+          text,
+          [],
+          undefined,
+          waiting ? "queue" : chat?.bot?.kind === "agent" ? "followUp" : "steer",
+          isDraft ? bound.draft?.mode : undefined,
+          undefined,
+          isDraft ? bound.draft?.options : undefined,
+          bareAnswer(text) ? "answer" : "words",
+          (send) => {
+            const by = parts[0]?.by ?? own;
+            spokenSends.current = [...spokenSends.current.slice(-31), { send, by, parts, key }];
+            if (written) tookOver.current.set(written, send);
+          },
+        );
+        const sent = await posted?.catch(() => undefined);
         const after = controller?.getSnapshot();
         if (sent || (after && arrived(after.messages, text, before?.messages ?? []))) {
           spokenDraft.sent(key, text);
@@ -1234,11 +1324,20 @@ function ConversationEngine({
       };
       const alone = bareAnswer(text);
       const ahead = handing.current?.controller === controller ? handing.current : undefined;
-      const stops = controller?.getSnapshot().stops;
       // Not on its way yet: people pause between sentences, and one message says it all. Words
       // from before a stop are not sent any more, so nothing joins those.
-      if (ahead && !ahead.begun && !ahead.alone && !alone && ahead.stops === stops) {
+      if (
+        ahead &&
+        ahead.run === run &&
+        ahead.card === card &&
+        !ahead.begun &&
+        !ahead.alone &&
+        !alone &&
+        ahead.stops === stops
+      ) {
         ahead.text += `\n${text}`;
+        ahead.parts.push(...parts);
+        parts = ahead.parts;
         ahead.send = send;
         return ahead.done;
       }
@@ -1249,14 +1348,15 @@ function ConversationEngine({
         send,
         alone,
         stops,
+        run,
         begun: false,
+        parts,
         done: Promise.resolve(false),
       };
       const go = (): Promise<boolean | "unsure"> => {
         entry.begun = true;
         // Also when the microphone was closed while they waited behind another message.
-        if (!deaf.current && stops === controller?.getSnapshot().stops)
-          return entry.send(entry.text, entry.card);
+        if (!deaf.current && currentTarget()) return entry.send(entry.text, entry.card);
         // The task was stopped meanwhile: these words are not sent, and stay in the composer.
         spokenDraft.keep(key, entry.text);
         return Promise.resolve(false);

@@ -4,6 +4,7 @@
  * ModelScope, recordings go from the window to the utility process in memory and are never
  * written to disk or sent anywhere.
  */
+import { totalmem } from "node:os";
 import { join } from "node:path";
 import type { Logger } from "@pibot/observability";
 import { type VoiceAction, type VoicePresence, VoicePresenceSchema } from "@pibot/protocol";
@@ -76,6 +77,7 @@ export function createVoiceController(options: {
   let applied: string | null | undefined;
   let disposed = false;
   const engine = createVoiceEngine({
+    lowMemory: totalmem() <= 8 * 1024 ** 3,
     previewDir:
       options.env?.PIBOT_TRIAL_LIVE_TEXT === "1"
         ? async () => options.env?.PIBOT_TRIAL_LIVE_DIR || readyModel("live")

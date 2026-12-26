@@ -71,6 +71,14 @@ const SAMPLES_A_MS = VOICE_SAMPLE_RATE / 1000;
 /** About ten seconds of microphone pieces. */
 const PIECES_KEPT = 200;
 
+/** Resolves to whether the stop has arrived everywhere it was meant for. */
+export type StopTarget = (then?: Started) => Promise<boolean>;
+/** What their words had started by a certain moment; `said`: how many had been passed on. */
+interface Started {
+  said: number;
+  choice: { card: string; id: string } | undefined;
+}
+
 export interface ConversationHandlers {
   botId?: string | undefined;
   /** Replies will be spoken: the speech model is loaded when listening starts. */
@@ -87,28 +95,27 @@ export interface ConversationHandlers {
   /** A draft can still be sent when its chat has no active run. */
   draftPending?: boolean;
   /** Holds the running task at its next step; resolves whether a hold was placed. */
-  hold(): Promise<boolean>;
+  hold(id: string): Promise<boolean>;
   /**
    * Ends that hold (never a pause the person asked for); `said`: there were words for the task,
    * "unsure": only an "um".
    */
-  release(said: boolean | "unsure"): void;
+  release(said: boolean | "unsure", id: string, lost: boolean): void;
+  /** Taken when speech begins: ends what ran then, and what their words before it started since. */
+  stopTarget?(): StopTarget;
   /**
    * Carries out a spoken command without asking the model; "goodbye" turns the mode off.
    * `run`: the task that ran when it was said, the only one it is about.
    * "passed_on": it means nothing here ("continue" with nothing paused) and is an ordinary message.
    */
-  command(
-    command: SpokenCommand,
-    run?: string,
-    send?: ChatState["pendingSend"],
-  ): Promise<"done" | "passed_on" | "cannot_pause">;
+  command(command: SpokenCommand, run?: string): Promise<"done" | "passed_on" | "cannot_pause">;
   /** The task that runs now. */
   run?: string;
   /** How often a task of this chat has been stopped: speech begun before a stop is not sent. */
   stops?(): number;
+  started?(): Started;
   /** Whether their own words have ended that task: more of the same speech goes to the new one. */
-  tookOver?(run: string): boolean;
+  tookOver?(run: string | undefined): boolean;
   /** The approval the person had been told about when they began to speak at `at`. */
   asked?(at: number): string | undefined;
   /** What `text` says to that approval, or, without one, to any that is on the screen. */
@@ -132,18 +139,17 @@ export interface ConversationHandlers {
    * Anything else: a steer while a task runs, a new message otherwise; false if not sent, "unsure"
    * if it may have arrived.
    */
-  say(text: string, card?: string): Promise<boolean | "unsure">;
+  say(text: string, card?: string, run?: string): Promise<boolean | "unsure">;
   /** Words that will not be sent: they are put where the person can still send them. */
   keep(text: string): void;
   /** A message is on its way: the task it starts is held too while the person speaks on. */
   sending?(): boolean;
   pendingSend?(): ChatState["pendingSend"];
   /**
-   * Said while it still listened, but only known now that it is over: a stop still stops the task
-   * that ran when they began (`run`), or the one their message was just starting (`sending`);
-   * anything else is kept like above.
+   * Said while it still listened, but only known now that it is over: a stop still stops what it
+   * was said to (`stop`, else `run`), also after a change of chat; anything else is kept like above.
    */
-  left(text: string, run?: string, sending?: boolean, send?: ChatState["pendingSend"]): unknown;
+  left(text: string, run?: string, stop?: StopTarget): unknown;
 }
 type Track = <T>(job: Promise<T>) => Promise<T>;
 
@@ -160,6 +166,8 @@ interface Capture {
 }
 
 interface Hold {
+  id: string;
+  lost?: boolean;
   placed: Promise<boolean>;
   /** There were words for its task, or nobody knows what was said. */
   said: boolean | "unsure";
@@ -177,14 +185,23 @@ function letGo(id: string, hold: Hold, placed: boolean) {
   if (!holds?.delete(hold)) return;
   const other = [...holds].find(({ spent }) => !spent);
   if (other) {
+    if (hold.lost || hold.doubt !== undefined) other.lost = true;
     if (hold.said && other.said !== true) other.said = hold.said;
     if (placed) other.placed = other.placed.then(() => true);
     return;
   }
   // An ended session that is not over yet may know already that words were lost.
-  for (const { said } of holds) if (said && hold.said !== true) hold.said = said;
+  for (const other of holds) {
+    if (other.said && hold.said !== true) hold.said = other.said;
+    if (other.lost || other.doubt !== undefined) hold.lost = true;
+  }
   if (!holds.size) open.delete(id);
-  if (placed) hold.release(hold.said);
+  if (placed)
+    hold.release(
+      hold.said,
+      hold.id,
+      !!hold.lost || (hold.said === true && hold.doubt !== undefined),
+    );
 }
 
 /**
@@ -213,7 +230,7 @@ function heardAs(
 
 /** A correction belongs to the run it interrupted, even while waiting for Undo or an abort. */
 function replaced(run: string | undefined, owner: ConversationHandlers) {
-  return !!run && !!owner.run && owner.run !== run && !owner.tookOver?.(run);
+  return !!owner.run && owner.run !== run && !owner.tookOver?.(run);
 }
 
 let lastSession = 0;
@@ -271,6 +288,7 @@ export function useConversation(
         text: string;
         command: SpokenCommand;
         stops: number | undefined;
+        owner: string | undefined;
         card?: string;
         run(): void;
         timer: ReturnType<typeof setTimeout>;
@@ -287,7 +305,7 @@ export function useConversation(
         command?: SpokenCommand;
         /** Where it began, for a command. */
         from?: number | undefined;
-        run?: string;
+        run: string | undefined;
         stops?: number | undefined;
         card?: string;
         timer: ReturnType<typeof setTimeout>;
@@ -321,11 +339,14 @@ export function useConversation(
       stops: number | undefined;
       /** The task that ran then, and whom they could call. */
       run: string | undefined;
-      /** Their last message was on its way: its task had no name yet. */
-      sending: boolean;
+      stop: StopTarget | undefined;
       send: ChatState["pendingSend"];
       botName: string;
       nameOnly: boolean;
+      /** Their task was told to stop before these words: they are a new message after it. */
+      halted?: true;
+      /** A stop said before these words did not arrive: the task that goes on doesn't get them. */
+      unstopped?: true;
       /** Their words are overdue: nothing waits for them any more, but they still count. */
       overdue?: true;
       timer: ReturnType<typeof setTimeout>;
@@ -359,13 +380,11 @@ export function useConversation(
     }
   }, [talking]);
   /** What they were saying is lost, though it may have been a correction: the task is told. */
-  const missed = useCallback(() => {
-    const last = begun.current.at(-1);
-    if (last)
-      for (const h of holding.current.values()) {
-        h.said = true;
-        h.doubt = last.from;
-      }
+  const missed = useCallback((from: number) => {
+    for (const h of holding.current.values()) {
+      h.said = true;
+      h.doubt = Math.max(h.doubt ?? -1, from);
+    }
   }, []);
   /** The same jobs, for when listening ends meanwhile. */
   const jobs = useRef(new Set<Promise<unknown>>());
@@ -480,20 +499,22 @@ export function useConversation(
   }, [quiet, clearCaption]);
 
   /** Words can wait with Undo while the stop travels, but must never overtake it. */
-  const stopping = useRef<Promise<void> | undefined>(undefined);
+  const stopping = useRef<Promise<boolean> | undefined>(undefined);
   const stopsSaid = useRef(0);
+  const waitAgain = useRef<typeof wait>(() => {});
   /** Passes text on; the steer is queued for the next step, which the released hold lets run. */
   const pass = useCallback(
-    async (text: string, said = true, card?: string, owner = latest.current) => {
+    async (text: string, said = true, card?: string, owner = latest.current, run?: string) => {
       if (stopping.current) {
         const at = listening.current;
         const count = stopsSaid.current;
-        const run = owner.run;
         const stops = owner.stops?.();
         carrying.current++;
-        await stopping.current;
+        const arrived = await stopping.current;
         carrying.current--;
+        // A task that could not be stopped goes on: these words were not meant for it.
         if (
+          !arrived ||
           at !== listening.current ||
           count !== stopsSaid.current ||
           stops !== owner.stops?.() ||
@@ -504,17 +525,33 @@ export function useConversation(
           unhold();
           return;
         }
+        // They began to speak while the stop travelled: it may correct these words.
+        if (talking()) {
+          const later = waiting.current;
+          const all = later && !later.command ? joinSpeech(text, later.text) : text;
+          waitAgain.current(all, undefined, card, true, stops, run);
+          return;
+        }
       }
       // Words still on their way when the microphone closed do not bring the display back.
       setPhase((current) => (current === "off" || current === "starting" ? current : "thinking"));
       spokeAt.current = performance.now();
       const h = holding.current.get(owner.botId ?? "");
       if (h && said) h.said = true;
-      const sent = await track(owner.say(text, card).catch(() => false));
+      const sent = await track(
+        owner
+          .say(text, card, run)
+          .catch(() => false)
+          .then((result) => {
+            // Record refusal before track releases the last hold.
+            if (h && said && result !== true) h.lost = true;
+            return result;
+          }),
+      );
       if (sent !== true) setNotice(sent ? "maybe_sent" : "not_sent");
       setPhase((current) => (current === "thinking" ? "listening" : current));
     },
-    [track, unhold],
+    [track, unhold, talking],
   );
 
   const carryOut = useCallback(
@@ -524,33 +561,69 @@ export function useConversation(
       card?: string,
       run?: string,
       from = 0,
-      send?: ChatState["pendingSend"],
+      stop?: StopTarget,
     ) => {
       spokeAt.current = performance.now();
       carrying.current++;
       const owner = latest.current;
       const at = listening.current;
       if (command === "stop") stopsSaid.current++;
+      const serial = stopsSaid.current;
+      const stops = owner.stops?.();
       // "Go on" also settles what was not understood before it, never what came after.
       if (command === "resume")
-        for (const h of holding.current.values()) if ((h.doubt ?? -1) < from) h.said = false;
-      const done = owner.command(command, run, send).catch(() => "done" as const);
+        for (const h of holding.current.values()) {
+          if ((h.doubt ?? -1) >= from) continue;
+          h.said = false;
+          delete h.doubt;
+        }
+      let arrived = true;
+      let failed = false;
+      const done = (
+        command === "stop" && stop
+          ? stop().then((all) => {
+              arrived = all;
+              return "done" as const;
+            })
+          : owner.command(command, run)
+      ).catch(() => {
+        arrived = false;
+        failed = true;
+        return "done" as const;
+      });
       jobs.current.add(done);
       // Whoever is speaking already began after these words: what they say comes after the stop.
       if (command === "stop")
         for (const item of begun.current) {
           item.stops = owner.stops?.();
-          item.run = undefined;
+          if (item.run !== run) continue;
+          item.halted = true;
           item.send = undefined;
         }
       const outcome = await done;
       carrying.current--;
       jobs.current.delete(done);
+      if (outcome === "passed_on" && (serial !== stopsSaid.current || stops !== owner.stops?.())) {
+        unhold();
+        return arrived;
+      }
       // Over meanwhile: nothing more is sent.
-      if (outcome === "passed_on" && listening.current !== at) return void owner.left(text, run);
-      if (outcome === "passed_on") return pass(text, command === "unclear", card, owner);
+      if (outcome === "passed_on" && listening.current !== at) {
+        void owner.left(text, run);
+        return arrived;
+      }
+      if (outcome === "passed_on") {
+        await pass(text, command === "unclear", card, owner, run);
+        return arrived;
+      }
       if (outcome === "cannot_pause") setNotice("cannot_pause");
+      if (failed && (command === "pause" || command === "unclear")) {
+        // The task goes on although they told it to wait: it must read that first, and they know.
+        for (const h of holding.current.values()) h.lost = true;
+        setNotice("not_paused");
+      }
       unhold();
+      return arrived;
     },
     [pass, unhold],
   );
@@ -598,7 +671,7 @@ export function useConversation(
       return;
     }
     if (held.command) void carryOut(held.command, held.text, held.card, held.run, held.from);
-    else void pass(held.text, true, held.card);
+    else void pass(held.text, true, held.card, latest.current, held.run);
   }, [pass, carryOut, unhold]);
 
   /**
@@ -611,8 +684,8 @@ export function useConversation(
       command?: SpokenCommand,
       card?: string,
       own = false,
-      stops = latest.current.stops?.(),
-      run = latest.current.run,
+      stops?: number,
+      run?: string,
       from?: number,
     ) => {
       if (waiting.current) clearTimeout(waiting.current.timer);
@@ -622,7 +695,7 @@ export function useConversation(
         own,
         stops,
         ...(command ? { command } : {}),
-        ...(run ? { run } : {}),
+        run,
         ...(command ? { from } : {}),
         ...(card ? { card } : {}),
         timer: setTimeout(() => {
@@ -634,6 +707,7 @@ export function useConversation(
     },
     [sendWaiting, talking],
   );
+  waitAgain.current = wait;
 
   /** Shows for a moment what was heard and not sent, because it did not call the Bot. */
   const uncalledTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -656,8 +730,10 @@ export function useConversation(
     if (!waiting) return;
     clearTimeout(waiting.timer);
     // Stopped since, or more was said that nobody understood: nothing goes on because of it.
-    const lost = waiting.stops !== latest.current.stops?.() || begun.current.length > 0;
-    if (waiting.command === "resume" && lost) unhold();
+    const old =
+      waiting.stops !== latest.current.stops?.() || replaced(waiting.owner, latest.current);
+    const more = waiting.command === "resume" && begun.current.length > 0;
+    if ((old && waiting.command !== "pause") || more) unhold();
     else waiting.run();
   }, [unhold]);
   /** How long a command that lets things go on can still turn into a longer instruction. */
@@ -713,21 +789,16 @@ export function useConversation(
     let done = false;
     /** Nobody knows what was said, or it did not reach the task: no step goes on as planned. */
     const lost = () => {
-      for (const [, hold] of holds) hold.said = true;
+      for (const [, hold] of holds) hold.lost = true;
     };
-    const left = (
-      text: string,
-      run?: string,
-      sending?: boolean,
-      send?: ChatState["pendingSend"],
-    ) => {
+    const left = (text: string, run?: string, stop?: StopTarget) => {
       lost();
-      ways.push(
-        Promise.resolve(last.left(text, run, sending, send)).catch(() => setNotice("failed")),
-      );
+      ways.push(Promise.resolve(last.left(text, run, stop)).catch(() => setNotice("failed")));
       // A stop does arrive; and why the microphone closed is the more useful thing to know.
       if (spokenCommand(text, last.botName ?? "") !== "stop") setNotice((now) => now ?? "not_sent");
     };
+    /** For words whose beginning was not told any more before the microphone closed. */
+    let unheard: StopTarget | undefined;
     const lateWords = (from: number, event: { text: string; again?: string | undefined }) => {
       const start = entries.find((item) => item.from === from);
       entries = entries.filter((item) => item !== start);
@@ -735,18 +806,19 @@ export function useConversation(
       const lines = player.current?.said() ?? [];
       const { whole, command: said, next, named, retry } = heardAs(event, botName, lines);
       const own = next ?? whole;
+      const stop = start ? start.stop : unheard;
       if (!own) return lost();
       if (isNoise(own)) for (const [, hold] of holds) hold.said ||= "unsure";
       const nameOnly = start?.nameOnly ?? (last.nameOnly === true && callable(botName));
       if (next) {
         // The old chat understands a standalone stop. The rest can only become a draft there.
-        left("stop", start ? start.run : last.run, start?.sending, start?.send);
+        left("stop", start ? start.run : last.run, stop);
         if (retry || isEcho(whole, lines) || isEcho(next, lines)) return;
       }
       const forIt = !nameOnly || said === "stop" || said === "pause" || said === "hush" || named;
       if (!forIt || isNoise(own) || spokenGoodbye(own, botName)) return;
       if (said || isEcho(own, player.current?.said() ?? []) !== "all")
-        left(own, start?.run ?? last.run, start?.sending, start?.send);
+        left(own, start ? start.run : last.run, stop);
     };
     const over = () => {
       if (done) return;
@@ -771,10 +843,18 @@ export function useConversation(
       last = heardBy.current;
       entries = begun.current;
       begun.current = [];
+      // Their words may be recognised late, but were said before anything started from now on.
+      const then = last.started?.();
+      for (const item of entries) {
+        const { stop } = item;
+        if (stop && then) item.stop = () => stop(then);
+      }
+      const target = last.stopTarget?.();
+      if (target) unheard = () => target(then);
       clearCaption();
       for (const item of entries) clearTimeout(item.timer);
-      if (entries.some((item) => item.overdue)) lost();
       holds = [...holding.current];
+      if (entries.some((item) => item.overdue)) lost();
       if (entries.every(({ overdue }) => overdue)) for (const [, hold] of holds) hold.spent = true;
       holding.current.clear();
       held.current = false;
@@ -789,7 +869,7 @@ export function useConversation(
       forget();
       if (command) {
         clearTimeout(command.timer);
-        left(command.text, last.run);
+        left(command.text, command.owner);
       }
       if (words?.own) left(words.text, words.run);
       if (permission) permission.onchange = null;
@@ -835,10 +915,31 @@ export function useConversation(
       }
     };
 
+    /** What is said after a stop waits for it, and is kept when the stop did not arrive. */
+    const stopFirst = (stopped: Promise<boolean>) => {
+      stopping.current = stopped;
+      void stopped.then((arrived) => {
+        // A later stop answers for what was said after it.
+        if (stopping.current !== stopped) return;
+        stopping.current = undefined;
+        if (arrived) return;
+        // The task goes on: what waits to be sent was meant for after its end.
+        for (const item of begun.current) item.unstopped = true;
+        const words = waiting.current;
+        if (!words || words.command) return;
+        forget();
+        latest.current.keep(words.text);
+        setNotice("not_sent");
+        unhold();
+      });
+    };
+
     const off = api.onConversation((event) => {
       if (!("session" in event) || event.session !== session) return;
       if (!live) {
         if (event.type === "heard") lateWords(event.from, event);
+        // One utterance failed; a stop said after it is still to come.
+        else if (event.type === "stopped" && event.more) lost();
         else if (event.type !== "onset" && event.type !== "preview") over();
         return;
       }
@@ -864,7 +965,7 @@ export function useConversation(
             asked: latest.current.asked?.(at),
             stops: latest.current.stops?.(),
             run: latest.current.run,
-            sending: latest.current.sending?.() === true,
+            stop: latest.current.stopTarget?.(),
             // Recognition can finish after the receipt and even after another send has begun.
             send: latest.current.run ? undefined : latest.current.pendingSend?.(),
             botName: latest.current.botName ?? "",
@@ -873,8 +974,8 @@ export function useConversation(
               const late = begun.current.find((item) => item.from === event.from);
               if (late) late.overdue = true;
               if (late?.preview && late === begun.current.at(-1)) clearCaption();
+              missed(event.from);
               if (talking()) return;
-              missed();
               voice?.duck(false);
               setPhase((p) => (p === "hearing" ? "listening" : p));
               settle();
@@ -895,14 +996,16 @@ export function useConversation(
           const owner = latest.current;
           const id = owner.botId;
           if (id && (owner.running || owner.draftPending || owner.sending?.())) {
-            const placed = owner.hold();
             const h = holding.current.get(id);
+            const others = open.get(id);
+            const token =
+              h?.id ?? [...(others ?? [])].find((item) => !item.spent)?.id ?? crypto.randomUUID();
+            const placed = owner.hold(token);
             // Asked for again, it lasts as long as they talk.
             if (h) h.placed = Promise.all([h.placed, placed]).then((all) => all.includes(true));
             else {
-              const first: Hold = { placed, said: false, release: owner.release };
+              const first: Hold = { id: token, placed, said: false, release: owner.release };
               holding.current.set(id, first);
-              const others = open.get(id);
               if (others) others.add(first);
               else open.set(id, new Set([first]));
             }
@@ -922,11 +1025,14 @@ export function useConversation(
           if (start.preview) display(start, event.text, true);
           clearTimeout(start.timer);
           begun.current = begun.current.filter((item) => item !== start);
+          start.run ??= start.send?.runId;
           const { botName, nameOnly } = start;
           const clear = start.clear && voiced.current < start.at;
           const lines = clear ? [] : (voice?.said() ?? []);
           const { whole, next, named, retry } = heardAs(event, botName, lines);
           const own = next ?? whole;
+          // "Continue" is never for a task that was just stopped.
+          if (start.halted && spokenCommand(own, botName) === "resume") start.run = undefined;
           const owner = latest.current;
           const stale = replaced(start.run, owner) || start.stops !== owner.stops?.();
           // Both stopping and falling silent can reopen the conversation window.
@@ -938,18 +1044,7 @@ export function useConversation(
             quiet();
             setPhase("listening");
             setHeard(next);
-            const stopped = carryOut(
-              "stop",
-              whole,
-              undefined,
-              start.run ?? owner.run,
-              start.from,
-              start.send,
-            );
-            stopping.current = stopped;
-            void stopped.then(() => {
-              if (stopping.current === stopped) stopping.current = undefined;
-            });
+            stopFirst(carryOut("stop", whole, undefined, start.run, start.from, start.stop));
             if (retry || isNoise(next) || isEcho(whole, lines) || isEcho(next, lines)) {
               setNotice("not_sure");
               return;
@@ -961,13 +1056,21 @@ export function useConversation(
               return;
             }
           }
+          const refuses = !!start.asked && owner.replies?.(own, start.asked) === "no";
+          const words = !!own && !isNoise(own) && !spokenCommand(own, botName);
+          if (start.unstopped && !next && words && !refuses) {
+            if (nameOnly && !named) showUncalled(own);
+            else {
+              owner.keep(own);
+              setNotice("not_sent");
+            }
+            unhold();
+            return;
+          }
           // A sound taken for speech, but no words in it: it may have been a "stop". The task doesn't
           // act again before the person says something, types or lets it go on.
           if (!own) {
-            for (const h of holding.current.values()) {
-              h.said = true;
-              h.doubt = start.from;
-            }
+            missed(start.from);
             // It came after a "continue" that has not been carried out yet, and may take it back.
             if (pending.current?.command === "resume") {
               clearTimeout(pending.current.timer);
@@ -979,7 +1082,7 @@ export function useConversation(
           else if (isNoise(own))
             for (const h of holding.current.values()) {
               h.said ||= "unsure";
-              h.doubt = start.from;
+              h.doubt = Math.max(h.doubt ?? -1, start.from);
             }
           // Holding back needs no name and waits for nobody; it also overrules a "continue".
           const halts = (said?: SpokenCommand) =>
@@ -1004,7 +1107,8 @@ export function useConversation(
           }
           const kept = pending.current;
           const called = !nameOnly || named;
-          const to = !own || isNoise(own) ? undefined : start.asked;
+          // After a stop nothing answers what was open before it, but for a clear no.
+          const to = !own || isNoise(own) || (next && !refuses) ? undefined : start.asked;
           const reply = to && latest.current.replies?.(own, to);
           // Right after "pause" only a no is still an answer.
           const said = kept && reply !== "no" ? undefined : reply;
@@ -1038,7 +1142,11 @@ export function useConversation(
             return;
           }
           // Words that go on from others belong to the card that was open when those began.
-          const card = kept ? kept.card : start?.card;
+          if (kept && kept.owner !== start.run) {
+            clearTimeout(kept.timer);
+            pending.current = undefined;
+          }
+          const card = next ? undefined : pending.current ? pending.current.card : start.card;
           const single = spokenCommand(own, botName);
           const before = single === "stop" || halts(single) ? undefined : pending.current?.text;
           if (pending.current) clearTimeout(pending.current.timer);
@@ -1087,7 +1195,7 @@ export function useConversation(
               setNotice("not_sure");
               for (const h of holding.current.values()) {
                 h.said ||= "unsure";
-                h.doubt = start.from;
+                h.doubt = Math.max(h.doubt ?? -1, start.from);
               }
             }
             voice?.duck(false);
@@ -1106,9 +1214,10 @@ export function useConversation(
           }
           // Begun before the task was stopped by hand or from elsewhere: not sent any more. Nor is
           // it said to the task that has taken the place of the one they were speaking to.
-          if (!command && (stale || replaced(held?.run, owner))) {
+          const acts = !command || command === "resume" || command === "unclear";
+          if (acts && (stale || (held && replaced(held.run, owner)))) {
             forget();
-            latest.current.keep(held ? joinSpeech(held.text, text) : text);
+            if (!command || held) latest.current.keep(held ? joinSpeech(held.text, text) : text);
             setHeard(text);
             setNotice("not_sent");
             voice?.duck(false);
@@ -1128,7 +1237,7 @@ export function useConversation(
               held ? undefined : command,
               held ? held.card : card,
               false,
-              start.stops,
+              next ? owner.stops?.() : start.stops,
               start.run,
               start.from,
             );
@@ -1149,19 +1258,21 @@ export function useConversation(
             // "取消" after seeing what was heard takes it back, and the task stays held until
             // it is stopped; pausing or going on is about the task, and what was said before
             // it still counts.
-            const run = start.run ?? latest.current.run;
+            const run = start.run;
             if (command === "stop") forget();
             else sendWaiting();
             setHeard(text);
             setPhase("listening");
             // Among other people the next words may be somebody else's: no waiting for more.
             if (command === "stop" || command === "hush" || halts(command)) {
-              void carryOut(command, text, card, run, start.from, start.send);
+              const done = carryOut(command, text, card, run, start.from, start.stop);
+              if (command === "stop") stopFirst(done);
               return;
             }
             pending.current = {
               text,
               command,
+              owner: start.run,
               stops: start.stops,
               ...(card ? { card } : {}),
               run: () => void carryOut(command, text, card, run, start.from),
@@ -1175,18 +1286,20 @@ export function useConversation(
           waiting.current = undefined;
           setHeard(all);
           const from = held ? held.card : card;
+          // Their own stop comes before these words, so it doesn't count against them.
+          const stops = next ? owner.stops?.() : start.stops;
           // Joining more speech must not turn a pending Undo into an immediate send.
           const direct = next
             ? liveBeforeStop || named
             : (held?.own ?? inConversation()) || addressed(all, botName);
           if (!direct) {
-            wait(all, undefined, from);
-          } else if (!card && (talking() || unfinished(all))) {
+            wait(all, undefined, from, false, stops, start.run);
+          } else if (talking() || (!card && unfinished(all))) {
             // More is being said, or this cannot be all of it: a correction must not come too late.
-            wait(all, undefined, from, true);
+            wait(all, undefined, from, true, stops, start.run);
           } else {
             setUnsent(undefined);
-            void pass(all, true, from);
+            void pass(all, true, from, latest.current, start.run);
           }
           return;
         }

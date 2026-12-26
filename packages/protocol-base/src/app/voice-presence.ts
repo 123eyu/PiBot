@@ -25,6 +25,7 @@ export const VoiceConversationNoticeSchema = z.enum([
   "not_sent",
   "maybe_sent",
   "cannot_pause",
+  "not_paused",
   "not_called",
   "not_sure",
   "computer_muted",
