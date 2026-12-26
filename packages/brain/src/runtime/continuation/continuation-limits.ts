@@ -41,6 +41,12 @@ export const ACTIVE_TASK_STATUSES: ReadonlySet<string> = new Set(["queued", "run
 export const FORCE_RELEASE_TIMEOUT_MS = 30_000;
 
 /**
+ * How long a stopped run waits for a tool, and after that for its cleanup, before it ends without
+ * them. Below the five seconds a stop waits for the run, so that the stop finds it ended.
+ */
+export const STUCK_AFTER_STOP_MS = 4_000;
+
+/**
  * Bound for certifying SDK idle after a rejected abort. The prompt had already drained
  * before that abort ran, so waiting longer only keeps a Bot locked for a request that is gone.
  */

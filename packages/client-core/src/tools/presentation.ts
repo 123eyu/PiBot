@@ -411,6 +411,9 @@ export function toolDenialReason(
   // A final execution check takes precedence over a previously approved card.
   if (tool.status === "error" && tool.denialReason)
     return policyCodeText(tool.denialReason, t) ?? t("policy.reason.execution_check_failed");
+  // Stopped by force: it may have done its work all the same.
+  if (tool.status === "aborted" && tool.denialReason === "stopped_without_answer")
+    return t("policy.reason.stopped_without_answer");
   const refused =
     tool.status === "blocked" ||
     tool.approval?.status === "denied" ||

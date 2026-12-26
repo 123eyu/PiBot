@@ -23,7 +23,7 @@ export const computerGuardZh = {
   "computerGuard.confirmDetail":
     "在「{app}」里{action}，大约 10 秒。期间你一动鼠标，它就停下等你。",
   "computerGuard.confirmDetailGeneric": "{action}，大约 10 秒。期间你一动鼠标，它就停下等你。",
-  "computerGuard.confirmSkipApp": "以后在「{app}」里不用问",
+  "computerGuard.confirmSkipApp": "这次任务里，在「{app}」里不用再问",
   "computerGuard.allow": "允许",
   "computerGuard.skip": "跳过这步",
   "computerGuard.pause": "我来接管",
@@ -62,7 +62,7 @@ export const computerGuardEn: Record<keyof typeof computerGuardZh, string> = {
     "In {app}: {action} (~10 s). Move your mouse anytime and it pauses for you.",
   "computerGuard.confirmDetailGeneric":
     "{action} (~10 s). Move your mouse anytime and it pauses for you.",
-  "computerGuard.confirmSkipApp": "Don't ask again for {app}",
+  "computerGuard.confirmSkipApp": "Don't ask again for {app} in this task",
   "computerGuard.allow": "Allow",
   "computerGuard.skip": "Skip this step",
   "computerGuard.pause": "Take over",

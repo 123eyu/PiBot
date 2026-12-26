@@ -40,7 +40,7 @@ export function ComputerRunNotice({
   const [busy, setBusy] = useState(false);
   /** The card whose box is ticked: the next card, maybe for another app, starts without a tick. */
   const [skipFor, setSkipFor] = useState<string>();
-  const [error, setError] = useState<ReturnType<typeof computerErrorKey>>();
+  const [error, setError] = useState<{ card: string; key: ReturnType<typeof computerErrorKey> }>();
   const [now, setNow] = useState(Date.now);
   const locked = useRef(false);
   const isAsking = !!(
@@ -71,7 +71,7 @@ export function ComputerRunNotice({
           ...(allow && skipApp ? { skipFutureAsk: true } : {}),
         });
       } catch (e) {
-        setError(computerErrorKey(e));
+        setError({ card: foreground.requestId, key: computerErrorKey(e) });
       } finally {
         locked.current = false;
         setBusy(false);
@@ -95,7 +95,7 @@ export function ComputerRunNotice({
               : "computerUse.foreground.ask",
             { app: foreground.app.name, action: foreground.action },
           )}
-          {error && <> · {t(error)}</>}
+          {error?.card === foreground.requestId && <> · {t(error.key)}</>}
         </p>
         {!foreground.visibilityReason && (
           <label className={styles.foregroundSkipCheck}>

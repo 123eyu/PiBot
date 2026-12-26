@@ -141,7 +141,12 @@ export class FolderWriteLocks {
   release(runId: string, lease?: string) {
     const hold = this.holds.get(runId);
     if (!hold || (lease && hold.lease && hold.lease !== lease)) return;
-    this.holds.delete(runId);
+    // A write of its own that is still going on keeps its folder until it ends itself.
+    for (const [key, entry] of hold.keys) {
+      entry.pinned = false;
+      if (!entry.scoped) hold.keys.delete(key);
+    }
+    if (!hold.keys.size) this.holds.delete(runId);
     this.wake();
   }
 

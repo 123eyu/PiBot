@@ -77,6 +77,12 @@ export function createMacWorker(
       },
       () => {
         // Failed drain remains sticky: another helper cannot start while the old one may inject.
+        // It is over when the old one is gone after all.
+        const gone = () => {
+          if (stopping === retired) stopping = undefined;
+        };
+        if (current.exitCode !== null || current.signalCode !== null) gone();
+        else current.once("exit", gone);
       },
     );
     return retired;

@@ -3,12 +3,16 @@ import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
 import { AgentError, agentHttpStatus, mapAgentError } from "../core/errors.ts";
 import { textTokens } from "../runtime/context-estimate.ts";
+import { eventsOf, stoppedLate } from "../runtime/retry-stream.ts";
 import type { CompactionState } from "./compaction.ts";
 
 export type SummaryModel = Parameters<ModelRegistry["streamSimple"]>[0];
 export const SUMMARY_IDLE_MS = 90_000;
 
-/** Observe every event without racing away from the stream's actual abort/settlement. */
+/**
+ * Observe every event without racing away from the stream's actual abort/settlement, except from
+ * one that goes on after the person stopped the run.
+ */
 export async function checkpointRequest(input: {
   registry: ModelRegistry;
   model: SummaryModel;
@@ -28,6 +32,7 @@ export async function checkpointRequest(input: {
     state.diagnostic.requestDurationMs = undefined;
     state.diagnostic.outputTokens = 0;
   }
+  const stop = stoppedLate(input.signal);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const reset = () => {
     clearTimeout(timer);
@@ -59,10 +64,12 @@ export async function checkpointRequest(input: {
         },
       );
     const stream = receipt ? receipt.send(send) : send();
-    const result = stream.result();
+    const result = stop.or(stream.result());
+    // The loop below may fail first.
+    result.catch(() => {});
     if (receipt) state.accounting?.observe(receipt, result);
     let output = 0;
-    for await (const event of stream) {
+    for await (const event of eventsOf(stream, stop.or)) {
       reset();
       if (event.type === "text_delta" || event.type === "thinking_delta") {
         output += textTokens(event.delta);
@@ -96,6 +103,7 @@ export async function checkpointRequest(input: {
     throw error;
   } finally {
     clearTimeout(timer);
+    stop.off();
     if (state.diagnostic) state.diagnostic.requestDurationMs = Date.now() - started;
   }
 }

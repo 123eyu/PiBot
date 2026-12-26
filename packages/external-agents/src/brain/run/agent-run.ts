@@ -149,6 +149,9 @@ const ImagePartSchema = z.object({
 
 /** After `session/cancel` the agent has this long to end its turn before its process is stopped. */
 const CANCEL_GRACE_MS = 10_000;
+/** The same after Stop, where the person waits for their chat. */
+const STOP_GRACE_MS = 3_000;
+const KILL_WAIT_MS = 8_000;
 /** Refusals explained to the agent per turn; past this a refusal that cancels its turn stops the run. */
 const MAX_REFUSAL_NOTES = 3;
 
@@ -595,6 +598,14 @@ export async function runExternalAgent(
       throw new AgentRunError("permission_denied");
     }
     local.retainRunContext(context);
+    if (
+      !(await service.endedBefore(
+        { botId: bot.id, conversationId: run.conversationId },
+        writeRoots,
+        KILL_WAIT_MS,
+      ))
+    )
+      throw new AgentRunError("agent_unavailable");
     // The turn's changes are whatever happened in its folders, however the agent changed them.
     local.changes.turn.begin(context);
     watching = true;
@@ -1013,16 +1024,21 @@ export async function runExternalAgent(
       if (outcome === "cancelled" || outcome === "expired") {
         const timedOut = outcome === "expired";
         // ACP stop: ask the agent to end the turn, then give it a bounded moment to answer.
-        await process.connection
+        // Not waited for: an agent that no longer reads would keep it from being stopped below.
+        void process.connection
           .notify("session/cancel", { sessionId: process.sessionId }, AbortSignal.timeout(2_000))
           .catch(() => undefined);
         outcome = await Promise.race([
           pending.catch(() => "cancelled" as const),
           new Promise<"cancelled">((resolve) =>
-            setTimeout(() => resolve("cancelled"), CANCEL_GRACE_MS),
+            setTimeout(() => resolve("cancelled"), timedOut ? CANCEL_GRACE_MS : STOP_GRACE_MS),
           ),
         ]);
-        if (outcome === "cancelled") await service.stopProcess(key);
+        if (outcome === "cancelled") {
+          const ended = service.stopProcess(key, writeRoots);
+          // Longer than ending it by force takes; past that only its leftovers are open.
+          await Promise.race([ended, new Promise((resolve) => setTimeout(resolve, KILL_WAIT_MS))]);
+        }
         if (timedOut) {
           run.stopCause ??= { code: "timeout" };
           throw new AgentRunError("budget_exhausted");

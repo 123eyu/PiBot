@@ -20,14 +20,27 @@ export function createCuaLifetime(
   };
   const shutdown = (): Promise<void> => {
     retired = true;
-    closing ??= bounded("cua.drain_unconfirmed", timeoutMs, undefined, async () => {
-      // shutdown seals native admission; existing calls must also settle before reuse is safe.
-      await driver.shutdown();
-      await Promise.allSettled([...pending]);
-      driver.uniffiDestroy?.();
-    }).catch(() => {
-      throw new ComputerError("driver_error", "cua.drain_unconfirmed");
-    });
+    closing ??= (() => {
+      const work = (async () => {
+        // shutdown seals native admission; existing calls must also settle before reuse is safe.
+        await driver.shutdown();
+        await Promise.allSettled([...pending]);
+        driver.uniffiDestroy?.();
+      })();
+      return bounded("cua.drain_unconfirmed", timeoutMs, undefined, () => work).catch(() => {
+        // The failure stands until this one attempt is over. A late end counts as the end, and
+        // only a failed one may be asked for again: never two at a time.
+        void work.then(
+          () => {
+            closing = Promise.resolve();
+          },
+          () => {
+            closing = undefined;
+          },
+        );
+        throw new ComputerError("driver_error", "cua.drain_unconfirmed");
+      });
+    })();
     return closing;
   };
   return {

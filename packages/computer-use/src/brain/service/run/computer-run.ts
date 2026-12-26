@@ -21,6 +21,7 @@ import type {
 import { RpcError, sameAppId, windowVisibilityReason } from "@pibot/computer-use-contract/full";
 import { MessagesRepo, RunsRepo } from "@pibot/storage";
 import type { ComputerExecutionRun } from "../../context.ts";
+import { INPUT_STUCK } from "../grants/computer-foreground.ts";
 import { blockedText, HELD_FOR_PERSON, STOPPED_BY_USER } from "../grants/computer-grants.ts";
 import { handoffCall } from "../handoff/computer-handoff-run.ts";
 import { computerRetryGuard } from "../handoff/computer-retry-guard.ts";
@@ -211,6 +212,11 @@ export async function executeComputer(
     )
       return {
         text: "未能确认所选应用仍在这台电脑上 / Could not verify the selected app is still installed",
+        isError: true,
+      };
+    if (error instanceof RpcError && error.message === INPUT_STUCK)
+      return {
+        text: "没有执行：上一个任务的鼠标键盘操作一直没有结束，所以现在不能用鼠标键盘。请告诉用户：重启 Pi Bot 后可以继续 / Not run: the mouse and keyboard step of an earlier task never ended, so they can't be used now. Tell the person that it works again after restarting Pi Bot",
         isError: true,
       };
     if (error instanceof TookTooLong) {
@@ -1985,11 +1991,18 @@ async function executeWith(
       ? "把窗口放到最前面（在别的桌面或全屏时会切换过去）"
       : "Bring the window to the front (switches to its desktop or full screen)";
     const heldBefore = runs.lock.holds(context.runId);
-    const answer = await local.computerGrants.foreground(
-      context,
-      { app: app.id, description: wanted, raise: true },
-      signal,
-    );
+    const answer = await local.computerGrants
+      .foreground(context, { app: app.id, description: wanted, raise: true }, signal)
+      .catch((error: unknown) => {
+        if (error instanceof RpcError && error.message === INPUT_STUCK) return "stuck" as const;
+        throw error;
+      });
+    if (answer === "stuck") {
+      await step(app, "ui", wanted, "skipped", "foreground");
+      return {
+        why: "上一个任务的鼠标键盘操作一直没有结束，重启 Pi Bot 后可以继续 / the mouse and keyboard step of an earlier task never ended; it works again after restarting Pi Bot",
+      };
+    }
     if (answer !== "allow") {
       await step(app, "ui", wanted, "skipped", "foreground");
       return {

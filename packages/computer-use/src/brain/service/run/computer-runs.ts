@@ -22,7 +22,7 @@ import {
 } from "@pibot/storage";
 
 import type { ComputerContext } from "../../context.ts";
-import { delay, ForegroundLock } from "../grants/computer-foreground.ts";
+import { delay, ForegroundLock, INPUT_STUCK } from "../grants/computer-foreground.ts";
 import { evaluateComputerCall } from "../grants/computer-grants-checks.ts";
 import { coversApps, type RunGrant } from "../grants/computer-grants-issue.ts";
 import { ComputerGuardSync } from "../grants/computer-guard-sync.ts";
@@ -716,7 +716,8 @@ export class ComputerRuns {
     this.changed(run);
     const finish = <T extends "skip" | "timeout">(outcome: T) => {
       run.foreground = null;
-      this.lock.release(run.runId);
+      // Of a run that is over, only the host's word that its input ended frees the mouse.
+      if (!run.closed && !run.context.signal.aborted) this.lock.release(run.runId);
       this.changed(run);
       return outcome;
     };
@@ -764,7 +765,8 @@ export class ComputerRuns {
       return "allow";
     } catch (error) {
       finish("skip");
-      if (signal.aborted) throw error;
+      if (signal.aborted || (error instanceof RpcError && error.message === INPUT_STUCK))
+        throw error;
       this.local.deps.logger.warn(`computer foreground wait failed run=${run.runId}`);
       return "skip";
     }
@@ -857,7 +859,12 @@ export class ComputerRuns {
     if (run.foreground) run.foreground.expiresAt = expiresAt;
     return new Promise((resolve, reject) => {
       const cleanup = () => {
-        run.context.executionClock?.resume("computer_foreground");
+        try {
+          run.context.executionClock?.resume("computer_foreground");
+        } catch {
+          // The clock writes to the database; a failed write must not keep the card, or a stop, open.
+          this.local.deps.logger.error(`computer clock not resumed run=${run.runId}`);
+        }
         clearTimeout(timer);
         signal.removeEventListener("abort", abort);
         run.confirm = undefined;
@@ -1248,49 +1255,11 @@ export class ComputerRuns {
   /** Revoke local authority immediately, retaining the physical lock until certified drain. */
   close(run: ComputerRun): void {
     if (run.closed) return;
-    if (
-      !run.stoppedByUser &&
-      run.hadGrant &&
-      run.stepCount > 0 &&
-      !run.context.runWorkplace?.boundary.location?.target.startsWith("runner:")
-    ) {
-      const bot = new BotsRepo(this.local.deps.db).get(run.botId);
-      const appName = run.app
-        ? clean(run.app.name, 200, run.app.id)
-        : (run.grant?.apps[0]?.name ?? "App");
-      const existing = this.doneBanners.get(run.botId);
-      if (existing) clearTimeout(existing.timer);
-      const entry: ComputerGuardEntry = {
-        botId: run.botId,
-        runId: run.runId,
-        botName: clean(bot?.name ?? "", 80, "Bot"),
-        ...colorOf(bot?.avatarColor),
-        ...(bot
-          ? {
-              avatar: {
-                shape: bot.avatarShape,
-                color: bot.avatarColor,
-                eyes: bot.avatarEyes,
-                image: bot.avatarImage ?? null,
-              },
-            }
-          : {}),
-        apps: [clean(appName, 200, "App")],
-        mode: "done",
-        pausedBy: null,
-        step: null,
-        stepCount: run.stepCount,
-        target: this.navigationOf(run.context),
-        confirm: null,
-      };
-      const timer = setTimeout(() => {
-        if (this.doneBanners.get(run.botId)?.entry === entry) {
-          this.doneBanners.delete(run.botId);
-          this.guard.changed();
-        }
-      }, DONE_BANNER_MS);
-      timer.unref?.();
-      this.doneBanners.set(run.botId, { entry, timer });
+    try {
+      this.showDone(run);
+    } catch {
+      // The banner reads the database; without it the computer still has to be given back.
+      this.local.deps.logger.error(`computer done banner not shown run=${run.runId}`);
     }
     run.closed = true;
     clearTimeout(run.expiry);
@@ -1298,6 +1267,53 @@ export class ComputerRuns {
     run.confirm?.settle(false, "automatic");
     for (const resume of [...run.resume]) resume();
     this.changed(run, true);
+  }
+
+  private showDone(run: ComputerRun): void {
+    if (
+      run.stoppedByUser ||
+      !run.hadGrant ||
+      run.stepCount === 0 ||
+      run.context.runWorkplace?.boundary.location?.target.startsWith("runner:")
+    )
+      return;
+    const bot = new BotsRepo(this.local.deps.db).get(run.botId);
+    const appName = run.app
+      ? clean(run.app.name, 200, run.app.id)
+      : (run.grant?.apps[0]?.name ?? "App");
+    const existing = this.doneBanners.get(run.botId);
+    if (existing) clearTimeout(existing.timer);
+    const entry: ComputerGuardEntry = {
+      botId: run.botId,
+      runId: run.runId,
+      botName: clean(bot?.name ?? "", 80, "Bot"),
+      ...colorOf(bot?.avatarColor),
+      ...(bot
+        ? {
+            avatar: {
+              shape: bot.avatarShape,
+              color: bot.avatarColor,
+              eyes: bot.avatarEyes,
+              image: bot.avatarImage ?? null,
+            },
+          }
+        : {}),
+      apps: [clean(appName, 200, "App")],
+      mode: "done",
+      pausedBy: null,
+      step: null,
+      stepCount: run.stepCount,
+      target: this.navigationOf(run.context),
+      confirm: null,
+    };
+    const timer = setTimeout(() => {
+      if (this.doneBanners.get(run.botId)?.entry === entry) {
+        this.doneBanners.delete(run.botId);
+        this.guard.changed();
+      }
+    }, DONE_BANNER_MS);
+    timer.unref?.();
+    this.doneBanners.set(run.botId, { entry, timer });
   }
 
   drained(runId: string): void {

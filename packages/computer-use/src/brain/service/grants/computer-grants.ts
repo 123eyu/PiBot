@@ -34,6 +34,7 @@ import { browserAppGuard } from "../run/computer-browser-guard.ts";
 import { type ComputerRun, ComputerRuns } from "../run/computer-runs.ts";
 import { forPerson } from "../run/time-limit.ts";
 import { AppChoices, similarApps } from "./app-choices.ts";
+import { delay } from "./computer-foreground.ts";
 import {
   cardPayload,
   cardStillAllowed,
@@ -208,6 +209,10 @@ const NOT_COVERED: Record<"apps" | "coordinates", string> = {
   coordinates:
     "用户没有允许截图点击，请改用界面树操作 / The user did not allow screenshot clicks; use the UI tree instead",
 };
+
+const RECLAIM_MS = 2_000;
+/** Above the driver's own limit for one call and for ending it. */
+const RECLAIM_WAIT_MS = 40_000;
 
 /**
  * Issues and tracks operation grants: one grant and token per run,
@@ -685,8 +690,43 @@ export class ComputerGrantService implements ComputerGrantGate {
       await host.call("host.computer.grants.revoke", { runId }, AbortSignal.timeout(5000));
     } catch {
       this.local.deps.logger.warn(`computer grant revoke unavailable run=${runId}`);
+      void this.reclaim(run).catch(() => {});
       throw new RpcError(-32603, "computer_cleanup_failed");
     }
+  }
+
+  /**
+   * The host did not confirm in time that this run's input ended. Until it does, no other run gets
+   * the mouse; asking again is what keeps that from lasting until the app starts anew.
+   */
+  private async reclaim(run: ComputerRun): Promise<void> {
+    const { runId } = run;
+    const { signal } = this.local.shutdown;
+    // Whoever waits for the mouse hears of it in time, however long one question to the host takes.
+    const told = setTimeout(() => {
+      if (this.runs.map.get(runId) === run) this.runs.lock.stick(runId);
+    }, RECLAIM_WAIT_MS);
+    told.unref();
+    while (!signal.aborted) {
+      try {
+        await delay(RECLAIM_MS, signal);
+        // A parked run that came back under the same id has its own grant by now.
+        if (this.runs.map.get(runId) !== run) break;
+        const host = this.local.computerHost(run.context);
+        if (!host) throw new Error("computer_cleanup_failed");
+        await host.call(
+          "host.computer.grants.revoke",
+          { runId },
+          AbortSignal.any([signal, AbortSignal.timeout(RECLAIM_WAIT_MS)]),
+        );
+      } catch {
+        // Asked again; a closing app ends the loop.
+        continue;
+      }
+      if (this.runs.map.get(runId) === run) this.drained(runId);
+      break;
+    }
+    clearTimeout(told);
   }
 
   /**

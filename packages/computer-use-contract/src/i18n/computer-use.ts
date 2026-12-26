@@ -180,7 +180,7 @@ export const computerUseZh = {
   "computerUse.stepReason.screenshot_stale": "截图是旧的或空的",
   "computerUse.stepReason.words_unread": "刚才那句没听清，这一步没做",
   "computerUse.foreground.skip": "跳过这步",
-  "computerUse.foreground.skipApp": "以后在「{app}」里不用问",
+  "computerUse.foreground.skipApp": "这次任务里，在「{app}」里不用再问",
   "computerUse.foreground.asking": "等你同意在「{app}」里用一下鼠标",
   "computerUse.foreground.queued": "另一个 Bot 正在用鼠标，排第 {position} 个",
   "computerUse.foreground.waiting_idle": "等你空闲后在「{app}」里操作",
@@ -456,7 +456,7 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.stepReason.words_unread":
     "Your last words weren’t understood; this step was not done",
   "computerUse.foreground.skip": "Skip this step",
-  "computerUse.foreground.skipApp": "Don't ask again for {app}",
+  "computerUse.foreground.skipApp": "Don't ask again for {app} in this task",
   "computerUse.foreground.asking": "Waiting for you to allow mouse use in {app}",
   "computerUse.foreground.queued": "Another Bot is using the mouse (#{position} in line)",
   "computerUse.foreground.waiting_idle": "Will work in {app} once you're idle",

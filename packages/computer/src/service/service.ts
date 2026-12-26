@@ -198,6 +198,8 @@ export function createComputerService(options: ComputerServiceOptions) {
   const lifetime = new AbortController();
   const nameLookups = new Set<Promise<unknown>>();
   const closing = new Set<Promise<unknown>>();
+  /** One at a time per run: each looks whether the list is still open before it presses a key. */
+  const closingOf = new Map<string, Promise<unknown>>();
   /**
    * Closes the lists these runs opened, after their running calls. Started before the grants go:
    * dropping the last one releases the driver, which waits for this.
@@ -205,11 +207,16 @@ export function createComputerService(options: ComputerServiceOptions) {
   const closeLists = async (by?: { runId: string } | { botId: string }) => {
     const jobs = runsWithList(ctx, by).map((run) => {
       const calls = [...inFlight].filter(({ scope }) => scope.runId === run.runId);
-      const job = Promise.allSettled(calls.map((call) => call.operation)).then(() =>
+      const before = closingOf.get(run.runId);
+      const job = Promise.allSettled([before, ...calls.map((call) => call.operation)]).then(() =>
         closeList(ctx, run),
       );
       closing.add(job);
-      return job.finally(() => closing.delete(job));
+      closingOf.set(run.runId, job);
+      return job.finally(() => {
+        closing.delete(job);
+        if (closingOf.get(run.runId) === job) closingOf.delete(run.runId);
+      });
     });
     return (await Promise.all(jobs)).includes("closed");
   };
@@ -415,7 +422,12 @@ export function createComputerService(options: ComputerServiceOptions) {
         );
         await Promise.allSettled([...calls.map((call) => call.operation), ...closing]);
         await options.driver.drain?.();
-        await releasing;
+        // A release that failed is tried again: the late call it waited for may be over by now.
+        const failed = releasing;
+        await failed?.catch(() => {
+          if (releasing === failed) releasing = undefined;
+          return release();
+        });
         if ("runId" in by) ctx.activity.release(by.runId);
         if (!grants.size()) ctx.activity.clear();
       },

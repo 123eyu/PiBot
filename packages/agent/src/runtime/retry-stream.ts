@@ -167,6 +167,57 @@ function forSession(message: AssistantMessage): AssistantMessage {
   };
 }
 
+/** A connection normally ends with the stop itself; one that does not may not hold the run. */
+const DEAF_MS = 1_000;
+
+/** Fails a moment after `signal` ended, and never otherwise. `off` takes the wait back. */
+export function stoppedLate(signal: AbortSignal | undefined) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let isLate = false;
+  /** The waits under way: a promise shared by all of them would keep each until the end. */
+  const waiting = new Set<() => void>();
+  const start = () => {
+    timer = setTimeout(() => {
+      isLate = true;
+      for (const fail of waiting) fail();
+    }, DEAF_MS);
+  };
+  if (signal?.aborted) start();
+  else signal?.addEventListener("abort", start, { once: true });
+  return {
+    or: <T>(work: T | Promise<T>): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        const fail = () => reject(signal?.reason);
+        if (isLate) fail();
+        else waiting.add(fail);
+        Promise.resolve(work)
+          .then(resolve, reject)
+          .finally(() => waiting.delete(fail));
+      }),
+    off() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", start);
+    },
+  };
+}
+
+export async function* eventsOf<T>(
+  stream: AsyncIterable<T>,
+  or: <R>(work: R | Promise<R>) => Promise<R>,
+): AsyncGenerator<T> {
+  const events = stream[Symbol.asyncIterator]();
+  try {
+    for (;;) {
+      const next = await or(events.next());
+      if (next.done) return;
+      yield next.value;
+    }
+  } finally {
+    // Not waited for: a source that still owes an answer would hold this up again.
+    void Promise.resolve(events.return?.()).catch(() => {});
+  }
+}
+
 /** The wrapper owns stream consumption, accounting and backoff; SDK retries must stay off. */
 export function retryStream(input: {
   model: Model<Api>;
@@ -203,6 +254,7 @@ export function retryStream(input: {
   // Response streams are sequential within a run; successful later turns must clear old failures.
   accounting.responseError = undefined;
   accounting.interrupted = false;
+  const stop = stoppedLate(signal);
   const pump = async () => {
     let limitRetried = false;
     let retry: RequestRetry | undefined;
@@ -230,27 +282,29 @@ export function retryStream(input: {
         const silence = limit && new AbortController();
         let silenceTimer: ReturnType<typeof setTimeout> | undefined;
         try {
-          const stream = await receipt.send(() =>
-            input.open({
-              hint: recovery.hint,
-              signal: !silence
-                ? signal
-                : signal
-                  ? AbortSignal.any([signal, silence.signal])
-                  : silence.signal,
-              unanswered,
-              response: (response) => {
-                responseStatus = response.status;
-                recovery.response(response);
-              },
-            }),
+          const stream = await stop.or(
+            receipt.send(() =>
+              input.open({
+                hint: recovery.hint,
+                signal: !silence
+                  ? signal
+                  : signal
+                    ? AbortSignal.any([signal, silence.signal])
+                    : silence.signal,
+                unanswered,
+                response: (response) => {
+                  responseStatus = response.status;
+                  recovery.response(response);
+                },
+              }),
+            ),
           );
           if (limit)
             silenceTimer = setTimeout(() => {
               if ((otherRouteMs || limit.applies()) && accounting.mayLeaveUnanswered())
                 silence?.abort();
             }, otherRouteMs ?? limit.ms);
-          for await (const event of stream) {
+          for await (const event of eventsOf(stream, stop.or)) {
             // Cancelled: whatever still comes is not used, so nothing of it is shown or run.
             if (silence?.signal.aborted) break;
             // "start" is only the response's headers; anything else is the answer.
@@ -284,7 +338,7 @@ export function retryStream(input: {
           }
           result = silence?.signal.aborted
             ? failed(model, { name: "AbortError" })
-            : await stream.result();
+            : await stop.or(stream.result());
           if (result.stopReason === "error") error = result.errorMessage;
         } catch (caught) {
           error = caught;
@@ -329,7 +383,7 @@ export function retryStream(input: {
         );
         if (begun && result.stopReason === "error" && !signal?.aborted && !accounting.blocked) {
           // Asking again as if nothing had happened would have its steps done twice.
-          const ran = await input.callBroken?.(begun.id);
+          const ran = await stop.or(input.callBroken?.(begun.id));
           signal?.throwIfAborted();
           const reply = ran && ranReply({ ...begun.reply, usage: result.usage }, begun.index, ran);
           if (reply) {
@@ -521,6 +575,7 @@ export function retryStream(input: {
         error: forSession(final),
       });
     } finally {
+      stop.off();
       output.end();
     }
   };

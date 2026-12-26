@@ -78,6 +78,8 @@ export const permissionsZh = {
   "approval.batch.error": "有几项权限没能提交，请逐项查看。",
   "approval.sandboxRemember": "允许，这个文件夹以后不再问",
   "facts.value.system_service": "只放行这一项系统服务。",
+  "policy.reason.stopped_without_answer":
+    "这一步没有正常结束，已强制停止。它可能已经生效，请先看一眼。",
   "policy.reason.system_service_once": "允许这个程序使用所列系统服务",
 
   "policy.reason.git_entry_confirmation_required":
@@ -913,6 +915,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.batch.error": "Some permissions couldn’t be submitted. Review them one by one.",
   "approval.sandboxRemember": "Allow and don't ask again in this folder",
   "facts.value.system_service": "Only this system service is allowed.",
+  "policy.reason.stopped_without_answer":
+    "This step did not end normally and was stopped by force. It may have taken effect, so take a look first.",
   "policy.reason.system_service_once": "Allow this program to use the listed system service",
 
   "policy.reason.git_entry_confirmation_required":

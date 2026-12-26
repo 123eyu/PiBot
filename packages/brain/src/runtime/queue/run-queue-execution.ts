@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import {
   DEFAULT_EXECUTION_LIMITS,
   RpcError,
@@ -25,6 +26,9 @@ import {
   StartStopped,
   startStopped,
 } from "./run-queue-shared.ts";
+
+/** How long the pages of a stopped run may keep its chat. */
+const STOPPED_PAGES_MS = 1_000;
 
 export function pumpStep(this: RunQueueOperations): void {
   if (this.stopping) return;
@@ -282,7 +286,15 @@ export async function drainResourcesStep(
   const local = this.deps.local;
   const observe = async () => {
     try {
-      await local?.browserProvider?.drainedRun(entry.record.botId, entry.record.id);
+      const pages = local?.browserProvider?.drainedRun(entry.record.botId, entry.record.id);
+      // Pages that do not come to rest after a stop stay this run's; the chat goes on without them.
+      const late = new AbortController();
+      await (entry.run.aborted && !entry.run.parking
+        ? Promise.race([
+            pages,
+            sleep(STOPPED_PAGES_MS, undefined, { signal: late.signal }).catch(() => {}),
+          ]).finally(() => late.abort())
+        : pages);
     } catch {
       this.deps.logger.warn(
         `Browser drain hook failed bot=${entry.record.botId} run=${entry.record.id}`,

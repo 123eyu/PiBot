@@ -229,10 +229,11 @@ export class AgentSessions {
   }
 
   /** Stops the process serving this topic, with every session on it. */
-  async stop(name: string) {
+  /** Whether the topic's agent is really gone; one that could not be ended may still work. */
+  async stop(name: string): Promise<boolean> {
     const session = this.topics.get(name);
     this.topics.delete(name);
-    if (session) await this.stopProcess(session.process);
+    return session ? this.stopProcess(session.process) : true;
   }
 
   hasUnisolated(botId: string, activeOnly = false) {
@@ -354,10 +355,13 @@ export class AgentSessions {
     else if (!process.busy) process.touch(() => void this.stopProcess(process));
   }
 
-  private async stopProcess(process: AgentProcess) {
+  private async stopProcess(process: AgentProcess): Promise<boolean> {
     this.forget(process);
     process.hold();
-    await process.connection.close().catch(() => undefined);
+    return process.connection.close().then(
+      () => true,
+      () => false,
+    );
   }
 
   /** Synchronous, so a topic opening right after a stop never picks the stopping process. */

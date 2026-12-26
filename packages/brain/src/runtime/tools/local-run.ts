@@ -10,6 +10,7 @@ import { ToolTimer } from "../../core/tool-timing.ts";
 import { PLAN_LINES, planStepOf } from "../computer/computer-tools.ts";
 import { planArgumentStream } from "../computer/plan-stream.ts";
 import type { ComputerUsePort } from "../computer/port.ts";
+import { STUCK_AFTER_STOP_MS } from "../continuation/continuation-limits.ts";
 import { observeProjectNotes } from "../notes/project-notes-observe.ts";
 import { observeDelivery } from "../review/delivery-observer.ts";
 import { noteOpenedBrowser } from "./browser/chosen-browser.ts";
@@ -50,6 +51,7 @@ export type LocalRunOperations = ReturnType<LocalRun["operationContext"]>;
 
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { dirname } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type {
   LocalToolActivity,
   LocalToolCall,
@@ -165,6 +167,16 @@ const builtinToolCapabilities = new Map<string, CapabilityId>(
   ),
 );
 
+/** What else a stopped run has to close after a call was already waited for. */
+const LEFT_CLEANUP_MS = 300;
+/** Looking through a stopped run's changed files writes nothing; it cannot keep a folder longer. */
+const CHANGES_WAIT_MS = 30_000;
+/** The end of a finished run aborts its signal as well; only a stop may leave anything behind. */
+const isStop = (signal: AbortSignal) =>
+  signal.aborted && (signal.reason as { code?: unknown } | undefined)?.code !== "completed";
+const LEFT_BEHIND =
+  "这一步没有正常结束，已强制停止。它可能已经生效：先看一眼结果，不要自己重做 / This step did not end normally and was stopped by force. It may have taken effect: look at the result first and do not repeat it on your own";
+
 export class LocalRun implements ToolRuntime {
   private backgroundPoll?: { id: string; value: string; count: number };
   observeBackground(id: string, _value: string) {
@@ -230,6 +242,81 @@ export class LocalRun implements ToolRuntime {
   private browserOpenHintShown = false;
   private processHintShown = false;
   private closed = false;
+  /** Calls that had not come back when their stopped run ended; `acting`: past its approval. */
+  private readonly left: { id: string; settled: Promise<void>; acting: boolean }[] = [];
+  /**
+   * After a stop a call has a moment to come back by itself. One that does not is left behind, so
+   * that the chat goes on: its late answer is dropped, and `finish` keeps what it may still use.
+   * Without a stop nothing is ever cut short.
+   */
+  private orLeftBehind<T>(
+    call: LocalToolCall,
+    work: Promise<T>,
+    acting: () => boolean,
+    instead: () => T,
+  ): Promise<T> {
+    const { signal } = this.context;
+    return new Promise<T>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const leave = () => {
+        // A parked run comes back under the same id, so its calls have to end first; parking that
+        // fails leaves an ordinary stop behind.
+        if (this.context.isParking?.()) {
+          timer = setTimeout(leave, STUCK_AFTER_STOP_MS);
+          return;
+        }
+        const settled = work.then(
+          () => {},
+          () => {},
+        );
+        // Once it answered, only looks at the result are left; those keep no folder.
+        const answered = !!this.states.get(call.id)?.result;
+        this.left.push({ id: call.id, settled, acting: acting() && !answered });
+        this.local.deps.logger.error(
+          JSON.stringify({
+            module: "tool-gate",
+            event: "tool_left_behind",
+            botId: this.context.botId,
+            runId: this.context.runId,
+            tool: call.tool,
+          }),
+        );
+        try {
+          resolve(instead());
+        } catch (error) {
+          reject(error);
+        }
+      };
+      const stopped = () => {
+        if (isStop(signal)) timer = setTimeout(leave, STUCK_AFTER_STOP_MS);
+      };
+      const back = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", stopped);
+      };
+      if (signal.aborted) stopped();
+      else signal.addEventListener("abort", stopped, { once: true });
+      work.then(
+        (value) => {
+          back();
+          resolve(value);
+        },
+        (error) => {
+          back();
+          reject(error);
+        },
+      );
+    });
+  }
+  /** What a call left behind answers: it may have done its work, and nobody could see it. */
+  private leftResult(call: LocalToolCall): LocalToolResult {
+    const state = this.state(call);
+    // It had already answered; only what follows the step hangs.
+    if (state.result) return state.result;
+    state.leftBehind = true;
+    state.result = { text: LEFT_BEHIND, isError: true };
+    return state.result;
+  }
   folderChange(prepared: PreparedTool, committed: () => void) {
     return approvalFolderChange(
       this.local,
@@ -592,6 +679,24 @@ export class LocalRun implements ToolRuntime {
           }),
         ),
     };
+    const { authorize, execute } = this.ports;
+    this.ports.authorize = (requested, signal) => {
+      // A computer plan already acts while it is being written.
+      const acting = () => this.planStreams.has(requested.id);
+      return this.orLeftBehind(requested, authorize(requested, signal), acting, () => {
+        if (acting()) this.leftResult(translate(requested));
+        return { allow: false, reason: "已停止 / Stopped" };
+      });
+    };
+    this.ports.execute = (requested, signal, output) =>
+      this.orLeftBehind(
+        requested,
+        execute(requested, signal, (text) => {
+          if (!this.closed) output?.(text);
+        }),
+        () => true,
+        () => this.leftResult(translate(requested)),
+      );
   }
   /**
    * Computer / browser tools only where the host provides them, and screenshot tools only
@@ -2130,6 +2235,8 @@ export class LocalRun implements ToolRuntime {
     if (this.closed) return;
     // A run's computer grant never outlives it; release is idempotent.
     const computer = this.local.computerGrants.release(this.context.runId);
+    // Parking keeps the old rule: the same run goes on later and must find everything ended.
+    const stopped = isStop(this.context.signal) && !this.context.isParking?.();
     // Parking also ends this process's view of the run: its command watch stops here. The folder
     // lock is released only after the watch stopped, so the next writer's changes never land in
     // this run's "this turn".
@@ -2140,29 +2247,45 @@ export class LocalRun implements ToolRuntime {
     // lease through exec retirement while letting unrelated Windows sessions continue.
     const commandTarget = this.selectedTarget ?? (this.remote ? undefined : this.target);
     const command = Promise.resolve().then(() => commandTarget?.releaseRun(this.context.runId));
+    // Whoever waits for it sees the failure; nobody may be waiting yet when it comes.
+    command.catch(() => {});
+    const looked = this.local.changes.turn.finish(this.context);
+    const turn = stopped
+      ? Promise.race([looked.catch(() => {}), sleep(CHANGES_WAIT_MS, undefined, { ref: false })])
+      : looked;
     const ordinary = Promise.all([
-      this.local.changes.turn.finish(this.context),
+      turn,
       browser,
-      computer,
+      // The computer of a stopped run that could not be given back in time is asked for again.
+      stopped ? computer.catch(() => {}) : computer,
     ]).then(() => {});
+    const writing = this.left.flatMap(({ id, settled, acting }) => {
+      const prepared = this.states.get(id)?.prepared;
+      return acting && (!prepared || this.writeLockRoots(prepared).length) ? [settled] : [];
+    });
     const releaseWrite = () =>
       this.local.writeLocks.release(this.lockOwner.runId, this.lockOwner.lease);
     const detached = this.local.background.retainCleanup(
       this.context.runId,
-      () => Promise.all([ordinary, command]).then(() => {}),
+      () => Promise.all([ordinary, command, ...writing]).then(() => {}),
       releaseWrite,
       commandTarget?.windowsCommandCleanupPending?.(this.context.runId)
         ? (this.context.runWorkplace?.boundary.writeRoots ?? [])
         : undefined,
     );
-    this.local.runCleanup.hold(
-      this.context.runId,
-      detached ? ordinary : Promise.all([ordinary, command]).then(() => {}),
-      () => {
+    const ended = detached ? ordinary : Promise.all([ordinary, command]).then(() => {});
+    if (stopped)
+      this.endStopped(ended, computer, () =>
+        // A page whose download could not be ended keeps the folder: it may still write there.
+        Promise.all([command, turn, browser, ...writing]).then(() => {
+          if (!detached) releaseWrite();
+        }),
+      );
+    else
+      this.local.runCleanup.hold(this.context.runId, ended, () => {
         this.local.computerGrants.drained(this.context.runId);
         if (!detached) releaseWrite();
-      },
-    );
+      });
     this.local.credentials.finishRun(this.context.runId);
     if (this.context.isParking?.()) {
       this.context.toolTiming = undefined;
@@ -2178,6 +2301,37 @@ export class LocalRun implements ToolRuntime {
     this.closed = true;
     this.states.clear();
   };
+
+  /**
+   * The end of a stopped run. Its chat goes on once everything ended, or without that after a
+   * moment; what others share is handed on only when the part that uses it has really ended: the
+   * computer when its host says so, the folders when commands and calls that write are over.
+   */
+  private endStopped(
+    ended: Promise<void>,
+    computer: Promise<void>,
+    releaseFolders: () => Promise<void>,
+  ) {
+    const { runId, botId } = this.context;
+    const failed = () =>
+      this.local.deps.logger.warn(
+        JSON.stringify({ module: "tool-gate", event: "stopped_cleanup_failed", botId, runId }),
+      );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, this.left.length ? LEFT_CLEANUP_MS : STUCK_AFTER_STOP_MS);
+    });
+    const settled = ended.catch(failed).finally(() => clearTimeout(timer));
+    // The queue releases only after its own observers looked at the run's files.
+    this.local.runCleanup.hold(runId, Promise.race([settled, late]), () => {
+      void computer.then(
+        () => this.local.computerGrants.drained(runId),
+        // The grants go on asking the host and hand the computer on themselves.
+        () => {},
+      );
+      void releaseFolders().catch(failed);
+    });
+  }
 
   /** After the pages stopped acting for this run, so no upload still reads a staged file. */
   private async removeStagedUploads() {

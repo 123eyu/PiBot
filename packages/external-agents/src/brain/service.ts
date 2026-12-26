@@ -26,6 +26,7 @@ import {
 import { type Bot, RpcError } from "@pibot/external-agents-contract/full";
 import { AGENT_COLORS, AGENT_LOGOS } from "@pibot/external-agents-contract/logos";
 import type { Logger } from "@pibot/observability";
+import { containsPath } from "@pibot/policy";
 import { BotsRepo, SettingsRepo, transaction } from "@pibot/storage";
 import {
   type AgentBotRecord,
@@ -1374,8 +1375,36 @@ export class ExternalAgentsService {
   }
 
   /** Stops the process serving the topic, with any other topic's idle session on it. */
-  stopProcess(key: Key) {
-    return this.sessions.stop(`${key.botId}:${key.conversationId}`);
+  /** Agents that were told to end and have not, with the folders they may still write in. */
+  private readonly ending = new Map<string, { ended: Promise<boolean>; roots: string[] }>();
+  /** Whether the agent is really gone. */
+  async stopProcess(key: Key, roots: readonly string[] = []): Promise<boolean> {
+    const name = `${key.botId}:${key.conversationId}`;
+    const ended = this.sessions.stop(name).catch(() => false);
+    const entry = { ended, roots: [...roots] };
+    this.ending.set(name, entry);
+    const gone = await ended;
+    if (gone && this.ending.get(name) === entry) this.ending.delete(name);
+    return gone;
+  }
+  /** A turn must not start in a folder where an agent that could not be ended may still write. */
+  async endedBefore(key: Key, roots: readonly string[], waitMs: number): Promise<boolean> {
+    const { platform } = this.deps;
+    const before = [...this.ending].flatMap(([name, entry]) =>
+      name === `${key.botId}:${key.conversationId}` ||
+      entry.roots.some((held) =>
+        roots.some(
+          (root) => containsPath(held, root, platform) || containsPath(root, held, platform),
+        ),
+      )
+        ? [entry.ended]
+        : [],
+    );
+    if (!before.length) return true;
+    return Promise.race([
+      Promise.all(before).then((gone) => gone.every(Boolean)),
+      new Promise<boolean>((resolve) => setTimeout(resolve, waitMs, false)),
+    ]);
   }
   releaseProcess(key: Key) {
     this.sessions.release(key);

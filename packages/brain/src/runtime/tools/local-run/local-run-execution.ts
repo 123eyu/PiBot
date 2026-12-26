@@ -259,7 +259,12 @@ export async function executeStep(
     state.result = repeatAnswer(repeated);
     return state.result;
   }
-  const dispatch = () => executeTool(this.owner, prepared, signal, output);
+  const dispatch = async () => {
+    const result = await executeTool(this.owner, prepared, signal, output);
+    // The run ended without this answer, so the journal keeps "unknown" and nothing builds on it.
+    if (state.leftBehind) throw new Error("left_behind");
+    return result;
+  };
   let executed = false;
   try {
     // The one place a tool executes, so the journal sits here and nowhere else. A
@@ -388,7 +393,8 @@ export async function executeStep(
     if (this.context.executionClock)
       this.local.budgets.settledTool(this.context, call, !!state.result.isError, state.result);
   } catch (error) {
-    if (this.context.executionClock) this.local.budgets.settledTool(this.context, call, true);
+    if (this.context.executionClock && !state.leftBehind)
+      this.local.budgets.settledTool(this.context, call, true);
     throw error;
   }
   const lateDiagnostics = await this.local.navigation.takeLate(this.context, signal);

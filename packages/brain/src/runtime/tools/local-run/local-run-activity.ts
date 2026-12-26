@@ -171,6 +171,11 @@ export function blockedStep(
   // The refusal itself recorded the code; the record keeps it so a card-less refusal can
   // name its reason after a reload instead of only "Denied".
   const reasonCode = state.auditFacts?.reasonCode;
+  const shownCode = state.leftBehind
+    ? "stopped_without_answer"
+    : status === "blocked"
+      ? reasonCode
+      : undefined;
   state.failureReason = reason;
   transaction(this.local.deps.db, () => {
     this.local.approvals.audit.append({
@@ -202,7 +207,7 @@ export function blockedStep(
       status,
       finishedAt: new Date().toISOString(),
       performance: state.timing.finish(),
-      ...(status === "blocked" && reasonCode ? { denialReason: reasonCode } : {}),
+      ...(shownCode ? { denialReason: shownCode } : {}),
       ...(state.settingsAction ? { settingsAction: state.settingsAction } : {}),
     });
   });
@@ -210,7 +215,7 @@ export function blockedStep(
   this.emit(state, "end", {
     status,
     output: this.local.deps.redactor.redact(reason),
-    ...(status === "blocked" && reasonCode ? { denialReason: reasonCode } : {}),
+    ...(shownCode ? { denialReason: shownCode } : {}),
   });
 }
 
@@ -279,7 +284,11 @@ export function activityStep(this: LocalRunOperations, event: LocalToolActivity)
           : "done";
     // A dispatch check can fail after a card was approved. Keep the execution outcome (error)
     // and record the check independently; the operation might have partially run.
-    const executionCheck = status === "error" ? details?.executionCheck : undefined;
+    const executionCheck = state.leftBehind
+      ? "stopped_without_answer"
+      : status === "error"
+        ? details?.executionCheck
+        : undefined;
     const measured = state.timing.finish();
     this.local.tools.update(state.recordId, {
       performance: measured,

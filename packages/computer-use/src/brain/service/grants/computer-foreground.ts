@@ -12,7 +12,11 @@ export interface ForegroundLease {
  * foreground step) and loses it on release or when the lease runs out.
  */
 export class ForegroundLock {
-  private holder?: { lease: ForegroundLease; timer: ReturnType<typeof setTimeout> };
+  private holder?: {
+    lease: ForegroundLease;
+    timer: ReturnType<typeof setTimeout>;
+    stuck?: true;
+  };
   private generation = 0;
   private readonly queue: { runId: string; grant(): void; fail(error: Error): void }[] = [];
 
@@ -29,6 +33,17 @@ export class ForegroundLock {
     if (this.holder?.lease.runId !== runId) return undefined;
     clearTimeout(this.holder.timer);
     return this.holder.lease;
+  }
+
+  /**
+   * The input of a run that is over did not end in any reasonable time. Whoever waits is told so
+   * instead of standing in line for ever; a late end still frees the mouse as usual.
+   */
+  stick(runId: string): void {
+    if (this.holder?.lease.runId !== runId) return;
+    this.holder.stuck = true;
+    for (const entry of this.queue.splice(0)) entry.fail(inputStuck());
+    this.changed();
   }
 
   /** Restore the between-step lease only after the host certified this step's completion. */
@@ -48,6 +63,7 @@ export class ForegroundLock {
       this.grant(runId);
       return Promise.resolve();
     }
+    if (this.holder.stuck) return Promise.reject(inputStuck());
     return new Promise((resolve, reject) => {
       const entry = {
         runId,
@@ -106,6 +122,9 @@ export class ForegroundLock {
     this.changed();
   }
 }
+
+export const INPUT_STUCK = "computer_input_stuck";
+const inputStuck = () => new RpcError(-32603, INPUT_STUCK);
 
 /** Resolves after `ms`, or rejects when the signal aborts. */
 export function delay(ms: number, signal: AbortSignal): Promise<void> {

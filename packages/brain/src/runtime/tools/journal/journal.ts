@@ -160,6 +160,8 @@ export class ToolJournal {
           .some((entry) => entry.state !== "failed")
           ? await this.verify(prepared, signal)
           : undefined;
+      // Stopped while the target was looked at: nothing starts, so nothing is recorded.
+      signal.throwIfAborted();
       identity = { context, prepared, effectClass, scope, digest, matches };
       decision = transaction(this.local.deps.db, () => this.decide(identity));
     } catch (error) {
