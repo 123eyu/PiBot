@@ -22,6 +22,8 @@ const WHEEL_IDLE_MS = 180;
 const DRAG_THRESHOLD = 4;
 const RING_RADIUS = 15;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+/** The countdown is shown from this much time left. */
+const RING_SHOWN_SECONDS = 600;
 const EXIT_FALLBACK_MS = 260;
 const MORPH_FALLBACK_MS = 360;
 const mac = process.platform === "darwin";
@@ -128,6 +130,9 @@ function updateRing(wrap: HTMLElement, expiresAt: number, durationMs: number) {
   wrap.dataset.expiresAt = String(expiresAt);
   wrap.dataset.durationMs = String(durationMs);
   const remaining = Math.max(0, expiresAt - Date.now());
+  // A card can wait a whole day: hours in minutes tell nobody anything and do not fit the ring.
+  wrap.hidden = Math.ceil(remaining / 1000) > RING_SHOWN_SECONDS;
+  if (wrap.hidden) return;
   const ratio = Math.max(0, Math.min(1, remaining / Math.max(1_000, durationMs)));
   const bar = wrap.querySelector(".ring-bar");
   if (bar) bar.setAttribute("stroke-dashoffset", String(RING_CIRCUMFERENCE * (1 - ratio)));
@@ -163,7 +168,6 @@ function countdownRing(expiresAt: number, durationMs: number) {
 
 function updateLiveTimers() {
   if (!state) return;
-  const now = Date.now();
   for (const node of document.querySelectorAll<HTMLElement>(".time[data-started]"))
     node.textContent = elapsed(Number(node.dataset.started), state.labels);
   for (const node of document.querySelectorAll<HTMLElement>(".guard-hint[data-paused-at]")) {
@@ -171,16 +175,15 @@ function updateLiveTimers() {
     const tpl = node.dataset.pausedTpl ?? "{time}";
     node.textContent = formatPaused(pausedAt, tpl);
   }
+  let appeared = false;
   for (const ring of document.querySelectorAll<HTMLElement>(".ring[data-expires-at]")) {
-    const expiresAt = Number(ring.dataset.expiresAt);
-    const durationMs = Math.max(1_000, Number(ring.dataset.durationMs) || 600_000);
-    const remaining = Math.max(0, expiresAt - now);
-    const ratio = Math.max(0, Math.min(1, remaining / durationMs));
-    const bar = ring.querySelector(".ring-bar");
-    if (bar) bar.setAttribute("stroke-dashoffset", String(RING_CIRCUMFERENCE * (1 - ratio)));
-    const text = ring.querySelector<HTMLElement>(".ring-text");
-    if (text) text.textContent = formatClock(remaining);
+    const { hidden } = ring;
+    updateRing(ring, Number(ring.dataset.expiresAt), Number(ring.dataset.durationMs) || 600_000);
+    appeared ||= hidden && !ring.hidden;
   }
+  // It takes width from the text beside it, which may now need another line.
+  const host = document.getElementById("host");
+  if (appeared && host) report(host);
 }
 
 function currentIndex(items: IslandState["items"]) {

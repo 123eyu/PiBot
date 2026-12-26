@@ -115,6 +115,7 @@ body[data-dragging="true"] .pill{cursor:grabbing}
 .card-sub{font-size:var(--font-size-secondary);line-height:1.45;color:var(--text2);
   overflow-wrap:anywhere}
 .ring{position:relative;width:36px;height:36px;flex:none;display:inline-flex;align-items:center;justify-content:center}
+.ring[hidden]{display:none}
 .ring svg{width:36px;height:36px;transform:rotate(-90deg)}
 .ring-track{fill:none;stroke:var(--b2);stroke-width:2.5}
 .ring-bar{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linecap:round;
