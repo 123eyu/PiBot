@@ -1,10 +1,10 @@
 {
-  "commit": "949751d464f63fc3ea68cc24a67cc1188371b39a",
+  "commit": "4fe5bd573ad6b1c0a1fb6cb81ad7c5b80a909d69",
   "targets": {
     "darwin-arm64": {
       "module": {
-        "size": 1168320,
-        "sha256": "d16c02f0c245092baa0933a7443f6560cf4fc89f1fd416272fb4ac3b4a5a82a9"
+        "size": 1168352,
+        "sha256": "98a33b2786ca5f4d1e155cc33b8ff74549d578b81f2f707e845067a8a58dbe4f"
       },
       "notices": {
         "size": 357880,
@@ -13,28 +13,48 @@
     },
     "darwin-x64": {
       "module": {
-        "size": 1229792,
-        "sha256": "16e25e550e0e0bee2f7cac0348ce4112c09bada275e35035aa1c5a690b08281c"
+        "size": 1225664,
+        "sha256": "c8cf91b1f5c244c3bc5573e4743e8b9415bcda83c9f18d13adadd8d5cebbc5f8"
       },
       "notices": {
         "size": 357880,
         "sha256": "9c04cbc2d6a37cea6cae7f4dddd7b771d4f1680a9740465dd5733089ca6db0e2"
       }
     },
-    "win32-x64": {
+    "win32-arm64": {
       "module": {
-        "size": 1319936,
-        "sha256": "b5e35b93b4796ffec968248108ddd20c84d6d8c568d083ddb7c944dbd179bbc8"
+        "size": 1194496,
+        "sha256": "5e6cc4357b0855e67c43af0727cd47828a22235b7fa91db33446a58564d09626"
       },
       "notices": {
         "size": 520417,
         "sha256": "07211991fc58a0df9b5f18d5521cba6d9cd1dfaaef324c92a8fbeed5c4513899"
       }
     },
+    "win32-x64": {
+      "module": {
+        "size": 1324544,
+        "sha256": "7937a6d36560d21d48c03697d1d618e907cdbdd4c3438fa03bd564e5de27a540"
+      },
+      "notices": {
+        "size": 520417,
+        "sha256": "07211991fc58a0df9b5f18d5521cba6d9cd1dfaaef324c92a8fbeed5c4513899"
+      }
+    },
+    "linux-arm64": {
+      "module": {
+        "size": 2697544,
+        "sha256": "13b696e0afabcf80ced84092ba0289d115fd8b887cdd84ec96f72e4054bb8adb"
+      },
+      "notices": {
+        "size": 902540,
+        "sha256": "44cca0b2abb761e8ebcb2417b8860884ecff4c9f88c3772dfc48a9dbf5a7bdf1"
+      }
+    },
     "linux-x64": {
       "module": {
-        "size": 3026616,
-        "sha256": "1a6e80499561427ffe890dac3255f74ffebfde0cf069e3377c6fbee663ee554d"
+        "size": 3007672,
+        "sha256": "3376429b66cd3dd47652692a3b2fa1fcf8b3e9b556f703a00a893f873221a7b3"
       },
       "notices": {
         "size": 902540,

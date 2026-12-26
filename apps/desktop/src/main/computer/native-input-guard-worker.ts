@@ -486,13 +486,17 @@ function handleShutdown() {
   if (closing) return;
   closing = true;
   stopCapture();
+  let refused = false;
   try {
+    // stop() fails while a batch runs, and the batch would keep this process and go on. The trip
+    // ends it.
+    engine?.trip("host_stop");
     engine?.stop();
   } catch {
-    // Best effort: the process exits next.
+    refused = true;
   }
   engine = undefined;
-  post({ type: "shutdown_ack" });
+  post({ type: "shutdown_ack", ...(refused ? { refused } : {}) });
   process.exit(0);
 }
 

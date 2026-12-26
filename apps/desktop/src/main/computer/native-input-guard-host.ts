@@ -251,7 +251,14 @@ export function createNativeInputGuardHost(options: {
         return;
       }
       const reply = parsed.data;
-      if (reply.type === "shutdown_ack" || worker !== target) return;
+      if (reply.type === "shutdown_ack") {
+        if (reply.refused)
+          options.logger.warn(
+            JSON.stringify({ module: "computer", event: "input_guard_stop_refused" }),
+          );
+        return;
+      }
+      if (worker !== target) return;
       const call = pending.get(reply.id);
       if (!call) return;
       pending.delete(reply.id);

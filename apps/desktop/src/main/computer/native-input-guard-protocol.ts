@@ -205,6 +205,7 @@ export const NativeInputGuardReplySchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("levels"), id: Id, reply: LevelsReplySchema }),
   /** A request the engine refused (not started, already running a batch, bad input). */
   z.strictObject({ type: z.literal("error"), id: Id, detail: z.string().max(200) }),
-  z.strictObject({ type: z.literal("shutdown_ack") }),
+  /** `refused`: the engine did not take the stop, as while a batch still runs. */
+  z.strictObject({ type: z.literal("shutdown_ack"), refused: z.boolean().optional() }),
 ]);
 export type NativeInputGuardReply = z.infer<typeof NativeInputGuardReplySchema>;
