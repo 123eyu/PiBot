@@ -293,7 +293,8 @@ export function PersonalTodoRow({
                 className={styles.todoChip}
                 aria-pressed={date === opt.value}
                 onClick={() => {
-                  setDate(quickDateChoices(new Date())[opt.key]);
+                  // The Friday chip names its date, so it sets exactly that one.
+                  setDate(opt.key === "friday" ? opt.value : quickDateChoices(new Date())[opt.key]);
                   setShowDatePicker(false);
                 }}
               >

@@ -64,7 +64,8 @@ export function PersonalTodoEditor({
             const next = todo
               ? await peer.call(
                   "personalTodos.update",
-                  { id: todo.id, ...input },
+                  // The editor may stay open while the to-do changes elsewhere: never write the old date back.
+                  { id: todo.id, unchangedSince: todo.updatedAt, ...input },
                   { signal, timeoutMs: 15000 },
                 )
               : await peer.call(

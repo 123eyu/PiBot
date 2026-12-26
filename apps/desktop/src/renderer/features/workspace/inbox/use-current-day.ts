@@ -35,10 +35,13 @@ export function useCurrentDay(enabled = true): string {
       refreshAndSchedule();
     };
     refreshAndSchedule();
+    // A time zone change, or sleep that keeps the window in front, sends no event: look every minute.
+    const minute = setInterval(refreshAndSchedule, 60_000);
     window.addEventListener("focus", onResume);
     document.addEventListener("visibilitychange", onResume);
     return () => {
       clearTimeout(timer);
+      clearInterval(minute);
       window.removeEventListener("focus", onResume);
       document.removeEventListener("visibilitychange", onResume);
     };
