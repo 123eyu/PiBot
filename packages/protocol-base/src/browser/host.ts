@@ -217,6 +217,8 @@ export const BrowserPageSchema = z.strictObject({
     .optional(),
   /** Requests the host refused since the previous result; brain asks the user and reconfigures. */
   blocked: z.array(BrowserBlockedSchema).max(50),
+  /** Refused before the step sent anything, or after: then it must not be done again. */
+  extensionBlock: z.enum(["before", "after"]).optional(),
   /** The site refused this browser (see BrowserBlockedReasonSchema); retrying does not help. */
   blockedReason: BrowserBlockedReasonSchema.optional(),
 });

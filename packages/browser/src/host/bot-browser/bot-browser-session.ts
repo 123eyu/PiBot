@@ -35,6 +35,9 @@ export function installBrowserRules(this: BotBrowserOperations) {
         (!!this.rules && options.guard.site(botId, { domain, url }, this.rules)),
       submit: (domain, url) =>
         !!this.rules && options.guard.submit(botId, { domain, url }, this.rules),
+      sending: () => {
+        this.sent = true;
+      },
       blocked: (entry, contentsId, mainFrame) => {
         const temporary = [...this.tabs.values()].find(
           (tab) => this.temporaryTabs.has(tab.id) && tab.contentsId === contentsId,

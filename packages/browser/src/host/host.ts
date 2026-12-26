@@ -66,6 +66,16 @@ function notePointerAt(
   });
 }
 
+/**
+ * The page after a step that may have sent something. When it did, and then went to an address
+ * that is refused, the step must not be done again after a yes for that address.
+ */
+function actedPage(browser: BotBrowser, target: ReturnType<BotBrowser["tab"]>) {
+  const page = browser.page(target);
+  const refused = page.blocked.some(({ kind }) => kind !== "download" && kind !== "upload");
+  return browser.sent && refused ? { ...page, extensionBlock: "after" as const } : page;
+}
+
 async function poll(deadline: number, check: () => Promise<boolean>, signal?: AbortSignal) {
   while (Date.now() < deadline) {
     signal?.throwIfAborted();
@@ -214,6 +224,7 @@ export function registerBrowserHost(
     act(botId, runId, async (browser) => {
       const target = browser.tab(input.tab);
       await browser.armSubmit(target);
+      browser.sent = false;
       signal?.throwIfAborted();
       if ("ref" in input) {
         target.clickCapture.clear();
@@ -237,7 +248,7 @@ export function registerBrowserHost(
         browser.notePointer(target.id, point, "click");
       }
       await target.settle();
-      return browser.page(target);
+      return actedPage(browser, target);
     }),
   );
   handle("host.browser.type", ({ botId, runId, tab, ref, text, submit }, signal) =>
@@ -245,6 +256,7 @@ export function registerBrowserHost(
       const target = browser.tab(tab);
       target.clickCapture.clear();
       await browser.armSubmit(target);
+      browser.sent = false;
       // Read back before Enter, which may submit and clear the field; unreadable says nothing.
       const typed = await typeRef(
         target.control,
@@ -261,7 +273,7 @@ export function registerBrowserHost(
         await pressKeys(target.control, target.refs, undefined, ["enter"], false, signal);
         await target.settle();
       }
-      return { ...browser.page(target), ...typed };
+      return { ...actedPage(browser, target), ...typed };
     }),
   );
   handle("host.browser.select", ({ botId, runId, tab, ref, value }, signal) =>
@@ -269,10 +281,11 @@ export function registerBrowserHost(
       const target = browser.tab(tab);
       target.clickCapture.clear();
       await browser.armSubmit(target);
+      browser.sent = false;
       await selectRef(target.control, target.refs, ref, value, signal);
       notePointerAt(browser, target, ref, "click");
       await target.settle(200);
-      return browser.page(target);
+      return actedPage(browser, target);
     }),
   );
   handle("host.browser.upload", ({ botId, runId, tab, ref, paths }, signal) =>
@@ -412,11 +425,12 @@ export function registerBrowserHost(
       target.clickCapture.clear();
       // Enter in a form submits it: the same submit approval as typing with submit.
       await browser.armSubmit(target);
+      browser.sent = false;
       const mac = process.platform === "darwin";
       await pressKeys(target.control, target.refs, ref, keys, mac, signal);
       if (ref) notePointerAt(browser, target, ref, "type");
       await target.settle(200);
-      return browser.page(target);
+      return actedPage(browser, target);
     }),
   );
   handle("host.browser.wait", ({ botId, runId, tab, for: kind, value, timeoutMs }, signal) =>

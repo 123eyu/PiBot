@@ -138,6 +138,14 @@ const ROUTED = new Set([
   "upload",
 ]);
 const NAVIGATING = new Set(["open", "click", "type", "select", "back", "keys"]);
+const UNCERTAIN = new Set([
+  "browser_takeover",
+  "browser_not_configured",
+  "browser_page_not_responding",
+  "browser_extension_reconnected",
+  "browser_extension_not_responding",
+  "browser_timeout",
+]);
 const unavailable = () =>
   new RpcError(RpcErrorCodes.unsupported, "browser_user_browser_unavailable");
 const disconnected = (error: unknown): error is RpcError =>
@@ -158,6 +166,15 @@ const hostOf = (href: string) => {
  * Returns `undefined` to let the Bot browser handle the call.
  */
 export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, logger: Logger) {
+  // Stop events identify a Bot only. Latch each press on its active extension runs before
+  // admitting a new one, even if the first observer is a thumbnail or a live-tab check.
+  type Owner = { botId: string; run: string; active: boolean; stopped: boolean };
+  const working = new Map<string, Owner>();
+  const collectStop = (botId: string) => {
+    if (user.takeStop?.(botId))
+      for (const owner of working.values())
+        if (owner.active && owner.botId === botId) owner.stopped = true;
+  };
   const privateLanes = new Map<string, string>();
   // Runs that chose the user's browser with `browser_open userBrowser:true`: their later page
   // actions go to the extension even when the settings prefer the Bot browser.
@@ -193,6 +210,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       // The run is over: take the overlay down in the user's browser; the Bot browser still
       // quiesces as usual (undefined lets its handler run).
       const lane = JSON.stringify([params.groupId ?? null, params.botId]);
+      if (working.get(lane)?.run === params.runId) working.delete(lane);
       const overlay = shown.get(lane);
       if (overlay && overlay.run === params.runId) {
         shown.delete(lane);
@@ -218,6 +236,12 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       if (params.temporary === true) return undefined;
       const lane = JSON.stringify([params.groupId ?? null, params.botId]);
       const run = typeof params.runId === "string" ? params.runId : "";
+      if (working.get(lane)?.run !== run) working.delete(lane);
+      // A press from before belongs to earlier work; from here on it means this run, also before
+      // its first page action.
+      collectStop(String(params.botId));
+      if (run && !working.has(lane))
+        working.set(lane, { botId: String(params.botId), run, active: true, stopped: false });
       for (const lanes of [privateLanes, userLanes])
         if (lanes.has(lane)) {
           if (params.keepPages === true && run) lanes.set(lane, run);
@@ -239,6 +263,18 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     if (userLanes.has(lane) && userLanes.get(lane) !== run) userLanes.delete(lane);
     if (laneBrowsers.has(lane) && laneBrowsers.get(lane)?.run !== run) laneBrowsers.delete(lane);
     const botId = String(params.botId);
+    const previous = working.get(lane);
+    const owner =
+      previous && (!run || previous.run === run)
+        ? previous
+        : { botId, run, active: false, stopped: false };
+    const checkStop = () => {
+      collectStop(botId);
+      if (owner.stopped || (run && working.get(lane) !== owner))
+        throw new RpcError(RpcErrorCodes.invalidParams, "browser_user_stopped");
+    };
+    if (run) working.set(lane, owner);
+    checkStop();
     // The person's browser this step is for; undefined is the one Bots work in now.
     let at = laneBrowsers.get(lane)?.browser;
     const toBotBrowser = () => {
@@ -333,6 +369,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     if (!inLane && (!rules.userBrowser || !user.supported())) return undefined;
     if (!user.extension(at)) await user.reconnected?.(signal);
     if (!user.extension(at) && !inLane && !(await user.ensureConnected?.(signal))) {
+      checkStop();
       // No extension reached us: the Bot browser takes this action, and the run's topic shows the
       // install card once (the brain keeps one notice per conversation).
       user.fallback(botId, typeof params.runId === "string" ? params.runId : undefined);
@@ -360,8 +397,8 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         user.fallback(botId, run || undefined, "update_required");
       throw stepRefusal(step.refuse);
     }
-    if (user.takeStop?.(botId))
-      throw new RpcError(RpcErrorCodes.invalidParams, "browser_user_stopped");
+    owner.active = true;
+    checkStop();
     // The person has the tab: the tools wait for the hand-back exactly as for the Bot browser.
     if (user.takenOver?.(botId)) throw new RpcError(RpcErrorCodes.busy, "browser_takeover");
     // Taking over, temporary reads and logins stay in the Bot browser (their own windows).
@@ -376,7 +413,16 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
     // After a reconnect the retry goes to the new connection, under a shorter deadline.
     let extension = connected;
     let callSignal = signal;
-    const call = (inner: string, input: unknown) => extension.call(inner, input, callSignal);
+    const call = async (inner: string, input: unknown) => {
+      checkStop();
+      try {
+        return await extension.call(inner, input, callSignal);
+      } catch (error) {
+        if (error instanceof RpcError && error.message === "browser_user_stopped")
+          owner.stopped = true;
+        throw error;
+      }
+    };
     const overlay = shown.get(lane);
     if (
       run &&
@@ -441,7 +487,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
       logger.info(
         JSON.stringify({ module: "browser-extension", event: "blocked", kind: entry.kind, botId }),
       );
-      const page = await current();
+      const page = { ...(await current()), extensionBlock: sent && acts ? "after" : "before" };
       return {
         value:
           name === "wait"
@@ -496,7 +542,9 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         user.fallback(botId, run || undefined, "not_responding");
       throw timeoutError(diagnosis);
     };
-    // The address may have reached the browser: from here on it must not go out a second way.
+    // Once a page action may have arrived, neither recovery nor fallback may repeat it. An address
+    // can be opened again.
+    const acts = name !== "open";
     let sent = false;
     const attempt = async (retry?: TimeoutDiagnosis["retry"]): Promise<{ value: unknown }> => {
       if (name === "sleeping") {
@@ -586,10 +634,16 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         if (displayName) input = { ...(input as Record<string, unknown>), botName: displayName };
       }
       const earlier = sent;
-      if (name === "open") sent = true;
+      sent = NAVIGATING.has(name) || name === "upload" || name === "scroll" || name === "close";
       let value = await call(step.method, input).catch((error: unknown) => {
         // Refused before it was sent: the connection was gone already.
-        if (disconnected(error) && error.code !== RpcErrorCodes.closed) sent = earlier;
+        if (
+          disconnected(error) &&
+          (acts ? error.code === RpcErrorCodes.unsupported : error.code !== RpcErrorCodes.closed)
+        )
+          sent = earlier;
+        // The extension checks takeover before acting. A later tabs call has no such guarantee.
+        if (error instanceof RpcError && error.message === "browser_takeover") sent = earlier;
         throw error;
       });
       if (step.method === "fill") {
@@ -611,6 +665,7 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
           return refused(entry);
         }
       }
+      if (acts && page?.blocked?.length) return { value: { ...page, extensionBlock: "after" } };
       if (name === "open" && chosen && at) return { value: { ...page, browser: at } };
       return { value };
     };
@@ -619,14 +674,22 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         return await attempt();
       } catch (error) {
         if (!extensionTimedOut(error)) throw error;
+        // Repeats only what is safe to repeat; for a click it just finds out what is stuck.
         return await recover();
       }
     } catch (error) {
+      if (
+        sent &&
+        acts &&
+        (extensionLost(error) || (error instanceof RpcError && UNCERTAIN.has(error.message)))
+      )
+        throw new RpcError(RpcErrorCodes.closed, "browser_action_unconfirmed");
       // A dialog in the browser (a file picker, say) holds the Bot's tabs: only the person can
       // close it, so the chat gets a line whose button brings that window forward.
       if (error instanceof RpcError && error.message === "browser_dialog_open")
         user.fallback(botId, run || undefined, "dialog_open");
       if (disconnected(error)) {
+        checkStop();
         if (inLane) {
           userLanes.delete(lane);
           if (sent) throw new RpcError(RpcErrorCodes.closed, "browser_open_unconfirmed");

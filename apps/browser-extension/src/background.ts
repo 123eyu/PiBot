@@ -294,6 +294,10 @@ const NOT_ANSWERING = "browser_page_not_responding";
  */
 const TABS_LOCKED = /tabs cannot be edited right now|user may be dragging a tab/i;
 const NOT_ANSWERING_MESSAGE = "The page did not answer in time";
+/** Page steps that must not reach a page twice. */
+const ACTING = new Set(["click", "type", "paste", "submit", "select", "keys", "setFiles", "back"]);
+/** Chrome's words when no page script was there to take the message. */
+const NOT_DELIVERED = /could not establish connection|receiving end does not exist/i;
 const codeOf = (caught: unknown) => (caught as { code?: unknown } | undefined)?.code;
 /** A page that answers nothing in this long is reported, well before Pi Bot gives up waiting. */
 const PAGE_ANSWER_MS = 15_000;
@@ -419,6 +423,9 @@ async function callContent(
     reply = await send();
   } catch (caught) {
     if (codeOf(caught) === NOT_ANSWERING) throw caught;
+    // The page had the step and only its answer was lost: a second click could send twice.
+    if (ACTING.has(method) && !NOT_DELIVERED.test(String((caught as Error)?.message ?? caught)))
+      error(NOT_ANSWERING, NOT_ANSWERING_MESSAGE);
     // Tabs that existed before the extension (or were restored) have no content script yet.
     try {
       // Right away: a page that keeps loading would otherwise hold the injection back.
@@ -465,16 +472,17 @@ async function handle(method: string, raw: unknown): Promise<unknown> {
   await tabsRestored;
   if (method === "stop") {
     const params = ExtensionStopSchema.parse(raw);
+    // A slow badge or overlay update must not delay Stop into the next run.
+    emit({ event: "stop", payload: params });
     workingBots.delete(params.botId);
-    if (!workingBots.size) await chrome.action.setBadgeText({ text: "" });
     const shown = overlays.get(params.botId);
-    if (shown) {
-      shown.stopping = true;
+    if (shown) shown.stopping = true;
+    if (!workingBots.size) await chrome.action.setBadgeText({ text: "" });
+    if (shown && overlays.get(params.botId) === shown) {
       await endTakeover(params.botId);
       if (shown.tabId !== undefined && !shown.quiet)
         await drawIn(shown.tabId, overlayState(params.botId, shown));
     }
-    emit({ event: "stop", payload: params });
     return null;
   }
   if (!Object.hasOwn(ExtensionMethods, method))

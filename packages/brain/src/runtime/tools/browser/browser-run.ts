@@ -27,6 +27,12 @@ const COMPUTER_FALLBACK = new Set([
   "browser_user_browser_step_unsupported",
 ]);
 
+const NO_REPLAY = new Set([
+  "browser_user_stopped",
+  "browser_action_unconfirmed",
+  "browser_extension_blocked",
+]);
+
 type Failure = { code: string; reason: string; detail?: string };
 
 /**
@@ -322,7 +328,7 @@ export async function executeBrowserRun(
     signal.throwIfAborted();
   }
   // A step whose host call gave up because the clock ran out reports the limit, not its own error.
-  if (failure && clock.signal.aborted)
+  if (failure && clock.signal.aborted && !NO_REPLAY.has(failure.code))
     failure = {
       code: "browser_run_time_limit",
       reason: `the script reached its ${SCRIPT_LIMIT_MS / 1000} s limit`,
@@ -338,6 +344,12 @@ export async function executeBrowserRun(
     text = [
       `browser_run ended after step ${failedAt + 1} of ${total}: its address was handed to the user's own browser, where a script cannot go on. That step is done, do not repeat it.${failedAt + 1 < total ? " The steps after it did not run." : ""}`,
       ...(failure.detail ? [failure.detail] : []),
+      ...notes,
+    ].join("\n");
+  else if (failure && failedAt !== undefined && NO_REPLAY.has(failure.code))
+    text = [
+      `browser_run stopped at step ${failedAt + 1} of ${total}. Completed steps: ${completed}. Do not repeat the script.`,
+      failure.detail,
       ...notes,
     ].join("\n");
   else if (failure && failedAt !== undefined) {

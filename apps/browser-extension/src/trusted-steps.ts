@@ -34,6 +34,7 @@ async function whileTyping<T>(tools: StepTools, tabId: number, step: () => Promi
 function error(code: string, message: string): never {
   throw Object.assign(new Error(message), { code });
 }
+const codeOf = (caught: unknown) => (caught as { code?: unknown } | undefined)?.code;
 const mac = () => /Mac/i.test(navigator.userAgent);
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 type Outcome = {
@@ -249,7 +250,9 @@ async function upload(tools: StepTools, tabId: number, params: Record<string, un
     try {
       await setByDebugger(tabId, nonce, paths);
     } catch (caught) {
-      if (!contents) throw caught;
+      // Only a refusal means that the page has no file yet; after a lost answer a second set
+      // could upload it twice.
+      if (!contents || codeOf(caught) === "browser_page_not_responding") throw caught;
       await tools.callContent(tabId, "setFiles", { nonce, files: contents });
     }
   } finally {
@@ -270,7 +273,13 @@ async function setByDebugger(tabId: number, nonce: string, paths: string[]) {
       selector: `input[type="file"][data-pibot-upload="${nonce}"]`,
     })) as { nodeId: number };
     if (!nodeId) error("browser_ref_not_found", "The file input was not found");
-    await send("DOM.setFileInputFiles", { nodeId, files: paths });
+    try {
+      await send("DOM.setFileInputFiles", { nodeId, files: paths });
+    } catch (caught) {
+      if (/detached|not attached|target closed/i.test(String((caught as Error)?.message ?? caught)))
+        error("browser_page_not_responding", "The page did not answer in time");
+      throw caught;
+    }
   });
 }
 

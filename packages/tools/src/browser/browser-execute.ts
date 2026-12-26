@@ -43,6 +43,8 @@ const errors: Record<string, string> = {
     "页面在读取时变了，请重新读取快照 / The page changed while reading; take a new snapshot",
   browser_screenshot_stale:
     "截图已失效，请重新截图后再按位置点击 / The screenshot expired or the page changed; take a new screenshot before clicking by position",
+  browser_action_unconfirmed:
+    "操作可能已送达。请先查看当前页面，无法核实时告诉用户。不要重复操作 / The action may have arrived. Look first at the current page. If you cannot verify the outcome, tell the user. Do not repeat the action.",
   browser_resource_busy: BROWSER_RESOURCE_BUSY,
   browser_takeover: BROWSER_TAKEOVER_STOP,
   browser_pages_closed_open_again:
@@ -277,7 +279,9 @@ export async function executeBrowser(
       notes.push(...asked.notes);
       if (asked.approved && !uncertain) {
         await configure();
-        if (
+        if (result.page?.extensionBlock === "after")
+          notes.push("仅获准访问目标网站 / Permission covers only visiting the destination.");
+        else if (
           RETRYABLE.has(input.tool) &&
           !(input.tool === "browser_click" && "screenshotId" in input.args)
         ) {
@@ -296,6 +300,11 @@ export async function executeBrowser(
           : "文件没有下载：点击已经送达，可能还提交了内容，所以没有自动重做。先看页面结果；没有提交过东西才再点一次，看不出来就问用户 / The file was not downloaded. The step was delivered and may have submitted something too, so it was not repeated. Look at the page first: click again only if nothing was submitted, and ask the user if you cannot tell",
       );
     }
+    const extensionBlock = result.page?.extensionBlock;
+    if (extensionBlock === "after")
+      notes.push(
+        "操作已发出，目标页面被拦截。请先核对结果，不要重复操作 / Action sent, destination blocked. Check the outcome first. Do not repeat the action.",
+      );
     if (result.page?.blockedReason)
       notes.push(blockedReasonNote(result.page.blockedReason, browser.googleCompatibility()));
     if (result.page) browser.observe(result.page);
@@ -339,10 +348,13 @@ export async function executeBrowser(
       text: [result.text, ...notes].join("\n"),
       ...(result.image ? { images: [result.image] } : {}),
       ...(browserCheck ? { details: { browserCheck } } : {}),
-      // Nothing was opened, so a script must not go on as if it had been.
+      ...(extensionBlock === "after"
+        ? { isError: true, details: { errorCode: "browser_extension_blocked" } }
+        : {}),
+      // Nothing was opened, or the person said no: a script must not go on as if it had been done.
       ...(uncertain
         ? { isError: true, details: { errorCode: "browser_download_uncertain" } }
-        : result.blocked
+        : result.blocked || extensionBlock === "before"
           ? { isError: true, details: { errorCode: "browser_not_allowed" } }
           : {}),
     };

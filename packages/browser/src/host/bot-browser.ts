@@ -120,6 +120,8 @@ export class BotBrowser {
   private active: string | undefined;
   private nextTab = 1;
   private blocked: BrowserBlocked[] = [];
+  /** The page sent something since the Bot's last click, key or typed text began. */
+  sent = false;
   /** Sites the brain explicitly opened after its own policy check. */
   private readonly opened = new Set<string>();
   private readonly recording: Recording;
@@ -697,6 +699,12 @@ export class BotBrowser {
         owner.announced = value;
       },
       armSubmit: owner.armSubmit.bind(owner),
+      get sent() {
+        return owner.sent;
+      },
+      set sent(value: boolean) {
+        owner.sent = value;
+      },
       get blocked() {
         return owner.blocked;
       },

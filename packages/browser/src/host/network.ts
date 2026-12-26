@@ -33,6 +33,8 @@ export interface SessionHooks {
   site(domain: string, url: string): boolean;
   submit(domain: string, url: string): boolean;
   blocked(entry: BrowserBlocked, webContentsId: number | undefined, mainFrame: boolean): void;
+  /** A page sends something (a form, a saved message), not only reads. */
+  sending?(): void;
   /**
    * A page load cancelled with nothing to tell the Bot (no rules pushed yet, rules replaced
    * mid-check, a scheme that never loads). The tab is left on Chromium's blank error page, so
@@ -254,6 +256,15 @@ export function installSessionRules(session: Session, hooks: SessionHooks, addre
         );
       callback({ cancel: true });
     };
+    const pass = () => {
+      // Page statistics go out on every click and hand nothing over.
+      if (
+        !["GET", "HEAD", "OPTIONS"].includes(details.method) &&
+        !["ping", "cspReport"].includes(details.resourceType)
+      )
+        hooks.sending?.();
+      callback({});
+    };
     if (localWorkplaceFile(rules, url)) {
       callback({});
       return;
@@ -268,7 +279,7 @@ export function installSessionRules(session: Session, hooks: SessionHooks, addre
     // The Bot's own loopback service needs no site approval or allow-list entry (policy
     // allows it the same way); it reaches nothing beyond a process the user approved.
     if (ownLocalService(rules, details.url)) {
-      callback({});
+      pass();
       return;
     }
     const host = hostOf(url);
@@ -306,7 +317,7 @@ export function installSessionRules(session: Session, hooks: SessionHooks, addre
       if (!["GET", "HEAD"].includes(details.method) && !hooks.submit(host, details.url))
         return report("submit", host);
     }
-    callback({});
+    pass();
   });
   // DNS can change between our lookup and Chromium's (rebinding). Without a proxy the peer address
   // is known once the response starts; a private peer stops the page.

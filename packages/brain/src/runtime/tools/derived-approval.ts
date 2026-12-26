@@ -5,7 +5,7 @@ import { auditToolFields } from "../../core/audit-fields.ts";
 import type { PreparedTool } from "../../core/local-types.ts";
 import { toolPermissionCategory } from "../../core/tool-category.ts";
 import { allowedByYolo } from "../../core/yolo.ts";
-import { toolFingerprint } from "./local-prepare.ts";
+import { forgetLook, toolFingerprint } from "./local-prepare.ts";
 import type { LocalRun } from "./local-run.ts";
 import { openPrivateTargets } from "./private-network.ts";
 import { routineConsentRecheck } from "./routine-consent-recheck.ts";
@@ -143,6 +143,8 @@ export async function approveDerived(
           : status === "expired" || status === "auto_denied"
             ? "用户未响应，请换办法，不要重复请求 / The user did not respond; use another approach rather than repeating the request"
             : "用户拒绝，请换办法，不要重复请求 / The user denied permission; use another approach rather than repeating the request";
+      // The person may have changed the tab while the card was open, however quick the answer was.
+      forgetLook(context);
       const current = await prepare();
       if (
         current.result.decision === "deny" ||
