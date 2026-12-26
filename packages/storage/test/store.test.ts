@@ -147,6 +147,7 @@ describe("database and migrations", () => {
         .map((row) => row.name),
     ).toEqual([
       "app_blocklist",
+      "approval_outward",
       "approvals",
       "attachments",
       "audit_log",

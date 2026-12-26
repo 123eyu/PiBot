@@ -21,7 +21,12 @@ export type CreateApproval = Omit<
 > & { expiresAt?: string };
 const columns = `id, bot_id AS botId, run_id AS runId, message_id AS messageId, conversation_id AS conversationId,
   tool_call_id AS toolCallId, category, risk, request, status, remembered,
-  source,routine_run_id AS routineRunId,created_at AS createdAt, resolved_at AS resolvedAt, expires_at AS expiresAt`;
+  source,routine_run_id AS routineRunId,created_at AS createdAt, resolved_at AS resolvedAt, expires_at AS expiresAt,
+  (SELECT detail FROM approval_outward WHERE approval_id=approvals.id) AS outward`;
+/** What was filled in in the window is private and goes once the card is closed. */
+export const FORGET_OUTWARD_FIELDS = `UPDATE approval_outward SET detail=json_remove(detail,'$.fields')
+  WHERE json_type(detail,'$.fields') IS NOT NULL
+  AND approval_id IN (SELECT id FROM approvals WHERE status<>'pending')`;
 // Pending cards nothing else keeps: paused chat cards, send drafts and parked routine gates each
 // have their own recovery. Startup recovery and the default Pi's repair share this one predicate.
 const RECOVERABLE = `NOT EXISTS(SELECT 1 FROM chat_approval_pauses p WHERE p.approval_id=approvals.id) AND NOT EXISTS(SELECT 1 FROM send_drafts d WHERE d.approval_id=approvals.id) AND NOT EXISTS(SELECT 1 FROM parked_unattended_runs p WHERE p.id=approvals.routine_run_id)`;
@@ -34,9 +39,10 @@ const groupTopics = `SELECT c.id, t.id AS topicId, t.archived_at AS archivedAt
   WHERE c.group_id=? AND c.kind IN ('group','thread')
   AND c.internal_task_id IS NULL AND ${visibleImportedRows("c.import_id")}`;
 function parseApproval(row: Record<string, unknown>): Approval {
-  const { request, ...fields } = row;
+  const { request, outward, ...fields } = row;
   return ApprovalSchema.parse({
     ...JSON.parse(String(request)),
+    ...(typeof outward === "string" ? { outward: JSON.parse(outward) } : {}),
     ...fields,
     remembered: row.remembered === 1,
   });
@@ -107,13 +113,17 @@ export class ApprovalsRepo {
           value.toolCallId,
           value.category,
           value.risk,
-          JSON.stringify(value),
+          JSON.stringify({ ...value, outward: undefined }),
           value.createdAt,
           value.expiresAt,
           source,
           value.routineRunId ?? null,
           String(message.conversation_id),
         );
+      if (value.outward)
+        this.db
+          .prepare("INSERT INTO approval_outward(approval_id, detail) VALUES (?, ?)")
+          .run(value.id, JSON.stringify(value.outward));
       // A tool may ask again (e.g. a redirect to another domain); history shows its latest approval.
       this.db
         .prepare("UPDATE tool_calls SET approval_id = ? WHERE message_id = ? AND tool_call_id = ?")
@@ -314,10 +324,10 @@ export class ApprovalsRepo {
       )
         throw new TypeError("Approval expired");
       this.db
-        .prepare(`UPDATE approvals SET status = ?, remembered = ?, resolved_at = ?,
-        request = CASE WHEN json_valid(request) THEN json_remove(request, '$.outward.fields') ELSE request END
+        .prepare(`UPDATE approvals SET status = ?, remembered = ?, resolved_at = ?
         WHERE id = ? AND status = 'pending'`)
         .run(status, Number(remembered), now, id);
+      this.db.exec(FORGET_OUTWARD_FIELDS);
       if (explanation) {
         const steps = ApprovalSchema.shape.explanation.parse(explanation);
         this.db
@@ -362,8 +372,7 @@ export class ApprovalsRepo {
         );
       const at = new Date().toISOString();
       const changed = this.db
-        .prepare(`UPDATE approvals SET status = ?, remembered = 0, resolved_at = ?,
-      request = CASE WHEN json_valid(request) THEN json_remove(request, '$.outward.fields') ELSE request END
+        .prepare(`UPDATE approvals SET status = ?, remembered = 0, resolved_at = ?
       WHERE status = 'pending' AND (? IS NULL OR bot_id = ?) AND (? IS NULL OR run_id = ?)
       AND NOT EXISTS(SELECT 1 FROM send_drafts d WHERE d.approval_id=approvals.id)
       AND (? = 0 OR NOT EXISTS(SELECT 1 FROM parked_unattended_runs p WHERE p.id=approvals.routine_run_id))`)
