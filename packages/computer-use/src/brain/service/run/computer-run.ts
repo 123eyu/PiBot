@@ -1667,6 +1667,12 @@ async function executeWith(
     const seen = read?.ok && result.scope === "window" ? read : undefined;
     const picture = seen && pictureFrom(seen, result);
     keepPicture(context, result.screenshotId, picture);
+    // Read at the same moment, only later to arrive: it still tells what a click will meet.
+    if (!read)
+      void reading?.then((late) => {
+        if (late?.ok && result.scope === "window")
+          keepPicture(context, result.screenshotId, pictureFrom(late, result));
+      });
     if (app) rememberShot(context, app, window, seen);
     return {
       text: `${untrusted}\n${JSON.stringify({

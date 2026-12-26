@@ -13,7 +13,7 @@ import type { ComputerExecutionRun } from "../../context.ts";
 import { shownElement, webElements } from "./computer-observe.ts";
 import { incomplete } from "./computer-text.ts";
 import { BROWSERS } from "./instant-step.ts";
-import { type Picture, pictureOf, thingAt, thingsOf } from "./picture-places.ts";
+import { onPage, type Picture, pictureOf, thingAt, thingsOf } from "./picture-places.ts";
 import {
   addressField,
   composerField,
@@ -122,6 +122,8 @@ type View = {
   partial?: boolean;
   /** More than texts that only show something: a filled field may be missing too. */
   cut?: boolean;
+  /** Texts are there, but the password rule held them back. */
+  withheld?: boolean;
 };
 /** A read as the question needs it; undefined when the window could not be read at all. */
 export const viewOf = (seen: Read): View | undefined =>
@@ -131,6 +133,7 @@ export const viewOf = (seen: Read): View | undefined =>
         elements: seen.elements,
         partial: incomplete(seen) || !!seen.whole?.unlisted,
         cut: incomplete(seen),
+        withheld: !!seen.whole?.withheld,
       }
     : undefined;
 export interface OutwardStep {
@@ -485,14 +488,33 @@ async function maySend(
   facts: OutwardFacts,
   draft: Draft | undefined,
   view: OutwardStep["view"],
+  atPlace?: boolean,
 ): Promise<boolean> {
   const { platform } = run.local.deps;
   const { step } = facts;
   if (messagingApp(facts.appId)) {
     if (facts.wrote || !ownOutward({ ...facts, wrote: true }, platform)) return false;
-    return !!(await view())?.elements.some(
-      (e) => FIELD_ROLE.test(e.role) && !searchField(e.role, e.name) && e.value?.trim(),
-    );
+    const seen = await view();
+    if (
+      seen?.elements.some(
+        (e) => FIELD_ROLE.test(e.role) && !searchField(e.role, e.name) && e.value?.trim(),
+      )
+    )
+      return true;
+    // A key, or a click on what nobody can name. The person's own text may wait there unread.
+    if (
+      step.kind === "press" &&
+      (step.role === PAGE || WRITTEN.test(step.role) || /[\p{L}\p{N}]/u.test(step.name ?? ""))
+    )
+      return false;
+    if (!seen || seen.cut) return true;
+    if (!seen.withheld) return false;
+    if (step.kind === "press" && !atPlace && /button/i.test(step.role)) return true;
+    return seen.elements.some(({ role, name }) => {
+      if (!name || !/button|menu ?item/i.test(role)) return false;
+      const other = { ...facts, wrote: false, step: { kind: "press" as const, role, name } };
+      return ownOutward(other, platform) && !opensDraft(other, platform);
+    });
   }
   // A chat in a browser may give its message box any name; only the window's title tells.
   if (!BROWSERS.test(facts.appId) || (step.kind === "keys" && !step.name && draft?.address))
@@ -582,7 +604,8 @@ export async function askOutward(
   if (
     others
       ? !outward(facts, local.deps.platform)
-      : !ownOutward(facts, local.deps.platform) && !(await maySend(run, ownFacts, draft, view))
+      : !ownOutward(facts, local.deps.platform) &&
+        !(await maySend(run, ownFacts, draft, view, atPlace))
   )
     return undefined;
   if (!others && check.early) return SEPARATE;
@@ -821,6 +844,8 @@ export function clickFacts(
 }
 
 const written = new WeakMap<object, Set<string>>();
+/** The text of a mail, where a click only puts the cursor. */
+const PAGE = "page";
 
 /** Plans resolve targets by name before dispatch. Bare clicks only have the screenshot to go by. */
 export async function askBeforeStep(
@@ -855,7 +880,7 @@ export async function askBeforeStep(
           wrote,
           step: {
             kind: "press" as const,
-            role: at?.role ?? "button",
+            role: at?.role ?? (mailApp(outwardId(app)) && onPage(picture, x, y) ? PAGE : "button"),
             ...(at?.name ? { name: at.name } : {}),
           },
         };

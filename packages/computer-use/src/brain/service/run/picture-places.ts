@@ -29,6 +29,8 @@ export interface Picture {
   height: number;
   /** Picture pixels per point. */
   scale: number;
+  /** Pages without a button in them, such as the text of a mail: a click there presses nothing. */
+  pages: { x: number; y: number; width: number; height: number }[];
   /** In the order of the window. */
   texts: Text[];
   /** Names of what is selected. */
@@ -110,10 +112,28 @@ export function pictureFrom(
     width: frame.width,
     height: frame.height,
     scale: shot.width / frame.width,
+    pages: pagesOf(tree.elements),
     texts: textsOf(tree.elements),
     selected: selectedIn(tree.elements),
     things: thingsOf(tree.elements),
   };
+}
+
+const inside = (r: { x: number; y: number; width: number; height: number }, x: number, y: number) =>
+  x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height;
+function pagesOf(elements: readonly ComputerElement[]) {
+  const pressed = elements.flatMap((e) =>
+    e.bounds && /button|menu ?item/i.test(e.role) ? [middle(e.bounds)] : [],
+  );
+  return elements.flatMap(({ role, bounds }) =>
+    bounds && WEB.test(role) && !pressed.some((at) => inside(bounds, at.x, at.y)) ? [bounds] : [],
+  );
+}
+/** Whether a click there meets a page and nothing else. */
+export function onPage(picture: Picture | undefined, x: number, y: number) {
+  if (!picture) return false;
+  const at = { x: x / picture.scale + picture.left, y: y / picture.scale + picture.top };
+  return picture.pages.some((page) => inside(page, at.x, at.y));
 }
 
 export function thingsOf(elements: readonly ComputerElement[]): Thing[] {
@@ -132,7 +152,12 @@ export function thingAt(picture: Picture | undefined, x: number, y: number): Thi
   const here = picture.things
     .filter((t) => at.x >= t.x && at.y >= t.y && at.x < t.x + t.width && at.y < t.y + t.height)
     .sort((a, b) => a.width * a.height - b.width * b.height);
-  return here.find((t) => CONTROL.test(t.role)) ?? here.find((t) => t.name);
+  return (
+    // An open menu lies over the buttons of its window, however small those are.
+    here.find((t) => /menu ?item/i.test(t.role)) ??
+    here.find((t) => CONTROL.test(t.role)) ??
+    here.find((t) => t.name)
+  );
 }
 
 const WORD = /[\p{L}\p{N}]/u;

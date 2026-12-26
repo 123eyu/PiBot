@@ -166,19 +166,23 @@ export function useMessageFocus({
           )
         : undefined;
     // Tall plan cards keep their pending choice controls at the bottom; center those when active.
+    // A card that waits for an answer is what the person came for, not the middle of a long message.
     const choice =
       !target.toolCallId && message
-        ? (message.querySelector<HTMLElement>("[data-plan-choice]") ?? undefined)
+        ? (message.querySelector<HTMLElement>("[data-plan-choice]") ??
+          Array.from(message.querySelectorAll<HTMLElement>("[data-chat-awaiting]")).at(-1))
         : undefined;
     anchor.current = undefined;
     if (result.outcome === "found" && message) {
       const element = step || choice || message;
       const bounds = element.getBoundingClientRect();
+      const room = container.clientHeight - bounds.height;
       container.scrollTop =
         container.scrollTop +
         bounds.top -
         container.getBoundingClientRect().top -
-        (container.clientHeight - bounds.height) / 2;
+        // The answer buttons are at the bottom of a card that does not fit.
+        (choice && room < 0 ? room : room / 2);
       holdPosition.current = true;
       atBottom.current = false;
       if (target.toolCallId && !step) setNotice("stepMissing");
