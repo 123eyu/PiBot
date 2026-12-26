@@ -1286,6 +1286,7 @@ function ConversationEngine({
   const stoppedRuns = chat?.stoppedRuns;
   const stopped = useRef({ controller, stops });
   const takeBack = useEffectEvent(() => {
+    if (conversation.waitingAfter(stops)) return;
     if (unsent && bound && !spokenCommand(unsent, botName))
       spokenDraft.keep(draftKey(bound), unsent);
     undo();

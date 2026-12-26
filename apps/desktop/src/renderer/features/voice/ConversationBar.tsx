@@ -1,4 +1,4 @@
-import { hostPlatform, useNavigation, useT } from "@pibot/renderer-kit";
+import { hostPlatform, useNavigation, useSettings } from "@pibot/renderer-kit";
 import { Button, formatShortcut, Icon, IconButton } from "@pibot/ui";
 import { useEffect, useEffectEvent } from "react";
 import chatStyles from "../chat/chat.module.css";
@@ -9,6 +9,7 @@ import {
   useVoiceConversation,
 } from "./ConversationProvider.tsx";
 import styles from "./conversation.module.css";
+import { callable } from "./conversation-text.ts";
 import { VOICE_SHORTCUT } from "./VoiceButton.tsx";
 
 /**
@@ -17,7 +18,7 @@ import { VOICE_SHORTCUT } from "./VoiceButton.tsx";
  * names the one it is and offers to talk here instead.
  */
 export function ConversationBar({ chat }: { chat: ConversationChat }) {
-  const t = useT();
+  const { t, settings } = useSettings();
   const { openSettings } = useNavigation();
   const conversation = useVoiceConversation();
   const ended = useConversationEnded();
@@ -92,6 +93,9 @@ export function ConversationBar({ chat }: { chat: ConversationChat }) {
         <Button variant="pill" onClick={conversation.undo}>
           {t("voice.conversation.undo")}
         </Button>
+      )}
+      {here && !notice && settings?.voiceNameOnly && !callable(botName) && (
+        <span className={styles.problem}>{t("voice.conversation.nameUnavailable")}</span>
       )}
       {notice && (
         <span className={styles.problem}>

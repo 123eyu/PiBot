@@ -306,6 +306,15 @@ export function isEcho(heard: string, spoken: readonly string[]): "all" | "part"
   return echo;
 }
 
+/**
+ * Whether "停，用第二个" is Pi Bot's own voice: the line being read holds the stop word too, not only
+ * what follows it. Somebody who repeats an option after "停" has said the stop themselves.
+ */
+export function readAloud(whole: string, rest: string, spoken: readonly string[]) {
+  const stop = bare(whole.slice(0, whole.length - rest.length));
+  return !!stop && bare(spoken.join(" ")).includes(stop) && !!isEcho(whole, spoken);
+}
+
 /** Sentences that may hold a secret are never spoken: codes, passwords, keys, card numbers. */
 const SECRET =
   /(密码|口令|验证码|校验码|动态码|密钥|令牌|password|passcode|passphrase|one[- ]time|otp|\bpin\b|token|secret|api[- ]?key|credit card|card number|cvv)/i;
