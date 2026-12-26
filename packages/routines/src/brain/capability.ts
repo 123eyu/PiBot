@@ -55,6 +55,7 @@ export function routinesCapability(
       routines.activity = () => ctx.sleep.interrupt();
       routines.proposals = new RoutineProposalService(routines, ctx.chat, ctx.groups.confirmNotice);
       const proposals = routines.proposals;
+      ctx.local.pauseNewRoutines = (ids) => proposals.pauseCreated(ids);
       ctx.tools.executor("routine_query", async (context, call, signal) =>
         proposals.query(context, call, signal),
       );
@@ -120,7 +121,13 @@ export function routinesCapability(
       ctx.rpc.allowOffline("routines.pauseAll");
       ctx.rpc.allowOffline("routines.resumeAll");
       registerRoutineRpc(ctx.rpc.handle, routines);
-      return { start: () => routines.start(), stop: () => routines.stop() };
+      return {
+        start: () => routines.start(),
+        stop: () => {
+          delete ctx.local.pauseNewRoutines;
+          return routines.stop();
+        },
+      };
     },
   };
 }

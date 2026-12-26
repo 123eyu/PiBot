@@ -129,6 +129,14 @@ export class BackgroundCommandsRepo {
       .map((row) => String(row.id));
   }
 
+  /** Whether this run is one of those named or works for one of them. */
+  ownedBy(runId: string, runIds: readonly string[]) {
+    return !!this.db
+      .prepare(`SELECT 1 FROM (SELECT ? AS run_id) b WHERE EXISTS (
+        ${owners} SELECT 1 FROM owners WHERE id IN (SELECT value FROM json_each(?)))`)
+      .get(runId, JSON.stringify(runIds));
+  }
+
   /**
    * A stop that was over before this run was created does not count: the person has started the
    * work again since, and a retry keeps its links to the stopped parent.

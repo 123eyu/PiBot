@@ -953,6 +953,11 @@ export async function answerPermission(
           // Bookkeeping cannot grant or revoke the already decided permission.
           local.deps.logger.warn("External agent before-image unavailable");
         });
+  // Stop can arrive while the file's earlier state is kept: nothing is allowed after it.
+  if (signal.aborted) {
+    scope.audit({ allowed: false, reason: "stopped" }, kind, calls.length > 0);
+    return { outcome: { outcome: "cancelled" } };
+  }
   // An allow reaching here was decided by Pi Bot's gate, which wrote its own approval record
   // (automatic or a card); the records page therefore keeps this row behind 「显示内部事件」
   // (protocol-base audit-quiet.ts).

@@ -42,6 +42,7 @@ export async function stopOrphanStep(
   });
   if (!stopped) return this.entries.has(id) ? "live" : "ended";
   this.deps.local?.background.stopRequested(stopped.jobs);
+  this.deps.local?.endStartedWork([id]);
   const current = this.repo.get(id);
   // The same bookkeeping a drained run gets: its sub-task (if any) ends, budgets release.
   if (current) this.deps.local?.tasks.settled(current);

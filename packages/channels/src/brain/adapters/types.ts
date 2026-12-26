@@ -228,6 +228,8 @@ export interface ChannelConnection {
     message: OutboundMessage,
     signal: AbortSignal,
   ): Promise<string>;
+  /** Forgets a native stream without telling the platform anything. */
+  dropStream?(streamId: string): void;
   /**
    * Uploads one image or file and returns the platform message id. Absent when the adapter cannot
    * upload; the reply then says the file stays in Pi Bot.

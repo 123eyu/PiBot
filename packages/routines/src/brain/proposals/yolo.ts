@@ -110,6 +110,8 @@ export async function saveYoloRoutine(
     signal.throwIfAborted();
     const result = transaction(owner.s.deps.db, () => {
       automatic.assertCurrent();
+      if (local.background.repo.ownerStopped(context.runId))
+        throw new RpcError(-32602, "routine_proposal_unavailable");
       owner.source(context);
       if (
         JSON.stringify(local.permissions.effective(context.botId)) !== permissionSnapshot ||
@@ -141,8 +143,14 @@ export async function saveYoloRoutine(
           routineId: saved.routine?.id,
         },
       });
-      return saved;
+      return { ...saved, created: !old && proposal.status === "open" };
     });
+    if (result.created && result.routine?.enabled) {
+      const { id, version } = result.routine;
+      owner.created.set(id, { runId: context.runId, version });
+      const oldest = owner.created.size > 200 ? owner.created.keys().next().value : undefined;
+      if (oldest !== undefined) owner.created.delete(oldest);
+    }
     if (old && result.routine) owner.s.resumedOnce(old, result.routine);
     owner.changed(result.proposal);
     owner.s.changed(result.routine?.id);

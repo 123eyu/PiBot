@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { abortable } from "@pibot/brain/kit";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { z } from "zod";
 import { filenameFromContentDisposition, readBoundedBytes } from "./download-bytes.ts";
@@ -480,12 +481,13 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
         if (!forceRefresh && cachedToken && Date.now() < cachedToken.expiresAt) {
           return cachedToken.value;
         }
-        if (!forceRefresh && tokenInFlight) return tokenInFlight;
+        if (!forceRefresh && tokenInFlight) return abortable(tokenInFlight, signal);
         const request = (async () => {
           const res = await fetchJson(
             "/open-apis/auth/v3/tenant_access_token/internal",
             { method: "POST", body: { app_id: appId, app_secret: appSecret } },
-            signal,
+            // Shared by every chat of the account: one that is stopped only ends its own wait.
+            options.signal,
           );
           const parsed = TokenResponseSchema.safeParse(res.json);
           if (!parsed.success) throw mapFeishuFailure(res.status, undefined, res.retryAfter);
@@ -500,11 +502,11 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
           return cachedToken.value;
         })();
         tokenInFlight = request;
-        try {
-          return await request;
-        } finally {
+        const over = () => {
           if (tokenInFlight === request) tokenInFlight = undefined;
-        }
+        };
+        void request.then(over, over);
+        return abortable(request, signal);
       };
 
       const callApi = async (
@@ -1298,6 +1300,7 @@ export function feishuAdapter(config: FeishuAdapterConfig = {}): ChannelAdapter 
             throw error;
           }
         },
+        dropStream: (streamId) => void streamMessages.delete(streamId),
         async finishStream(chatId, streamId, message, finishSignal) {
           const combinedSignal = AbortSignal.any([signal, finishSignal]);
           const existing = streamMessages.get(streamId);

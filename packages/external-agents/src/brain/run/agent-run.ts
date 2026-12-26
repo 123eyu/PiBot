@@ -1233,7 +1233,7 @@ export async function runExternalAgent(
       stopReason: "stop",
     });
   } catch (error) {
-    const aborted = run.aborted || signal.aborted;
+    let aborted = run.aborted || signal.aborted;
     const codexFailure =
       !aborted && promptingCodex && processKey
         ? codexModelFailure(
@@ -1242,7 +1242,7 @@ export async function runExternalAgent(
             service.options(processKey.botId, processKey.conversationId).model?.current,
           )
         : undefined;
-    const code = codexFailure ? "agent_model_unavailable" : errorCode(error, aborted);
+    let code = codexFailure ? "agent_model_unavailable" : errorCode(error, aborted);
     if (codexFailure?.missing) service.rememberCodexModelWarning(run.botId, codexFailure.missing);
     const providerKeyMissing = aborted ? undefined : missingProviderKey(error);
     // A provider key missing in the agent says nothing about its own sign-in.
@@ -1263,6 +1263,11 @@ export async function runExternalAgent(
       })().catch(() => {
         deps.logger.warn(`External agent changes not recorded run=${run.runId}`);
       });
+    // Stop can arrive while the files are looked through: it wins over the earlier failure.
+    if (new RunsRepo(deps.db).get(run.runId)?.stopReason === "user_stopped") {
+      aborted = true;
+      code = "aborted";
+    }
     run.stopCause ??= { code: code === "aborted" ? "aborted" : "error" };
     run.controller.abort(run.stopCause);
     const updates = transaction(deps.db, () => {
@@ -1270,7 +1275,11 @@ export async function runExternalAgent(
       // its terms": shown under the failure, redacted, account-masked and capped.
       // A missing provider key is explained in full by the provider's name alone.
       const detail =
-        !codexFailure && !providerKeyMissing && error instanceof AcpRemoteError && error.message
+        !aborted &&
+        !codexFailure &&
+        !providerKeyMissing &&
+        error instanceof AcpRemoteError &&
+        error.message
           ? auditText(maskAccount(error.message), deps.redactor, 300)
           : undefined;
       const startFailure = !aborted && error instanceof AgentStartError ? error.failure : undefined;

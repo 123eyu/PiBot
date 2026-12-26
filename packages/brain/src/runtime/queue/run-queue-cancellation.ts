@@ -157,6 +157,7 @@ export async function abortStep(
     entry.run.routineFailureCode = routineFailureCode;
     abortRun(entry.run, cause);
     this.deps.local?.background.stopRequested(jobs);
+    if (cause.code === "user_stopped") this.deps.local?.endStartedWork([id]);
     this.cancelQueued(entry);
     this.pump();
     return;
@@ -178,6 +179,7 @@ export async function abortStep(
   run.aborted = true;
   abortRun(run, cause);
   this.deps.local?.background.stopRequested(jobs);
+  if (cause.code === "user_stopped") this.deps.local?.endStartedWork([id]);
   try {
     await stopSession(run);
   } catch (error) {
@@ -339,6 +341,7 @@ export async function cancelStep(
       const jobs = recordStop(this, entry.record.id, cause);
       abortRun(entry.run, cause);
       this.deps.local?.background.stopRequested(jobs);
+      if (cause.code === "user_stopped") this.deps.local?.endStartedWork([entry.record.id]);
       try {
         this.cancelQueued(entry);
       } catch (error) {

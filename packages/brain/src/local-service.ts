@@ -439,6 +439,34 @@ export class LocalService {
   readonly writeLocks: FolderWriteLocks;
   /** Commands left running in the background (servers etc.), their ports and cleanup. */
   readonly background: BackgroundService;
+  cancelVideoJobs?: (runIds: readonly string[]) => void;
+  pauseNewRoutines?: (runIds: readonly string[]) => void;
+  withdrawReplies?: (runIds: readonly string[]) => void;
+  /**
+   * What else a run stopped by the person had started. The run is stopped before this, and each
+   * kind is on its own: an entry that cannot be changed must neither undo nor hold up the stop.
+   */
+  endStartedWork(runIds: readonly string[]) {
+    if (!runIds.length) return;
+    for (const [kind, end] of [
+      ["replies", this.withdrawReplies],
+      ["videos", this.cancelVideoJobs],
+      ["routines", this.pauseNewRoutines],
+    ] as const)
+      try {
+        end?.(runIds);
+      } catch (error) {
+        this.deps.logger.error(
+          JSON.stringify({
+            module: "runs",
+            event: "stop_started_work_failed",
+            kind,
+            runs: runIds.length,
+            error: error instanceof Error ? error.name : "unknown",
+          }),
+        );
+      }
+  }
   /** The per-conversation YOLO switch (`conversations.yolo.*`). */
   readonly yolo: YoloService;
   /** Private/intranet targets a person allowed for one run. */

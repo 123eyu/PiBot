@@ -398,15 +398,19 @@ export class RoutineExecution {
             this.published.delete(record.id);
             return;
           }
-          const status = run.routineFailureCode
-            ? "failed"
-            : run.routine?.clock.timedOut
-              ? "timeout"
-              : ended.status === "done"
-                ? "done"
-                : ended.status === "aborted"
-                  ? "cancelled"
-                  : "failed";
+          // The recorded stop decides, whatever else went wrong while the run was ending.
+          const stopped = ended.stopReason === "user_stopped";
+          const status = stopped
+            ? "cancelled"
+            : run.routineFailureCode
+              ? "failed"
+              : run.routine?.clock.timedOut
+                ? "timeout"
+                : ended.status === "done"
+                  ? "done"
+                  : ended.status === "aborted"
+                    ? "cancelled"
+                    : "failed";
           const message = new MessagesRepo(this.deps.db).get(ended.messageId);
           const usage = message?.usage;
           const content =
@@ -450,7 +454,8 @@ export class RoutineExecution {
           const result = this.runs.require(record.id);
           this.deps.changed(result);
           this.settleLedger(record.id, run.runId);
-          await this.deps.completed(result);
+          // Its half-finished answer goes nowhere after the person's stop: no webhook, no notice.
+          if (!stopped) await this.deps.completed(result);
         },
       },
     };
@@ -842,6 +847,25 @@ export class RoutineExecution {
       () => {},
     );
     return work;
+  }
+  /** What a routine started by itself; what the person started by hand or as a trial goes on. */
+  async cancelAutomatic(id: string) {
+    const automatic = (r: RoutineRun) => r.reason !== "manual" && r.reason !== "trial";
+    // At once for what is already working: the pages below give way between records.
+    for (const [recordId, { run }] of this.active) {
+      const record = this.runs.get(recordId);
+      if (record?.routineId !== id || !automatic(record)) continue;
+      void this.deps.queue.abort(run.runId, undefined, { code: "user_stopped" }).catch(() => {
+        this.deps.logger.warn(`Routine run still stopping run=${recordId}`);
+      });
+    }
+    for (const status of ["scheduled", "running", "waiting", "missed"] as const)
+      for await (const r of routineRunPages(this.runs, status, AbortSignal.timeout(20_000), id))
+        if (automatic(r))
+          // One that cannot be ended must not keep the next ones going.
+          await this.cancelRecord(r).catch(() => {
+            this.deps.logger.warn(`Routine run still stopping run=${r.id}`);
+          });
   }
   /** Without `cause` it is the person who stops, changes or deletes the routine. */
   async cancelRoutine(

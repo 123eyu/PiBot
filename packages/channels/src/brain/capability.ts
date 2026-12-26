@@ -237,6 +237,7 @@ export function channelsCapability(options: ChannelsOptions = {}): BrainCapabili
             replyFiles,
           })
         : undefined;
+      if (service) ctx.local.withdrawReplies = (runIds) => service.withdrawReplies(runIds);
       const require = () => {
         if (!service) throw new RpcError(RpcErrorCodes.invalidParams, "channel_unavailable");
         return service;

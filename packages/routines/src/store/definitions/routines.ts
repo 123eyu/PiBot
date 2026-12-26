@@ -258,6 +258,13 @@ export class RoutinesRepo {
       return this.require(id);
     });
   }
+  // Stopping the creator must still work if its workplace has since become unavailable.
+  disableCreated(id: string, version: number) {
+    return !!this.db
+      .prepare(`UPDATE routines SET enabled=0,version=version+1,updated_at=?
+        WHERE id=? AND version=? AND enabled=1 AND deleted_at IS NULL`)
+      .run(new Date().toISOString(), id, version).changes;
+  }
   setEnabled(id: string, enabled: boolean) {
     const r = this.get(id);
     if (!r) throw new TypeError("Unknown routine");

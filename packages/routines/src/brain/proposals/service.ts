@@ -34,12 +34,40 @@ import { saveYoloRoutine } from "./yolo.ts";
 
 export class RoutineProposalService {
   readonly repo: RoutineProposalsRepo;
+  // Only a fresh automatic creation belongs to its turn. An accepted card may be replayed. The
+  // entry stays after an error or a pause: the person can still stop that task or its parent.
+  readonly created = new Map<string, { runId: string; version: number }>();
   constructor(
     readonly s: RoutineService,
     private readonly chat: ChatService,
     readonly confirmGroupNotice: CapabilityContext["groups"]["confirmNotice"],
   ) {
     this.repo = new RoutineProposalsRepo(s.deps.db);
+  }
+  pauseCreated(runIds: readonly string[]) {
+    let paused = 0;
+    for (const [id, { runId, version }] of this.created) {
+      try {
+        if (!this.s.deps.local.background.repo.ownedBy(runId, runIds)) continue;
+        const current = this.s.repo.get(id);
+        if (!current?.enabled || current.deletedAt || current.version !== version) continue;
+        if (!this.s.repo.disableCreated(id, version)) continue;
+        paused++;
+        this.created.delete(id);
+        // Before the notices: what it has already started must not take another step.
+        void this.s.execution.cancelAutomatic(id).catch(() => {
+          this.s.deps.logger.warn(`Routine run not cancelled after Stop routine=${id}`);
+        });
+        this.s.audit("routine.paused", current, { reasonCode: "user_stopped" });
+        this.s.changed(id);
+      } catch {
+        this.s.deps.logger.error(`Routine could not be paused after Stop routine=${id}`);
+      }
+    }
+    if (paused)
+      void this.s.syncWatchers().catch(() => {
+        this.s.deps.logger.warn("Routine watcher resync failed after Stop");
+      });
   }
   refresh() {
     const expired = transaction(this.s.deps.db, () => {

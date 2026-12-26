@@ -356,6 +356,10 @@ export class ChannelsService {
     this.notices.flushQuiet();
   }
 
+  withdrawReplies(runIds: readonly string[]) {
+    for (const id of runIds) this.delivery.withdraw(id);
+  }
+
   start() {
     this.off = this.d.kernel.subscribe((event) => {
       if (event.method.startsWith("bots.") || event.method.startsWith("groups.")) {

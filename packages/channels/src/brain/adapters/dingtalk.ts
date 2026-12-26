@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { abortable } from "@pibot/brain/kit";
 import { channelsEn, channelsZh } from "@pibot/channels-contract/i18n";
 import { z } from "zod";
 import { filenameFromContentDisposition, readBoundedBytes } from "./download-bytes.ts";
@@ -473,7 +474,8 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
                 "POST",
                 "/v1.0/oauth2/accessToken",
                 { appKey: clientId, appSecret: clientSecret },
-                reqSignal,
+                // Shared by every chat of the account: one that is stopped only ends its own wait.
+                signal,
               );
               const parsed = TokenResponseSchema.safeParse(raw);
               if (!parsed.success) throw new ChannelError("credentials_invalid");
@@ -490,7 +492,7 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
             }
           })();
         }
-        return tokenInFlight;
+        return abortable(tokenInFlight, reqSignal);
       };
 
       const authedCall = async (
@@ -1310,6 +1312,7 @@ export function dingtalkAdapter(config: DingTalkAdapterConfig = {}): ChannelAdap
           }
         },
 
+        dropStream: (streamId) => void activeStreams.delete(streamId),
         async finishStream(chatId, streamId, message, finishSignal) {
           const reqSignal = AbortSignal.any([signal, finishSignal]);
           const state = activeStreams.get(streamId);

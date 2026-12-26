@@ -1064,6 +1064,7 @@ export function wecomAdapter(config: WeComAdapterConfig = {}): ChannelAdapter {
           // Omit `messageId` so ReplyDelivery continues streaming and commits via `finishStream`.
           return { supported: true };
         },
+        dropStream: (streamId) => void activeStreams.delete(streamId),
         async finishStream(chatId, streamId, message, finishSignal) {
           const combinedSignal = AbortSignal.any([signal, finishSignal]);
           const existing = activeStreams.get(streamId);

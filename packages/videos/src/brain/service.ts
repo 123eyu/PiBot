@@ -69,7 +69,10 @@ export class VideoService {
   private readonly messages: MessagesRepo;
   private readonly network;
   private readonly lifetime = new AbortController();
-  private readonly active = new Map<string, { abort: AbortController; work: Promise<void> }>();
+  private readonly active = new Map<
+    string,
+    { abort: AbortController; work: Promise<void>; runId: string }
+  >();
   // The approved request of each job this session, for a retry from a failed card.
   private readonly requests = new Map<
     string,
@@ -127,6 +130,24 @@ export class VideoService {
     return cancelled;
   }
 
+  /** The person stopped the runs that asked for these videos. */
+  cancelStopped(runIds: readonly string[]) {
+    // Each on its own: one record that cannot be read or saved must not keep the others going.
+    for (const [id, { abort, runId }] of this.active)
+      try {
+        // A finished film being saved is kept, as with the job's own Cancel.
+        if (this.committing.has(id)) continue;
+        if (!this.ctx.local.background.repo.ownedBy(runId, runIds)) continue;
+        // Aborted first: no further paid request goes out, whether or not the job can be read.
+        abort.abort();
+        const job = this.jobs.get(id);
+        if (job && isActive(job))
+          this.settle({ ...job, status: "cancelled", queueFull: undefined });
+      } catch {
+        this.ctx.logger.error(`Video job could not be marked stopped job=${id}`);
+      }
+  }
+
   queue(
     run: ToolRunContext,
     request: GenerateVideo,
@@ -141,6 +162,8 @@ export class VideoService {
     const { model, pricing, artifact, workspace } = prepared;
     const now = Date.now();
     const job = transaction(this.ctx.db, () => {
+      if (this.ctx.local.background.repo.ownerStopped(run.runId))
+        throw new RpcError(RpcErrorCodes.invalidParams, "video_job_unavailable");
       const message = this.messages.create({
         botId: run.botId,
         conversationId,
@@ -221,29 +244,32 @@ export class VideoService {
     });
     if (!requeued) throw new RpcError(RpcErrorCodes.invalidParams, "video_retry_unavailable");
     this.emit(queued);
-    this.launch(queued, create);
+    this.launch(queued, create, true);
     return queued;
   }
 
   private launch(
     job: JobRecord,
     create?: { request: GenerateVideo; prepared: PreparedVideo; frame?: Frame },
+    retried = false,
   ) {
     // Kept in memory only, so a retry after a restart is offered by asking the Bot instead.
     if (create) this.requests.set(job.id, create);
     const abort = new AbortController();
     const work = Promise.resolve()
-      .then(() => this.run(job, abort.signal, create))
+      .then(() => this.run(job, abort.signal, create, retried))
       .catch(() => {
         // DB or event failures can contain paths. Startup can recover the persisted state.
         this.ctx.logger.error(`Video job update failed run=${job.runId}`);
       })
       .finally(() => {
+        // A retry can start while the attempt before it is still being cancelled at the provider.
+        if (this.active.get(job.id)?.abort !== abort) return;
         this.active.delete(job.id);
         // Only a failed job can be retried; anything else releases the request and its frame.
         if (this.jobs.get(job.id)?.status !== "failed") this.requests.delete(job.id);
       });
-    this.active.set(job.id, { abort, work });
+    this.active.set(job.id, { abort, work, runId: job.runId });
   }
 
   private async transport(job: JobRecord, quotedModel?: PreparedVideo["model"]) {
@@ -275,6 +301,7 @@ export class VideoService {
     job: JobRecord,
     abort: AbortSignal,
     create?: { request: GenerateVideo; prepared: PreparedVideo; frame?: Frame },
+    retried = false,
   ) {
     const timeout = AbortSignal.timeout(Math.max(0, job.deadline - Date.now()));
     const signal = AbortSignal.any([abort, this.lifetime.signal, timeout]);
@@ -289,7 +316,7 @@ export class VideoService {
         throw new VideoFailure("delivery_failed");
       }
       if (!job.remote && create) {
-        const submitted = await this.submit(job, create, signal);
+        const submitted = await this.submit(job, create, signal, retried);
         ({ job, transport } = submitted);
         if (submitted.data !== undefined) {
           step = "download";
@@ -340,6 +367,7 @@ export class VideoService {
       frame,
     }: { request: GenerateVideo; prepared: PreparedVideo; frame?: Frame },
     signal: AbortSignal,
+    retried: boolean,
   ) {
     const payload = createVideo(job.api, job.model, request, prepared.pricing, frame);
     const interval = this.options.pollMs ?? 5000;
@@ -348,6 +376,12 @@ export class VideoService {
       signal.throwIfAborted();
       const transport = await this.transport(job, prepared.model);
       signal.throwIfAborted();
+      // The last look before a paid order. The person's own Retry is a new order.
+      if (!retried && this.ctx.local.background.repo.ownerStopped(job.runId)) {
+        this.active.get(job.id)?.abort.abort();
+        this.settle({ ...job, status: "cancelled", queueFull: undefined });
+        signal.throwIfAborted();
+      }
       try {
         if (job.api === "gemini-omni") {
           job = { ...job, status: "generating" };

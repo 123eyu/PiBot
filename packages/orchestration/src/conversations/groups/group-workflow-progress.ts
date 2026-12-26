@@ -549,6 +549,9 @@ export class GroupWorkflowProgress {
     if (actor === "user") {
       cleanup("merge", () => this.service.workflows.merges.cancel(record.id));
       cleanup("approvals", () => this.service.deps.local.approvals.cancelRuns(new Set(runs)));
+      cleanup("started", () =>
+        this.service.deps.local.endStartedWork([...this.service.runs.userStopTree(runs)]),
+      );
     }
     cleanup("memory", () => {
       const source = new MessagesRepo(this.service.deps.db).get(record.sourceMessageId);

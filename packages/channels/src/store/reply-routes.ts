@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { ChannelTarget } from "@pibot/channels-contract";
-import { ConversationsRepo, transaction } from "@pibot/storage";
+import { BackgroundCommandsRepo, ConversationsRepo, transaction } from "@pibot/storage";
 import { parseTarget, targetKey, text } from "./rows.ts";
 
 export interface GuestScope {
@@ -55,6 +55,10 @@ export class ChannelReplyRoutesRepo {
         source.platformMessageId,
         source.platformAccountId,
       );
+  }
+
+  stopped(runId: string) {
+    return new BackgroundCommandsRepo(this.db).ownerStopped(runId);
   }
 
   resolve(runId: string) {

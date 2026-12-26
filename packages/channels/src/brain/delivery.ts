@@ -32,6 +32,8 @@ interface Bubble {
   chain: Promise<void>;
 }
 interface Delivery {
+  runId: string;
+  abort: AbortController;
   route: ReplyRoute;
   bubbles: Map<string, Bubble>;
   first: boolean;
@@ -99,7 +101,17 @@ export class ReplyDelivery {
       text?: string;
       code?: string;
     };
-    if (!payload.runId || !payload.messageId) return;
+    if (!payload.runId) return;
+    // After the person's stop nothing new goes out. A run ended otherwise keeps its last text.
+    if (
+      event.method === "chat.error" &&
+      payload.code === "aborted" &&
+      this.repos.replyRoutes.stopped(payload.runId)
+    ) {
+      this.withdraw(payload.runId);
+      return;
+    }
+    if (!payload.messageId) return;
     const delivery = this.deliveryFor(payload.runId);
     if (!delivery) {
       this.holdEarly(payload.runId, event);
@@ -140,7 +152,13 @@ export class ReplyDelivery {
     if (run) return run;
     const route = this.repos.replyRoutes.resolve(runId);
     if (!route) return;
-    const delivery: Delivery = { route, bubbles: new Map(), first: true };
+    const delivery: Delivery = {
+      runId,
+      abort: new AbortController(),
+      route,
+      bubbles: new Map(),
+      first: true,
+    };
     this.runs.set(runId, delivery);
     return delivery;
   }
@@ -173,12 +191,46 @@ export class ReplyDelivery {
     }
     return bubble;
   }
+  /** Stopped by the person: what has not gone out yet, retries included, no longer does. */
+  withdraw(runId: string) {
+    this.early.delete(runId);
+    const pending = this.runs.get(runId);
+    if (!pending) return;
+    pending.abort.abort();
+    for (const part of pending.bubbles.values()) {
+      clearTimeout(part.timer);
+      this.dropDraft(pending, part);
+    }
+    this.runs.delete(runId);
+  }
+
+  /**
+   * No last text, no final version: a messenger may turn that into a new message. A card may keep
+   * its "generating" mark.
+   */
+  private dropDraft({ route }: Delivery, bubble: Bubble) {
+    if (!bubble.drafting) return;
+    void bubble.chain.finally(() =>
+      this.connection(route.accountId)?.dropStream?.(bubble.messageId),
+    );
+  }
+
+  private enqueue<T>(delivery: Delivery, task: (signal: AbortSignal) => Promise<T>) {
+    const chatKey = `${delivery.route.accountId}:${delivery.route.chatId}`;
+    const signal = AbortSignal.any([this.signal, delivery.abort.signal]);
+    return this.outbound.enqueue(chatKey, signal, () => {
+      // Stop is durable before chat.error, including during rate-limit backoff.
+      if (this.repos.replyRoutes.stopped(delivery.runId)) delivery.abort.abort();
+      signal.throwIfAborted();
+      return task(signal);
+    });
+  }
+
   /** Serialized per bubble and per chat: sends and edits never overtake each other. */
   private flush(delivery: Delivery, botId: string, bubble: Bubble, final: boolean) {
-    const chatKey = `${delivery.route.accountId}:${delivery.route.chatId}`;
     bubble.chain = bubble.chain
       .then(async () => {
-        if (!this.routeAllowed(delivery.route)) return;
+        if (delivery.abort.signal.aborted || !this.routeAllowed(delivery.route)) return;
         const connection = this.connection(delivery.route.accountId);
         const trimmed = bubble.text.trim();
         if (!connection && trimmed && final) this.onLost?.(delivery.route.accountId);
@@ -193,7 +245,7 @@ export class ReplyDelivery {
         if (!final && parts.length === 1 && !bubble.sent.length && streamFn) {
           const draftText = parts[0] as string;
           if (bubble.lastDraft === draftText) return;
-          const draft = await this.outbound.enqueue(chatKey, this.signal, () =>
+          const draft = await this.enqueue(delivery, (signal) =>
             streamFn(
               delivery.route.chatId,
               bubble.messageId,
@@ -203,7 +255,7 @@ export class ReplyDelivery {
                 ...(delivery.route.topic ? { topic: delivery.route.topic } : {}),
                 card: { kind: "reply" },
               },
-              this.signal,
+              signal,
             ),
           );
           if (draft.supported) {
@@ -224,8 +276,8 @@ export class ReplyDelivery {
           };
           const existing = bubble.sent[index];
           if (existing) {
-            await this.outbound.enqueue(chatKey, this.signal, () =>
-              connection.edit(delivery.route.chatId, existing, message, this.signal),
+            await this.enqueue(delivery, (signal) =>
+              connection.edit(delivery.route.chatId, existing, message, signal),
             );
           } else {
             const quote = delivery.first ? delivery.route.replyTo : undefined;
@@ -233,10 +285,10 @@ export class ReplyDelivery {
             const sendPayload = { ...message, ...(quote ? { replyTo: quote } : {}) };
             const finishFn =
               final && bubble.drafting && index === 0 ? connection.finishStream : undefined;
-            const id = await this.outbound.enqueue(chatKey, this.signal, () =>
+            const id = await this.enqueue(delivery, (signal) =>
               finishFn
-                ? finishFn(delivery.route.chatId, bubble.messageId, sendPayload, this.signal)
-                : connection.send(delivery.route.chatId, sendPayload, this.signal),
+                ? finishFn(delivery.route.chatId, bubble.messageId, sendPayload, signal)
+                : connection.send(delivery.route.chatId, sendPayload, signal),
             );
             bubble.sent[index] = id;
             bubble.drafting = false;
@@ -258,6 +310,7 @@ export class ReplyDelivery {
         }
       })
       .catch((error: unknown) => {
+        if (delivery.abort.signal.aborted) return;
         // The reply stays in Pi Bot; a failed IM copy is logged with its fixed code only.
         if (final) this.onLost?.(delivery.route.accountId);
         this.log.warn({
@@ -275,7 +328,6 @@ export class ReplyDelivery {
   private sendFiles(delivery: Delivery, botId: string, bubble: Bubble) {
     const load = this.replyFiles;
     if (!load) return;
-    const chatKey = `${delivery.route.accountId}:${delivery.route.chatId}`;
     bubble.chain = bubble.chain
       .then(async () => {
         const files = await load(bubble.messageId);
@@ -315,8 +367,8 @@ export class ReplyDelivery {
               ...(quote ? { replyTo: quote } : {}),
               ...topic,
             };
-            const id = await this.outbound.enqueue(chatKey, this.signal, () =>
-              send(delivery.route.chatId, outbound, this.signal),
+            const id = await this.enqueue(delivery, (signal) =>
+              send(delivery.route.chatId, outbound, signal),
             );
             this.repos.conversations.recordMessage(delivery.route.channelConversationId, id, {
               direction: "out",
@@ -331,7 +383,7 @@ export class ReplyDelivery {
               length: data.byteLength,
             });
           } catch (error) {
-            if (this.signal.aborted) return;
+            if (this.signal.aborted || delivery.abort.signal.aborted) return;
             this.log.warn({
               module: "channels.delivery",
               code: error instanceof ChannelError ? error.failure : "internal",
@@ -351,15 +403,16 @@ export class ReplyDelivery {
             t["channels.im.file.notSent"].replace("{name}", name).replace("{reason}", reason),
           )
           .join("\n");
-        await this.outbound.enqueue(chatKey, this.signal, () =>
+        await this.enqueue(delivery, (signal) =>
           connection.send(
             delivery.route.chatId,
             { markdown, ...(label ? { label, sender } : {}), ...topic },
-            this.signal,
+            signal,
           ),
         );
       })
       .catch((error: unknown) => {
+        if (delivery.abort.signal.aborted) return;
         // The files stay in Pi Bot; a failed IM copy is logged with its fixed code only.
         this.log.warn({
           module: "channels.delivery",

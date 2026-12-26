@@ -399,7 +399,7 @@ export async function generateImageRun(
       }),
     );
   } catch (error) {
-    const code = stopCode(error);
+    let code = stopCode(error);
     const declined =
       code === "permission_denied" && error instanceof ImageApprovalDeclined
         ? {
@@ -440,6 +440,8 @@ export async function generateImageRun(
       );
       return;
     }
+    // Stop can arrive while the unfinished files go away: it wins over the earlier failure.
+    if (runs.get(run.runId)?.stopReason === "user_stopped") code = "aborted";
     // image_timeout is an error (with Retry), never "aborted": the user did not stop it.
     const updates = transaction(deps.db, () => {
       if (imageResults) {

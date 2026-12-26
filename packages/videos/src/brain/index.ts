@@ -13,6 +13,7 @@ export function videosCapability(options: VideoOptions = {}): BrainCapability {
     id: "videos",
     register(ctx) {
       const service = new VideoService(ctx, options);
+      ctx.local.cancelVideoJobs = (runIds) => service.cancelStopped(runIds);
       ctx.sleep.participate({ idle: service.idle });
       ctx.local.provideToolPolicyFor("generate_video", (run, call, _tool, input, signal) =>
         prepareVideo(ctx, run, call.id, input, signal),
@@ -89,7 +90,13 @@ export function videosCapability(options: VideoOptions = {}): BrainCapability {
       ctx.rpc.handle("videos.retry", async ({ id, messageId }) =>
         videoView(service.retry(id, messageId)),
       );
-      return { start: () => service.start(), stop: () => service.stop() };
+      return {
+        start: () => service.start(),
+        stop: () => {
+          delete ctx.local.cancelVideoJobs;
+          return service.stop();
+        },
+      };
     },
   };
 }
