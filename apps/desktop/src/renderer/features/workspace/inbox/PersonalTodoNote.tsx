@@ -20,11 +20,13 @@ export function PersonalTodoNote({
   todo,
   close,
   refresh,
+  onEdit,
   onDelete,
 }: {
   todo: Todo;
   close(): void;
   refresh(): Promise<void>;
+  onEdit?(): void;
   onDelete?(): void;
 }) {
   const t = useT();
@@ -112,7 +114,11 @@ export function PersonalTodoNote({
           label={t("personalTodos.actions")}
           disabled={!peer || action.busy}
           items={[
-            { id: "edit", label: t("personalTodos.edit"), run: () => setEditing(true) },
+            {
+              id: "edit",
+              label: t("personalTodos.edit"),
+              run: () => (onEdit ? onEdit() : setEditing(true)),
+            },
             {
               id: "delete",
               label: t("personalTodos.delete"),

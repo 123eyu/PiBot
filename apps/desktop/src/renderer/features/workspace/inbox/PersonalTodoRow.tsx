@@ -18,7 +18,7 @@ import { Button, Icon, OneLineText, StatusDot } from "@pibot/ui";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import styles from "./inbox.module.css";
 import { type HandedOffInfo, PersonalTodoHandOff } from "./PersonalTodoHandOff.tsx";
-import { dayKey, dueIsPast, dueText, shiftDay } from "./personal-todo-calendar-date.ts";
+import { dayDate, dayKey, dueIsPast, dueText, shiftDay } from "./personal-todo-calendar-date.ts";
 import { quickDateChoices } from "./personal-todo-quick-parse.ts";
 import {
   clearTodoRepeat,
@@ -29,11 +29,13 @@ import {
   subscribeTodoRepeat,
   writeTodoRepeat,
 } from "./personal-todo-repeat.ts";
+import { useCurrentDay } from "./use-current-day.ts";
 
 export type TodoWithOrigin = MethodResults["personalTodos.list"][number];
 
 export function PersonalTodoRow({
   todo,
+  today: todayProp,
   editing,
   handedOff,
   onStartEdit,
@@ -46,6 +48,7 @@ export function PersonalTodoRow({
   close,
 }: {
   todo: TodoWithOrigin;
+  today?: string;
   editing: boolean;
   handedOff?: HandedOffInfo;
   onStartEdit(): void;
@@ -127,7 +130,9 @@ export function PersonalTodoRow({
     };
   }, [menuOpen]);
 
-  const choices = useMemo(() => quickDateChoices(), []);
+  const liveToday = useCurrentDay(todayProp === undefined);
+  const today = todayProp ?? liveToday;
+  const choices = useMemo(() => quickDateChoices(dayDate(today)), [today]);
   const invalidEnd = !!endAt && (!date || endAt < date);
   const overdue = todo.status === "open" && !!todo.dueAt && dueIsPast(todo.dueAt, todo.endAt);
   const sourceBot = todo.sourceBotId ? bots.find((b) => b.id === todo.sourceBotId) : undefined;
@@ -268,22 +273,27 @@ export function PersonalTodoRow({
           <div className={styles.todoQuickChips}>
             {(
               [
-                { value: choices.today, label: t("personalTodos.today") },
-                { value: choices.tomorrow, label: t("personalTodos.tomorrow") },
+                { key: "today", value: choices.today, label: t("personalTodos.today") },
+                { key: "tomorrow", value: choices.tomorrow, label: t("personalTodos.tomorrow") },
                 {
+                  key: "friday",
                   value: choices.friday,
                   label: `${t("personalTodos.friday")} ${choices.fridayShort}`,
                 },
-                { value: choices.nextMonday, label: t("personalTodos.nextMonday") },
+                {
+                  key: "nextMonday",
+                  value: choices.nextMonday,
+                  label: t("personalTodos.nextMonday"),
+                },
               ] as const
             ).map((opt) => (
               <button
-                key={opt.value}
+                key={opt.key}
                 type="button"
                 className={styles.todoChip}
                 aria-pressed={date === opt.value}
                 onClick={() => {
-                  setDate(opt.value);
+                  setDate(quickDateChoices(new Date())[opt.key]);
                   setShowDatePicker(false);
                 }}
               >
