@@ -82,6 +82,8 @@ export interface ConversationHandlers {
   nameOnly?: boolean;
   /** A task is running: only the person speaking keeps the conversation going, not the Bot. */
   running?: boolean;
+  /** A draft can still be sent when its chat has no active run. */
+  draftPending?: boolean;
   /** Holds the running task at its next step; resolves whether a hold was placed. */
   hold(): Promise<boolean>;
   /**
@@ -839,7 +841,7 @@ export function useConversation(
           held.current = true;
           const owner = latest.current;
           const id = owner.botId;
-          if (id && (owner.running || owner.sending?.())) {
+          if (id && (owner.running || owner.draftPending || owner.sending?.())) {
             const placed = owner.hold();
             const h = holding.current.get(id);
             // Asked for again, it lasts as long as they talk.

@@ -1,4 +1,6 @@
 export const draftsZh = {
+  "draft.error.speech": "语音或暂停中断了本次操作。请核对内容后再确认。",
+  "draft.calendar.error.speech": "语音或暂停中断了本次操作。请核对内容后再确认。",
   "draft.error.unavailable": "无法确认草稿所属话题，请从原对话重新打开。",
   "approval.rememberConnector": "以后允许这个 Bot 使用此连接",
 
@@ -67,6 +69,10 @@ export const draftsZh = {
   "draft.inboxTab": "草稿",
 };
 export const draftsEn: Record<keyof typeof draftsZh, string> = {
+  "draft.error.speech":
+    "Speech or a pause interrupted this action. Review the details before confirming again.",
+  "draft.calendar.error.speech":
+    "Speech or a pause interrupted this action. Review the details before confirming again.",
   "draft.error.unavailable":
     "Could not identify the draft conversation. Open it from the original chat.",
   "approval.rememberConnector": "Allow this bot to use this connection in future",

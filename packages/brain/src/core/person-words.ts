@@ -51,13 +51,11 @@ function sender(db: DatabaseSync, usage: unknown): string | undefined {
   return typeof row?.runId === "string" ? row.runId : undefined;
 }
 
-/** The run whose choice card this message answers by voice; null when that run is not known. */
-function answeredAloud(db: DatabaseSync, usage: unknown): string | null | undefined {
-  const { spoken, questionMessageId } = (usage ?? {}) as {
-    spoken?: unknown;
-    questionMessageId?: unknown;
-  };
-  if (spoken !== true || typeof questionMessageId !== "string") return undefined;
+/** A choice continues the asking run. The stored reply also contains the Bot's prompt. */
+function askingRun(db: DatabaseSync, usage: unknown): string | null | undefined {
+  const { questionMessageId } = (usage ?? {}) as { questionMessageId?: unknown };
+  if (questionMessageId === undefined) return undefined;
+  if (typeof questionMessageId !== "string" || !questionMessageId) return null;
   return new MessagesRepo(db).get(questionMessageId)?.runId ?? null;
 }
 
@@ -66,8 +64,8 @@ function answeredAloud(db: DatabaseSync, usage: unknown): string | null | undefi
  * their editor or their own messaging account, or as the instructions of a routine. A task another
  * Bot gave starts with that Bot's text; then the message counts that made the first run start.
  * Only these words may widen what a run may do. "" when there are none.
- * `outward`: for a step that reaches others. An answer given to a choice card by voice permits none,
- * and it carries the model's own question; what counts is what the run that asked goes back to.
+ * `outward`: for a step that reaches others. No choice answer permits such a step,
+ * since it carries the model's own question. Follow the run that asked.
  */
 export function personWords(
   db: DatabaseSync,
@@ -87,7 +85,7 @@ export function personWords(
     if (!run) continue;
     if (runs.externalRequest(id)) return "";
     const message = run.userMessageId ? messages.get(run.userMessageId) : undefined;
-    const asking = outward ? answeredAloud(db, message?.usage) : undefined;
+    const asking = outward ? askingRun(db, message?.usage) : undefined;
     if (asking === null) return "";
     const words = message && asking === undefined && written(message, run.origin);
     if (words) return words;
@@ -155,7 +153,7 @@ export function laterWords(
       found.set(message.id, { text: message.content, forTask: given, at: message.createdAt });
     }
     const first = run.userMessageId ? messages.get(run.userMessageId) : undefined;
-    const asking = outward ? answeredAloud(db, first?.usage) : undefined;
+    const asking = outward ? askingRun(db, first?.usage) : undefined;
     if (first && asking !== undefined)
       found.set(first.id, { text: first.content, forTask: false, at: first.createdAt });
     const words = first && written(first, run.origin);
@@ -191,9 +189,14 @@ export function laterWords(
 /**
  * Whether another Bot or somebody outside started this run. The person's own runs, their routines
  * and what follows from those are not: a wake or a follow-up is traced to the run behind it. So is
- * an answer given by voice to a choice card: it does not make another Bot's task the person's own.
+ * an answer to a choice card: it does not make another Bot's task the person's own.
+ * `ownWorkers`: a sub-task the same Bot opened counts as part of the task it came from.
  */
-export function startedByOthers(db: DatabaseSync, runId: string): boolean {
+export function startedByOthers(
+  db: DatabaseSync,
+  runId: string,
+  { ownWorkers = false } = {},
+): boolean {
   const runs = new RunsRepo(db);
   const messages = new MessagesRepo(db);
   const recovery = new RunRecoveryRepo(db);
@@ -207,8 +210,19 @@ export function startedByOthers(db: DatabaseSync, runId: string): boolean {
     if (runs.externalRequest(id)) return true;
     const usage = run.userMessageId ? messages.get(run.userMessageId)?.usage : undefined;
     if (sender(db, usage)) return true;
+    if (
+      ownWorkers &&
+      run.origin === "bot" &&
+      run.originBotId === run.botId &&
+      run.parentRunId &&
+      (usage as { executionTaskInput?: unknown } | undefined)?.executionTaskInput === true
+    ) {
+      if (runs.get(run.parentRunId)?.botId !== run.botId) return true;
+      id = run.parentRunId;
+      continue;
+    }
     if (run.origin && ["bot", "channel", "webhook", "runner"].includes(run.origin)) return true;
-    const asking = answeredAloud(db, usage);
+    const asking = askingRun(db, usage);
     if (asking === null) return true;
     if (asking) {
       id = asking;

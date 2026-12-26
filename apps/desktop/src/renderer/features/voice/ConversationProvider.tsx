@@ -1018,6 +1018,9 @@ function ConversationEngine({
     botName,
     nameOnly: settings?.voiceNameOnly === true,
     running,
+    draftPending: activity.approvals.some(
+      (item) => item.botId === botId && item.status === "pending" && !!item.draft,
+    ),
     async hold() {
       if (!peer || !botId) return false;
       try {

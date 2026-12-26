@@ -224,6 +224,10 @@ export interface ComputerUsePort {
   ): Promise<string | undefined>;
   /** The same at once, for what goes out without the model: such a step is left undone. */
   waitsForWords?(context: Pick<ComputerRunContext, "botId" | "runId">): boolean;
+  /** The same for a click of the person's own: only while they speak or have asked it to wait. */
+  speaking?(context: Pick<ComputerRunContext, "botId" | "runId">): boolean;
+  /** Detect a whole utterance between two checks of the same pending send. */
+  speechRevision?(context: Pick<ComputerRunContext, "botId" | "runId">): number;
   /** Whether the message is a fixed command to open one installed app. */
   opensApp?(context: ComputerRunContext, message: string, signal: AbortSignal): Promise<boolean>;
   /** The one step a fixed command stands for ("scroll down"), or undefined to ask the model. */

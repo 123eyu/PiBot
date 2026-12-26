@@ -19,6 +19,7 @@ import {
 import { abortable } from "../../core/abort.ts";
 import { externalRequest } from "../../core/external-request.ts";
 import type { ToolRunContext } from "../../core/local-types.ts";
+import { startedByOthers } from "../../core/person-words.ts";
 import { runPermissions } from "../../core/run-permissions.ts";
 import type { LocalService } from "../../local-service.ts";
 import { capabilitySelectionMatches } from "../../runtime/tools/connectors/capability-adapter.ts";
@@ -58,6 +59,17 @@ export async function resolveDraft(
   } = {},
 ) {
   const { confirmedNow = false, desktopSend = false } = options;
+  // A correction can start and finish during a policy check or connector discovery.
+  const source =
+    input.action === "send" ? deps.local.approvals.repo.get(input.approvalId) : undefined;
+  if (input.action === "send" && !source) return fail("draftUnavailable", "draft_unavailable");
+  const voice = deps.local.computerUse;
+  const revision = source && voice?.speechRevision?.(source);
+  const interrupted = () =>
+    source &&
+    ((actor === "automatic" ? voice?.waitsForWords?.(source) : voice?.speaking?.(source)) ||
+      voice?.speechRevision?.(source) !== revision);
+  if (interrupted()) return fail("draftDenied", "draft_speech_pending");
   await deps.local.userSecrets.ready(deps.local.shutdown.signal);
   const current = deps.repo.get(input.approvalId);
   if (!current) return fail("draftUnavailable", "draft_unavailable");
@@ -121,6 +133,12 @@ export async function resolveDraft(
     (actor !== "user" || input.rememberTool || input.rememberTarget)
   )
     return fail("draftDenied", "external_request_owner_only");
+  // A card created before the change may still offer to remember the answer.
+  if (
+    (input.rememberTool || input.rememberTarget) &&
+    startedByOthers(deps.local.deps.db, context.runId, { ownWorkers: true })
+  )
+    return fail("draftDenied", "target_cannot_be_remembered");
   if (
     payload.capabilityId &&
     !capabilitySelectionMatches(context, payload.capabilityId, view.draft.connectorId)
@@ -194,7 +212,7 @@ export async function resolveDraft(
   // Optional Jev outbound safety checks run before claiming so blocked drafts stay pending for review.
   await checkDraftOutboundGate(deps, context, input, payload, content, signal);
   signal.throwIfAborted();
-  // The only async work before claiming is permission evaluation; re-check current expiry here.
+  if (interrupted()) return fail("draftDenied", "draft_speech_pending");
   if (Date.parse(view.expiresAt) <= Date.now()) {
     deps.expire(view.approvalId);
     return fail("draftExpired", "draft_expired");
@@ -211,6 +229,8 @@ export async function resolveDraft(
   });
   deps.changed(view.approvalId);
   const authorize = () => {
+    // Once claimed, use the existing failed receipt. Never put this send back on the queue.
+    if (interrupted()) return fail("draftExecutionFailed", "draft_speech_interrupted");
     if (deps.repo.get(view.approvalId)?.view.status !== "sending")
       return fail("draftResolved", "draft_already_resolved");
     if (Date.parse(view.expiresAt) <= Date.now()) return fail("draftExpired", "draft_expired");

@@ -1,10 +1,4 @@
-import {
-  type ComputerInput,
-  type ComputerPrepared,
-  laterWords,
-  type OutwardAnswer,
-  personWords,
-} from "@pibot/brain/kit";
+import type { ComputerInput, ComputerPrepared, OutwardAnswer } from "@pibot/brain/kit";
 import type {
   ComputerApp,
   ComputerElement,
@@ -15,14 +9,13 @@ import { shownElement, webElements } from "./computer-observe.ts";
 import { incomplete } from "./computer-text.ts";
 import { type Picture, pictureOf, thingAt, thingsOf } from "./picture-places.ts";
 import {
-  askedFor,
   deedOf,
   goesBackTo,
   isLocalApp,
-  isMenuShortcut,
   keyLabel,
   losesWork,
   mayBeWindowButton,
+  normalizedKeys,
   type OutwardFacts,
   outward,
   staysInside,
@@ -85,14 +78,14 @@ const controls = ({ facts: { step }, atPlace }: Asked, view: View) => {
 };
 /** Whether the window still shows what the person said yes to. */
 const stillShows = (asked: Asked, before: View, now: View) => {
-  if (before.window.id !== now.window.id) return false;
+  // A chat can change recipients without changing any of its controls.
+  if (before.window.id !== now.window.id || titleOf(before) !== titleOf(now)) return false;
   if (!before.partial && !now.partial) return contents(now.elements) === contents(before.elements);
   const held = (view: View) =>
     contents(
       view.elements.filter((e) => FILLED.test(e.role) || HEADING.test(e.role) || e.selected),
     );
   return (
-    titleOf(before) === titleOf(now) &&
     controls(asked, before).join("\n") === controls(asked, now).join("\n") &&
     held(before) === held(now)
   );
@@ -186,11 +179,11 @@ const oneLine = (text: string, max: number) => {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 };
 
-/**
- * In a run another Bot or somebody outside started, a step that sends, buys or deletes needs the
- * person: their own words asked for it, or they say yes to this card. Undefined when it may go on;
- * else what the model is told. The person's own runs and routines are never asked here.
- */
+// The first activation can change the target of the next one. Never split or replay it here.
+const SEPARATE =
+  "这一步没有执行。先单独填写内容并核对，再一次只按一个键或单击一次 / This step was not run. Fill in and verify the content separately, then use one key press or single click at a time";
+
+/** Words about a task cannot bind a recipient, amount or number of actions. Ask for each step. */
 export async function askOutward(
   run: ComputerExecutionRun,
   prepared: ComputerPrepared,
@@ -200,31 +193,24 @@ export async function askOutward(
   const { local, context } = run;
   if (!local.startedByOthers(context)) return undefined;
   const facts = { ...given, others: true };
-  if (!outward(facts) || staysInside(facts)) return undefined;
-  const loss = losesWork(facts);
-  let loses = loss === "yes";
-  if (loss === "look" || mayBeWindowButton(facts)) {
-    const seen = await view();
-    const web = seen && webElements(seen.elements);
-    const back = seen
-      ? goesBackTo(facts, seen, (at) => web?.has(seen.elements[at]?.id ?? "") === true)
-      : "saved";
-    // Its old size back for a window reaches nobody.
-    if (back === "window") return undefined;
-    loses = loss === "look" && back === "saved";
-  }
-  // A key has no command in its name, and the field it goes to only says where.
-  const label = facts.step.kind === "keys" ? keyLabel(facts.step) : labelOf(facts);
-  const { db } = local.deps;
-  const outwardOnly = { outward: true };
-  const asks = () =>
-    askedFor(
-      personWords(db, context.runId, outwardOnly),
-      label,
-      laterWords(db, context.runId, outwardOnly),
-      loses,
+  if (!outward(facts, local.deps.platform)) return undefined;
+  if (facts.step.kind === "keys") {
+    const { combo, text, repeat } = facts.step;
+    const plain = normalizedKeys(combo ?? []).filter(
+      (key) => !/^(?:cmd|ctrl|shift|alt|option|fn|⌥|⇧)$/.test(key),
     );
-  if (asks()) return undefined;
+    // The card shows the window before typing. A remote card cannot show private pending text.
+    if (text !== undefined || (repeat ?? 1) > 1 || plain.length !== 1) return SEPARATE;
+  }
+  if (staysInside(facts)) return undefined;
+  if (losesWork(facts) === "look" || mayBeWindowButton(facts)) {
+    const seen = await view();
+    if (seen) {
+      const web = webElements(seen.elements);
+      if (goesBackTo(facts, seen, (at) => web.has(seen.elements[at]?.id ?? "")) === "window")
+        return undefined;
+    }
+  }
   const step: Asked = { facts, ...(atPlace ? { atPlace } : {}) };
   for (let asked = 0; asked < QUESTIONS; asked++) {
     const before = await view();
@@ -422,6 +408,7 @@ export async function askBeforeStep(
     if (/click/i.test(kind)) {
       const at = thingAt(picture, x, y);
       const facts = clickFacts(picture, { x, y }, app.id, wrote, at ? undefined : await view());
+      if (kind === "doubleClick" && (!at || (facts && outward(facts)))) return SEPARATE;
       return facts && askOutward(run, prepared, { app, facts, view, atPlace: !at }, signal);
     }
     // A plan asks before it drags one named thing to another.
@@ -445,15 +432,14 @@ export async function askBeforeStep(
       };
     }
   } else if (input.tool === "keys") {
-    const { elementId, text, combo } = input.args;
+    const { elementId, text, combo, repeat } = input.args;
     if (text !== undefined) wroteIn.add(app.id);
     const known = elementId === undefined ? undefined : shownElement(context, elementId);
-    // Save, open and print go to the app's menu, whatever has the keyboard.
-    if (isMenuShortcut(local.deps.platform, { combo, text })) return undefined;
     web = known?.web ?? !isLocalApp(app.id);
     step = {
       kind: "keys",
       ...(combo ? { combo } : {}),
+      ...(repeat !== undefined ? { repeat } : {}),
       ...(text !== undefined ? { text } : {}),
       ...(known ? { role: known.role, ...(known.name ? { name: known.name } : {}) } : {}),
     };

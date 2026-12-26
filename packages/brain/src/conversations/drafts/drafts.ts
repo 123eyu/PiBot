@@ -10,6 +10,7 @@ import { type DraftPayload, DraftsRepo, transaction } from "@pibot/storage";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import { externalRequest } from "../../core/external-request.ts";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
+import { startedByOthers } from "../../core/person-words.ts";
 import { runPermissions } from "../../core/run-permissions.ts";
 import type { LocalService } from "../../local-service.ts";
 import {
@@ -261,7 +262,9 @@ export class DraftService {
     }
     // A Bot that confirms every send offers nothing to remember on its card.
     const confirmEvery =
-      externalRequest(this.local, context) || confirmsEverySend(this.local, context.botId);
+      externalRequest(this.local, context) ||
+      startedByOthers(this.local.deps.db, context.runId, { ownWorkers: true }) ||
+      confirmsEverySend(this.local, context.botId);
     if (confirmEvery) draft.canRememberTarget = false;
     draft.canRememberTool =
       !prepared.outwardPublish &&
@@ -588,6 +591,7 @@ export class DraftService {
         try {
           const context = this.context(row, stored.payload);
           if (context.routineRunId || context.routineSource) continue;
+          if (startedByOthers(this.local.deps.db, context.runId, { ownWorkers: true })) continue;
           const source = context.executionTaskId ? this.local.tasks.source(context) : context;
           if (groupId ? source.groupId !== groupId : source.conversationId !== conversationId)
             continue;

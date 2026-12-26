@@ -71,6 +71,8 @@ export function computerUseCapability(): BrainCapability {
           return held && HELD_FOR_PERSON[held];
         },
         waitsForWords: (context) => local.computerGrants.runs.waitsForWords(context),
+        speaking: (context) => local.computerGrants.runs.speaking(context),
+        speechRevision: (context) => local.computerGrants.runs.speechRevision(context),
         opensApp: (context, message, signal) => opensApp(local, context, message, signal),
         instantStep: (context, message, signal, options) =>
           instantStep(local, context, message, signal, options),

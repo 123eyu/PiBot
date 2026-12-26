@@ -344,10 +344,27 @@ export class ComputerRuns {
     this.guard.changed();
   }
 
+  private readonly speechStarts = new Map<string, number>();
+
+  speechRevision(context: Pick<ComputerRunContext, "botId" | "runId">): number {
+    const owner = this.asked(context).botId;
+    return (this.speechStarts.get(owner) ?? 0) + (this.speechStarts.get(context.botId) ?? 0);
+  }
+
   /** Whether a step of this task may not go out now; asked where nothing can wait any more. */
   waitsForWords(context: Pick<ComputerRunContext, "botId" | "runId">): boolean {
+    return this.speaking(context) || this.unread(context);
+  }
+
+  /**
+   * The same for what the person clicks themselves. Words lost before the click don't count: they
+   * have looked at the card since, and a task that has ended could never settle them.
+   */
+  speaking(context: Pick<ComputerRunContext, "botId" | "runId">): boolean {
     const task = this.asked(context);
-    return this.talking.has(task.botId) || this.still.has(task.runId) || this.unread(task);
+    return (
+      this.talking.has(context.botId) || this.talking.has(task.botId) || this.still.has(task.runId)
+    );
   }
 
   /** The run has ended. */
@@ -517,6 +534,7 @@ export class ComputerRuns {
     // for the person as after any other words that were lost.
     const timer = setTimeout(() => this.pause(botId, false, "voice", true), TALK_MAX_MS);
     timer.unref();
+    if (!now) this.speechStarts.set(botId, (this.speechStarts.get(botId) ?? 0) + 1);
     this.talking.set(botId, { since: now?.since ?? Date.now(), timer });
     return false;
   }

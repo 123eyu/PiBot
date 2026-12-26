@@ -116,6 +116,7 @@ export function DraftCard({
     | "denied"
     | "failed"
     | "uncertain"
+    | "speech"
     | "jev_changed"
     | "jev_privacy"
     | "jev_fabricated"
@@ -221,6 +222,10 @@ export function DraftCard({
     } catch (failure) {
       if (lifetime.signal.aborted) return;
       if (failure instanceof RpcError) {
+        if (failure.message === "draft_speech_pending") {
+          setError("speech");
+          return;
+        }
         if (failure.message === "draft_jev_changed") {
           setError("jev_changed");
           return;

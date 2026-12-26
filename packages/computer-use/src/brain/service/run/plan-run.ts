@@ -1543,7 +1543,7 @@ async function runPlan(
     /** The step is in another window than the plan's: what the person is shown on a card. */
     onCard?: () => Promise<ReturnType<typeof viewOf>>,
   ) => {
-    if (!outward({ ...facts, appId: appIdOf(app), wrote, others })) return;
+    if (!outward({ ...facts, appId: appIdOf(app), wrote, others }, local.deps.platform)) return;
     if (wiped.length) {
       const names = wiped.map(({ name }) => shownName(name)).filter(Boolean);
       throw new PlanStop(
@@ -1904,6 +1904,7 @@ async function runPlan(
           step: {
             kind: "keys",
             ...(step.combo ? { combo: step.combo } : {}),
+            ...(step.repeat !== undefined ? { repeat: step.repeat } : {}),
             ...(step.text !== undefined ? { text: step.text } : {}),
             ...(field
               ? { role: field.role, ...(field.name ? { name: field.name } : {}) }

@@ -66,7 +66,14 @@ export interface OutwardFacts {
   others?: boolean;
   step:
     | { kind: "press"; role: string; name?: string }
-    | { kind: "keys"; combo?: readonly string[]; text?: string; role?: string; name?: string }
+    | {
+        kind: "keys";
+        combo?: readonly string[];
+        repeat?: number;
+        text?: string;
+        role?: string;
+        name?: string;
+      }
     | { kind: "menu"; path: readonly string[] }
     | { kind: "drag"; toName?: string };
 }
@@ -214,6 +221,23 @@ const harmlessName = (name: string) =>
   HARMLESS.test(name) ||
   (/\s/.test(name) && name.split(/\s+(?=[A-Za-z])/, 2).every((part) => HARMLESS.test(part)));
 
+/** An extra modifier can turn an edit into an app-specific send command. */
+function unknownShortcut(keys: string[], platform?: string): boolean {
+  if (!keys.length) return false;
+  const move = /^(?:tab|esc|escape|(?:arrow)?(?:up|down|left|right)|pageup|pagedown|home|end)$/;
+  // With any modifier these still only move the cursor, the selection or the page.
+  if (keys.every((key) => move.test(key) || /^(?:cmd|ctrl|shift|alt|option|fn)$/.test(key)))
+    return !keys.some((key) => move.test(key));
+  if (keys.length === 1 && /^(?:enter|space|del|backspace)$/.test(keys[0] ?? "")) return false;
+  if (keys.some((key) => /\+/.test(key))) return true;
+  const primary = platform === "darwin" ? "cmd" : "ctrl";
+  const at = keys.indexOf(primary);
+  if (at < 0) return true;
+  const rest = keys.toSpliced(at, 1).sort().join("+");
+  if (platform === "darwin" && /^[[\]]\+shift$/.test(rest)) return false;
+  return !/^(?:[acflnopstvxz]|shift\+[vz])$/.test(rest);
+}
+
 /**
  * Whether a step may reach outside or cannot be undone. Fails closed: outside the few local apps,
  * a button without a name, and after a write any button it does not know, count as outward.
@@ -221,7 +245,7 @@ const harmlessName = (name: string) =>
  * It cannot see what a page does behind an ordinary control: a checkbox, menu choice, drag or link
  * that saves or submits by itself, a field that sends on blur, or a misleading label.
  */
-export function outward(facts: OutwardFacts): boolean {
+export function outward(facts: OutwardFacts, platform?: string): boolean {
   const { step } = facts;
   if (facts.others && losesWork(facts)) return true;
   const strict = facts.web || !isLocalApp(facts.appId);
@@ -250,10 +274,15 @@ export function outward(facts: OutwardFacts): boolean {
     case "drag":
       return outwardName(step.toName?.trim() ?? "");
     case "keys": {
-      const keys = new Set(normalizedKeys(step.combo ?? []));
+      const names = normalizedKeys(step.combo ?? []);
+      if (facts.others && unknownShortcut(names, platform)) return true;
+      const keys = new Set(names);
       const enter = keys.has("enter");
       // Move to Trash in Finder, delete a message in a mail app; plain delete edits text.
-      if ((keys.has("del") || keys.has("backspace")) && (keys.has("cmd") || !step.role))
+      if (
+        (keys.has("del") || keys.has("backspace")) &&
+        (keys.has("cmd") || !step.role || (facts.others && !FIELD.test(step.role)))
+      )
         return true;
       if (enter && (keys.has("cmd") || keys.has("ctrl"))) return true;
       if (facts.others && strict && pressesUnseen(step)) return true;
