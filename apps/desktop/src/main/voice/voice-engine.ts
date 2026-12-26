@@ -2,8 +2,8 @@
  * Runs recognition in voice-worker.js (Electron utility process). One dictation at a time: a
  * person dictates one message at a time, and a second decode would only double the memory.
  * Conversation mode (live listening and spoken replies) uses the same process and the same
- * recognizer. The worker exits after a few idle minutes, never while listening or speaking, so
- * the model's ~1 GB is not held while nobody talks.
+ * recognizer. The worker exits after a few idle minutes, sooner when the computer is short of
+ * memory, never while listening or speaking, so the model's ~1 GB is not held while nobody talks.
  */
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -15,9 +15,18 @@ import type {
   VoiceDictationEvent,
   VoiceTranscribeResult,
 } from "../../shared/voice.ts";
+import { type MemoryPressure, memoryPressure } from "./memory-pressure.ts";
 import { PreviewText, type VoiceWorkerReply, VoiceWorkerReplySchema } from "./voice-protocol.ts";
 
 const IDLE_MS = 3 * 60_000;
+/** How long an idle worker stays when the computer is short of memory; otherwise only IDLE_MS counts. */
+const SHORT_MS: Record<MemoryPressure, number> = {
+  normal: Number.POSITIVE_INFINITY,
+  warning: 90_000,
+  critical: 10_000,
+};
+/** The memory is looked at only while the worker is idle: after the shortest time, then this often. */
+const LOOK_MS = 20_000;
 /** Loading the model takes a few seconds; decoding runs well under real time on a laptop. */
 const BASE_TIMEOUT_MS = 60_000;
 
@@ -88,6 +97,7 @@ export function createVoiceEngine(options: {
   const entry = join(options.outputDir, "voice-worker.js");
   let worker: Electron.UtilityProcess | undefined;
   let idle: ReturnType<typeof setTimeout> | undefined;
+  let early: ReturnType<typeof setTimeout> | undefined;
   let busy = false;
   let nextId = 1;
   let disposed = false;
@@ -125,6 +135,11 @@ export function createVoiceEngine(options: {
   const conversation = new Set<(event: VoiceConversationEvent) => void>();
   const tell = (event: VoiceConversationEvent) => {
     for (const listener of conversation) listener(event);
+  };
+  const awake = () => {
+    clearTimeout(idle);
+    clearTimeout(early);
+    idle = undefined;
   };
   let preview: ReturnType<typeof openPreview> | undefined;
 
@@ -218,9 +233,23 @@ export function createVoiceEngine(options: {
 
   /** Idle means nothing to decode, nobody listening and nothing left to say. */
   const rest = () => {
-    clearTimeout(idle);
+    awake();
     if (disposed || busy || listening || ending.size > 0) return;
-    if (dictating === undefined && speeches.size === 0) idle = setTimeout(stop, IDLE_MS);
+    if (dictating !== undefined || speeches.size > 0) return;
+    idle = setTimeout(stop, IDLE_MS);
+    if (worker) watchMemory(idle, performance.now());
+  };
+  /** Beside the idle timer: it can only end this same rest sooner. */
+  const watchMemory = (own: typeof idle, since: number, wait = SHORT_MS.critical) => {
+    early = setTimeout(async () => {
+      const pressure = await memoryPressure();
+      // Work or a new idle time began meanwhile, or the worker is gone.
+      if (idle !== own || !worker) return;
+      const left = SHORT_MS[pressure] - (performance.now() - since);
+      if (left > 0) return watchMemory(own, since, Math.min(left, LOOK_MS));
+      options.logger.info(JSON.stringify({ module: "voice", event: "voice_released", pressure }));
+      stop();
+    }, wait);
   };
   let pending:
     | {
@@ -242,7 +271,7 @@ export function createVoiceEngine(options: {
   };
 
   function stop() {
-    clearTimeout(idle);
+    awake();
     const current = worker;
     worker = undefined;
     current?.kill();
@@ -403,7 +432,7 @@ export function createVoiceEngine(options: {
       const proc = start();
       if (!proc) return Promise.resolve({ ok: false, reason: "engine_unavailable" });
       busy = true;
-      clearTimeout(idle);
+      awake();
       const id = nextId++;
       const seconds = samples.length / sampleRate;
       return new Promise((resolve) => {
@@ -423,7 +452,7 @@ export function createVoiceEngine(options: {
       if (disposed || !options.engineDir || dictating !== undefined) return undefined;
       const proc = start();
       if (!proc) return undefined;
-      clearTimeout(idle);
+      awake();
       dictating = nextDictation++;
       dictatingIn = proc;
       proc.postMessage({ type: "dictate.start", id: dictating, liveDir, modelDir });
@@ -464,7 +493,7 @@ export function createVoiceEngine(options: {
       if (disposed || !options.engineDir) return false;
       const proc = start();
       if (!proc) return false;
-      clearTimeout(idle);
+      awake();
       listening = { session, proc };
       proc.postMessage({ type: "listen.start", session, modelDir, vadModel, speechDir });
       preview?.stop();
@@ -485,7 +514,7 @@ export function createVoiceEngine(options: {
       if (disposed || !options.engineDir) return undefined;
       const proc = start();
       if (!proc) return undefined;
-      clearTimeout(idle);
+      awake();
       const id = nextSpeech++;
       speeches.set(id, proc);
       proc.postMessage({ type: "speak", id, modelDir, text });
