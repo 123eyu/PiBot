@@ -42,7 +42,7 @@ Click a connection to open its details on the right, in two parts, **Overview** 
 - **Status**: Connected, Not connected, Needs attention, Couldn't connect, Sign in again, or Turned off. Where Pi Bot can help, there is a button, such as adding a token or signing in again.
 - **Who can use**: click avatars one by one, or let every Bot use it.
 - **When to ask you**: **Read freely, ask before changes** (default), **Ask every time**, or **Read only**.
-- **Account identity** (not for built-in connections): **Your account** (default) asks before every change and send. **Dedicated Bot account** lets you remember an approval for a tool, and with YOLO on it sends without asking. Approvals you remembered count again if you switch back to it later; you can revoke them at any time.
+- **Account identity** (not for built-in connections): **Your account** (default) asks before every change and send. **Dedicated Bot account** lets you remember an approval for a tool, and with YOLO on it writes without asking. A message you ask the Bot to send still asks each time. Approvals you remembered count again if you switch back to it later; you can revoke them at any time.
 - **Tools**: whether each tool runs directly, asks first or is turned off; you can change each one.
 - **Advanced**: websites it can reach, how it runs, updates, technical details and removal. Before removing, Pi Bot says who will lose it; your original data isn't affected.
 

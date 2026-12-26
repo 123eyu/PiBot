@@ -53,8 +53,8 @@ One API key, every model.
 
 **v0.4.0**
 - **Computer use with fewer interruptions.** Bots can work in the background on macOS, Windows and
-  Linux with X11. When they need your mouse or keyboard, they normally ask first and try to return
-  you to your window afterward. Pi Bot checks filled forms, saves and file name changes in Finder
+  Linux with X11, with the Bot’s small avatar at its pointer. When they need your mouse or keyboard,
+  they normally ask first and try to return you to your window afterward. Pi Bot checks filled forms, saves and file name changes in Finder
   and File Explorer.
 - **Voice input on your computer.** Turn it on and download the models in Settings › Voice. Press
   ⌘⇧M on Mac or Ctrl+Shift+M on Windows and Linux to dictate into chat. With both models, the
@@ -68,6 +68,11 @@ One API key, every model.
 - **Choices and approvals.** Say an option’s name to choose it. Say “no” to decline an approval,
   including a high-risk one. To agree, click Allow on the Live Island or in the Pi Bot window.
   High-risk approvals on the island require a separate confirmation click.
+- **One question for every send.** When you ask a Bot to send a message or mail, typed or by voice,
+  Pi Bot asks once for each send it recognizes, scheduled sends and YOLO included. The card opens
+  with its details. Your own routines run as before.
+- **Stop ends the whole task.** During computer use, Stop on the Live Island now ends the task and
+  the background commands it started.
 - **More control over files.** Pi Bot asks before listing or searching your whole home folder or a
   drive’s top folder, even in YOLO. It can also ask before reading files you didn’t mention in
   Desktop, Documents or Downloads. Existing permissions and your own routines can affect these checks.
@@ -83,6 +88,10 @@ One API key, every model.
   on its way may still go through. In your own browser, update the Pi Bot extension once 0.0.4.7
   is available. Stop then acts sooner, and in rare cases it keeps a click or an upload from being
   sent twice.
+- A stop more than 2 seconds after a task ends leaves its background commands running.
+- The send card can’t always name the recipient, and a send hidden in a script may be missed. Line
+  breaks typed into a Thunderbird mail are refused.
+- After you connect WeChat in 0.4.0, you can’t go back to 0.3.0.
 - Linux computer use requires X11. Wayland isn’t supported. Windows and Linux on ARM haven’t been
   tested on physical devices.
 

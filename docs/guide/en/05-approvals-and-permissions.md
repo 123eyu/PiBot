@@ -119,7 +119,7 @@ Turn on **Auto-approve mode** from "⋯" at the top right of a chat. Actions tha
 ![Turn on auto-approve mode](../images/en/yolo.png)
 
 - It only affects this conversation: a new topic starts with it off, and other conversations and routines are not affected.
-- **Allowed without asking**: running ordinary commands, reading and writing files, visiting sites and submitting forms, first-use search prompts, operating the computer, sending or writing through connections set to a dedicated Bot account, logging in with a single saved account.
+- **Allowed without asking**: running ordinary commands, reading and writing files, visiting sites and submitting forms, first-use search prompts, operating the computer, writing through connections set to a dedicated Bot account (a message you asked for still asks before each send), logging in with a single saved account.
 - **Still asks or refuses**: sending or writing as your own account (the default for all connections unless you switch a custom MCP connection to a dedicated Bot account), paid image and video generation, commands that publish or push, local Docker commands, security setting changes proposed by Pi, permissions set to Never, privilege escalation (such as sudo), dangerous operations, writes outside working folders, apps that can't be operated, unauthorized local network and loopback addresses, protected skill and data folders, read-only reference folders.
 - Actions allowed by auto-approve appear in the activity records. Turning it off restores the usual permission rules. Where there is a sandbox, commands still run inside it.
 - When Pi hands out work, **Auto-approve this task** (ticked by default) does the same in the receiving Bot's task topic; see [2 · Bots and roles](02-bots-and-roles.md#let-pi-manage-bots-and-assign-work).
@@ -205,13 +205,13 @@ Judgments can be wrong. They are an extra check and don't replace a look of your
 
 Bots can operate apps on your computer the way a person does (press buttons, fill in fields, take screenshots). Each task asks with an approval card first, where you tick the apps it may use and how long the grant lasts (this task, today or always); with **Always**, similar tasks later don't ask again. **Ask me before using my mouse and keyboard** is ticked by default: when a step needs the foreground, moves your mouse, or needs to pull forward a minimized or Stage Manager window, the Bot asks first and you choose **Allow** or **Skip this step**. If the window is on another desktop or behind a full-screen app, the Bot tells you to switch to it.
 
-While a Bot operates your computer, **Pause** and **Stop** buttons sit in the **Live Island** at the top of the screen (even if you turned the Live Island off in General settings), and you can press **`Esc`** to stop at any time. The settings are in Settings › Computer use:
+While a Bot operates your computer, **Pause** and **Stop** buttons sit in the **Live Island** at the top of the screen (even if you turned the Live Island off in General settings). **Stop** there, or the global shortcut (⌃⌥⌘. on macOS, Ctrl+Alt+Shift+. on Windows and Linux), ends the whole task at any time. **`Esc`** stops it only while the island says **Press Esc to stop**. The settings are in Settings › Computer use:
 
 ![Computer use](../images/en/settings-computer-use-1.png)
 
 - **In use now**: which Bot is operating the computer, with a way to stop it.
 - **System permissions** (macOS): Accessibility, Screen Recording, Automation. Windows needs no extra permission, but windows running as administrator can't be controlled. Linux needs none in an X11 session. Computer use isn't supported in a Wayland session yet. If the login screen offers an X11 (Xorg) session, log out and choose it. GNOME on newer Ubuntu (from 25.10) and Fedora (from 43) no longer has one, so computer use isn't available there yet. Chats, files, commands and web pages through the Pi Bot browser extension aren't affected.
-- **Stop anytime**: a **Global shortcut** (⌃⌥⌘. on macOS) stops every task that is using the computer and revokes the current permission.
+- **Stop anytime**: a **Global shortcut** (⌃⌥⌘. on macOS, Ctrl+Alt+Shift+. on Windows and Linux) stops every task that is using the computer and revokes the current permission.
 - **Apps Bots can't use**: password managers, terminals and system security apps are **Always blocked**; chat and mail apps are in **Added by you** by default and can be removed; **Add app** adds more.
 - **Step screenshots**: keep for 3, 7 or 30 days; they're deleted automatically when they expire.
 

@@ -43,7 +43,7 @@ One API key, every model.
 
 **v0.4.0**
 - **Bilgisayarınızı kullanırken daha az kesinti.** Botlar macOS, Windows ve X11 kullanan Linux
-  sistemlerinde arka planda çalışabilir. Farenizi veya klavyenizi kullanmaları gerektiğinde
+  sistemlerinde arka planda çalışabilir; Botun küçük avatarı imlecinin yanında görünür. Farenizi veya klavyenizi kullanmaları gerektiğinde
   genellikle önce izin ister, ardından önceki pencerenize dönmeye çalışırlar. Pi Bot doldurulan
   formları, kaydetme işlemlerini ve Finder ile Dosya Gezgini'ndeki dosya adı değişikliklerini de kontrol eder.
 - **Bilgisayarınızda sesli giriş.** Settings › Voice bölümünden özelliği açıp modelleri indirin.
@@ -60,6 +60,12 @@ One API key, every model.
   dahil, bir onay isteğini “no” diyerek reddedebilirsiniz. İzin vermek için Live Island'da veya
   Pi Bot penceresinde “Allow” düğmesine tıklayın. Live Island'da yüksek riskli işlemler için
   ayrıca onay düğmesine tıklamanız gerekir.
+- **Her gönderim için bir onay.** Bottan bir mesaj veya e-posta göndermesini istediğinizde, yazarak
+  da sesle de olsa, Pi Bot gönderim olarak tanıdığı her işlem için bir kez sorar. Zamanlanmış
+  gönderimlerde ve YOLO açıkken de sorar. Onay kartı ayrıntılar açık olarak gelir. Kendi
+  rutinleriniz eskisi gibi çalışır.
+- **Stop görevin tamamını bitirir.** Bot bilgisayarı kullanırken Live Island'daki “Stop” düğmesi artık
+  görevi ve başlattığı arka plan komutlarını sonlandırır.
 - **Dosyalara erişim.** Pi Bot, ana klasörünüzün tamamını veya bir sürücünün kök dizinini
   listelemeden ya da aramadan önce YOLO açıkken bile izin ister. Masaüstü, Belgeler veya
   İndirilenler'de belirtmediğiniz dosyaları okumadan önce de sorabilir. Önceden verdiğiniz
@@ -79,6 +85,11 @@ One API key, every model.
   da gerçekleşebilir. Kendi tarayıcınızda, Pi Bot uzantısının 0.0.4.7 sürümü yayımlandığında
   uzantıyı güncelleyin. Durdurma daha çabuk etki eder ve nadir durumlarda bir tıklamanın veya
   yüklemenin iki kez gönderilmesi önlenir.
+- Bir görev bittikten 2 saniyeden uzun süre sonra durdurursanız başlattığı arka plan komutları
+  çalışmaya devam eder.
+- Onay kartı alıcıyı her zaman gösteremez ve bir betiğin içindeki gönderim fark edilmeyebilir.
+  Thunderbird'de e-postaya satır sonu yazılması reddedilir.
+- 0.4.0 sürümünde WeChat'i bağladıktan sonra 0.3.0 sürümüne dönemezsiniz.
 - Linux'ta bilgisayar kullanımı için X11 gerekir. Wayland henüz desteklenmiyor. ARM üzerinde
   çalışan Windows ve Linux sürümleri fiziksel cihazlarda test edilmedi.
 
