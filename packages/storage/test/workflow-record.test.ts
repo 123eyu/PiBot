@@ -132,7 +132,7 @@ afterEach(() => {
 });
 
 describe("WorkflowRecordRepo", () => {
-  it("reports a passed contract workflow with skipped steps and zero DB mutations", () => {
+  it("finds a delayed contract conclusion past unrelated messages without DB mutations", () => {
     const { coordinator, worker, group } = createGroupFixture();
     const skillId = randomUUID();
     const cycleId = randomUUID();
@@ -194,12 +194,38 @@ describe("WorkflowRecordRepo", () => {
     });
     workflows.updateRun(workflowId, "passed");
 
+    const now = Date.now();
+    messages.create({
+      conversationId: group.conversationId,
+      botId: coordinator.id,
+      role: "assistant",
+      content: "finished",
+      status: "done",
+      createdAt: new Date(now + 1).toISOString(),
+      usage: { groupWorkflowStatus: { workflowRunId: workflowId } },
+    });
+    for (const [botId, status, id] of [
+      [worker.id, "done", workflowId],
+      [coordinator.id, "error", workflowId],
+      [coordinator.id, "done", randomUUID()],
+    ] as const) {
+      messages.create({
+        conversationId: group.conversationId,
+        botId,
+        role: "assistant",
+        content: "unrelated",
+        status,
+        createdAt: new Date(now + 2).toISOString(),
+        usage: { groupPlanConclusion: { workflowRunId: id, cycleId, outcome: "incomplete" } },
+      });
+    }
     const conclusionMsg = messages.create({
       conversationId: group.conversationId,
       botId: coordinator.id,
       role: "assistant",
       content: "done",
       status: "done",
+      createdAt: new Date(now + 3).toISOString(),
       usage: {
         groupPlanConclusion: {
           workflowRunId: workflowId,
@@ -335,7 +361,7 @@ describe("WorkflowRecordRepo", () => {
     });
   });
 
-  it("finds topic-switched conclusions (including incomplete) and flags malformed conclusions as invalid", () => {
+  it("uses the first matching conclusion after a topic switch and clock rollback", () => {
     const { coordinator, group } = createGroupFixture();
     const skillId = randomUUID();
     const cycleId = randomUUID();
@@ -361,14 +387,28 @@ describe("WorkflowRecordRepo", () => {
     });
     workflows.updateRun(wfId, "passed");
 
-    // Post an incomplete conclusion on a second topic in the same group.
+    db.prepare("UPDATE group_workflow_runs SET finished_at = ? WHERE id = ?").run(
+      "2000-01-01T00:00:00.000Z",
+      wfId,
+    );
     const secondTopic = conversations.createGroup(group.id);
+    const now = Date.now();
+    for (const offset of [1, 2]) {
+      messages.create({
+        conversationId: secondTopic.id,
+        role: "user",
+        content: "follow-up",
+        status: "done",
+        createdAt: new Date(now + offset).toISOString(),
+      });
+    }
     const movedConclusion = messages.create({
       conversationId: secondTopic.id,
       botId: coordinator.id,
       role: "assistant",
       content: "summary",
       status: "done",
+      createdAt: new Date(now + 3).toISOString(),
       usage: {
         groupPlanConclusion: {
           workflowRunId: wfId,
@@ -388,13 +428,13 @@ describe("WorkflowRecordRepo", () => {
       },
     });
 
-    // Malformed conclusion payload on a newer message -> explicitly "invalid" (never inferred).
-    messages.create({
+    const newer = messages.create({
       conversationId: secondTopic.id,
       botId: coordinator.id,
       role: "assistant",
       content: "corrupt",
       status: "done",
+      createdAt: new Date(now + 4).toISOString(),
       usage: {
         groupPlanConclusion: {
           workflowRunId: wfId,
@@ -404,9 +444,130 @@ describe("WorkflowRecordRepo", () => {
     });
 
     expect(records.get(wfId)).toMatchObject({
+      conclusion: { state: "present", messageId: movedConclusion.id },
+    });
+    messages.update(movedConclusion.id, { usage: null });
+    expect(records.get(wfId)).toMatchObject({
       kind: "workflow_run",
       status: "passed",
       conclusion: { state: "invalid" },
+    });
+
+    messages.update(newer.id, {
+      usage: {
+        groupPlanConclusion: { workflowRunId: wfId, cycleId: randomUUID(), outcome: "completed" },
+      },
+    });
+    expect(records.get(wfId)).toMatchObject({ conclusion: { state: "invalid" } });
+
+    messages.update(newer.id, { usage: null });
+    expect(records.get(wfId)).toMatchObject({ conclusion: { state: "absent" } });
+    const beforeStart = messages.create({
+      conversationId: group.conversationId,
+      botId: coordinator.id,
+      role: "assistant",
+      content: "summary",
+      status: "done",
+      createdAt: new Date(now - 300_000).toISOString(),
+      usage: { groupPlanConclusion: { workflowRunId: wfId, cycleId, outcome: "incomplete" } },
+    });
+    expect(records.get(wfId)).toMatchObject({
+      conclusion: { state: "present", messageId: beforeStart.id },
+    });
+  });
+
+  it("distinguishes an exhausted conclusion scan from absence and accepts a last-row hit", () => {
+    const { coordinator, group } = createGroupFixture();
+    const source = messages.create({
+      conversationId: group.conversationId,
+      role: "user",
+      content: "start",
+      status: "done",
+      createdAt: "2000-01-01T00:00:00.000Z",
+    });
+    const id = randomUUID();
+    const cycleId = randomUUID();
+    const workflow = workflows.create({
+      id,
+      groupId: group.id,
+      skillId: id,
+      contractVersion: 1,
+      status: "passed",
+      initiatorBotId: coordinator.id,
+      coordinatorBotId: coordinator.id,
+      cycleId,
+      sourceMessageId: source.id,
+      budgetRootRunId: null,
+      workflow: { source: { kind: "contract", skillId: id, version: 1 } },
+    });
+    db.prepare(
+      `WITH RECURSIVE seq(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM seq WHERE i<4999)
+       INSERT INTO messages(id,conversation_id,role,content,status,created_at,updated_at)
+       SELECT printf('00000000-0000-4000-8000-%012d', i), ?, 'user', 'noise', 'done', ?, ? FROM seq`,
+    ).run(group.conversationId, workflow.createdAt, workflow.createdAt);
+    expect(records.get(id)).toMatchObject({ conclusion: { state: "absent" } });
+
+    const conclusion = {
+      conversationId: group.conversationId,
+      botId: coordinator.id,
+      role: "assistant",
+      content: "summary",
+      createdAt: workflow.createdAt,
+      usage: { groupPlanConclusion: { workflowRunId: id, cycleId, outcome: "completed" } },
+    } as const;
+    const last = messages.create({ ...conclusion, status: "error" });
+    expect(records.get(id)).toMatchObject({ conclusion: { state: "invalid" } });
+    messages.create({ ...conclusion, status: "done" });
+    expect(records.get(id)).toMatchObject({ conclusion: { state: "invalid" } });
+    messages.update(last.id, { status: "done" });
+    expect(records.get(id)).toMatchObject({ conclusion: { state: "present", messageId: last.id } });
+  });
+
+  it("ignores both directions of cross-group replacement links on local cards", () => {
+    const local = createGroupFixture();
+    const other = createGroupFixture();
+    const cycleId = randomUUID();
+    const localId = randomUUID();
+    const otherId = randomUUID();
+    for (const [id, { group, coordinator }] of [
+      [localId, local],
+      [otherId, other],
+    ] as const) {
+      const source = messages.create({
+        conversationId: group.conversationId,
+        role: "user",
+        content: "start",
+        status: "done",
+      });
+      workflows.create({
+        id,
+        groupId: group.id,
+        skillId: id,
+        contractVersion: null,
+        status: "cancelled",
+        initiatorBotId: coordinator.id,
+        coordinatorBotId: coordinator.id,
+        cycleId,
+        sourceMessageId: source.id,
+        budgetRootRunId: null,
+        workflow: { source: { kind: "dynamic", planId: id, originRunId: randomUUID() } },
+      });
+    }
+    for (const [id, replacesWorkflowRunId] of [
+      [localId, otherId],
+      [otherId, localId],
+    ] as const) {
+      messages.create({
+        conversationId: local.group.conversationId,
+        botId: local.coordinator.id,
+        role: "assistant",
+        content: "replacement",
+        status: "done",
+        usage: { groupPlan: { id, cycleId, replacesWorkflowRunId } },
+      });
+    }
+    expect(records.get(localId)).toMatchObject({
+      supersession: { replacesWorkflowRunId: null, replacedByWorkflowRunId: null },
     });
   });
 
@@ -540,7 +701,7 @@ describe("WorkflowRecordRepo", () => {
       status: "done",
       usage: { groupPlan: { id: planB, cycleId, replacesWorkflowRunId: planA } },
     });
-    messages.create({
+    const cardC = messages.create({
       conversationId: group.conversationId,
       botId: coordinator.id,
       role: "assistant",
@@ -593,6 +754,63 @@ describe("WorkflowRecordRepo", () => {
       workflowRunId: planC,
       supersession: { replacesWorkflowRunId: planB, replacedByWorkflowRunId: null },
     });
+    const expectReplacement = (linked: boolean) => {
+      expect(records.get(planB)).toMatchObject({
+        supersession: { replacedByWorkflowRunId: linked ? planC : null },
+      });
+      expect(records.get(planC)).toMatchObject({
+        supersession: { replacesWorkflowRunId: linked ? planB : null },
+      });
+    };
+    const resumedB = randomUUID();
+    workflows.rebindCycle(planB, resumedB);
+    expectReplacement(true);
+    const resumedC = randomUUID();
+    workflows.rebindCycle(planC, resumedC);
+    expectReplacement(true);
+    messages.update(cardC.id, {
+      usage: { groupPlan: { id: planC, cycleId: resumedC, replacesWorkflowRunId: planB } },
+    });
+    expectReplacement(true);
+    // A card matching only the predecessor's cycle is unrelated.
+    messages.update(cardC.id, {
+      usage: { groupPlan: { id: planC, cycleId: resumedB, replacesWorkflowRunId: planB } },
+    });
+    expectReplacement(false);
+    // The origin run was cleaned up: its id on the card decides.
+    const setOrigin = db.prepare(
+      "UPDATE group_workflow_runs SET workflow_json = json_set(workflow_json, '$.source.originRunId', ?) WHERE id = ?",
+    );
+    const origin = (
+      db
+        .prepare(
+          "SELECT json_extract(workflow_json, '$.source.originRunId') AS id FROM group_workflow_runs WHERE id = ?",
+        )
+        .get(planC) as { id: string }
+    ).id;
+    const cleanedUp = randomUUID();
+    setOrigin.run(cleanedUp, planC);
+    expectReplacement(false);
+    messages.update(cardC.id, {
+      usage: {
+        groupPlan: {
+          id: planC,
+          cycleId: resumedB,
+          originRunId: cleanedUp,
+          replacesWorkflowRunId: planB,
+        },
+      },
+    });
+    expectReplacement(true);
+    setOrigin.run(origin, planC);
+
+    // If two cards replace A, only the newest can be its direct neighbor.
+    messages.update(cardC.id, {
+      usage: { groupPlan: { id: planC, cycleId: resumedC, replacesWorkflowRunId: planA } },
+    });
+    expect(records.get(planA)).toMatchObject({ supersession: { replacedByWorkflowRunId: planC } });
+    expect(records.get(planC)).toMatchObject({ supersession: { replacesWorkflowRunId: planA } });
+    expect(records.get(planB)).toMatchObject({ supersession: { replacesWorkflowRunId: null } });
 
     // A later coordinator run (non-user: trigger) that became a budget root still qualifies as launch_run.
     const laterRoot = createRunRow({
@@ -623,6 +841,16 @@ describe("WorkflowRecordRepo", () => {
       kind: "launch_run",
       launchKind: "saved_plan",
       linkedWorkflowRuns: [{ workflowRunId: laterPlanId, status: "running" }],
+    });
+
+    expect(records.get(laterPlanId)).toMatchObject({ definition: { kind: "saved_plan" } });
+    // A verification that started by itself shares the budget root only.
+    db.prepare(
+      "UPDATE group_workflow_runs SET workflow_json = json_set(workflow_json, '$.progress', json(?)) WHERE id = ?",
+    ).run(JSON.stringify({ implementation: {} }), laterPlanId);
+    expect(records.get(laterPlanId)).toMatchObject({
+      start: { launchRunId: laterRoot.id },
+      definition: { kind: "dynamic" },
     });
 
     // Deleting the saved plan's launch run sets budget_root_run_id=NULL -> launchRunId: null, definition: unavailable.
@@ -933,7 +1161,10 @@ describe("WorkflowRecordRepo", () => {
         .join(" | ");
 
     expect(plan(WORKFLOW_RECORD_QUERIES.conclusion)).toContain(
-      "USING INDEX messages_conversation_created",
+      "messages_conversation_created (conversation_id=? AND created_at>?)",
+    );
+    expect(plan(WORKFLOW_RECORD_QUERIES.conclusionBefore)).toContain(
+      "messages_conversation_created (conversation_id=? AND created_at<?)",
     );
     expect(plan(WORKFLOW_RECORD_QUERIES.stepCounts)).toContain(
       "USING COVERING INDEX group_workflow_steps_run_status",
@@ -942,12 +1173,14 @@ describe("WorkflowRecordRepo", () => {
       "USING INDEX group_workflow_runs_budget_root",
     );
     expect(plan(WORKFLOW_RECORD_QUERIES.replaces)).toContain(
-      "USING INDEX messages_group_plan_cycle",
+      "messages_group_plan_cycle (conversation_id=? AND <expr>=?)",
     );
-    const replacedByPlan = plan(WORKFLOW_RECORD_QUERIES.replacedBy);
-    expect(replacedByPlan).not.toContain("SCAN ");
-    expect(replacedByPlan).toMatch(
-      /USING INDEX messages_(?:group_plan_cycle|conversation_history)/,
-    );
+    for (const sql of [WORKFLOW_RECORD_QUERIES.replaces, WORKFLOW_RECORD_QUERIES.replacedBy]) {
+      const detail = plan(sql);
+      expect(detail).not.toContain("SCAN ");
+      expect(detail).toContain("messages_group_plan_cycle (conversation_id=?");
+      expect(detail).toContain("sqlite_autoindex_group_workflow_runs_1 (id=?)");
+      expect(detail).toContain("sqlite_autoindex_runs_1 (id=?)");
+    }
   });
 });

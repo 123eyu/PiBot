@@ -25,37 +25,69 @@ const StoredPlanTemplateSchema = z.object({
   version: z.number().int().positive().nullable().optional(),
 });
 
+const CONCLUSION_SCAN_LIMIT = 5_000;
+
+const replacementCards = `FROM conversations c JOIN messages m ON m.conversation_id = c.id
+    JOIN group_workflow_runs p ON p.id = json_extract(m.usage, '$.groupPlan.replacesWorkflowRunId')
+      AND p.group_id = c.group_id AND json_extract(p.workflow_json, '$.source.kind') = 'dynamic'
+    JOIN group_workflow_runs n ON n.id = json_extract(m.usage, '$.groupPlan.id')
+      AND n.group_id = c.group_id AND json_extract(n.workflow_json, '$.source.kind') = 'dynamic'
+      AND n.id <> p.id
+    WHERE c.group_id = ? AND c.kind = 'group'
+      AND json_extract(m.usage, '$.groupPlan.cycleId') IS NOT NULL`;
+
+// A resumed replacement can change cycles while its card retains the origin run's cycle.
+const cardOfCycle = `json_extract(m.usage, '$.groupPlan.cycleId') IN (
+        n.cycle_id, (SELECT cycle_id FROM runs
+          WHERE id = json_extract(n.workflow_json, '$.source.originRunId') AND group_id = n.group_id)
+      )`;
+
+// Old runs are cleaned up; then the origin run's id on the card decides.
+const cardOfRemovedOrigin = `NOT EXISTS (SELECT 1 FROM runs
+        WHERE id = json_extract(n.workflow_json, '$.source.originRunId'))
+      AND json_extract(m.usage, '$.groupPlan.originRunId')
+        = json_extract(n.workflow_json, '$.source.originRunId')`;
+
+// Two searches instead of one OR, so that the cycle keeps narrowing the first by its index.
+const replacementLink = (found: "p" | "n", known: "p" | "n", name: string) =>
+  `SELECT ${found}.id AS ${name}, m.rowid AS card ${replacementCards}
+      AND ${cardOfCycle} AND ${known}.id = ?
+    UNION ALL
+    SELECT ${found}.id AS ${name}, m.rowid AS card ${replacementCards}
+      AND ${cardOfRemovedOrigin} AND ${known}.id = ?
+    ORDER BY card DESC LIMIT 1`;
+
+// Walk each topic's time index before sorting hits. Count all candidates, even on a miss.
+const conclusionQuery = (after: boolean) => `WITH candidates AS MATERIALIZED (
+      SELECT CASE WHEN m.status = 'done' AND m.bot_id = ?
+        AND json_extract(m.usage, '$.groupPlanConclusion.workflowRunId') = ?
+        THEN m.rowid END AS hit
+      FROM conversations c JOIN messages m ON m.conversation_id = c.id
+      WHERE c.group_id = ? AND c.kind = 'group' AND m.created_at ${after ? ">=" : "<"} ?
+      ORDER BY c.created_at ${after ? "" : "DESC"}, c.rowid ${after ? "" : "DESC"}, m.created_at ${after ? "" : "DESC"}, m.rowid ${after ? "" : "DESC"} LIMIT ${CONCLUSION_SCAN_LIMIT}
+    )
+    SELECT m.id, m.created_at AS createdAt, scanned,
+      json_extract(m.usage, '$.groupPlanConclusion') AS fact
+    FROM (SELECT count(*) AS scanned FROM candidates)
+    LEFT JOIN candidates ON hit IS NOT NULL
+    LEFT JOIN messages m ON m.rowid = hit
+    ORDER BY m.created_at, m.rowid LIMIT 1`;
+
 /** Exported so tests can verify `EXPLAIN QUERY PLAN` against the exact production SQL. */
 export const WORKFLOW_RECORD_QUERIES = {
-  conclusion: `SELECT id, created_at AS createdAt, json_extract(usage, '$.groupPlanConclusion') AS fact
-    FROM messages
-    WHERE conversation_id IN (SELECT id FROM conversations WHERE group_id = ?)
-      AND created_at >= ?
-      AND status = 'done'
-      AND bot_id = ?
-      AND json_extract(usage, '$.groupPlanConclusion.workflowRunId') = ?
-    ORDER BY rowid DESC LIMIT 1`,
+  conclusion: conclusionQuery(true),
+  // The clock may have been set back while the workflow ran.
+  conclusionBefore: conclusionQuery(false),
   stepCounts:
     "SELECT status, COUNT(*) AS count FROM group_workflow_steps WHERE workflow_run_id = ? GROUP BY status",
   linkedWorkflowRuns: `SELECT id, status, created_at AS createdAt
     FROM group_workflow_runs
-    WHERE budget_root_run_id = ?
+    WHERE budget_root_run_id = ? AND group_id = ?
       AND json_extract(workflow_json, '$.source.kind') = 'dynamic'
     ORDER BY created_at, rowid
     LIMIT ?`,
-  replaces: `SELECT json_extract(usage, '$.groupPlan.replacesWorkflowRunId') AS replaces
-    FROM messages
-    WHERE conversation_id IN (SELECT id FROM conversations WHERE group_id = ?)
-      AND json_extract(usage, '$.groupPlan.cycleId') IS NOT NULL
-      AND json_extract(usage, '$.groupPlan.id') = ?
-    ORDER BY rowid DESC LIMIT 1`,
-  replacedBy: `SELECT n.id AS replacedBy
-    FROM messages m
-    JOIN group_workflow_runs n ON n.id = json_extract(m.usage, '$.groupPlan.id')
-    WHERE m.conversation_id IN (SELECT id FROM conversations WHERE group_id = ?)
-      AND json_extract(m.usage, '$.groupPlan.cycleId') IS NOT NULL
-      AND json_extract(m.usage, '$.groupPlan.replacesWorkflowRunId') = ?
-    ORDER BY n.rowid DESC LIMIT 1`,
+  replaces: replacementLink("p", "n", "replaces"),
+  replacedBy: replacementLink("n", "p", "replacedBy"),
 } as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -135,8 +167,9 @@ export class WorkflowRecordRepo {
     const workflowRow = this.db
       .prepare(
         `SELECT id, group_id AS groupId, skill_id AS skillId, contract_version AS contractVersion,
-          status, coordinator_bot_id AS coordinatorBotId, source_message_id AS sourceMessageId,
-          budget_root_run_id AS budgetRootRunId, workflow_json AS workflow,
+          status, cycle_id AS cycleId, coordinator_bot_id AS coordinatorBotId,
+          source_message_id AS sourceMessageId, budget_root_run_id AS budgetRootRunId,
+          workflow_json AS workflow,
           created_at AS createdAt, updated_at AS updatedAt, finished_at AS finishedAt
         FROM group_workflow_runs WHERE id = ?`,
       )
@@ -176,6 +209,7 @@ export class WorkflowRecordRepo {
   ): WorkflowRecord {
     const workflowRunId = String(row.id);
     const groupId = String(row.groupId);
+    const cycleId = String(row.cycleId);
     const sourceMessageId = String(row.sourceMessageId);
     const coordinatorBotId = String(row.coordinatorBotId);
     const createdAt = String(row.createdAt);
@@ -189,8 +223,11 @@ export class WorkflowRecordRepo {
       source?.kind === "contract" ? "contract" : source?.kind === "dynamic" ? "dynamic" : "unknown";
 
     const sourceMessage = this.db
-      .prepare("SELECT conversation_id AS conversationId FROM messages WHERE id = ?")
-      .get(sourceMessageId) as Record<string, unknown> | undefined;
+      .prepare(
+        `SELECT m.conversation_id AS conversationId FROM messages m
+          JOIN conversations c ON c.id = m.conversation_id WHERE m.id = ? AND c.group_id = ?`,
+      )
+      .get(sourceMessageId, groupId) as Record<string, unknown> | undefined;
     const conversationId =
       typeof sourceMessage?.conversationId === "string" ? sourceMessage.conversationId : null;
 
@@ -205,13 +242,18 @@ export class WorkflowRecordRepo {
       };
     } else if (sourceKind === "dynamic" && budgetRootRunId) {
       const launchRow = this.db
-        .prepare("SELECT id, user_message_id AS userMessageId FROM runs WHERE id = ?")
-        .get(budgetRootRunId) as Record<string, unknown> | undefined;
+        .prepare(
+          "SELECT id, user_message_id AS userMessageId FROM runs WHERE id = ? AND group_id = ?",
+        )
+        .get(budgetRootRunId, groupId) as Record<string, unknown> | undefined;
       if (launchRow) {
         launchRunId = String(launchRow.id);
+        // A verification that started by itself shares the budget, but it isn't the saved plan.
+        const automatic =
+          isRecord(workflow.progress) && workflow.progress.implementation !== undefined;
         const template =
-          typeof launchRow.userMessageId === "string"
-            ? this.savedPlanTemplate(launchRow.userMessageId)
+          !automatic && typeof launchRow.userMessageId === "string"
+            ? this.savedPlanTemplate(launchRow.userMessageId, groupId)
             : undefined;
         definition = template
           ? { kind: "saved_plan", skillId: template.skillId, version: template.version }
@@ -244,7 +286,14 @@ export class WorkflowRecordRepo {
       finishedAt,
       recordUpdatedAt: updatedAt,
       stepCounts: this.stepCounts(workflowRunId),
-      conclusion: this.conclusion(groupId, createdAt, coordinatorBotId, workflowRunId),
+      conclusion: this.conclusion(
+        groupId,
+        createdAt,
+        finishedAt,
+        coordinatorBotId,
+        workflowRunId,
+        cycleId,
+      ),
       supersession:
         sourceKind === "dynamic"
           ? this.supersession(groupId, workflowRunId)
@@ -260,13 +309,15 @@ export class WorkflowRecordRepo {
   ): WorkflowRecord {
     const runId = String(row.id);
     const userMessageId = row.userMessageId === null ? null : String(row.userMessageId);
+    const groupId = row.groupId === null ? null : String(row.groupId);
     const userLaunch = isUserLaunchTrigger(row);
-    const savedTemplate = userMessageId ? this.savedPlanTemplate(userMessageId) : undefined;
+    const savedTemplate =
+      userMessageId && groupId ? this.savedPlanTemplate(userMessageId, groupId) : undefined;
 
     if (savedTemplate) {
       const linkedRows = this.db
         .prepare(WORKFLOW_RECORD_QUERIES.linkedWorkflowRuns)
-        .all(runId, WORKFLOW_RECORD_LINKED_LIMIT + 1) as Record<string, unknown>[];
+        .all(runId, groupId, WORKFLOW_RECORD_LINKED_LIMIT + 1) as Record<string, unknown>[];
       // Follow-up runs (ask_bot, continuations, wakes, plan-limit choices) inherit user_message_id;
       // only the original launch turn or a run that became a dynamic workflow's budget root qualifies.
       if (userLaunch || linkedRows.length > 0) {
@@ -359,12 +410,14 @@ export class WorkflowRecordRepo {
 
   private savedPlanTemplate(
     messageId: string,
+    groupId: string,
   ): { skillId: string; version: number | null } | undefined {
     const row = this.db
       .prepare(
-        "SELECT json_extract(usage, '$.groupPlanTemplate') AS template FROM messages WHERE id = ?",
+        `SELECT json_extract(m.usage, '$.groupPlanTemplate') AS template FROM messages m
+          JOIN conversations c ON c.id = m.conversation_id WHERE m.id = ? AND c.group_id = ?`,
       )
-      .get(messageId) as Record<string, unknown> | undefined;
+      .get(messageId, groupId) as Record<string, unknown> | undefined;
     const parsed = StoredPlanTemplateSchema.safeParse(parseJson(row?.template));
     if (!parsed.success) return undefined;
     return { skillId: parsed.data.skillId, version: parsed.data.version ?? null };
@@ -409,18 +462,33 @@ export class WorkflowRecordRepo {
   private conclusion(
     groupId: string,
     createdAt: string,
+    finishedAt: string | null,
     coordinatorBotId: string,
     workflowRunId: string,
+    cycleId: string,
   ): WorkflowRecordConclusion {
-    const row = this.db
-      .prepare(WORKFLOW_RECORD_QUERIES.conclusion)
-      .get(groupId, createdAt, coordinatorBotId, workflowRunId) as
-      | Record<string, unknown>
-      | undefined;
-
-    if (!row) return { state: "absent" };
+    const search = (query: string) =>
+      this.db.prepare(query).get(coordinatorBotId, workflowRunId, groupId, createdAt) as Record<
+        string,
+        unknown
+      >;
+    let row = search(WORKFLOW_RECORD_QUERIES.conclusion);
+    if (row.fact === null) {
+      if (row.scanned === CONCLUSION_SCAN_LIMIT) return { state: "invalid" };
+      row = search(WORKFLOW_RECORD_QUERIES.conclusionBefore);
+      if (row.fact === null) {
+        // Too many older messages to look at all of them: a finished one may still have its conclusion.
+        return finishedAt !== null && row.scanned === CONCLUSION_SCAN_LIMIT
+          ? { state: "invalid" }
+          : { state: "absent" };
+      }
+    }
     const parsed = GroupPlanConclusionSchema.safeParse(parseJson(row.fact));
-    if (!parsed.success || parsed.data.workflowRunId !== workflowRunId) {
+    if (
+      !parsed.success ||
+      parsed.data.workflowRunId !== workflowRunId ||
+      parsed.data.cycleId !== cycleId
+    ) {
       return { state: "invalid" };
     }
     return {
@@ -432,19 +500,26 @@ export class WorkflowRecordRepo {
   }
 
   private supersession(groupId: string, workflowRunId: string): WorkflowRecordSupersession {
-    const replacesRow = this.db
-      .prepare(WORKFLOW_RECORD_QUERIES.replaces)
-      .get(groupId, workflowRunId) as Record<string, unknown> | undefined;
-    const replaces = IdSchema.safeParse(replacesRow?.replaces);
+    const search = (query: string) => {
+      const statement = this.db.prepare(query);
+      // Both halves of the query take the group and the workflow.
+      return (id: string) => statement.get(groupId, id, groupId, id);
+    };
+    const previous = search(WORKFLOW_RECORD_QUERIES.replaces);
+    const next = search(WORKFLOW_RECORD_QUERIES.replacedBy);
+    const replaces = IdSchema.safeParse(previous(workflowRunId)?.replaces);
+    const replacedBy = IdSchema.safeParse(next(workflowRunId)?.replacedBy);
 
-    const replacedByRow = this.db
-      .prepare(WORKFLOW_RECORD_QUERIES.replacedBy)
-      .get(groupId, workflowRunId) as Record<string, unknown> | undefined;
-    const replacedBy = IdSchema.safeParse(replacedByRow?.replacedBy);
-
+    // Conflicting cards can name multiple neighbors, but the record has one slot per direction.
     return {
-      replacesWorkflowRunId: replaces.success ? replaces.data : null,
-      replacedByWorkflowRunId: replacedBy.success ? replacedBy.data : null,
+      replacesWorkflowRunId:
+        replaces.success && next(replaces.data)?.replacedBy === workflowRunId
+          ? replaces.data
+          : null,
+      replacedByWorkflowRunId:
+        replacedBy.success && previous(replacedBy.data)?.replaces === workflowRunId
+          ? replacedBy.data
+          : null,
     };
   }
 }
