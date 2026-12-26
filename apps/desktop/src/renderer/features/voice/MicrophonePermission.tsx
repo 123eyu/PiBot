@@ -27,8 +27,8 @@ export function MicrophonePermission() {
   if (!on || !status || status === "unsupported") return null;
   return (
     <SystemPermissionRow
-      icon="mic"
-      tone="teal"
+      icon="shield"
+      tone="orange"
       label={t("voice.permission")}
       note={t(
         settings?.voiceConversation === true

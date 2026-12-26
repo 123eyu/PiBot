@@ -25,6 +25,9 @@ let state: AgentOverlayState | undefined;
 let layer: HTMLDivElement | undefined;
 let arrow: HTMLDivElement | undefined;
 let spot: HTMLSpanElement | undefined;
+let tag: HTMLSpanElement | undefined;
+/** The avatar the tag shows, so it is drawn again only when it changes. */
+let tagged = "";
 let lastPoint: { x: number; y: number } | undefined;
 /** The step the last ring was for; 0 is a cursor that only set out so far. */
 let lastSeq = 0;
@@ -54,7 +57,9 @@ function ensureCursor() {
   svg.append(path);
   const ringEl = document.createElement("span");
   ringEl.className = "agent-ring";
-  node.append(svg, ringEl);
+  tag = document.createElement("span");
+  tag.className = "agent-tag";
+  node.append(svg, tag, ringEl);
   arrow = node;
   spot = ringEl;
   return { arrow: node, spot: ringEl };
@@ -71,6 +76,14 @@ function ensureLayout(root: HTMLElement) {
   return container;
 }
 
+/** Whose cursor it is, for when several Bots are at work. */
+function updateTag(avatar: AgentOverlayState["avatar"]) {
+  const key = JSON.stringify(avatar);
+  if (!tag || key === tagged) return;
+  tagged = key;
+  tag.replaceChildren(face(avatar));
+}
+
 /** Any new state ends the rest; it begins again when nothing follows while the Bot works. */
 function rest(node: HTMLElement, current: AgentOverlayState) {
   clearTimeout(resting);
@@ -83,6 +96,7 @@ function rest(node: HTMLElement, current: AgentOverlayState) {
 
 function updateCursor(current: AgentOverlayState) {
   const { arrow: node, spot: ringEl } = ensureCursor();
+  updateTag(current.avatar);
   const pointer = current.pointer;
   const moved = pointer?.x !== lastPoint?.x || pointer?.y !== lastPoint?.y;
   if (moved || pointer?.seq !== lastSeq || current.mode !== lastMode) rest(node, current);

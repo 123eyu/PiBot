@@ -40,17 +40,35 @@
   transition: transform var(--dur-move) var(--ease-out);
   will-change: transform;
 }
-.agent-cursor svg {
+.agent-cursor > svg {
   display: block;
   width: 22px;
   height: 22px;
   overflow: visible;
 }
-.agent-cursor path {
+.agent-cursor > svg path {
   fill: var(--agent-cursor);
   stroke: var(--agent-cursor-edge);
   stroke-width: 1.6;
   stroke-linejoin: round;
+}
+/* Whose cursor it is: the Bot's avatar at the arrow's tail, away from the point it clicks. */
+.agent-tag {
+  position: absolute;
+  left: 17px;
+  top: 17px;
+  width: 16px;
+  height: 16px;
+  display: block;
+}
+.agent-tag :is(svg, img, span) {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+.agent-tag img {
+  border-radius: 50%;
+  object-fit: cover;
 }
 /* Clicks and typing briefly light up the spot. */
 .agent-ring {
@@ -292,7 +310,7 @@
   }
 }
 /* Between two steps the Bot reads or thinks: the arrow breathes where it is and never moves. */
-.agent-cursor[data-resting] svg {
+.agent-cursor[data-resting] > svg {
   animation: agent-rest var(--dur-breathe) ease-in-out infinite;
 }
 @keyframes agent-rest {
@@ -302,7 +320,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .agent-glow,
-  .agent-cursor[data-resting] svg,
+  .agent-cursor[data-resting] > svg,
   .agent-dot,
   .agent-pill[data-state] .agent-dot {
     animation: none;

@@ -9,7 +9,7 @@ import {
   useSettings,
   useTask,
 } from "@pibot/renderer-kit";
-import { Button, Chip, formatShortcut, Switch } from "@pibot/ui";
+import { Button, Chip, formatShortcut, type IconName, Switch, type Tone } from "@pibot/ui";
 import { useState } from "react";
 import type { VoiceModelView } from "../../../shared/voice.ts";
 import { MicrophonePermission } from "../voice/MicrophonePermission.tsx";
@@ -109,8 +109,8 @@ export function VoiceSettings() {
             <>
               <SettingsRow
                 id="settings-voice-conversation-mode"
-                icon="mic"
-                tone="teal"
+                icon="voice"
+                tone="violet"
                 label={t("voice.conversation.enable")}
                 note={t(
                   conversationReady
@@ -131,7 +131,7 @@ export function VoiceSettings() {
               <SettingsRow
                 id="settings-voice-speak"
                 icon="message"
-                tone="teal"
+                tone="blue"
                 label={t("voice.conversation.speak")}
                 note={t(
                   speechReady ? "voice.conversation.speakNote" : "voice.conversation.speakNoModel",
@@ -146,8 +146,8 @@ export function VoiceSettings() {
               </SettingsRow>
               <SettingsRow
                 id="settings-voice-name-only"
-                icon="message"
-                tone="teal"
+                icon="user"
+                tone="amber"
                 label={t("voice.conversation.nameOnly")}
                 note={t("voice.conversation.nameOnlyNote")}
               >
@@ -180,6 +180,14 @@ export function VoiceSettings() {
     </SettingsPage>
   );
 }
+
+/** Each model's own mark; grey until it is downloaded. */
+const LOOK: Record<VoiceModelView["role"], readonly [IconName, Tone]> = {
+  asr: ["check", "teal"],
+  live: ["bolt", "amber"],
+  vad: ["chart", "pink"],
+  tts: ["speaker", "green"],
+};
 
 export function VoiceModelRow({
   model,
@@ -220,8 +228,8 @@ export function VoiceModelRow({
   return (
     <>
       <SettingsRow
-        icon="mic"
-        tone={download.state === "ready" ? "teal" : "neutral"}
+        icon={LOOK[model.role][0]}
+        tone={download.state === "ready" ? LOOK[model.role][1] : "neutral"}
         label={<span className={styles.name}>{label}</span>}
         note={note}
       >

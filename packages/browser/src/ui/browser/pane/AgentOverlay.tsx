@@ -112,6 +112,7 @@ export function AgentOverlay(props: AgentOverlayProps) {
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 2l7.5 19 2.6-7.9L21 10.5z" />
           </svg>
+          <span className="agent-tag">{props.avatar}</span>
           <span className={`agent-ring ${styles.agentRing}`} data-on={ring} />
         </div>
       )}
