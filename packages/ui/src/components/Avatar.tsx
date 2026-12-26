@@ -53,7 +53,8 @@ export function Avatar({
       </span>
     );
   const { d, fillD, strokeD, strokeW } = avatarPaths(shape, eyes, state);
-  const blink = state === "idle" || state === "waiting";
+  // A resting face keeps still: an endless animation, however small, never lets the page rest.
+  const blink = state === "waiting";
   const style = {
     width: size,
     height: size,

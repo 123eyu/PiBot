@@ -710,8 +710,6 @@
   min-width: 0;
 }
 .avatar {
-  /* One endless animation per message costs more with every answer: in the rows the eyes stay open. */
-  --avatar-blink: paused;
   grid-column: 1;
   display: flex;
 }
