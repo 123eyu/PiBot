@@ -185,16 +185,23 @@ async function validateWorkspaceRoots(
   host: WslHost,
   cwd: string,
   writeRoots: readonly string[],
+  denyWriteRoots: readonly string[],
   signal: AbortSignal,
-): Promise<{ guestCwd: string; canonicalCwd: string; canonicalRoots: string[] }> {
+): Promise<{
+  guestCwd: string;
+  canonicalCwd: string;
+  canonicalRoots: string[];
+  nestedDenyWriteRoots: string[];
+}> {
   if (!writeRoots.length) throw new ExecError("outside_workplace");
   const resolvedCwd = win32.resolve(cwd);
   const resolvedRoots = writeRoots.map((root) => win32.resolve(root));
+  const resolvedDenied = denyWriteRoots.map((root) => win32.resolve(root));
   // Validate drive syntax and local-drive membership BEFORE calling realpath (avoids touching shares).
   const drives = new Set<string>();
   const guestCwdCheck = wslPath(resolvedCwd);
   drives.add(resolvedCwd.charAt(0).toUpperCase());
-  for (const root of resolvedRoots) {
+  for (const root of [...resolvedRoots, ...resolvedDenied]) {
     wslPath(root);
     drives.add(root.charAt(0).toUpperCase());
   }
@@ -212,10 +219,17 @@ async function validateWorkspaceRoots(
       }),
     ),
   );
+  const canonicalDenied = await Promise.all(
+    resolvedDenied.map((root) =>
+      realpath(root).catch(() => {
+        throw new WslError("wsl_path_unsupported");
+      }),
+    ),
+  );
   // Re-verify canonical targets did not jump via a junction onto a non-local drive.
   const guestCwd = wslPath(canonicalCwd);
   if (!local.has(canonicalCwd.charAt(0).toUpperCase())) throw new WslError("wsl_path_unsupported");
-  for (const root of canonicalRoots) {
+  for (const root of [...canonicalRoots, ...canonicalDenied]) {
     wslPath(root);
     if (!local.has(root.charAt(0).toUpperCase())) throw new WslError("wsl_path_unsupported");
   }
@@ -226,7 +240,17 @@ async function validateWorkspaceRoots(
     throw new WslError("wsl_path_unsupported");
   if (!canonicalRoots.some((root) => withinWindows(root, canonicalCwd)))
     throw new ExecError("outside_workplace");
-  return { guestCwd, canonicalCwd, canonicalRoots };
+  for (const denied of canonicalDenied)
+    if (canonicalRoots.some((root) => withinWindows(denied, root)))
+      throw new ExecError("outside_workplace", "profile_write_root");
+  const nestedDenyWriteRoots = [
+    ...new Set(
+      canonicalDenied.filter((denied) =>
+        canonicalRoots.some((root) => withinWindows(root, denied)),
+      ),
+    ),
+  ];
+  return { guestCwd, canonicalCwd, canonicalRoots, nestedDenyWriteRoots };
 }
 
 /** Find Linux `node` inside the distro when running a JS adapter or npm entry script. */
@@ -470,10 +494,11 @@ export async function startWslExternalAgent(
   if (!systemRoot) throw new ExecError("isolation_unavailable");
   const host = wslHost(systemRoot, runWslProcess);
   const registration = await resolveWslDistro(host, options.wsl.distro, options.signal);
-  const { guestCwd, canonicalRoots } = await validateWorkspaceRoots(
+  const { guestCwd, canonicalRoots, nestedDenyWriteRoots } = await validateWorkspaceRoots(
     host,
     options.cwd,
     options.sandbox.writeRoots,
+    options.sandbox.denyWriteRoots ?? [],
     options.signal,
   );
 
@@ -675,6 +700,10 @@ export async function startWslExternalAgent(
     bwrapArgs.push("--bind", mapped, mapped);
   }
   bwrapArgs.push(...gitMountArgs(gitMounts, wslPath));
+  for (const denied of nestedDenyWriteRoots) {
+    const mapped = wslPath(denied);
+    bwrapArgs.push("--ro-bind", mapped, mapped);
+  }
   for (const readRoot of guestReadRoots) {
     bwrapArgs.push("--ro-bind", readRoot, readRoot);
   }

@@ -104,16 +104,38 @@ export async function agentContext(
     .join("\n");
 }
 
-/** Never start an outer sandbox whose writable grants overlap a read-only reference. */
+/**
+ * Read-only roots strictly inside a writable root (such as a routine's previous period folder
+ * inside the primary folder). Enforced as nested `denyWrite` roots by the agent's outer sandbox.
+ */
+export function agentDenyWriteRoots(
+  local: LocalService,
+  boundary: NonNullable<ToolRunContext["runWorkplace"]>["boundary"],
+) {
+  const platform = local.deps.platform;
+  return [
+    ...new Set(
+      boundary.denyWriteRoots.filter((readonlyRoot) =>
+        boundary.writeRoots.some(
+          (root) =>
+            containsPath(root, readonlyRoot, platform) &&
+            !containsPath(readonlyRoot, root, platform),
+        ),
+      ),
+    ),
+  ].sort();
+}
+
+/**
+ * Never start an outer sandbox when a read-only reference covers or equals a writable root.
+ * Read-only directories strictly inside a writable root stay allowed and are passed to the outer
+ * sandbox as `denyWriteRoots`.
+ */
 export function agentWorkplaceSupported(
   local: LocalService,
   boundary: NonNullable<ToolRunContext["runWorkplace"]>["boundary"],
 ) {
   return !boundary.denyWriteRoots.some((readonlyRoot) =>
-    boundary.writeRoots.some(
-      (root) =>
-        containsPath(root, readonlyRoot, local.deps.platform) ||
-        containsPath(readonlyRoot, root, local.deps.platform),
-    ),
+    boundary.writeRoots.some((root) => containsPath(readonlyRoot, root, local.deps.platform)),
   );
 }

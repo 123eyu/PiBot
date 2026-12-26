@@ -29,7 +29,7 @@ import { createExternalAgentReplayPort } from "./acp/session-replay.ts";
 import { AdapterInstallError, isAdapterAgent } from "./adapters/adapter-install.ts";
 import { delegationTools } from "./delegation/delegate-tool.ts";
 import { findWslAgentInstallations } from "./detect/wsl-detect.ts";
-import { agentWorkplaceSupported } from "./run/agent-context.ts";
+import { agentDenyWriteRoots, agentWorkplaceSupported } from "./run/agent-context.ts";
 import { AgentRunError, runExternalAgent } from "./run/agent-run.ts";
 import { ExternalAgentsService } from "./service.ts";
 
@@ -255,6 +255,7 @@ export function externalAgentsCapability(): BrainCapability {
             conversationId,
             cwd: place.cwd,
             writeRoots: place.boundary.writeRoots,
+            denyWriteRoots: agentDenyWriteRoots(local, place.boundary),
             isolation,
             signal,
           });

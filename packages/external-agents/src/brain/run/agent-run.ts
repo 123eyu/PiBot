@@ -40,7 +40,7 @@ import {
 } from "../acp/codex-model-failure.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 import type { ExternalAgentsService } from "../service.ts";
-import { agentContext, agentWorkplaceSupported } from "./agent-context.ts";
+import { agentContext, agentDenyWriteRoots, agentWorkplaceSupported } from "./agent-context.ts";
 import { agentFileChanges } from "./agent-file-changes.ts";
 import { attachCreatedFiles } from "./agent-outputs.ts";
 import { runAgentReview } from "./agent-review.ts";
@@ -576,6 +576,7 @@ export async function runExternalAgent(
     const writeRoots = place.boundary.writeRoots;
     if (!writeRoots.length || !agentWorkplaceSupported(local, place.boundary))
       throw new AgentRunError("agent_folder_required");
+    const denyWriteRoots = agentDenyWriteRoots(local, place.boundary);
     if (record.wslDistro) await service.refreshWslSandboxDistro(signal);
     const isolation = service.isolation(record);
     if (isolation === "unconfirmed") throw new AgentRunError("agent_unconfirmed");
@@ -635,6 +636,7 @@ export async function runExternalAgent(
       conversationId: run.conversationId,
       cwd: place.cwd,
       writeRoots,
+      denyWriteRoots,
       isolation,
       ...(groupStep && run.groupId ? { groupId: run.groupId } : {}),
       signal,

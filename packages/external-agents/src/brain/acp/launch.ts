@@ -134,6 +134,8 @@ export interface LaunchInput {
       };
   cwd: string;
   writeRoots: readonly string[];
+  /** Read-only folders strictly inside `writeRoots`, enforced as unwritable by the sandbox. */
+  denyWriteRoots?: readonly string[];
   /** The agent Bot: its own default folder in Pi Bot's data may be a write root. */
   botId?: string;
   /** A group plan step: the group's default folder in Pi Bot's data may be a write root. */
@@ -232,6 +234,7 @@ export async function launchAgent(
       env: deps.env,
       dataDir: deps.dataDir,
       writeRoots: input.writeRoots,
+      ...(input.denyWriteRoots?.length ? { denyWriteRoots: input.denyWriteRoots } : {}),
       ...(input.botId ? { botId: input.botId } : {}),
       ...(input.groupId ? { groupId: input.groupId } : {}),
       readRoots:

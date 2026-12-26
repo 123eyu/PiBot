@@ -114,6 +114,11 @@ export interface ExternalAgentSandboxInput {
   /** The topic's working folders (primary first); the agent's cwd must be inside one. */
   writeRoots: readonly string[];
   /**
+   * Read-only directories that stay unwritable inside `writeRoots` (e.g. a routine's previous
+   * period folder or a nested read-only reference). Never allowed to cover a write root.
+   */
+  denyWriteRoots?: readonly string[];
+  /**
    * The agent Bot's id. Its default folder `<data>/bots/<id>/home` (the folder every Bot works in
    * when the topic has none) is the one place inside Pi Bot's data an agent may use as a write
    * root; the rest of the data directory, other Bots' folders included, stays hidden.
@@ -316,6 +321,12 @@ export async function externalAgentSandboxConfig(
 
   const roots = await Promise.all(input.writeRoots.map((root) => checkedRoot(resolve(root))));
   if (!roots.length) throw new ExecError("outside_workplace");
+  const deniedRoots = await Promise.all(
+    (input.denyWriteRoots ?? []).map((root) => checkedRoot(resolve(root))),
+  );
+  for (const denied of deniedRoots)
+    if (roots.some((root) => within(denied, root)))
+      throw new ExecError("outside_workplace", "profile_write_root");
   if (input.botId !== undefined && !BOT_ID.test(input.botId)) throw new ExecError("invalid_input");
   if (input.groupId !== undefined && !BOT_ID.test(input.groupId))
     throw new ExecError("invalid_input");
@@ -372,7 +383,11 @@ export async function externalAgentSandboxConfig(
       ? [dirname(bundledNodePath(input.resourcesDir, input.platform))]
       : []),
   ]);
+  const nestedDenyWriteRoots = deniedRoots.filter((denied) =>
+    [...roots, ...writable].some((root) => within(root, denied)),
+  );
   const writeDenies = [
+    ...nestedDenyWriteRoots,
     ...adapterRoots,
     ...input.allowances.readWrite.flatMap((entry) =>
       (AGENT_SANDBOX_GRANT_WRITE_DENIES[homeRelative(entry)] ?? []).map((child) =>
