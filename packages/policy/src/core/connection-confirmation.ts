@@ -19,6 +19,7 @@ import {
   GIT_HOOKS_PATH_CONFIRMATION_REASON,
   JEV_REVIEW_REASON,
   LANGUAGE_PACK_CONFIRM,
+  MESSAGE_COMMAND_CONFIRM,
   OUTSIDE_WRITE_REASON,
   OUTWARD_STEP_CONFIRM,
   PERSON_VALUE_CONFIRM,
@@ -124,6 +125,7 @@ export function mustAskNow(
       result.reason === PERSONAL_FILE_READ_CONFIRM ||
       result.reason === PERSON_VALUE_CONFIRM ||
       result.reason === OUTWARD_STEP_CONFIRM ||
+      result.reason === MESSAGE_COMMAND_CONFIRM ||
       result.reason === REPEAT_PRESS_CONFIRM)
   );
 }

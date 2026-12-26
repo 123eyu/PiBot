@@ -196,7 +196,7 @@ export const ApprovalSchema = z
       .strictObject({
         /** Absent when what the step does could not be told. */
         deed: z.enum(["send", "pay", "delete", "discard"]).optional(),
-        /** The person asked for it themselves, by voice. */
+        /** The person asked for it themselves, typed or by voice. */
         asked: z.literal(true).optional(),
         /** Part of the window was not read, so the card cannot say everything. */
         partial: z.literal(true).optional(),

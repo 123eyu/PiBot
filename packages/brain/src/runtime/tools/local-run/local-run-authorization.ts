@@ -68,11 +68,11 @@ import {
   REMEMBERED_DIRECT_RUN,
 } from "../local-prepare.ts";
 import type { LocalRunOperations } from "../local-run.ts";
+import { asksEachTime } from "../message-command.ts";
 import { policyWebsiteGuidance } from "../policy-website-notices.ts";
 import { answeredPrivateCard, openPrivateTargets, scriptCardCovers } from "../private-network.ts";
 import { routineConsentRecheck } from "../routine-consent-recheck.ts";
 import { linkSandboxApproval } from "../sandbox-notices.ts";
-import { asksEachTime, refusedInSpokenTask } from "../spoken-command.ts";
 import { RunnerToolUnsupportedError, runnerFailure } from "../target-tools.ts";
 import { authorizationCheckText } from "../tool-error-text.ts";
 import { blockedReason, isCollaboration, toolInputFailure } from "../tools.ts";
@@ -212,11 +212,6 @@ export async function authorizeStep(
       this.local.collaboration?.planInputFailure?.(this.context, call, failure) ?? failure;
     this.failInput(state, { ...failure, text: reported.text });
     return refuse("invalid_tool_input", reported.text);
-  }
-  const spoken = refusedInSpokenTask(this.local.deps.db, this.context.runId, call);
-  if (spoken) {
-    this.blocked(call, spoken);
-    return refuse("spoken_task_command", spoken);
   }
   if (isComputerTool(call.tool)) return this.authorizeComputer(state, call, signal);
   let prepared: PreparedTool;

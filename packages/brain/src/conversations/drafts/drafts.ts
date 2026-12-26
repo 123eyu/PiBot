@@ -262,7 +262,7 @@ export class DraftService {
     // A Bot that confirms every send offers nothing to remember on its card.
     const confirmEvery =
       externalRequest(this.local, context) ||
-      asksForEverySend(this.local, context) ||
+      asksForEverySend(this.local, context, draft.tool) ||
       confirmsEverySend(this.local, context.botId);
     if (confirmEvery) draft.canRememberTarget = false;
     draft.canRememberTool =
@@ -590,7 +590,7 @@ export class DraftService {
         try {
           const context = this.context(row, stored.payload);
           if (context.routineRunId || context.routineSource) continue;
-          if (asksForEverySend(this.local, context)) continue;
+          if (asksForEverySend(this.local, context, row.draft.tool)) continue;
           const source = context.executionTaskId ? this.local.tasks.source(context) : context;
           if (groupId ? source.groupId !== groupId : source.conversationId !== conversationId)
             continue;

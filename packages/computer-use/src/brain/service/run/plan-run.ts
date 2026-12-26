@@ -1612,7 +1612,7 @@ async function runPlan(
         `${e}. Fields that could not be confirmed: ${names.map((name) => `"${shownName(name)}"${shows(name, false)}`).join(", ")}`,
       );
     }
-    // Own spoken steps are checked after authorisation, including those outside this plan guard.
+    // The person's own steps are checked after authorisation, including those outside this plan guard.
     if (!others) return;
     const since = performance.now();
     const refused = await askOutward(

@@ -1,4 +1,4 @@
-import { accountFieldName, browserPublishTarget } from "@pibot/policy";
+import { accountFieldName, browserPublishTarget, composerFieldName } from "@pibot/policy";
 import { type ApprovalFact, buttonAction } from "@pibot/protocol-base";
 import type { ToolRunContext } from "../../../core/local-types.ts";
 import { runPermissionScope } from "../../../core/run-permissions.ts";
@@ -227,11 +227,38 @@ export function onlyFetches(
   );
 }
 
+const MAIL_OR_CHAT =
+  /(?:^|\.)(?:mail\.google\.com|outlook\.(?:live|office|office365|cloud\.microsoft)(?:\.com)?|web\.whatsapp\.com|web\.telegram\.org|slack\.com|discord\.com|teams\.(?:microsoft|live)\.com|messenger\.com|mail\.(?:qq|163|126|yahoo|proton)\.(?:com|me)|wx\.qq\.com|feishu\.cn|larksuite\.com|dingtalk\.com)$/i;
+/** Whether a page belongs to a known mail or chat service. */
+export function mailOrChat(pageUrl: string | undefined): boolean {
+  const site = publishSite(pageUrl);
+  return !!site && MAIL_OR_CHAT.test(site);
+}
+
+/** "Send" on a mail or chat page: a draft from before can go out with nothing filled in now. */
+export function sendsWhatWaits(
+  local: LocalService,
+  key: string,
+  input: BrowserInput,
+  pageUrl: string | undefined,
+): boolean {
+  if (!mailOrChat(pageUrl)) return false;
+  const keys = input.tool === "browser_keys" ? input.args.keys.map((k) => k.toLowerCase()) : [];
+  const enter = keys.some((k) => k === "enter" || k === "return");
+  if (enter && keys.some((k) => k === "cmd" || k === "ctrl" || k === "meta")) return true;
+  if (input.tool !== "browser_click" && !enter && !keys.includes("space")) return false;
+  return /^(?:send|发送|發送|傳送|寄出)(?!\s*(?:feedback|code))/i.test(
+    elementOf(local, key, input.args as Args)?.name.trim() ?? "",
+  );
+}
+
 /** A step that sends nothing, whatever page it lands on and whatever waits there. */
 export function sendsNothing(input: BrowserInput) {
   const { target, submit, keys } = input.args as Args;
   if (input.tool === "browser_type") return !submit;
-  if (input.tool === "browser_keys") return !keys?.some((key) => /^(enter|return)$/i.test(key));
+  if (input.tool === "browser_keys")
+    // Space presses the button the keys are on. Whether that is one, the page has to tell.
+    return !keys?.some((key) => /^(?:enter|return|space|spacebar| )$/i.test(key));
   if (input.tool === "browser_back") return true;
   if (input.tool !== "browser_click" || !target) return false;
   const element = { role: target.role ?? "", name: target.name ?? target.text ?? "" };
@@ -305,7 +332,7 @@ export function browserPublishFor(
   key: string,
   pending?: readonly ComposerEntry[],
   others = false,
-  spoken = false,
+  ownTask = false,
 ): BrowserPublish | undefined {
   if (!["browser_click", "browser_type", "browser_keys"].includes(input.tool)) return undefined;
   if (input.tool === "browser_type" && !(input.args as Args).submit) return undefined;
@@ -321,10 +348,29 @@ export function browserPublishFor(
   // A nameless icon may send, or only open a picker. In the person's own task that alone is no
   // reason to ask. In somebody else's it is, but what was let go out with another such icon is not
   // asked about again until it changes.
-  if (input.tool === "browser_click" && !/[\p{L}\p{N}]/u.test(element?.name ?? "")) {
-    // By voice too, once something other than a search is filled in.
-    const message = entries.some((entry) => !entry.account && !searchFieldName(entry));
-    if (!others && element && !(spoken && message)) return undefined;
+  const keys = (args.keys ?? []).map((each) => each.toLowerCase());
+  const presses = keys.some((each) => /^(?:enter|return|space|spacebar| )$/.test(each));
+  // In the person's own task keys go to the button they are on: a nameless one is judged like a
+  // click on it, and with no target it may be the Send button beside a message that waits.
+  const byKeys = ownTask && !others && input.tool === "browser_keys" && presses;
+  if (byKeys && !args.ref && !args.target && !keys.some((each) => /^(?:enter|return)$/.test(each)))
+    return entries.some((entry) => composerFieldName(entry.label))
+      ? { site, label: "Space", entries }
+      : undefined;
+  if (
+    (input.tool === "browser_click" || (byKeys && element?.role.toLowerCase() === "button")) &&
+    !/[\p{L}\p{N}]/u.test(element?.name ?? "")
+  ) {
+    // The person's own message too, once something other than a search is filled in.
+    // A date picker or a list in a form is no message box, whatever was filled in before it.
+    const message = entries.some(
+      (entry) =>
+        !entry.account &&
+        !searchFieldName(entry) &&
+        (MAIL_OR_CHAT.test(site) || !entry.label.trim() || composerFieldName(entry.label)),
+    );
+    if (!others && element && !(ownTask && message)) return undefined;
+    if (byKeys) return { site, label: "", entries };
     const by = pressedBy(args, element);
     if (others)
       entries = entries.filter((entry) => entry.offered === undefined || entry.offered === by);
@@ -340,7 +386,9 @@ export function browserPublishFor(
     targeted: !!(args.ref || args.target || args.screenshotId),
     ...(args.keys ? { keys: args.keys } : {}),
     // Typing into an account/login box alone is not publish content waiting to go out.
-    content: entries.some((entry) => !entry.account),
+    content:
+      entries.some((entry) => !entry.account) ||
+      (ownTask && sendsWhatWaits(local, key, input, pageUrl)),
     lastField: entries.filter((entry) => !entry.upload && !entry.account).at(-1)?.label,
   });
   return label === undefined

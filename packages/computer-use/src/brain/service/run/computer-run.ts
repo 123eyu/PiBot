@@ -89,6 +89,7 @@ import { focusValueText } from "./computer-value.ts";
 import { noEffectText } from "./no-effect.ts";
 import {
   askBeforeStep,
+  asksOwn,
   clearEntry,
   noteEntry,
   PERSON_SENDS,
@@ -636,7 +637,8 @@ async function sendStep(
         outwardRefusal = sendAdvice[context.language];
         return HELD_BACK as never;
       }
-      if (action && (check.reference || local.spokenTask(context))) {
+      const own = action && asksOwn(run);
+      if (action && (check.reference || own)) {
         // A voice addition can arrive during an app grant, handoff or foreground wait.
         const app = action.app;
         const held = local.computerGrants
@@ -687,7 +689,7 @@ async function sendStep(
             live,
             !!plan,
             check,
-            "spoken",
+            "own",
           );
           if (check.approved || outwardRefusal) plan?.waited?.(performance.now() - since);
           if (outwardRefusal) {

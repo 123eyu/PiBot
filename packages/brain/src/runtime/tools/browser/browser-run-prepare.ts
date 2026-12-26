@@ -258,9 +258,11 @@ export async function prepareBrowserRun(
   // No batch answer for someone else's outward step.
   // A null key routes it through approveDerived on the live page.
   const others = context.externalRequest || startedByOthers(local.deps.db, context.runId);
+  // One yes is for one message: several in a script are asked one by one, on the live page.
+  const several = checks.filter((prepared) => prepared.browserPublish).length > 1;
   const asks = (prepared: PreparedTool) =>
     prepared.result.decision === "ask" &&
-    !(prepared.browserPublish && others) &&
+    !(prepared.browserPublish && (others || several)) &&
     !(others && prepared.result.reason === "browser_sensitive_confirmation") &&
     !local.unattendedAuthorization.match(context, prepared, true);
   const asked = checks.flatMap((prepared, index) => (asks(prepared) ? [index] : []));

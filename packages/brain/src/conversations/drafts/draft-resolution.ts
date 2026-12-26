@@ -133,7 +133,10 @@ export async function resolveDraft(
   )
     return fail("draftDenied", "external_request_owner_only");
   // A card created before the change may still offer to remember the answer.
-  if ((input.rememberTool || input.rememberTarget) && asksForEverySend(deps.local, context))
+  if (
+    (input.rememberTool || input.rememberTarget) &&
+    asksForEverySend(deps.local, context, view.draft.tool)
+  )
     return fail("draftDenied", "target_cannot_be_remembered");
   if (
     payload.capabilityId &&

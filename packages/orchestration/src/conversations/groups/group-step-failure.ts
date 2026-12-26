@@ -55,7 +55,7 @@ export function stepFailureReason(service: GroupService, run: Run | undefined, f
       "agent_login_required",
       "agent_unavailable",
       "agent_unconfirmed",
-      "agent_spoken_message",
+      "agent_external_request",
       "agent_folder_required",
       "agent_wsl_path_unsupported",
       "agent_version_incompatible",

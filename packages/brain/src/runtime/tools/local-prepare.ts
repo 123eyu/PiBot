@@ -38,7 +38,6 @@ import {
   PROJECT_TRUST_REASON,
   REVEAL_CONFIRMATION_REASON,
   recordPolicyStep,
-  SPOKEN_SCRIPT_CONFIRM,
   secretWriteOutDenied,
   skillInterpreterRuntime,
   skillTokenScript,
@@ -97,6 +96,7 @@ import {
   browserPublishFor,
   type ComposerEntry,
   composerKey,
+  mailOrChat,
   outwardControl,
   publishFacts,
   sendsNothing,
@@ -129,6 +129,7 @@ import { gitHookFingerprint, prepareRunGitHook } from "./git-hook-prepare.ts";
 import { gitKnownFileAdapter, prepareWriteGitConfiguration } from "./git-known-file-prepare.ts";
 import { hostSshFingerprint, prepareRunHostSsh } from "./host-ssh-prepare.ts";
 import { memoryApprovalFacts, memorySafetySnapshot, memoryWriteFacts } from "./memory-safety.ts";
+import { asksEachTime, asksOwnMessage } from "./message-command.ts";
 import { outsideReadInput, untouchedWhenCalled } from "./outside-access.ts";
 import { outsideSandboxFacts } from "./outside-sandbox.ts";
 import { protectedWriteRoots } from "./outside-write-protection.ts";
@@ -136,7 +137,6 @@ import { ownDataRefusal } from "./own-data-refusal.ts";
 import { preparePatch } from "./patch-prepare.ts";
 import { revealIntentReason } from "./reveal-intent.ts";
 import { secretCommandPolicy } from "./secrets/secret-command.ts";
-import { asksEachTime, isSpoken } from "./spoken-command.ts";
 import { RunnerToolUnsupportedError, runnerHidesTool } from "./target-tools.ts";
 import { toolSecretContent } from "./tool-secret-content.ts";
 import {
@@ -506,9 +506,9 @@ async function prepareToolCurrent(
   context.permissionGroupId = runPermissionScope(local, context);
   const settings = local.tasks.settings(context, runPermissions(local, context));
   const guest = externalRequest(local, context);
-  const spokenScript = asksEachTime(local.deps.db, context.runId, call);
-  const notForScripts = <T extends { category: string }>(grants: readonly T[] | undefined) =>
-    (grants ?? []).filter((grant) => !spokenScript || grant.category !== "run_command");
+  const eachTime = asksEachTime(local.deps.db, context.runId, call);
+  const notForMessages = <T extends { category: string }>(grants: readonly T[] | undefined) =>
+    (grants ?? []).filter((grant) => !eachTime || grant.category !== "run_command");
   // Read per decision, so switching YOLO off asks again from the next one.
   const agentRecovery = context.delegatedRecoveryCalls?.has(call.id) === true;
   const yolo = !agentRecovery && runYolo(local, context);
@@ -544,6 +544,7 @@ async function prepareToolCurrent(
     isBrowserInput(input) &&
     /^browser_(?:type|keys|click|upload|back)$/.test(input.tool) &&
     (others ||
+      (!sendsNothing(input) && mailOrChat(browserUrl)) ||
       input.tool === "browser_upload" ||
       (input.tool === "browser_type" && (!!input.args.submit || !!options.composer)) ||
       (!sendsNothing(input) &&
@@ -593,7 +594,7 @@ async function prepareToolCurrent(
       key,
       waiting,
       others,
-      isSpoken(local.deps.db, context.runId),
+      asksOwnMessage(local.deps.db, context.runId),
     );
     // The person is never asked to publish a draft whose tab has already closed or slept.
     if (browserPublish && live?.status === "missing") {
@@ -1078,8 +1079,8 @@ async function prepareToolCurrent(
       ? { messengerGroup: { name: audience.name, files: groupAttachmentFiles(local, audience) } }
       : {}),
     ...(aiBoundary ? { aiConfigReadBoundary: aiBoundary } : {}),
-    grants: notForScripts(local.grants(context.botId, context)),
-    runGrants: notForScripts(context.runGrants),
+    grants: notForMessages(local.grants(context.botId, context)),
+    runGrants: notForMessages(context.runGrants),
     ...(context.routineRunId
       ? {
           routineRun: true,
@@ -1091,7 +1092,7 @@ async function prepareToolCurrent(
         }
       : {}),
     conversationWebDomains: local.approvals.webDomains(context),
-    conversationCommands: spokenScript ? [] : local.approvals.commands.keys(context),
+    conversationCommands: eachTime ? [] : local.approvals.commands.keys(context),
     taskWebReadAllowed: local.approvals.taskWebAllowed(context),
     workplace: policyWorkplace,
     ...(windowsCommandHome ? { commandHome: windowsCommandHome } : {}),
@@ -1733,14 +1734,14 @@ async function prepareToolCurrent(
   }
   // Commands without isolation have their own question on Windows, which asks each time as well.
   if (
-    spokenScript &&
+    eachTime &&
     result.reason !== WINDOWS_ORDINARY_COMMAND &&
     applyYolo(result, true).decision === "allow"
   ) {
     result = explainPolicyResult(
-      { ...result, decision: "ask", reason: SPOKEN_SCRIPT_CONFIRM, canRemember: false },
+      { ...result, decision: "ask", reason: eachTime, canRemember: false },
       "boundary",
-      SPOKEN_SCRIPT_CONFIRM,
+      eachTime,
     );
     delete result.grantScope;
   }

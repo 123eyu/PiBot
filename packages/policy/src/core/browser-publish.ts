@@ -106,7 +106,10 @@ export function browserPublishTarget(step: BrowserPublishStep): string | undefin
   const searchField = role === "searchbox" || SEARCH.test(plain(name));
   if (step.action === "type_submit")
     return !searchField && composerFieldName(name) ? name : undefined;
-  const keys = (step.keys ?? []).map((key) => key.toLowerCase());
+  const keys = (step.keys ?? []).map((key) => key.toLowerCase().replace(/^return$/, "enter"));
+  // Enter or Space on a button is a click on it.
+  if (step.element && role === "button" && (keys.includes("enter") || keys.includes("space")))
+    return publishControlName(name) ? name : undefined;
   if (!keys.includes("enter")) return undefined;
   if (keys.includes("cmd") || keys.includes("ctrl") || keys.includes("meta"))
     return name || keys.join("+");

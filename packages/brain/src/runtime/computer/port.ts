@@ -112,7 +112,8 @@ export interface ComputerRuntime {
   attended(context: ComputerRunContext): boolean;
   /** Whether another Bot or somebody outside started this run. */
   startedByOthers(context: ComputerRunContext): boolean;
-  spokenTask(context: ComputerRunContext): boolean;
+  /** Whether the person asked for this themselves, typed or spoken; a routine is not that. */
+  ownRequest(context: ComputerRunContext): boolean;
   /** One card for one outward step; the run waits for the person's answer. */
   askOutward: import("./outward-wait.ts").AskOutward;
   grants(botId: string, context: ComputerRunContext): Grant[];

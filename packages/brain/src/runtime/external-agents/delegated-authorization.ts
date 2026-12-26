@@ -4,7 +4,6 @@ import {
   applyWindowsCommandConsent,
   explainPolicyResult,
   type PolicyResult,
-  SPOKEN_SCRIPT_CONFIRM,
   WINDOWS_READ_ONLY,
   WINDOWS_REQUIRES_APPROVAL,
   YOLO_NOT_COVERED,
@@ -16,9 +15,9 @@ import type { ToolRunContext } from "../../core/local-types.ts";
 import { runYolo } from "../../core/yolo.ts";
 import type { LocalService } from "../../local-service.ts";
 import { approvedUnchanged, prepareTool, toolFingerprint } from "../tools/local-prepare.ts";
+import { asksEachTime } from "../tools/message-command.ts";
 import { SandboxBlockRegistry } from "../tools/outside-sandbox.ts";
 import { markSandboxRerun, recordSandboxNotices } from "../tools/sandbox-notices.ts";
-import { asksEachTime, refusedInSpokenTask } from "../tools/spoken-command.ts";
 import { refuseDelegated, requiresOutsideExecution } from "./delegated-boundary.ts";
 
 export interface DelegatedDecision {
@@ -114,16 +113,15 @@ export async function authorizeDelegatedAction(
         );
       }
     }
-    // The agent's own command must not become the way around the card of a message asked for by voice.
+    // The agent's own command must not become the way around the card of a message.
     const { db } = local.deps;
-    if (result.decision !== "deny" && refusedInSpokenTask(db, context.runId, call))
-      result = refuseDelegated(result, "spoken_task_command");
-    if (result.decision !== "deny" && asksEachTime(db, context.runId, call)) {
+    const eachTime = result.decision === "deny" ? undefined : asksEachTime(db, context.runId, call);
+    if (eachTime) {
       if (result.decision === "allow")
         result = explainPolicyResult(
-          { ...result, decision: "ask", reason: SPOKEN_SCRIPT_CONFIRM },
+          { ...result, decision: "ask", reason: eachTime },
           "boundary",
-          SPOKEN_SCRIPT_CONFIRM,
+          eachTime,
         );
       result = { ...result, canRemember: false };
       delete result.grantScope;

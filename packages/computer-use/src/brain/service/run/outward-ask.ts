@@ -7,13 +7,16 @@ import type {
   HostComputerParams,
   HostComputerResults,
 } from "@pibot/computer-use-contract/full";
+import { buttonAction } from "@pibot/computer-use-contract/full";
 import { RunRecoveryRepo, RunsRepo } from "@pibot/storage";
 import type { ComputerExecutionRun } from "../../context.ts";
 import { shownElement, webElements } from "./computer-observe.ts";
 import { incomplete } from "./computer-text.ts";
+import { BROWSERS } from "./instant-step.ts";
 import { type Picture, pictureOf, thingAt, thingsOf } from "./picture-places.ts";
 import {
   addressField,
+  composerField,
   deedOf,
   goesBackTo,
   isLocalApp,
@@ -26,9 +29,10 @@ import {
   type OutwardFacts,
   outward,
   outwardId,
+  ownOutward,
   searchField,
-  spokenOutward,
   staysInside,
+  webMessenger,
 } from "./plan-outward.ts";
 import { pastesItem } from "./plan-unfinished.ts";
 import { forPerson } from "./time-limit.ts";
@@ -192,8 +196,15 @@ const oneLine = (text: string, max: number) => {
 };
 
 type Target = { role: string; name?: string | undefined; web?: boolean };
-type Draft = { text?: string; field?: string; target?: Target; search?: true };
-// An addition can turn a typed run into a spoken one after the draft was entered.
+type Draft = {
+  text?: string;
+  field?: string;
+  target?: Target;
+  search?: true;
+  left?: true;
+  /** The keys are in the browser's address bar. */
+  address?: boolean;
+};
 const drafts = new WeakMap<object, Map<string, Draft>>();
 
 /** A menu by the right button may paste through an item nobody can name. */
@@ -210,8 +221,21 @@ function pastesByMouse(context: object, appId: string, input: ComputerInput, tar
   return pastesItem((target ?? (elementId ? shownElement(context, elementId) : undefined))?.name);
 }
 
+const opensAddress = (keys: string[]) =>
+  (keys.length === 2 && keys.includes("l") && (keys.includes("cmd") || keys.includes("ctrl"))) ||
+  (keys.length === 2 && keys.includes("alt") && keys.includes("d")) ||
+  (keys.length === 1 && keys[0] === "f6");
+/** Typing without naming a field goes on in the address bar; anything else leaves it. */
+function staysInAddress(input: ComputerInput) {
+  if (input.tool !== "keys" || input.args.elementId) return false;
+  const { combo, text } = input.args;
+  return text !== undefined ? !/[\r\n]/.test(text) : opensAddress(normalizedKeys(combo ?? []));
+}
+
 export function noteEntry(context: object, appId: string, input: ComputerInput, target?: Target) {
   const key = appId.toLowerCase();
+  const bar = drafts.get(context)?.get(key);
+  if (bar?.address && !staysInAddress(input)) bar.address = false;
   if (pastesByMouse(context, appId, input, target)) {
     const map = drafts.get(context) ?? new Map<string, Draft>();
     drafts.set(context, map.set(key, { ...map.get(key) }));
@@ -232,13 +256,29 @@ export function noteEntry(context: object, appId: string, input: ComputerInput, 
       ? input.args.action === "menu" && pastesItem(input.args.path?.at(-1))
       : (keys.includes("v") && (keys.includes("cmd") || keys.includes("ctrl"))) ||
         (keys.includes("insert") && keys.includes("shift"));
-  if (!paste && text === undefined) return;
+  if (!paste && text === undefined) {
+    const held = drafts.get(context)?.get(key);
+    // The next key may land on the button beside the field.
+    if (held && keys.includes("tab")) held.left = true;
+    if (BROWSERS.test(appId) && opensAddress(keys)) {
+      const map = drafts.get(context) ?? new Map<string, Draft>();
+      drafts.set(context, map.set(key, { ...(held ?? { search: true }), address: true }));
+    }
+    return;
+  }
   const map = drafts.get(context) ?? new Map<string, Draft>();
   drafts.set(context, map);
   const previous = map.get(key);
   // A paste is a write, but we never inspect the clipboard or present a search as the message.
-  if (field && (searchField(field.role, field.name) || TO.test(field.name ?? ""))) {
+  if (field && searchField(field.role, field.name)) {
     map.set(key, { text: previous?.text, search: true });
+    return;
+  }
+  // An address typed there is no message, and what waits on the page still waits.
+  if (previous?.address && !field) return;
+  // The message may be written before its recipient.
+  if (field && TO.test(field.name ?? "")) {
+    map.set(key, previous?.target ? previous : { text: previous?.text, search: true });
     return;
   }
   const prefix = input.tool === "keys" && previous?.field === elementId ? previous?.text : "";
@@ -413,11 +453,14 @@ function continued({ local, context }: ComputerExecutionRun) {
   );
 }
 
-type Origin = "others" | "spoken" | "typed";
-function originOf({ local, context }: ComputerExecutionRun): Origin {
-  if (local.startedByOthers(context)) return "others";
-  return local.spokenTask(context) ? "spoken" : "typed";
+type Origin = "others" | "own" | "routine";
+function originOf(run: ComputerExecutionRun): Origin {
+  if (run.local.startedByOthers(run.context)) return "others";
+  return asksOwn(run) ? "own" : "routine";
 }
+/** Whether what goes out in this run waits for the person who asked for it. */
+export const asksOwn = ({ local, context }: ComputerExecutionRun) =>
+  !local.startedByOthers(context) && local.ownRequest(context);
 
 /**
  * The step alone does not say it: a chat may already hold text nobody typed in this task, and
@@ -432,26 +475,45 @@ async function maySend(
   const { platform } = run.local.deps;
   const { step } = facts;
   if (messagingApp(facts.appId)) {
-    if (facts.wrote || !spokenOutward({ ...facts, wrote: true }, platform)) return false;
+    if (facts.wrote || !ownOutward({ ...facts, wrote: true }, platform)) return false;
     return !!(await view())?.elements.some(
       (e) => FIELD_ROLE.test(e.role) && !searchField(e.role, e.name) && e.value?.trim(),
     );
   }
-  if (isLocalApp(facts.appId)) return false;
-  const typed = draft ? !draft.target && !draft.search : undefined;
-  const enter =
-    step.kind === "keys" &&
-    !step.role &&
-    (normalizedKeys(step.combo ?? []).includes("enter") || /[\r\n]/.test(step.text ?? ""));
-  if (enter ? !(typed ?? continued(run)) : !typed || step.kind !== "press" || !!step.name?.trim())
+  // A chat in a browser may give its message box any name; only the window's title tells.
+  if (!BROWSERS.test(facts.appId) || (step.kind === "keys" && !step.name && draft?.address))
     return false;
-  if (!enter && !spokenOutward({ ...facts, composed: true }, platform)) return false;
+  if (draft?.search && !draft.address) return false;
+  if (step.kind === "keys") {
+    // Closing a tab or finding the next match sends nothing; Alt+S does in some mail pages.
+    const keys = normalizedKeys(step.combo ?? []);
+    const sends = ["enter", "space", "spacebar"].some((key) => keys.includes(key));
+    if (!sends && !/[\r\n]/.test(step.text ?? "") && keys.toSorted().join("+") !== "alt+s")
+      return false;
+  }
+  const name = labelOf(facts).trim();
+  // Any other button with a name was judged by it already; the address bar is not part of the page.
+  if (step.kind === "keys" ? addressField(step.name) : name && buttonAction(name) !== "send")
+    return false;
+  if (!ownOutward({ ...facts, appId: "messages", wrote: true }, platform)) return false;
+  const seen = await view();
+  if (!webMessenger(facts.appId, seen?.window.title ?? "")) return false;
+  // Nothing was typed in this task: a button without a name matters only beside a waiting text.
+  if (
+    !draft?.text &&
+    !draft?.target &&
+    !ownOutward({ ...facts, appId: "messages", wrote: false }, platform)
+  )
+    return !!seen?.elements.some(
+      (e) => FIELD_ROLE.test(e.role) && messageField(e.role, e.name) && e.value?.trim(),
+    );
   const text = draft?.text?.trim() ?? "";
-  // "Search for ..." typed without naming the field is seen in the search or address field.
-  return !(await view())?.elements.some(
+  // Text typed without naming the field may stand in the search or address field.
+  return !seen?.elements.some(
     (e) =>
       (searchField(e.role, e.name) || addressField(e.name)) &&
       e.value?.trim() &&
+      text &&
       e.value.includes(text),
   );
 }
@@ -466,28 +528,24 @@ export async function askOutward(
   origin: Origin = originOf(run),
 ): Promise<string | undefined> {
   const { local, context } = run;
-  if (origin === "typed") return undefined;
+  if (origin === "routine") return undefined;
   const others = origin === "others";
   const draft = drafts.get(context)?.get(app.id.toLowerCase());
-  const spokenFacts = {
+  const ownFacts = {
     ...given,
     appId: outwardId(app),
     others: false,
-    wrote: !!draft || given.wrote || continued(run),
-    composed:
-      !!draft?.target &&
-      (messageField(draft.target.role, draft.target.name) || !draft.target.name?.trim()),
+    // What was typed into a search is no message; in a chat app it is not told apart.
+    wrote:
+      (!!draft && (!draft.search || messagingApp(outwardId(app)))) || given.wrote || continued(run),
+    composed: !!draft?.target && composerField(draft.target.role, draft.target.name),
   };
-  const facts = others ? { ...given, others } : spokenFacts;
+  const facts = others ? { ...given, others } : ownFacts;
   if (
     others
       ? !outward(facts, local.deps.platform)
-      : !spokenOutward(facts, local.deps.platform) &&
-        !(await maySend(run, spokenFacts, draft, view))
+      : !ownOutward(facts, local.deps.platform) && !(await maySend(run, ownFacts, draft, view))
   )
-    return undefined;
-  // Handed on by a spoken task: the stricter question right before the step is the one to answer.
-  if (others && local.spokenTask(context) && spokenOutward(spokenFacts, local.deps.platform))
     return undefined;
   if (!others && check.early) return SEPARATE;
   if (facts.step.kind === "keys") {
@@ -739,7 +797,7 @@ export async function askBeforeStep(
   origin: Origin = originOf(run),
 ): Promise<string | undefined> {
   const { context, local } = run;
-  if (origin === "typed") return undefined;
+  if (origin === "routine") return undefined;
   const others = origin === "others";
   const wroteIn = written.get(context) ?? new Set<string>();
   written.set(context, wroteIn);
@@ -794,7 +852,12 @@ export async function askBeforeStep(
     const { elementId, text, combo, repeat } = input.args;
     if (others && text !== undefined) wroteIn.add(app.id);
     // A bare Return after a known composer can still send. Never infer a search exemption.
-    const prior = !others && !messagingApp(outwardId(app)) ? draft?.target : undefined;
+    const prior =
+      !others && !messagingApp(outwardId(app))
+        ? draft?.left
+          ? undefined
+          : draft?.target
+        : undefined;
     const known =
       check.target ?? (elementId ? shownElement(context, elementId) : undefined) ?? prior;
     web = known?.web ?? !isLocalApp(app.id);

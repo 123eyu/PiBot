@@ -236,45 +236,22 @@ export function startedByOthers(
   return true;
 }
 
-/**
- * A continuation can have its own user message and still carry an earlier spoken instruction, and
- * so does work handed to another Bot or an external agent.
- */
-export function spokenTask(db: DatabaseSync, runId: string): boolean {
+/** The person's own request, typed or spoken: no routine, no other Bot and nobody outside. */
+export function ownRequest(db: DatabaseSync, runId: string): boolean {
+  // A sub-task the same Bot opened works on the request it came from.
+  if (startedByOthers(db, runId, { ownWorkers: true })) return false;
   const runs = new RunsRepo(db);
-  const messages = new MessagesRepo(db);
-  const additions = new ChatAdditionsRepo(db);
   const recovery = new RunRecoveryRepo(db);
   const seen = new Set<string>();
-  const pending = [runId];
-  while (pending.length) {
-    const id = pending.pop() as string;
-    if (seen.has(id)) continue;
-    // Long typed histories are ordinary; past this many the origin counts as unknown.
-    if (seen.size >= 256) return true;
+  let id: string | null | undefined = runId;
+  // What a routine's run left behind goes on for the routine.
+  while (id && !seen.has(id) && seen.size < 16) {
     seen.add(id);
     const run = runs.get(id);
-    if (!run) {
-      if (id === runId) return true;
-      // An earlier run may have been deleted with its chat.
-      continue;
-    }
-    if (additions.spoken(id)) return true;
-    const first = run.userMessageId ? messages.get(run.userMessageId) : undefined;
-    const usage = first?.usage as { spoken?: unknown; inputOrigin?: unknown } | undefined;
-    if (first?.role === "user" && usage?.inputOrigin === "user" && usage.spoken === true)
-      return true;
+    if (run?.origin === "routine") return false;
+    if (run?.origin !== "system" && run?.origin !== "bot") return true;
     const record = recovery.get(id);
-    const handedBy = (first?.usage as { delegatedBy?: unknown } | undefined)?.delegatedBy;
-    for (const next of [
-      askingRun(db, usage),
-      run.parentRunId,
-      sender(db, usage),
-      typeof handedBy === "string" ? handedBy : undefined,
-      record?.resumedFrom,
-      record?.rootRunId,
-    ])
-      if (next) pending.push(next);
+    id = run.parentRunId ?? record?.resumedFrom ?? record?.rootRunId;
   }
-  return false;
+  return true;
 }

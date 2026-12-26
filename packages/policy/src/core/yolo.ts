@@ -1,7 +1,7 @@
 import { BOT_CONTACT_CONFIRM } from "./bot-contact.ts";
 import {
   BOT_SEND_CONFIRMATION_REASON,
-  SPOKEN_SCRIPT_CONFIRM,
+  MESSAGE_COMMAND_CONFIRM,
   WINDOWS_ORDINARY_COMMAND,
 } from "./confirmation-reasons.ts";
 import { yoloMustAsk } from "./connection-confirmation.ts";
@@ -41,7 +41,7 @@ export function applyYolo(
     result.risk === "danger" ||
     result.reason === "user_send_confirmation" ||
     result.reason === BOT_SEND_CONFIRMATION_REASON ||
-    result.reason === SPOKEN_SCRIPT_CONFIRM ||
+    result.reason === MESSAGE_COMMAND_CONFIRM ||
     (yoloMustAsk(result) && !explicitUnisolated) ||
     // Owner decision 2026-10-23: spending money is never implied by "stop asking"; only a
     // remembered paid_image grant or a routine pre-approval skips the paid card.

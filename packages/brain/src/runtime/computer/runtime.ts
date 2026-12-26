@@ -12,7 +12,7 @@ import {
 import type { ChatService } from "../../conversations/chat/chat.ts";
 import { externalRequest } from "../../core/external-request.ts";
 import type { HostCall } from "../../core/host-call.ts";
-import { spokenTask, startedByOthers } from "../../core/person-words.ts";
+import { ownRequest, startedByOthers } from "../../core/person-words.ts";
 import {
   explainRunScope,
   runPermissionScope,
@@ -204,11 +204,13 @@ export function computerRuntime(
       );
     },
     startedByOthers: (value) => startedByOthers(local.deps.db, value.runId),
-    spokenTask(value) {
+    ownRequest(value) {
+      const current = context(value);
+      if (current.routineRunId || current.routineSource) return false;
       try {
-        return spokenTask(local.deps.db, value.runId);
+        return ownRequest(local.deps.db, value.runId);
       } catch {
-        // An unreadable history cannot rule out a spoken instruction.
+        // With an unreadable history a message still waits for the person.
         return true;
       }
     },

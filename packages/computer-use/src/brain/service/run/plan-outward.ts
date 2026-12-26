@@ -274,6 +274,9 @@ const MESSAGING = new Set([
   "telegram-desktop",
   "telegram desktop",
   "telegram",
+  "org.whispersystems.signal-desktop",
+  "signal-desktop",
+  "signal",
   "net.whatsapp.whatsapp",
   "whatsapp",
   "com.tinyspeck.slackmacgap",
@@ -320,22 +323,80 @@ export const searchField = (role: string, name = "") =>
   /search ?(?:field|box|entry)|^search$/i.test(role) ||
   (!BUTTON.test(role) && SEARCH.test(spaced(name)));
 
-/** A spoken request can prepare a message, but it cannot authorise sending one. */
-export function spokenOutward(facts: OutwardFacts, platform?: string): boolean {
+/** Buttons that send what was written. Opening an editor or a share panel is not that. */
+const SENDS_NOW =
+  /\b(?:send|post|publish|tweet)\b(?! (?:to back|backwards?|to desktop|to pdf|feedback|code)\b)|发送(?!到(?:背|后|後|底|桌面)|反馈|验证码)|發送|傳送|送出|寄出|发布|發布|發佈|发表|發表|发帖|發帖/i;
+const SENDS_WRITTEN = /\b(?:reply|comment)\b|回复|回覆|评论|評論/i;
+/** These open a panel or go one page on, unless a message is filled in. */
+const SENDS_COMPOSED = /\b(?:share|forward|repost|retweet)\b|分享|转发|轉發/i;
+const OPENS_EDITOR =
+  /^(?:new|create|add|write|start|schedule)\b|^(?:新建|新增|添加|写|寫|创建|建立)/i;
+/** The same first words after which the browser tool takes nothing for sending. */
+const SENDS_NOTHING =
+  /^(?:cancel|close|discard|delete|remove|edit|hide|report|view|show|load|more|open|save|copy|pin|see|read)\b|^(?:取消|关闭|删除|编辑|隐藏|举报|查看|展开|收起|更多|保存|复制)/i;
+/** A field whose Enter sends what it holds. */
+const COMPOSER =
+  /\b(?:message|reply|comment|tweet|chat)\b|what's happening|消息|訊息|回复|回覆|评论|評論|私信|留言|弹幕|说点什么|有什么新鲜事/i;
+export const composerField = (role: string, name = "") =>
+  !searchField(role, name) && COMPOSER.test(spaced(name));
+/** Chat and mail services in the title of a browser window. */
+const WEB_MESSENGER =
+  /\b(?:gmail|outlook|whatsapp|telegram|messenger|slack|discord|microsoft teams|proton ?mail|yahoo mail|google chat|wechat|dingtalk|feishu|lark)\b|微信|企业微信|钉钉|飞书|QQ ?邮箱|网易邮箱|(?:163|126) ?(?:网易)?(?:免费)?邮/i;
+export const webMessenger = (appId: string, title: string) =>
+  BROWSERS.test(appId) && WEB_MESSENGER.test(title);
+
+/**
+ * Outside chat and mail apps, what sends in the person's own task. A line break in a document, a
+ * search and a form are ordinary work and ask nothing.
+ */
+function sendsElsewhere({ appId, step, wrote, composed }: OutwardFacts): boolean {
+  const sends = (label: string) => {
+    const name = spaced(label).trim();
+    if (SENDS_NOTHING.test(name) || (!composed && OPENS_EDITOR.test(name))) return false;
+    return (
+      SENDS_NOW.test(name) ||
+      (((wrote && BROWSERS.test(appId)) || !!composed) && SENDS_WRITTEN.test(name)) ||
+      (!!composed && (SENDS_COMPOSED.test(name) || buttonAction(name) === "send"))
+    );
+  };
+  const press = (role: string, name: string) => {
+    if (FIELD.test(role) || CHOICE.test(role)) return false;
+    if (BUTTON.test(role)) return /[\p{L}\p{N}]/u.test(name) ? sends(name) : !!composed;
+    // The picture on a button, or its label with the shortcut behind it.
+    if (!name) return !!composed && /image|img/i.test(role);
+    const label = name.replace(/\s*[(（][^)）]*[)）]\s*$/, "");
+    return label.length <= 12 && commandOnly(label) && sends(label);
+  };
+  if (step.kind === "press") return press(step.role, step.name?.trim() ?? "");
+  if (step.kind === "menu") return sends(step.path.at(-1) ?? "");
+  if (step.kind === "drag") return false;
+  const role = step.role ?? "";
+  const name = step.name?.trim() ?? "";
+  const keys = normalizedKeys(step.combo ?? []);
+  if (!keys.includes("tab") && (searchField(role, name) || ADDRESS_FIELD.test(name))) return false;
+  const enter = keys.includes("enter") || /[\r\n]/.test(step.text ?? "");
+  const goes = enter || keys.includes("space") || keys.includes("spacebar");
+  if (BUTTON.test(role)) return goes && press(role, name);
+  if (isLocalApp(appId)) return false;
+  // Where the keys are is not known, and a message is filled in: it may be its button.
+  if (!role && !name) return goes && !!composed;
+  return (
+    enter &&
+    (COMPOSER.test(spaced(name)) || (!!composed && (keys.includes("cmd") || keys.includes("ctrl"))))
+  );
+}
+
+/** A request can prepare a message, but it cannot authorise sending one. */
+export function ownOutward(facts: OutwardFacts, platform?: string): boolean {
   const { step, wrote } = facts;
-  const chat = messagingApp(facts.appId);
+  if (!messagingApp(facts.appId)) return sendsElsewhere(facts);
   const sends = (label: string) =>
-    deedOf(facts, label) === "send" || (chat && kindsOf(spaced(label)).includes("send"));
+    deedOf(facts, label) === "send" || kindsOf(spaced(label)).includes("send");
   const press = (role: string, name: string) =>
-    (chat &&
-      wrote &&
+    (wrote &&
       (!/[\p{L}\p{N}]/u.test(name) ||
         AREA.test(role) ||
         (BUTTON.test(role) && !harmlessName(name)))) ||
-    (!chat &&
-      !!facts.composed &&
-      (BUTTON.test(role) || AREA.test(role)) &&
-      !/[\p{L}\p{N}]/u.test(name)) ||
     (!FIELD.test(role) && sends(name));
   if (step.kind === "press") return press(step.role, step.name?.trim() ?? "");
   if (step.kind === "menu") return step.path.some(sends);
@@ -344,15 +405,11 @@ export function spokenOutward(facts: OutwardFacts, platform?: string): boolean {
   const role = step.role ?? "";
   const name = step.name?.trim() ?? "";
   // A send shortcut works from any field of the window, the search too.
-  if (chat && unknownShortcut(keys, platform)) return true;
+  if (unknownShortcut(keys, platform)) return true;
   // Tab can move the next key away from the named field.
   if (!keys.includes("tab") && searchField(role, name)) return false;
-  const enter = keys.includes("enter") || /[\r\n]/.test(step.text ?? "");
-  if (enter && chat) return true;
-  if (!chat && !BUTTON.test(role) && ADDRESS_FIELD.test(name)) return false;
-  if (enter && (keys.includes("cmd") || keys.includes("ctrl"))) return true;
-  if (enter && (MULTILINE.test(role) || MESSAGE.test(spaced(name)))) return true;
-  return (enter || keys.includes("space") || keys.includes("spacebar")) && press(role, name);
+  if (keys.includes("enter") || /[\r\n]/.test(step.text ?? "")) return true;
+  return (keys.includes("space") || keys.includes("spacebar")) && press(role, name);
 }
 
 /**

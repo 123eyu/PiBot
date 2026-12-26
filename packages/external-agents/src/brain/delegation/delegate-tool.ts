@@ -5,12 +5,7 @@
 // (the Bot's "hand work to external agents" level); everything the agent then does is judged
 // under the agent Bot's own permissions, with its cards shown in the delegating topic.
 import type { LocalToolCall, LocalToolResult } from "@pibot/agent";
-import {
-  type CapabilityContext,
-  mainDirectTopic,
-  messageForAgentByVoice,
-  type ToolRunContext,
-} from "@pibot/brain/kit";
+import { type CapabilityContext, mainDirectTopic, type ToolRunContext } from "@pibot/brain/kit";
 import { agentDelegationTools } from "@pibot/external-agents-contract";
 import { type Bot, type FolderSelection, RpcError } from "@pibot/external-agents-contract/full";
 import { BotsRepo, ConversationsRepo, MessagesRepo, RunsRepo } from "@pibot/storage";
@@ -156,17 +151,6 @@ function admit(
             `「${match.bot.name}」现在启动不了（程序、适配器或沙箱不可用）；请用户到这个 Bot 资料的「Agent」标签查看`,
             `"${match.bot.name}" cannot start right now (its program, adapter or sandbox is unavailable); ask the user to check the Agent tab of that Bot's panel`,
           ),
-    );
-  if (
-    isolation === "unisolated" &&
-    messageForAgentByVoice(ctx.db, context.runId, `${args.title}\n${args.prompt}`)
-  )
-    return refusal(
-      say(
-        language,
-        `没有交给「${match.bot.name}」：用户是用语音请你发消息的，而它不隔离运行，发出前可能不会先问用户。请用操作电脑的步骤自己发，发出前会弹卡片；没有这些工具就如实告诉用户`,
-        `Not handed to "${match.bot.name}": the person asked for a message by voice, and this agent runs without isolation and might send without asking them. Send it yourself with the computer steps, where a card comes first; without those tools, say so`,
-      ),
     );
   return { from, topicTitle: topic.title ?? "", agent: match.bot };
 }
