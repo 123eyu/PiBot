@@ -35,9 +35,15 @@ export const IslandCardSchema = z.discriminatedUnion("cardType", [
     approvalId: z.string().min(1).max(200),
     kind: z.enum(["calendar", "draft", "approval", "review"]),
     highRisk: z.boolean().optional(),
+    /** Nothing in it is cut short: its text says what a yes means. */
+    full: z.literal(true).optional(),
     title: line,
     summary: line.optional(),
     reviewNote: line.optional(),
+    /** A card of the conversation: its answers go through conversation mode. */
+    voice: z.literal(true).optional(),
+    /** High risk: Allow first asks for this second click. */
+    confirmLabel: line.optional(),
     reviewedDigest: z
       .string()
       .regex(/^[a-f0-9]{64}$/)
@@ -94,6 +100,8 @@ export const IslandItemSchema = z.strictObject({
 });
 export const IslandGuardRowSchema = z.strictObject({
   botId: z.string().min(1).max(200),
+  /** One Bot can have a row for each of its tasks. */
+  runId: z.string().min(1).max(200),
   botName: line,
   avatar: IslandAvatarSchema,
   color: z
@@ -202,6 +210,7 @@ export const IslandGuardActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.enum(["pause", "resume", "stop"]),
     botId: z.string().min(1).max(200),
+    runId: z.string().min(1).max(200),
   }),
   z.strictObject({ kind: z.literal("stopAll") }),
   z.strictObject({
@@ -230,6 +239,7 @@ export const IslandActionSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("guardOpen"),
     botId: z.string().min(1).max(200),
+    runId: z.string().min(1).max(200),
     destination: z.enum(["chat", "log"]),
   }),
   z.strictObject({

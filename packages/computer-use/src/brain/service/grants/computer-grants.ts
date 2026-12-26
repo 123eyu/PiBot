@@ -33,6 +33,7 @@ import type { ComputerContext } from "../../context.ts";
 import { browserAppGuard } from "../run/computer-browser-guard.ts";
 import { type ComputerRun, ComputerRuns } from "../run/computer-runs.ts";
 import { forPerson } from "../run/time-limit.ts";
+import { AppChoices, similarApps } from "./app-choices.ts";
 import {
   cardPayload,
   cardStillAllowed,
@@ -43,6 +44,8 @@ import {
   type PendingCard,
 } from "./computer-grants-card.ts";
 import {
+  type ChoiceLookup,
+  calledWithoutMaker,
   computerPreauthorized,
   evaluateComputerCall,
   type IdentityUnavailable,
@@ -158,21 +161,23 @@ export const CARD_UNANSWERED =
 export const COMPUTER_NEEDS_CARD = "computer_needs_card";
 const NOT_ALLOWED_YET =
   "用户还没有允许操作这个应用，这次没有读它；需要的话单独对它调用一次 ui_tree，会请用户确认 / The user has not allowed this app yet, so it was not read; if you need it, call ui_tree for it on its own, which asks them";
+const CHOICE_WAITING =
+  "正在等用户在电脑上选择应用 / Waiting for the user to choose an app on the computer";
 const IDENTITY_LIST_LOADING =
   "这台电脑的应用列表还没读出来（开机后第一次读取可能要几十秒），尚未生成审批。不要换名字反复猜：稍等片刻再用同一个名字试一次 / No approval was created because this computer's app list has not been read yet (the first read after start-up can take tens of seconds). Do not keep guessing other names: wait a moment and retry with the same name";
 
-/** The model's next step after a refused app name: pick from real names, or wait for the list. */
+/** Added when the list was read: what is installed is not told to the model, the person names it. */
+const IDENTITY_NOT_FOUND =
+  "这台电脑上没有找到叫这个名字的应用。不要猜别的名字；问用户要用哪个应用、它的准确名字是什么 / No app with this name was found on this computer. Do not guess other names; ask the user which app they mean and what exactly it is called";
+/** The model's next step after a refused app name: ask for the right one, or wait for the list. */
 function identityUnavailable(data: unknown): string {
-  const facts = data as Partial<IdentityUnavailable> | undefined;
-  if (facts?.listed === false) return IDENTITY_LIST_LOADING;
-  const names = Array.isArray(facts?.suggestions)
-    ? facts.suggestions.filter((name): name is string => typeof name === "string").slice(0, 5)
-    : [];
-  if (!names.length) return IDENTITY_UNAVAILABLE;
-  // App names are text from the computer's own app list; quoted so they read as data.
-  return `${IDENTITY_UNAVAILABLE}\n这台电脑上名字相近的应用（选一个原样填写；都不对就请用户说明是哪个应用）/ Installed apps with similar names (use one exactly as written; if none fits, ask the user which app they mean): ${names.map((name) => JSON.stringify(name)).join(", ")}`;
+  const listed = (data as Partial<IdentityUnavailable> | undefined)?.listed;
+  if (listed === false) return IDENTITY_LIST_LOADING;
+  return listed ? `${IDENTITY_UNAVAILABLE}\n${IDENTITY_NOT_FOUND}` : IDENTITY_UNAVAILABLE;
 }
 const INSTALLED_TTL_MS = 5 * 60_000;
+/** One order looks its app up more than once: by its name, and again at the gate. */
+const JUST_LISTED_MS = 10_000;
 // Windows enumerates its installed apps slowly the first time after start-up (over 30 s seen);
 // the host shares that one enumeration, so waiting for it beats refusing with "unknown app".
 const IDENTITY_LIST_WAIT_MS = 45_000;
@@ -186,11 +191,13 @@ export const STOPPED_BY_USER =
 /** Why a step was held back for something the person said; nothing was sent. */
 export const HELD_FOR_PERSON = {
   added:
-    "用户刚补充了一句话，这一步是在看到它之前决定的，所以没有执行。先读用户的话，再决定下一步 / The person has just added something, and this step was decided before you saw it, so it was not carried out. Read what they said, then decide the next step",
+    "用户刚补充了一句话，这一步是在看到它之前决定的，所以没有执行。先读用户的话：如果是要停下，就不要再做；是改主意就按新的做；否则这一步还没有做：他们的话没有改变它的话，现在就做，然后再做新的要求 / The person has just added something, and this step was decided before you saw it, so it was not carried out. Read what they said: if they want you to stop, do nothing more; if they changed their mind, follow that; otherwise this step is still open: if what they said does not change it, do it now, then the new request",
   unclear:
     "用户说了很久，没有听清说的是什么，所以这一步没有执行。先读一次界面，再决定下一步；要提交或发送的，先问用户 / The person talked for a long time and what they said was not understood, so this step was not carried out. Read the window once, then decide the next step; ask them before anything is submitted or sent",
   missed:
-    '用户在任务进行中说了一句话，但没能传给你。这一步可能会提交、发送、购买或删除，所以没有执行。先问用户刚才说了什么，等他们回答或者说“继续”再做；其他步骤可以照常做 / The person said something during this task that could not be passed on to you. This step may submit, send, buy or delete, so it was not carried out. Ask them what they said and wait until they answer or say "continue"; other steps can go on',
+    '用户在任务进行中说了一句话，但没能传给你，可能是要停下或者改主意，所以这一步没有执行。先问用户刚才说了什么，等他们回答或者说“继续”，再做会改变东西的步骤；看和读可以照常做 / The person said something during this task that could not be passed on to you; it may have been a stop or a change of mind, so this step was not carried out. Ask them what they said and wait until they answer or say "continue" before any step that changes something; looking and reading can go on',
+  elsewhere:
+    "用户刚说了一句话，没能传给你；这一步是在那之前决定的，所以没有执行。不要马上再做；简短告诉用户这一步没有做，那句话会另外处理 / The person has just said something that could not be passed on to you. This step was decided before it, so it was not carried out. Do not do it again right away; tell them briefly that it was not done and that what they said is handled separately",
   paused:
     "用户让暂停，这一步没有执行 / The person asked to pause, so this step was not carried out",
 } as const;
@@ -217,16 +224,20 @@ export class ComputerGrantService implements ComputerGrantGate {
   /** Display name of the model vendor that receives screenshots; null for a local model. */
   providerName: (botId: string) => string | null = () => null;
   readonly runs: ComputerRuns;
+  readonly appChoices: AppChoices;
   private readonly cards = new Map<string, PendingCard>();
   private readonly resolving = new Set<string>();
   private installed?: { at: number; apps: Promise<ComputerApp[]> };
   private blocklistMirrored = false;
+  /** The list a fixed command was just looked up in; for the gate of that same run, once. */
+  justListed?: { runId: string; at: number; apps: ComputerApp[] };
   private liveCaptureMirrored = false;
   private blocklistSync: Promise<void> = Promise.resolve();
   /** Runs whose computer control the user stopped; they keep running without it until drained. */
   private readonly stoppedRuns = new Set<string>();
 
   constructor(private readonly local: ComputerContext) {
+    this.appChoices = new AppChoices(local);
     this.runs = new ComputerRuns(local, (runId, actor) => this.stopRun(runId, actor));
   }
 
@@ -286,6 +297,8 @@ export class ComputerGrantService implements ComputerGrantGate {
     name: string,
     signal: AbortSignal,
   ): Promise<string | undefined> {
+    const bound = this.appChoices.boundId(context, name);
+    if (bound) return apps.find((held) => sameAppId(held.id, bound))?.id;
     const direct = apps.find((held) => sameAppId(held.id, name) || sameAppId(held.name, name));
     if (direct) return direct.id;
     const host = this.local.computerHost(context);
@@ -336,6 +349,7 @@ export class ComputerGrantService implements ComputerGrantGate {
     signal: AbortSignal,
     run: ComputerRun,
   ): Promise<ComputerDecision> {
+    if (this.appChoices.has(run.runId)) return deny(CHOICE_WAITING);
     if (!isComputerTool(call.tool)) return deny(blockedReason("category_unavailable"));
     const host = this.local.computerHost(context);
     if (!host) return deny(onRunner(context) ? RUNNER_UNAVAILABLE : UNAVAILABLE);
@@ -349,11 +363,41 @@ export class ComputerGrantService implements ComputerGrantGate {
       await forPerson(run.runId, () => this.runs.whilePaused(run, signal));
     // The model gets an added message only after this call has ended: "no, Friday" must not come
     // after the step it was meant to change.
-    const held = looks ? undefined : await this.runs.heard(run, signal);
+    let held: keyof typeof HELD_FOR_PERSON | undefined = looks
+      ? undefined
+      : await this.runs.heard(run, signal);
+    // Before a card is shown for it. A plan is held at its first step that changes something.
+    if (
+      !held &&
+      (call.tool === "open_app" || call.tool === "open_file") &&
+      !this.runs.routine(context.runId) &&
+      this.runs.holdForWords(
+        run,
+        () => true,
+        () => false,
+      )
+    ) {
+      held = "missed";
+      if (!onRunner(context)) this.runs.heldOpening(context);
+    }
     if (held) return deny(HELD_FOR_PERSON[held], "computer_person_added");
     let apps: ComputerApp[];
+    let candidates: { wanted: string; apps: ComputerApp[] } | undefined;
+    const choice: ChoiceLookup | undefined =
+      call.cardOnly || call.standingOnly || onRunner(context)
+        ? undefined
+        : {
+            canAsk: () =>
+              !run.closed &&
+              !run.paused &&
+              !this.stoppedByUser(run.runId) &&
+              !!this.local.appChoiceTurn(context),
+            missing: (wanted, installed) => {
+              candidates = { wanted, apps: similarApps(installed, wanted) };
+            },
+          };
     try {
-      apps = await this.resolveApps(context, target.apps, target.byName, signal);
+      apps = await this.resolveApps(context, target.apps, target.byName, signal, choice);
     } catch (error) {
       signal.throwIfAborted();
       if (
@@ -365,6 +409,15 @@ export class ComputerGrantService implements ComputerGrantGate {
         if (unavailable === "permission")
           return deny(PERMISSION_MISSING, "computer_permission_missing");
         if (unavailable === "wayland") return deny(WAYLAND_SESSION, "computer_wayland_session");
+        signal.throwIfAborted();
+        if (
+          candidates &&
+          !run.closed &&
+          !run.paused &&
+          !this.stoppedByUser(run.runId) &&
+          this.appChoices.offer(context, candidates.wanted, candidates.apps)
+        )
+          return deny(CHOICE_WAITING, "computer_app_identity_unavailable");
         this.local.deps.logger.warn(
           JSON.stringify({
             module: "computer-grants",
@@ -494,6 +547,7 @@ export class ComputerGrantService implements ComputerGrantGate {
     raw: string[],
     byName: boolean,
     signal: AbortSignal,
+    choice?: ChoiceLookup,
   ) {
     const host = this.local.computerHost(context);
     if (!host)
@@ -501,15 +555,51 @@ export class ComputerGrantService implements ComputerGrantGate {
         -32602,
         onRunner(context) ? "runner_computer_unavailable" : "computer_host_unavailable",
       );
-    return resolveComputerApps(
+    // A bound name fixes identity, not permission: the gate asks as for any other app.
+    const bound = raw[0] && this.appChoices.boundId(context, raw[0]);
+    if (bound) {
+      const granted = this.grantedApps(context.runId).find((app) => sameAppId(app.id, bound));
+      if (granted) return [granted];
+      const apps = await this.installedApps(
+        AbortSignal.any([signal, AbortSignal.timeout(IDENTITY_LIST_WAIT_MS)]),
+        context,
+      );
+      signal.throwIfAborted();
+      const app = apps.find((item) => sameAppId(item.id, bound));
+      if (!app)
+        throw new RpcError(-32602, "computer_app_identity_unavailable", {
+          listed: apps.length > 0,
+        });
+      return [app];
+    }
+    // Listing the programs takes about 0.2 s. The one the order's own words were just looked up in
+    // will do once, for apps allowed for good: no card then shows a name from it.
+    const last = this.justListed;
+    this.justListed = undefined;
+    const allowed = new BotComputerAlwaysRepo(this.local.deps.db).get(context.botId)?.apps ?? [];
+    let recent =
+      last?.runId === context.runId &&
+      Date.now() - last.at < JUST_LISTED_MS &&
+      raw.every(
+        (value) =>
+          last.apps.some((app) => sameAppId(app.id, value)) &&
+          allowed.some((app) => sameAppId(app.id, value)),
+      )
+        ? last.apps
+        : undefined;
+    const found = await resolveComputerApps(
       raw,
       byName,
       [...this.grantedApps(context.runId)],
-      () =>
-        this.installedApps(
+      () => {
+        const apps = recent;
+        recent = undefined;
+        if (apps) return Promise.resolve(apps);
+        return this.installedApps(
           AbortSignal.any([signal, AbortSignal.timeout(IDENTITY_LIST_WAIT_MS)]),
           context,
-        ),
+        );
+      },
       async (name) => {
         try {
           const result = await host.call(
@@ -532,11 +622,17 @@ export class ComputerGrantService implements ComputerGrantGate {
               runId: context.runId,
             }),
           );
-          return undefined;
+          return null;
         }
       },
       true,
+      choice,
     );
+    found.forEach((app, i) => {
+      const name = raw[i];
+      if (name && calledWithoutMaker(app, name)) this.appChoices.keep(context.runId, name, app);
+    });
+    return found;
   }
 
   /** Resolve identity only; the caller rechecks current connection state synchronously before sending. */
@@ -548,6 +644,7 @@ export class ComputerGrantService implements ComputerGrantGate {
   }
 
   release(runId: string): Promise<void> {
+    this.runs.ended(runId);
     const existing = this.closing.get(runId);
     if (existing) return existing;
     const run = this.runs.map.get(runId);
@@ -694,6 +791,7 @@ export class ComputerGrantService implements ComputerGrantGate {
 
   /** Stops the Bot's runs that operate the computer (`computer.stop`, indicator, shortcut). */
   async stop(botId: string): Promise<void> {
+    this.appChoices.stop(botId);
     await Promise.all(this.runs.ofBot(botId).map((run) => this.stopRun(run.runId, "user")));
   }
 
@@ -760,6 +858,7 @@ export class ComputerGrantService implements ComputerGrantGate {
   }
 
   dispose(): void {
+    this.appChoices.dispose();
     this.runs.dispose();
   }
 
@@ -783,6 +882,7 @@ export class ComputerGrantService implements ComputerGrantGate {
   private async stopRun(runId: string, actor: "user" | "shortcut"): Promise<void> {
     const run = this.runs.map.get(runId);
     if (!run || this.stoppedRuns.has(runId)) return;
+    this.appChoices.close(runId);
     this.stoppedRuns.add(runId);
     this.runs.markStopped(runId);
     void this.withdrawSpoken?.(runId).catch(() => {

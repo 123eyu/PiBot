@@ -2,6 +2,7 @@ import { z } from "zod";
 import { AvatarImageSchema } from "../bots/app-profile.ts";
 import { UiNavigationSchema } from "../bots/navigation.ts";
 import { ComputerHandoffMessageSchema, ComputerHandoffNoticeSchema } from "../chat/notices.ts";
+import { ComputerAppIdListSchema } from "../computer/apps.ts";
 import { IdSchema } from "../core/ids.ts";
 
 /** What a busy Bot is doing, as the live island groups it (and the user filters it). */
@@ -37,6 +38,12 @@ export const LiveIslandApprovalSchema = z.strictObject({
   approvalId: IdSchema,
   kind: z.enum(["calendar", "draft", "approval", "review"]),
   highRisk: z.boolean().optional(),
+  /** Access to these apps: answered through `computer.grant.resolve`, for this task only. */
+  computerApps: ComputerAppIdListSchema.optional(),
+  /** A computer card: its text says what a yes means and is never cut short. */
+  full: z
+    .strictObject({ zh: z.string().min(1).max(400), en: z.string().min(1).max(400) })
+    .optional(),
   summary: z.string().min(1).max(240).optional(),
   localizedSummary: z
     .strictObject({ zh: z.string().min(1).max(240), en: z.string().min(1).max(240) })

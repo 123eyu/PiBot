@@ -6,7 +6,7 @@ import {
   type PathLatency,
   pathLatencyDisplayChanged,
 } from "@pibot/link";
-import { RpcError, RpcErrorCodes } from "@pibot/protocol";
+import { approvalsElsewhere, carriesApprovals, RpcError, RpcErrorCodes } from "@pibot/protocol";
 import type { DiagnosticRemoteLink, EndpointRegistrySource } from "@pibot/protocol-base";
 import {
   type DeviceLatency,
@@ -917,19 +917,22 @@ export class RemoteConnections {
   }
   publish(event: RemoteKernelEvent) {
     if (!isPhoneEvent(event.method)) return;
+    const payload = carriesApprovals(event.method)
+      ? approvalsElsewhere(event.payload)
+      : event.payload;
     for (const [id, buffer] of this.buffers) {
       try {
         const entry = this.entries.get(id);
         if (!this.r.devices.get(id)?.publicKey) continue;
         if (entry?.gateway)
-          entry.gateway.emit(event.method, event.payload, entry.online && entry.foreground);
+          entry.gateway.emit(event.method, payload, entry.online && entry.foreground);
         else if (
           event.method !== "chat.delta" &&
           event.method !== "chat.tool" &&
           event.method !== "chat.activity" &&
           event.method !== "chat.compaction"
         )
-          buffer.append(event.method, event.payload);
+          buffer.append(event.method, payload);
       } catch {
         // A failed device cannot prevent the other devices from receiving the same event.
         this.r.ctx.logger.warn("Remote device event delivery unavailable");

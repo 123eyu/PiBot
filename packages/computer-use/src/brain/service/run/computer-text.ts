@@ -479,6 +479,10 @@ const details: [prefix: string, text: string][] = [
     "这一步的文字已经全部发出，输入框可能还在慢慢接收；这一步里文字后面的内容（比如回车）没有发出。不要再输入这段文字。等一下，再读这个输入框，直到里面的文字不再变多，然后从那里接着做；如果这一步还有按键，就只补按键（keys 加 elementId 和 combo，不带 text） / All of the text of this step was sent, and the field may still be taking it in; anything after the text in this step (such as Return) was not sent. Do not type this text again. Wait a moment and read the field until its text no longer grows, then go on from there; if this step also had a key, send only that key (keys with elementId and combo, without text)",
   ],
   [
+    "pointer_step_unconfirmed",
+    "未确认：点击、拖动或滚动已经发出，但应用当时没有停在前台，或太忙没有及时处理，可能没有收到；后面的步骤都没有发出。先截图或用 ui_tree 看界面有没有变化：变了就接着做，没有变化才再做一次。不要不看就重复。如果这一下是发送、购买、付款、提交或删除，就算看不出变化也不要再点，先告诉用户并问用户 / Not confirmed: the click, drag or scroll was sent, but the app did not stay in front or was too busy to take it in time, so it may not have arrived. No later step was sent. Look first, with a screenshot or ui_tree: if the window changed, go on; do it again only if nothing changed. Never repeat it without looking. If it was a click that sends, buys, pays, submits or deletes, do not repeat it even when nothing seems to have changed: tell the user and ask",
+  ],
+  [
     "typed_text_unread",
     "未确认：文字已经发出，但这个输入框不告诉外面它里面有什么，所以看不出文字有没有进去；这一步后面的内容（比如回车）没有发出。先截图看一眼：文字在，就接着做剩下的步骤；不在，才再输入。不要不看就重新输入 / Not confirmed: the text was sent, but this field does not say what it holds, so it is unknown whether the text arrived; whatever came after it in this step (such as return) was not sent. Take a screenshot first: if the text is there, go on with the rest; type it again only if it is not. Never type it again without looking",
   ],

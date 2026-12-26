@@ -583,6 +583,8 @@ export class DraftService {
           const source = context.executionTaskId ? this.local.tasks.source(context) : context;
           if (groupId ? source.groupId !== groupId : source.conversationId !== conversationId)
             continue;
+          // The person has said something its task has not read, or asked it to pause: the card stays.
+          if (this.local.computerUse?.waitsForWords?.(context)) continue;
           await this.resolve({ approvalId: row.approvalId, action: "send" }, "automatic");
         } catch {
           // A revoked source or uncertain delivery must never be retried by switching YOLO again.

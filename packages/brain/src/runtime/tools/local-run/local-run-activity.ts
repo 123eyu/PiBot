@@ -239,7 +239,7 @@ export function activityStep(this: LocalRunOperations, event: LocalToolActivity)
             undefined,
             this.context.modelMaxTokens,
           )
-        : this.context.todoRun?.paused?.question &&
+        : (this.context.todoRun?.paused?.question || this.context.todoRun?.paused?.appChoice) &&
             this.local.toolDefinitions.some((tool) => tool.name === event.tool)
           ? questionPendingFailure()
           : toolInputFailure("unknown_tool", undefined, this.local.deps.capabilityTools);

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IdSchema } from "../core/ids.ts";
+import { SpokenNoSchema } from "../permissions/spoken-approval.ts";
 import {
   ComputerAppIdListSchema,
   ComputerAppIdSchema,
@@ -258,7 +259,11 @@ export const ComputerGrantResolveSchema = z.discriminatedUnion("decision", [
     // Routine card: remember these specific apps into this routine's pre-authorizations (never coordinates).
     preauthorize: z.boolean().optional(),
   }),
-  z.strictObject({ approvalId: IdSchema, decision: z.literal("deny") }),
+  z.strictObject({
+    approvalId: IdSchema,
+    decision: z.literal("deny"),
+    spoken: SpokenNoSchema.optional(),
+  }),
 ]);
 export const ComputerStepIdParamsSchema = z.strictObject({ stepId: IdSchema });
 export type ComputerGrant = z.infer<typeof ComputerGrantSchema>;

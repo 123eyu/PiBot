@@ -290,6 +290,7 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
         trustProjectFolder,
         preflightApproved,
         surface,
+        spoken,
       },
       { source, phone, desktopMain },
     ) => {
@@ -363,6 +364,12 @@ export function registerLocalRpc(handle: KernelRegisterRpc, local: LocalService)
           throw new RpcError(-32602, "approval_requires_card");
       }
       if (approval?.draft) throw new RpcError(-32602, "Use drafts.resolve for send drafts");
+      // By voice only a no of the person at this computer; a yes takes a click.
+      if (spoken) {
+        if (source || phone || desktopMain || decision !== "deny")
+          throw new RpcError(-32602, "approval_requires_card");
+        return approvals.refuseSpoken(id, spoken.read, () => approvals.resolve(id, "deny", false));
+      }
       const answered = await approvals.resolve(
         id,
         decision,

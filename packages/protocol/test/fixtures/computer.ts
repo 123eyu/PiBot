@@ -114,6 +114,18 @@ export const computerMethodCases = {
     badParams: { limit: 201 },
     badResult: [{ ...grant, apps: [] }],
   },
+  "computer.appChoice.get": {
+    params: { messageId: id },
+    result: { apps: [{ name: "Notes" }, { name: "Notes", hint: keynote.id }] },
+    badParams: {},
+    badResult: { apps: [{ id: keynote.id }] },
+  },
+  "computer.appChoice.pick": {
+    params: { messageId: id, pick: 0 },
+    result: ok,
+    badParams: { messageId: id, pick: 5 },
+    badResult: { ok: false },
+  },
   "computer.stop": { params: { botId: id }, result: ok, badParams: {}, badResult: {} },
   "computer.pause": { params: { botId: id }, result: ok, badParams: {}, badResult: {} },
   "computer.resume": { params: { botId: id }, result: ok, badParams: {}, badResult: {} },

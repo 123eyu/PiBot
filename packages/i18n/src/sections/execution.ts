@@ -52,6 +52,10 @@ export const executionZh = {
   "execution.questionAnswered": "已回复：{answer}",
   "execution.questionPassedOver": "没有选：你接着说了别的，这个问题已关闭。",
   "execution.questionSubmitting": "正在提交选择…",
+  "execution.appChoiceTitle": "选择应用",
+  "execution.appChoicePrompt": "不确定「{wanted}」是哪个应用，请选择：",
+  "execution.appChoiceNone": "都不是",
+  "execution.appChoiceOver": "已过期",
 
   "execution.taskCurrentStep": "当前步骤",
   "execution.checkpointDetails": "恢复记录",
@@ -245,6 +249,10 @@ export const executionEn: Record<keyof typeof executionZh, string> = {
   "execution.questionPassedOver":
     "No choice made: you went on to something else, so this is closed.",
   "execution.questionSubmitting": "Submitting choice…",
+  "execution.appChoiceTitle": "Choose an app",
+  "execution.appChoicePrompt": "It is not clear which app “{wanted}” is. Choose the one you meant:",
+  "execution.appChoiceNone": "None of these",
+  "execution.appChoiceOver": "This choice is over",
   "execution.taskCurrentStep": "Current step",
   "execution.checkpointDetails": "Recovery record",
   "execution.checkpoint.idle": "Waiting",

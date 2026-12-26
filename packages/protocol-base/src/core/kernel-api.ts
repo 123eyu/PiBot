@@ -443,6 +443,8 @@ export const KernelMethods = {
          * that, so what is not in the chat by then never gets there and may be sent again.
          */
         acceptBefore: z.number().int().positive().optional(),
+        /** The run the person had stopped before saying this. That stop never means this message. */
+        afterStop: IdSchema.optional(),
       })
       .strict()
       .refine(

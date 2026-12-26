@@ -1015,9 +1015,9 @@ export async function startBackgroundOwner(options: {
         wakeGui();
         return islandOpen.open(target);
       },
-      resolveApproval: async (approvalId, decision) => {
+      resolveApproval: async (approvalId, decision, computerApps) => {
         if (!brain || !childReady) throw new Error("background_not_ready");
-        await brain.resolveApproval(approvalId, decision);
+        await brain.resolveApproval(approvalId, decision, computerApps);
       },
       resolveDraft: async (draftId, decision, reviewedDigest) => {
         if (!brain || !childReady) throw new Error("background_not_ready");

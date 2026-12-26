@@ -14,7 +14,8 @@ import {
 import { dispose, start, updateBot } from "./lifecycle.ts";
 import { readBot, refreshMetadata } from "./metadata.ts";
 import { type ChatReadCache, chatReadCache } from "./read-cache.ts";
-import { abort, send } from "./send.ts";
+import { activeRun, wasStopped } from "./selectors.ts";
+import { abort, send, takeOver, withStop } from "./send.ts";
 import type { ChatEvent, ChatPeer, ChatState, ChatTarget, PendingChatAddition } from "./types.ts";
 
 /** Internal state shared by operations; callers use the public controller facade. */
@@ -42,6 +43,19 @@ export class ChatSession {
   earlyEvents: ChatEvent[] = [];
 
   earlySize = 0;
+  /** The run a stop is on its way for, and every such stop. */
+  stoppingRun: string | undefined;
+  aborts = new Map<string, Promise<void>>();
+  /** Speech sent after a stop while the stopped run was still ending, by the run it became. */
+  readonly spokenAfter = new Map<string, string>();
+  /** The same for speech that has not been taken yet. */
+  sendingAfter: string | undefined;
+  /** A stop came before the brain had taken the message. */
+  stopNext = false;
+  /** Speech sent while a task ran, by the run it became; a stop of that task means it too. */
+  readonly spokenBehind = new Map<string, string>();
+  /** The same for speech that has not been taken yet. */
+  sendingBehind: string | undefined;
 
   started = false;
 
@@ -161,7 +175,13 @@ export class ChatSession {
 
   patch(patch: Partial<ChatState>, deferred = false) {
     if (this.disposed) return;
-    this.state = { ...this.state, ...patch };
+    const next = { ...this.state, ...patch };
+    // Stopped from another window or phone: seen in the messages, whichever event or refresh of
+    // the history brings it first. Queued tasks that are taken back are no such stop.
+    const run = patch.messages && activeRun(this.state);
+    if (run && !next.stoppedRuns?.includes(run) && wasStopped(next.messages, run))
+      Object.assign(next, withStop(next, run));
+    this.state = next;
     // Streaming deltas arrive per token; render them at most once per frame so a long answer
     // cannot monopolize the UI thread. Any other change flushes immediately with the latest state.
     if (deferred) {
@@ -223,6 +243,7 @@ export class ChatSession {
   applyEvent = applyEvent.bind(this);
   send = send.bind(this);
   abort = abort.bind(this);
+  takeOver = takeOver.bind(this);
   append = append.bind(this);
   confirmAppend = confirmAppend.bind(this);
 }

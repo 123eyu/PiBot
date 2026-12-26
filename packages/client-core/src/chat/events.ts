@@ -116,7 +116,7 @@ export function applyEvent(this: ChatSession, event: ChatEvent) {
     event.kind === "delta",
   );
   if (event.kind !== "delta" && event.kind !== "attachments") {
-    this.patch({ stopping: false });
+    if (!this.stoppingRun || this.stoppingRun === runId) this.patch({ stopping: false });
     void this.refreshHistory();
     // A finished turn may have been compacted first, so the notice must re-ask instead of
     // staying up until the next reload.

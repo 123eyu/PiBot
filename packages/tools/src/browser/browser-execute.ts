@@ -224,6 +224,12 @@ export async function executeBrowser(
         browser.auditInspection(input.tool, prepared.call.id);
     }
   };
+  let held: string | undefined;
+  /** After a wait the person may be speaking: then this step does not go out any more. */
+  const stillWanted = async () => {
+    held = await runtime.afterSpeech?.(prepared, signal);
+    if (held) throw new Error("held_for_speech");
+  };
   const attempt = async () => {
     const deadline = Date.now() + TAKEOVER_WAIT_MS;
     let waited = false;
@@ -234,6 +240,7 @@ export async function executeBrowser(
         if (!(error instanceof RpcError)) throw error;
         if (error.message === "browser_not_configured") {
           await configure(true);
+          await stillWanted();
           return { ...(await call()), waited };
         }
         if (error.message !== "browser_takeover" || browser.isYolo() || Date.now() > deadline)
@@ -245,11 +252,14 @@ export async function executeBrowser(
         } finally {
           browser.resumeTakeover();
         }
+        await stillWanted();
       }
     }
   };
   try {
     await configure();
+    // The first time a browser is started here, which takes a while.
+    await stillWanted();
     let result = await attempt();
     if (input.tool === "browser_secret") return { text: result.text };
     const notes: string[] = [];
@@ -263,6 +273,7 @@ export async function executeBrowser(
           RETRYABLE.has(input.tool) &&
           !(input.tool === "browser_click" && "screenshotId" in input.args)
         ) {
+          await stillWanted();
           result = await attempt();
           const again = result.page?.blocked ?? result.blocked;
           if (again?.length) notes.push(...again.map((entry) => blockedNote(entry)));
@@ -315,6 +326,7 @@ export async function executeBrowser(
       ...(result.blocked ? { isError: true, details: { errorCode: "browser_not_allowed" } } : {}),
     };
   } catch (error) {
+    if (held) return { text: held, isError: true };
     let text = hostError(error);
     if (!text) throw error;
     if (error instanceof RpcError) {

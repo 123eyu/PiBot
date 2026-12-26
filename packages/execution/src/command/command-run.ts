@@ -339,6 +339,8 @@ async function executePhase(
         );
         e.state.stage = "dispatch";
         await dispatchReady(e);
+        // As on the other ways to start: the confirmation may have waited, so asked once more.
+        input.assertAuthorized?.();
         const wslResult = await runWslCommand({
           ...binding,
           args,

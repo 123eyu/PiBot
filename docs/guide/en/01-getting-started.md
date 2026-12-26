@@ -169,6 +169,7 @@ Press **Option + Space** (macOS) or **Alt + Space** (Windows, Linux) in any app 
 
 - **Attach screen** captures the display the pointer is on and sends it with your message to the model that Bot uses. The capture includes every window and notification visible at that moment; you can remove it before sending. On macOS, Pi Bot needs the Screen Recording permission first.
 - **Open chat after sending** opens the main window for the reply and remembers your choice.
+- **Talk** starts a voice conversation with the Bot shown on the left, in its current topic. The bar closes, the main window stays where it is, and the live island shows that the microphone is open; mute it or turn it off there. While you talk with another Bot the button says “Talk here”, and with this one “End”. First turn on voice input and download its models in Settings › Voice. To start talking with the shortcut itself, turn on Settings › General › Start talking right away (off by default).
 
 The message goes to that Bot's current topic. You can't send to a group or attach other files here. The shortcut can't be changed; if another app already uses it, Settings says so. On Linux with Wayland, the system may refuse global shortcuts. The switch is Settings › General › Global quick ask, on by default.
 

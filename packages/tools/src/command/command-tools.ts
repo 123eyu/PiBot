@@ -42,6 +42,9 @@ export interface WriteStdinArgs {
   eof?: boolean;
 }
 
+const STILL_SPEAKING =
+  "用户还在说话，这条命令没有开始；需要的话再调用一次 / The person was still speaking, so this command was not started. Call it again if it is still wanted";
+
 /** Execute one foreground or background command after brain has prepared and authorized it. */
 export async function executeRunCommand(
   runtime: ToolRuntime,
@@ -106,6 +109,9 @@ export async function executeRunCommand(
   }
   // Brain resolves the prepared runtime for this skill scope; nothing here comes from args.
   const skillEnv = await runtime.commandSkillEnvironment?.(prepared);
+  // They may have begun to speak while all this was got ready.
+  const held = await runtime.afterSpeech?.(prepared, signal);
+  if (held) return { text: held, isError: true };
   runtime.assertDispatch(prepared);
   // Spent here, once: a confirmed outside run (or listed command) gets its one-time permit.
   const outsideSandbox = runtime.outsideSandboxPermit(prepared);
@@ -195,6 +201,23 @@ export async function executeRunCommand(
   );
   // A prepared skill runtime that a confirmed outside run drops would not want these either.
   const skillToolIds = outsideSandbox ? undefined : await runtime.commandSkillToolIds?.(signal);
+  // Getting the process ready takes a second: asked again right before it starts, and only then.
+  let launch: "ready" | "asking" | "clear" = "ready";
+  let spoken: string | undefined;
+  const beforeLaunch = async () => {
+    if (launch === "ready") {
+      launch = "asking";
+      const asked = performance.now();
+      spoken = await runtime.afterSpeech?.(prepared, signal);
+      if (spoken) throw new ExecError("command_failed");
+      // After a real wait a limit may have run out meanwhile: clear once the runner lets it go.
+      if (performance.now() - asked < 1000) launch = "clear";
+      runtime.assertDispatch(prepared);
+    }
+    if (!handles) return;
+    if (!validateHandles) throw new ExecError("invalid_input");
+    await validateHandles(prepared, signal);
+  };
   const result = await runtime.target
     .runCommand({
       ...(foreground ? { promotion: foreground.promotion } : {}),
@@ -235,12 +258,9 @@ export async function executeRunCommand(
       ...(handles
         ? {
             secretOutput: handles.values,
-            confirmDispatch: () => {
-              if (!validateHandles) throw new ExecError("invalid_input");
-              return validateHandles(prepared, signal);
-            },
           }
         : {}),
+      confirmDispatch: beforeLaunch,
       ...(prepared.docker
         ? { assertDockerAuthorized: () => runtime.assertDockerDispatch(prepared) }
         : {}),
@@ -252,7 +272,10 @@ export async function executeRunCommand(
       ...(prepared.result.analysis?.scriptInterpreters?.length
         ? { scriptInterpreters: prepared.result.analysis.scriptInterpreters }
         : {}),
-      assertAuthorized: () => runtime.assertDispatch(prepared),
+      assertAuthorized: () => {
+        runtime.assertDispatch(prepared);
+        if (launch === "asking") launch = "clear";
+      },
       ...(prepared.gitEntries?.plan?.remotePlanId
         ? { gitEntryPlanId: prepared.gitEntries.plan.remotePlanId }
         : {}),
@@ -281,7 +304,23 @@ export async function executeRunCommand(
           }
         : {}),
     })
+    .catch((error: unknown) => {
+      const unclean = error instanceof ExecError && error.reason === "cleanup_failed";
+      if (launch !== "asking" || signal.aborted || unclean) throw error;
+      return undefined;
+    })
     .finally(() => foreground?.dispose());
+  // Still asking: it never started, whether words hold it or a limit ran out while they spoke.
+  if (!result || (launch as string) === "asking") {
+    signal.throwIfAborted();
+    await runtime.finishCommandCheck(check, prepared.call.id, false, signal);
+    runtime.auditCommand("finished", "Command not started / 命令没有开始", {
+      ...commandAudit,
+      exitCode: null,
+      reasonCode: "held_for_speech",
+    });
+    return { text: spoken ?? STILL_SPEAKING, isError: true };
+  }
   if (result.sandboxBlock && !outsideSandbox)
     result.sandboxBlock = offlineBlock(result.sandboxBlock, prepared.result.commandNetwork);
   if (

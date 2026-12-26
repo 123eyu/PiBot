@@ -39,6 +39,9 @@ export function registerUserQuestionRpc(
       { messageId, reply, spoken }: KernelMethodParams["execution.question.answer"],
       { signal, source, phone, phoneDeviceId },
     ) => {
+      // What a program itself asks, a higher limit for example, is answered by a click.
+      if (spoken && readUserQuestion(local, messageId).pause.fixedOptions)
+        throw new RpcError(-32602, "question_unavailable");
       if (await local.collaboration?.answerPlanLimit?.(messageId, reply, signal))
         return { ok: true as const };
       const read = () => readUserQuestion(local, messageId);

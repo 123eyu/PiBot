@@ -265,6 +265,36 @@ export function GeneralSettings({ target }: { target?: SettingsTarget }) {
             />
           </SettingsRow>
         )}
+        {quickAskStatus?.enabled && (
+          <SettingsRow
+            id="settings-quick-ask-talk"
+            icon="voice"
+            tone="violet"
+            label={t("settings.quickAsk.talkFirst")}
+            note={t("settings.quickAsk.talkFirstNote", {
+              shortcut: mac ? "Option + Space" : "Alt + Space",
+            })}
+          >
+            <Switch
+              label={t("settings.quickAsk.talkFirst")}
+              checked={quickAskStatus.talkFirst}
+              disabled={quickAskBusy}
+              onCheckedChange={(on) => {
+                const api = window.pibot?.quickAsk;
+                if (!api || quickAskBusy) return;
+                setQuickAskBusy(true);
+                void api
+                  .setTalkFirst(on)
+                  .then((next) => {
+                    setQuickAskStatus(next);
+                    if (next.talkFirst !== on) return;
+                    window.dispatchEvent(new Event("pibot:settings-saved"));
+                  })
+                  .finally(() => setQuickAskBusy(false));
+              }}
+            />
+          </SettingsRow>
+        )}
       </SettingsSection>
       <LiveIslandOverview
         disabled={disabled}

@@ -24,6 +24,7 @@ export type GuardRenderState = {
   };
   rows: {
     botId: string;
+    runId: string;
     botName: string;
     avatar: GuardAvatar;
     /** Avatar colour token name (`--avatar-<color>`); the dot falls back to the default. */

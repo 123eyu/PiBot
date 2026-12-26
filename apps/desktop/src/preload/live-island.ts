@@ -681,7 +681,8 @@ function renderGuardRowInto(
   if (row.hasTarget) {
     pill.setAttribute("role", "button");
     pill.setAttribute("aria-label", `${row.botName} · ${guard.labels.openChat}`);
-    slot.onClick = () => send({ kind: "guardOpen", botId: row.botId, destination: "chat" });
+    slot.onClick = () =>
+      send({ kind: "guardOpen", botId: row.botId, runId: row.runId, destination: "chat" });
   } else {
     pill.removeAttribute("role");
     pill.removeAttribute("aria-label");
@@ -730,7 +731,7 @@ function renderGuardRowInto(
   if (row.mode === "done") {
     const logBtn = getBtn("log");
     syncManagedButton(logBtn, "guard-btn", guard.labels.viewLog, true, () =>
-      send({ kind: "guardOpen", botId: row.botId, destination: "log" }),
+      send({ kind: "guardOpen", botId: row.botId, runId: row.runId, destination: "log" }),
     );
     children.push(logBtn.el);
     syncChildren(pill, children, new Set());
@@ -755,21 +756,22 @@ function renderGuardRowInto(
     children.push(g.hint);
   }
 
+  // Also for a task that runs on and only holds a step until the person says so.
+  if (row.canResume) {
+    const resumeBtn = getBtn("resume");
+    syncManagedButton(resumeBtn, "guard-btn", row.resumeLabel ?? guard.labels.resume, true, () =>
+      send({ kind: "guard", action: { kind: "resume", botId: row.botId, runId: row.runId } }),
+    );
+    children.push(resumeBtn.el);
+  }
   if (row.mode === "paused") {
-    if (row.canResume) {
-      const resumeBtn = getBtn("resume");
-      syncManagedButton(resumeBtn, "guard-btn", row.resumeLabel ?? guard.labels.resume, true, () =>
-        send({ kind: "guard", action: { kind: "resume", botId: row.botId } }),
-      );
-      children.push(resumeBtn.el);
-    }
     const stopBtn = getBtn("stop");
     syncManagedButton(
       stopBtn,
       "guard-btn",
       guard.labels.stop,
       false,
-      () => send({ kind: "guard", action: { kind: "stop", botId: row.botId } }),
+      () => send({ kind: "guard", action: { kind: "stop", botId: row.botId, runId: row.runId } }),
       guard.labels.hint,
     );
     children.push(stopBtn.el);
@@ -777,7 +779,7 @@ function renderGuardRowInto(
     if (row.canPause) {
       const pauseBtn = getBtn("pause");
       syncManagedButton(pauseBtn, "guard-btn", guard.labels.pause, false, () =>
-        send({ kind: "guard", action: { kind: "pause", botId: row.botId } }),
+        send({ kind: "guard", action: { kind: "pause", botId: row.botId, runId: row.runId } }),
       );
       children.push(pauseBtn.el);
     }
@@ -786,8 +788,8 @@ function renderGuardRowInto(
       stopBtn,
       "guard-btn",
       guard.labels.stop,
-      true,
-      () => send({ kind: "guard", action: { kind: "stop", botId: row.botId } }),
+      !row.canResume,
+      () => send({ kind: "guard", action: { kind: "stop", botId: row.botId, runId: row.runId } }),
       guard.labels.hint,
     );
     children.push(stopBtn.el);
@@ -800,6 +802,24 @@ function itemCardKey(cardData: NonNullable<IslandState["items"][number]["card"]>
   return cardData.cardType === "approval"
     ? `approval:${cardData.approvalId}`
     : `handoff:${cardData.id}`;
+}
+
+/** The item conversation mode last asked about. */
+let spokenKey: string | undefined;
+/** A high-risk card whose first click has been made. */
+let armed: { approvalId: string; at: number } | undefined;
+const ARM_MS = 600;
+/** After this the first click is forgotten: a stray one much later must not finish it. */
+const ARMED_MS = 8_000;
+let disarm: ReturnType<typeof setTimeout> | undefined;
+function arm(approvalId?: string) {
+  clearTimeout(disarm);
+  armed = approvalId ? { approvalId, at: performance.now() } : undefined;
+  if (approvalId)
+    disarm = setTimeout(() => {
+      armed = undefined;
+      render();
+    }, ARMED_MS);
 }
 
 function ensureItemCard(item: IslandState["items"][number]) {
@@ -860,6 +880,7 @@ function ensureItemCard(item: IslandState["items"][number]) {
   slot.el.setAttribute("aria-label", cardData.title);
   if (slot.title.textContent !== cardData.title) slot.title.textContent = cardData.title;
   if (slot.title.title !== cardData.title) slot.title.title = cardData.title;
+  slot.el.toggleAttribute("data-full", cardData.cardType === "approval" && cardData.full === true);
   const subText =
     cardData.cardType === "handoff"
       ? cardData.body
@@ -878,6 +899,12 @@ function ensureItemCard(item: IslandState["items"][number]) {
     slot.after.remove();
   }
   updateRing(slot.ring, cardData.expiresAt, cardData.durationMs);
+  // Its answer did not arrive, and the card says so: the buttons work again.
+  const note = (cardData.cardType === "approval" && cardData.reviewNote) || "";
+  if (slot.el.dataset.note !== note) {
+    slot.el.dataset.note = note;
+    for (const { el } of slot.buttons.values()) el.disabled = false;
+  }
 
   const isReview = cardData.cardType === "approval" && cardData.kind === "review";
   slot.openBtn.el.hidden = isReview;
@@ -896,7 +923,13 @@ function ensureItemCard(item: IslandState["items"][number]) {
   const actionEls: HTMLElement[] = [];
   if (cardData.cardType === "approval") {
     const disableAll = () => {
-      for (const btn of slot.actions.querySelectorAll("button")) btn.disabled = true;
+      const buttons = [...slot.actions.querySelectorAll("button")];
+      for (const btn of buttons) btn.disabled = true;
+      // Not taken, for a card that had just changed: it can be clicked again.
+      if (cardData.voice)
+        setTimeout(() => {
+          for (const btn of buttons) btn.disabled = false;
+        }, 5_000);
     };
     const denyBtn = getBtn("deny");
     syncManagedButton(
@@ -905,13 +938,17 @@ function ensureItemCard(item: IslandState["items"][number]) {
       cardData.denyLabel,
       false,
       () => {
+        arm();
         disableAll();
-        send({
-          kind: "approval",
-          approvalId: cardData.approvalId,
-          approvalKind: cardData.kind,
-          decision: "deny",
-        });
+        if (cardData.voice)
+          send({ kind: "voice", action: { approvalId: cardData.approvalId, decision: "deny" } });
+        else
+          send({
+            kind: "approval",
+            approvalId: cardData.approvalId,
+            approvalKind: cardData.kind,
+            decision: "deny",
+          });
       },
       undefined,
       "Esc",
@@ -933,10 +970,23 @@ function ensureItemCard(item: IslandState["items"][number]) {
       syncManagedButton(
         allowBtn,
         "card-btn",
-        cardData.allowLabel ?? cardData.openLabel,
+        (armed?.approvalId === cardData.approvalId && cardData.confirmLabel) ||
+          (cardData.allowLabel ?? cardData.openLabel),
         true,
         () => {
+          if (cardData.confirmLabel && armed?.approvalId !== cardData.approvalId) {
+            arm(cardData.approvalId);
+            render();
+            return;
+          }
+          // A double click is one decision, not two.
+          if (cardData.confirmLabel && performance.now() - (armed?.at ?? 0) < ARM_MS) return;
+          arm();
           disableAll();
+          if (cardData.voice) {
+            send({ kind: "voice", action: { approvalId: cardData.approvalId, decision: "allow" } });
+            return;
+          }
           send({
             kind: "approval",
             approvalId: cardData.approvalId,
@@ -1324,11 +1374,11 @@ function render() {
       if (i === 0) {
         pillSlot = primaryPill;
       } else {
-        activeExtraGuards.add(row.botId);
-        let extra = extraGuardPills.get(row.botId);
+        activeExtraGuards.add(row.runId);
+        let extra = extraGuardPills.get(row.runId);
         if (!extra) {
           extra = createPillHost();
-          extraGuardPills.set(row.botId, extra);
+          extraGuardPills.set(row.runId, extra);
         }
         pillSlot = extra;
       }
@@ -1341,7 +1391,17 @@ function render() {
       }
     }
     if (state.computerTip) desired.push(ensureTipBar(state.computerTip));
-    if (state.items.length > 0) desired.push(ensureOthersBar(state));
+    // A card about this very use of the computer can be answered under the bar.
+    const asks = state.items.find(
+      ({ card }) => card?.cardType === "approval" && (card.voice || card.full),
+    );
+    const card = asks && ensureItemCard(asks);
+    if (card) {
+      activeItemCards.add(card.key);
+      desired.push(card.el);
+    }
+    const others = { ...state, items: state.items.filter((item) => item !== asks) };
+    if (others.items.length > 0) desired.push(ensureOthersBar(others));
   } else {
     const waiting = state.items.some((item) => item.waiting);
     if (!state.items.length && state.feedback) {
@@ -1407,8 +1467,8 @@ function render() {
       guardConfirmPool.delete(key);
     }
   }
-  for (const [botId] of [...extraGuardPills.entries()]) {
-    if (!activeExtraGuards.has(botId)) extraGuardPills.delete(botId);
+  for (const [runId] of [...extraGuardPills.entries()]) {
+    if (!activeExtraGuards.has(runId)) extraGuardPills.delete(runId);
   }
   if (tipSlot && !state.computerTip) {
     animateExit.add(tipSlot.el);
@@ -1461,6 +1521,7 @@ function render() {
 ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
   if (raw === null) {
     state = undefined;
+    arm();
     otherOffset = 0;
     othersExpanded = false;
     hovering = false;
@@ -1515,6 +1576,12 @@ ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
   const waiting = state.items.filter((item) => item.waiting).map((item) => item.key);
   const fresh = waiting.find((key) => !announcedWaiting.has(key));
   if (fresh) currentKey = fresh;
+  // And the one being talked about, once, when the talk turns to it.
+  const spoken = state.items.find(
+    ({ card }) => card?.cardType === "approval" && card.voice === true,
+  )?.key;
+  if (spoken && spoken !== spokenKey) currentKey = spoken;
+  spokenKey = spoken;
   announcedWaiting = new Set(waiting);
   render();
 });
@@ -1529,9 +1596,11 @@ function activeCardButtons():
       const slot = guardConfirmPool.get(`confirm:${row.botId}:${row.confirm.requestId}`);
       if (slot?.el.isConnected) return { primary: slot.allowBtn, dismiss: slot.skipBtn };
     }
-    return undefined;
   }
-  const item = state.items[currentIndex(state.items)];
+  // Under the bar of a running computer task stands the card about it.
+  const item = state.guard
+    ? state.items.find(({ card }) => card?.cardType === "approval" && (card.voice || card.full))
+    : state.items[currentIndex(state.items)];
   if (!item?.card) return undefined;
   const slot = itemCardPool.get(itemCardKey(item.card));
   if (!slot?.el.isConnected) return undefined;
@@ -1642,6 +1711,11 @@ window.addEventListener("DOMContentLoaded", () => {
         !["checkbox", "radio", "button", "submit", "reset"].includes(target.type)) ||
       (target instanceof HTMLElement && target.isContentEditable)
     ) {
+      return;
+    }
+    // A key held down is one press: it must not also be the second, confirming one.
+    if (event.repeat && armed) {
+      event.preventDefault();
       return;
     }
     const activeCard = activeCardButtons();

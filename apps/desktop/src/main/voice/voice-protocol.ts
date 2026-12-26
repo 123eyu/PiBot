@@ -29,6 +29,7 @@ export const VoiceWorkerRequestSchema = z.discriminatedUnion("type", [
   // with the same recognizer dictation uses (one copy of the model in memory).
   z.strictObject({
     type: z.literal("listen.start"),
+    session: z.number().int().positive(),
     modelDir: z.string().min(1).max(4096),
     vadModel: z.string().min(1).max(4096),
     /** When speech is on: its model is loaded too, so the first reply is not kept waiting. */
@@ -74,16 +75,31 @@ export const VoiceWorkerReplySchema = z.discriminatedUnion("type", [
     id: z.number().int().positive(),
     failed: z.boolean(),
   }),
-  z.strictObject({ type: z.literal("listen.onset") }),
+  /** `from`: how many samples had come in before the speech, so the window knows when it was said. */
+  z.strictObject({
+    type: z.literal("listen.onset"),
+    session: z.number().int().positive(),
+    from: z.number().int().nonnegative(),
+  }),
+  // After a stop: no more words of that session will come.
+  z.strictObject({ type: z.literal("listen.over"), session: z.number().int().positive() }),
   z.strictObject({
     type: z.literal("listen.heard"),
+    session: z.number().int().positive(),
+    /** The `from` of its own onset. */
+    from: z.number().int().nonnegative(),
     text: z.string().max(100_000),
+    /** What a second, louder try made of a mere "um"; it may have been a quiet "stop". */
+    again: z.string().max(100_000).optional(),
     speechMs: z.number().nonnegative(),
     decodeMs: z.number().nonnegative(),
   }),
   z.strictObject({
     type: z.literal("listen.failed"),
+    session: z.number().int().positive(),
     reason: z.enum(["engine_unavailable", "engine_failed"]),
+    /** Only one utterance failed: what was said after it is still recognized. */
+    more: z.literal(true).optional(),
   }),
   z.strictObject({
     type: z.literal("speak.audio"),

@@ -332,6 +332,7 @@ export class ChatAdditionService {
         return user;
       });
       committed = true;
+      this.deps.local?.computerUse?.appChoices?.userMessage(topicId);
       const publish = (updated: import("@pibot/protocol-base").Message) =>
         this.deps.peer.emit("chat.message", {
           botId,

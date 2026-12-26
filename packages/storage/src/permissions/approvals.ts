@@ -314,7 +314,8 @@ export class ApprovalsRepo {
       )
         throw new TypeError("Approval expired");
       this.db
-        .prepare(`UPDATE approvals SET status = ?, remembered = ?, resolved_at = ?
+        .prepare(`UPDATE approvals SET status = ?, remembered = ?, resolved_at = ?,
+        request = CASE WHEN json_valid(request) THEN json_remove(request, '$.outward.fields') ELSE request END
         WHERE id = ? AND status = 'pending'`)
         .run(status, Number(remembered), now, id);
       if (explanation) {
@@ -361,7 +362,8 @@ export class ApprovalsRepo {
         );
       const at = new Date().toISOString();
       const changed = this.db
-        .prepare(`UPDATE approvals SET status = ?, remembered = 0, resolved_at = ?
+        .prepare(`UPDATE approvals SET status = ?, remembered = 0, resolved_at = ?,
+      request = CASE WHEN json_valid(request) THEN json_remove(request, '$.outward.fields') ELSE request END
       WHERE status = 'pending' AND (? IS NULL OR bot_id = ?) AND (? IS NULL OR run_id = ?)
       AND NOT EXISTS(SELECT 1 FROM send_drafts d WHERE d.approval_id=approvals.id)
       AND (? = 0 OR NOT EXISTS(SELECT 1 FROM parked_unattended_runs p WHERE p.id=approvals.routine_run_id))`)

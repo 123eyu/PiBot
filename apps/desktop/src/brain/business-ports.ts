@@ -1,4 +1,4 @@
-import { type Port, RpcErrorCodes } from "@pibot/protocol";
+import { approvalsElsewhere, carriesApprovals, type Port, RpcErrorCodes } from "@pibot/protocol";
 import { z } from "zod";
 
 const RequestSchema = z.strictObject({
@@ -106,6 +106,7 @@ export function businessPorts(
     "inbox.counts",
     // Live Island simple confirmations and handoffs go through the exact same audited RPCs.
     "approvals.resolve",
+    "computer.grant.resolve",
     "drafts.resolve",
     "computer.handoff.resolve",
     "computer.openSystemSettings",
@@ -135,7 +136,12 @@ export function businessPorts(
         }
       } else if (message.id === undefined) {
         renderer.post(raw);
-        if (typeof message.method === "string" && acpEvents.has(message.method)) acp?.post(raw);
+        if (typeof message.method === "string" && acpEvents.has(message.method))
+          acp?.post(
+            carriesApprovals(message.method)
+              ? { ...message, params: approvalsElsewhere(message.params) }
+              : raw,
+          );
         if (typeof message.method === "string" && mainEvents.has(message.method)) main.post(raw);
       }
     },

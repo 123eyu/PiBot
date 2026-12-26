@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { LocalToolCall } from "@pibot/agent";
 import { explainPolicyResult, OUTWARD_STEP_CONFIRM, type PolicyResult } from "@pibot/policy";
-import type { ApprovalFact } from "@pibot/protocol-base";
+import type { Approval, ApprovalFact } from "@pibot/protocol-base";
 import type { ToolRunContext } from "../../core/local-types.ts";
 import { startedByOthers } from "../../core/person-words.ts";
 import type { LocalService } from "../../local-service.ts";
@@ -24,7 +24,12 @@ export type OutwardAnswer =
 export type AskOutward = (
   context: ComputerRunContext,
   call: LocalToolCall,
-  card: (language: "zh" | "en") => { title: string; lead: string; facts: ApprovalFact[] },
+  card: (language: "zh" | "en") => {
+    title: string;
+    lead: string;
+    facts: ApprovalFact[];
+    outward?: Approval["outward"];
+  },
   signal: AbortSignal,
 ) => Promise<OutwardAnswer>;
 

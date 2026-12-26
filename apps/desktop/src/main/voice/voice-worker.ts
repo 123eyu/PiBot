@@ -9,6 +9,7 @@
  */
 import { cpus } from "node:os";
 import { join } from "node:path";
+import { isFiller } from "../../shared/voice-fillers.ts";
 import { type VoiceWorkerReply, VoiceWorkerRequestSchema } from "./voice-protocol.ts";
 
 interface Addon {
@@ -34,6 +35,7 @@ interface Addon {
   ): { samples: Float32Array; start: number };
   voiceActivityDetectorPop(vad: unknown): void;
   voiceActivityDetectorReset(vad: unknown): void;
+  voiceActivityDetectorFlush(vad: unknown): void;
   createOfflineTtsAsync(config: unknown): Promise<unknown>;
   offlineTtsGenerateAsync(
     tts: unknown,
@@ -461,7 +463,14 @@ const PRE_ROLL = 0.2 * LISTEN_RATE;
 /** Enough recent audio to reach back from the end of the longest segment. */
 const HISTORY = (VAD_MAX_SPEECH_S + 2) * LISTEN_RATE;
 
+/** What the recognizer made of an utterance; `decodeMs` is the time it took, not the wait. */
+interface Decoded {
+  text: string;
+  decodeMs: number;
+}
+
 interface Listener {
+  session: number;
   vad: unknown;
   modelDir: string;
   pending: Float32Array;
@@ -470,11 +479,20 @@ interface Listener {
   /** The last HISTORY samples the detector was given, as a ring, and how many it was given. */
   history: Float32Array;
   fed: number;
+  /** Where the speech being heard began, counted like `fed`. */
+  from: number;
 }
 let listener: Listener | undefined;
 
-function listenStart(engine: Addon, modelDir: string, vadModel: string, speechDir?: string) {
+function listenStart(
+  engine: Addon,
+  session: number,
+  modelDir: string,
+  vadModel: string,
+  speechDir?: string,
+) {
   listener = {
+    session,
     vad: engine.createVoiceActivityDetector(
       {
         sileroVad: {
@@ -498,10 +516,11 @@ function listenStart(engine: Addon, modelDir: string, vadModel: string, speechDi
     decoding: Promise.resolve(),
     history: new Float32Array(HISTORY),
     fed: 0,
+    from: 0,
   };
   // Load the recognizer now, so the first utterance does not wait for a gigabyte of weights.
   void recognizerFor(engine, modelDir).catch(() =>
-    send({ type: "listen.failed", reason: "engine_failed" }),
+    send({ type: "listen.failed", session, reason: "engine_failed" }),
   );
   // And the voice: a failure here shows up when something is said (speak.failed).
   if (speechDir) void synthesizer(engine, speechDir).catch(() => {});
@@ -519,20 +538,41 @@ function listenAudio(engine: Addon, samples: Float32Array) {
     engine.voiceActivityDetectorAcceptWaveform(current.vad, frame);
     remember(current, frame);
     const speaking = engine.voiceActivityDetectorIsDetected(current.vad);
-    if (speaking && !current.speaking) send({ type: "listen.onset" });
-    current.speaking = speaking;
-    while (!engine.voiceActivityDetectorIsEmpty(current.vad)) {
-      // Copied out: the detector reuses its buffer once the segment is popped.
-      const front = engine.voiceActivityDetectorFront(current.vad, false);
-      const lead = recall(current, front.start);
-      const segment = new Float32Array(lead.length + front.samples.length);
-      segment.set(lead);
-      segment.set(front.samples, lead.length);
-      engine.voiceActivityDetectorPop(current.vad);
-      current.decoding = current.decoding.then(() => decodeUtterance(engine, current, segment));
+    if (speaking && !current.speaking) {
+      current.from = Math.max(0, current.fed - PRE_ROLL - VAD_MIN_SPEECH_S * LISTEN_RATE);
+      send({ type: "listen.onset", session: current.session, from: current.from });
     }
+    current.speaking = speaking;
+    takeUtterances(engine, current);
   }
   current.pending = joined.slice(at);
+}
+
+/** Decodes what the detector has cut out so far, one after another. */
+function takeUtterances(engine: Addon, current: Listener) {
+  while (!engine.voiceActivityDetectorIsEmpty(current.vad)) {
+    // Copied out: the detector reuses its buffer once the segment is popped.
+    const front = engine.voiceActivityDetectorFront(current.vad, false);
+    const lead = recall(current, front.start);
+    const segment = new Float32Array(lead.length + front.samples.length);
+    segment.set(lead);
+    segment.set(front.samples, lead.length);
+    engine.voiceActivityDetectorPop(current.vad);
+    const { from } = current;
+    current.decoding = current.decoding.then(() => decodeUtterance(engine, current, segment, from));
+  }
+}
+
+/** Takes nothing in any more; what was said until now is still recognized, for that session. */
+function listenStop(engine: Addon) {
+  const current = listener;
+  if (!current) return;
+  if (current.pending.length > 0)
+    listenAudio(engine, new Float32Array(VAD_WINDOW - current.pending.length));
+  listener = undefined;
+  engine.voiceActivityDetectorFlush(current.vad);
+  takeUtterances(engine, current);
+  void current.decoding.then(() => send({ type: "listen.over", session: current.session }));
 }
 
 function remember(current: Listener, frame: Float32Array) {
@@ -551,25 +591,62 @@ function recall(current: Listener, start: number) {
   return lead;
 }
 
-async function decodeUtterance(engine: Addon, current: Listener, samples: Float32Array) {
-  if (listener !== current) return;
+async function recognize(engine: Addon, modelDir: string, samples: Float32Array): Promise<Decoded> {
+  const handle = await recognizerFor(engine, modelDir);
+  const started = performance.now();
+  const stream = engine.createOfflineStream(handle);
+  engine.acceptWaveformOffline(stream, { samples, sampleRate: LISTEN_RATE });
+  const result = JSON.parse(await engine.decodeOfflineStreamAsync(handle, stream)) as {
+    text?: unknown;
+  };
+  return {
+    text: clean(typeof result.text === "string" ? result.text : ""),
+    decodeMs: performance.now() - started,
+  };
+}
+
+/** The same sound at the level the recognizer knows, with a little silence around it. */
+function levelled(samples: Float32Array, silence: number) {
+  let peak = 0;
+  for (const value of samples) peak = Math.max(peak, Math.abs(value));
+  const gain = Math.min(12, 0.6 / (peak || 1));
+  const out = new Float32Array(samples.length + silence * 2);
+  for (const [i, value] of samples.entries()) out[silence + i] = value * gain;
+  return out;
+}
+
+async function decodeUtterance(
+  engine: Addon,
+  current: Listener,
+  samples: Float32Array,
+  from: number,
+) {
   try {
-    const handle = await recognizerFor(engine, current.modelDir);
-    const started = performance.now();
-    const stream = engine.createOfflineStream(handle);
-    engine.acceptWaveformOffline(stream, { samples, sampleRate: LISTEN_RATE });
-    const result = JSON.parse(await engine.decodeOfflineStreamAsync(handle, stream)) as {
-      text?: unknown;
-    };
-    if (listener !== current) return;
+    let heard = await recognize(engine, current.modelDir, samples);
+    // A short quiet word may come back as nothing or as "um": once more, louder. Anything else
+    // costs no time.
+    let again: string | undefined;
+    if (!heard.text || isFiller(heard.text)) {
+      const louder = await recognize(engine, current.modelDir, levelled(samples, LISTEN_RATE / 2));
+      if (heard.text) again = louder.text;
+      else heard = louder;
+    }
     send({
       type: "listen.heard",
-      text: clean(typeof result.text === "string" ? result.text : ""),
+      session: current.session,
+      from,
+      text: heard.text,
+      ...(again ? { again } : {}),
       speechMs: (samples.length / LISTEN_RATE) * 1000,
-      decodeMs: performance.now() - started,
+      decodeMs: heard.decodeMs,
     });
   } catch {
-    send({ type: "listen.failed", reason: "engine_failed" });
+    send({
+      type: "listen.failed",
+      session: current.session,
+      reason: "engine_failed",
+      more: true,
+    });
   }
 }
 
@@ -699,7 +776,7 @@ async function speak(engine: Addon, id: number, modelDir: string, text: string) 
         last: index === pieces.length - 1,
       });
     }
-    if (cancelled.has(id))
+    if (cancelled.has(id) || !pieces.length)
       send({
         type: "speak.audio",
         id,
@@ -740,8 +817,7 @@ process.parentPort.on("message", async (event) => {
     return;
   }
   if (request.type === "listen.stop") {
-    if (listener && engine) engine.voiceActivityDetectorReset(listener.vad);
-    listener = undefined;
+    if (engine) listenStop(engine);
     return;
   }
   if (request.type === "speak.cancel") {
@@ -755,7 +831,7 @@ process.parentPort.on("message", async (event) => {
     else if (request.type === "speak") send({ type: "speak.failed", id: request.id });
     else if (request.type === "dictate.start")
       send({ type: "dictate.end", id: request.id, failed: true });
-    else send({ type: "listen.failed", reason: "engine_unavailable" });
+    else send({ type: "listen.failed", session: request.session, reason: "engine_unavailable" });
     return;
   }
   if (request.type === "dictate.warm") {
@@ -779,10 +855,10 @@ process.parentPort.on("message", async (event) => {
   }
   if (request.type === "listen.start") {
     try {
-      listenStart(engine, request.modelDir, request.vadModel, request.speechDir);
+      listenStart(engine, request.session, request.modelDir, request.vadModel, request.speechDir);
     } catch {
       listener = undefined;
-      send({ type: "listen.failed", reason: "engine_failed" });
+      send({ type: "listen.failed", session: request.session, reason: "engine_failed" });
     }
     return;
   }

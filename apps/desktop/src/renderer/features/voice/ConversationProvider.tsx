@@ -1,18 +1,23 @@
 import { activeRun, type ChatTarget, chatController } from "@pibot/client-core";
 import { useComputerStates } from "@pibot/computer-use/ui";
 import {
+  type Approval,
   COMPUTER_MUTED,
   chatAddition,
   type DraftTopicOptions,
   type ExecutionMode,
   type Message,
+  narrowestComputerAnswer,
+  spokenBasis,
   type VoiceConversationNotice,
   type VoiceConversationState,
 } from "@pibot/protocol";
 import { hostPlatform, useNavigation, useRpc, useSettings, useT } from "@pibot/renderer-kit";
 import {
   createContext,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
   useCallback,
   useContext,
   useEffect,
@@ -24,29 +29,25 @@ import {
 } from "react";
 import { dmDraftKey, useSpokenDraft } from "../chat/composer/composer-drafts.tsx";
 import { useLocalActivity } from "../chat/tools/local-activity.ts";
+import { type ApprovalReply, approvalReply } from "./approval-answer.ts";
+import { type ApprovalAsk, approvalAsk } from "./approval-question.ts";
 import {
+  appChoiceReply,
   endedForApproval,
+  openCard,
   openQuestion,
   questionClosed,
   questionLine,
   questionReply,
 } from "./conversation-question.ts";
-import {
-  bareAnswer,
-  completeUpTo,
-  type SpokenCommand,
-  speakable,
-  spokenCommand,
-} from "./conversation-text.ts";
+import { bareAnswer, type SpokenCommand, spokenCommand } from "./conversation-text.ts";
+import { FRESH, nextPieces, type PieceState } from "./spoken-pieces.ts";
 import { MUTED_KEY, useConversation } from "./use-conversation.ts";
 import { CONVERSATION_END, endConversation, useConversationReady } from "./use-voice-status.ts";
 import { matchesVoiceShortcut } from "./VoiceButton.tsx";
 
 /** A progress line is at most one short sentence, and lines come no closer than this. */
-const PROGRESS_MAX_CHARS = 60;
 const PROGRESS_GAP_MS = 5_000;
-/** Streaming text counts as said once it has not grown for this long. */
-const SETTLE_MS = 900;
 /** The end of a reply: its first sentences, not the whole answer. */
 const ANSWER_MAX_CHARS = 140;
 /** A choice card answered or closed by voice waits as long as its own buttons do. */
@@ -57,6 +58,9 @@ const QUESTION_GONE = new Set([
   "question_changed",
   "question_already_answered",
 ]);
+/** Read out at most this often when a noise breaks it off. */
+const ASK_READS = 2;
+const ANSWERED_SHOWN_MS = 3_000;
 /** As much of a waiting utterance as the live island shows. */
 const HEARD_SHOWN_CHARS = 120;
 
@@ -113,7 +117,13 @@ interface ConversationValue {
   speaking: boolean;
   /** Paused until the person says "continue" or presses resume. */
   paused: boolean;
-  talkTo(chat: ConversationChat): void;
+  /** The page shows this chat: it is taken if there is none yet, and its choices are followed. */
+  follow(chat: ConversationChat): void;
+  /**
+   * Another chat was chosen: the mode ends and says so. It never moves by itself, since words on
+   * their way would then have two chats to go to.
+   */
+  endForOther(): void;
   /** Its band is on the page; returns the undo. */
   showBand(): () => void;
   /** The composer of the chat it talks to is on the page; returns the undo. */
@@ -128,10 +138,41 @@ interface ConversationValue {
 const ConversationContext = createContext<ConversationValue | null>(null);
 /** Conversation mode, or null while it is off (or outside the main window). */
 export const useVoiceConversation = () => useContext(ConversationContext);
-const ConversationEnded = createContext(false);
+/** Shown for a moment after the mode has ended without a click on "off". */
+interface Ending {
+  botName: string;
+  notice: "ended" | "other_chat";
+}
+interface ConversationStarter {
+  /**
+   * Starts conversation mode in this chat; on in another one, it ends there instead. False without
+   * a connection: nothing could be saved, so nothing has started.
+   */
+  start(chat: ConversationChat): boolean;
+  /** Ends it at once, a start on its way too, and keeps it ended until that is really saved. */
+  cancel(): void;
+  /** It has been told to end, which is still being saved: a press now begins anew. */
+  ending(): boolean;
+  /** The chat of a start on its way. */
+  starting: ConversationChat | undefined;
+  /** Counts the chats the person has chosen, on a page or elsewhere: the newest one counts. */
+  choices: { readonly count: number; add(): void };
+}
+const ConversationStart = createContext<ConversationStarter>({
+  start: () => false,
+  cancel: () => {},
+  ending: () => false,
+  starting: undefined,
+  choices: { count: 0, add() {} },
+});
+export const useStartConversation = () => useContext(ConversationStart);
+const ConversationEnded = createContext<Ending["notice"] | undefined>(undefined);
 /** True for a moment after the person has ended the mode by saying so. */
 export const useConversationEnded = () => useContext(ConversationEnded);
 const ENDED_SHOWN_MS = 3_000;
+
+/** How long a page on the screen may take to begin a topic that the conversation then shares. */
+const PAGE_TOPIC_MS = 5_000;
 
 const nothing = () => () => {};
 const none = () => undefined;
@@ -148,28 +189,181 @@ export function sameChat(a: ConversationChat, b: ConversationChat) {
 /**
  * Conversation mode lives above the pages. Once it talks to a chat it keeps talking to that chat
  * while the person looks at the inbox, another chat or another app, and until they turn it off or
- * choose "talk here" in another chat. Following whichever chat is open instead would send
+ * choose another chat for it. Following whichever chat is open instead would send
  * "wait, not that one" to a Bot the person only glanced at.
  */
 export function ConversationProvider({ children }: { children: ReactNode }) {
   const { on } = useConversationReady();
-  const { settings } = useSettings();
+  const { peer } = useRpc();
+  const { settings, update } = useSettings();
+  // A saved "on" is from an earlier run: nobody has asked this window to listen, and which chat it
+  // was talking to is no longer known. That holds for a reload too.
+  const [fresh, setFresh] = useState(true);
+  const saved = settings && settings.voiceConversation === true;
+  useEffect(() => {
+    if (!fresh || saved === undefined) return;
+    if (!saved) return setFresh(false);
+    // If this fails, the mode stays blocked until it has been switched off.
+    void update({ voiceConversation: false }).catch(() => {});
+  }, [fresh, saved, update]);
   // Started anew, the mode listens. Losing the settings for a moment is not turning it off.
   const ended = !!settings && settings.voiceConversation !== true;
   useEffect(() => {
     if (ended) localStorage.removeItem(MUTED_KEY);
   }, [ended]);
   const [value, publish] = useState<ConversationValue | null>(null);
+  /** Every start is a session of its own, and has one chat to its end. */
+  const [session, setSession] = useState<Session>({ id: 1 });
+  const { chat: first } = session;
+  const owed = useRef<Owed[]>([]);
+  const settleOwed = useCallback(() => {
+    if (!peer || !owed.current.length) return;
+    const all = owed.current;
+    owed.current = [];
+    void (async () => {
+      for (const { stop } of all) if (stop) await peer.call("chat.abort", { runId: stop });
+      // Whatever they said did not reach the task, so its steps wait for the person.
+      for (const botId of new Set(all.map((one) => one.botId)))
+        await peer.call("computer.resume", { botId, by: "voice", said: true });
+    })().catch(() => {
+      // Lost again: both can be said twice.
+      owed.current.push(...all);
+    });
+  }, [peer]);
+  useEffect(settleOwed, [settleOwed]);
+  const settleNow = useRef(settleOwed);
+  settleNow.current = settleOwed;
+  // The new connection may be there before the old one's failure is known.
+  const owe = useCallback((what: Owed) => {
+    owed.current.push(what);
+    settleNow.current();
+  }, []);
+  /** The start whose "on" is still being saved. */
+  const [pending, setPending] = useState<ConversationChat>();
+  /** Nothing may listen until this "off" is saved. `peer` is the connection it was sent on. */
+  const [cancelled, setCancelled] = useState<{
+    peer: typeof peer;
+    failed?: "here" | "again";
+  }>();
+  useEffect(() => {
+    if (!ended) return;
+    // Saves are answered in order. With the "off" refused and the mode off all the same, the "on"
+    // before it was refused too; on a lost connection nobody knows, so that one is sent again.
+    if (cancelled?.failed === "here" && cancelled.peer === peer) setCancelled(undefined);
+    // An "off" from before the newest start must not take its chat away.
+    setSession((now) => (now.chat && now.chat === pending ? now : { id: now.id + 1 }));
+  }, [ended, pending, cancelled, peer]);
+  // Switched off by the person after all.
+  useEffect(() => {
+    if (ended) setCancelled((now) => (now?.failed ? undefined : now));
+  }, [ended]);
+  /** The same as `pending`, for what happens before the next render. */
+  const newest = useRef<ConversationChat | undefined>(undefined);
+  /** The save of the newest start, done or not. */
+  const saving = useRef<Promise<unknown>>(Promise.resolve());
+  /** The engine has been told to end and is only waiting for that to be saved. */
+  const ending = useRef(false);
+  const engaged = !!value;
+  useEffect(() => (engaged ? () => window.pibotVoice?.presence(null) : undefined), [engaged]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each engine begins and leaves unended.
+  useEffect(() => {
+    ending.current = false;
+  }, [engaged]);
+  const saveOff = useCallback(
+    (failed: "here" | "again") => {
+      const mine = { peer };
+      setCancelled(mine);
+      // Without a connection `update` does nothing and still succeeds.
+      if (!peer) return;
+      void update({ voiceConversation: false }).then(
+        () => setCancelled((now) => (now === mine ? undefined : now)),
+        // Refused at once, it can be back before the "on" is: then nobody knows yet what holds.
+        () =>
+          saving.current.then(() => setCancelled((now) => (now === mine ? { peer, failed } : now))),
+      );
+    },
+    [peer, update],
+  );
+  const cancel = useCallback(() => {
+    newest.current = undefined;
+    setPending(undefined);
+    setSession((now) => ({ id: now.id + 1 }));
+    // The "on" may still be on its way: until the "off" has followed it, nothing may listen.
+    saveOff("here");
+  }, [saveOff]);
+  const onEnd = useEffectEvent(() => {
+    ending.current = true;
+    // From anywhere and at any stage: nothing listens until the "off" is saved, whether an engine
+    // is there, is only being set up or would be set up anew.
+    cancel();
+  });
+  useEffect(() => {
+    const end = () => onEnd();
+    window.addEventListener(CONVERSATION_END, end);
+    return () => window.removeEventListener(CONVERSATION_END, end);
+  }, []);
+  // The connection was lost before the "off" was saved: once more on the new one. If that fails too,
+  // the settings shown may still be those from before, so they do not release it.
+  useEffect(() => {
+    if (cancelled && peer && cancelled.peer !== peer) saveOff("again");
+  }, [cancelled, peer, saveOff]);
+  const [choices] = useState(() => ({
+    count: 0,
+    add() {
+      this.count++;
+    },
+  }));
+  const start = useCallback(
+    (chat: ConversationChat) => {
+      if (!peer) return false;
+      choices.add();
+      // An engine that is ending no longer listens; this start gets a new one.
+      if (value && !ending.current) {
+        if (value.bound && !sameChat(value.bound, chat)) value.endForOther();
+        else value.follow(chat);
+        return true;
+      }
+      // Bind from the start so whichever chat is on screen does not claim the first words.
+      setSession((now) => ({ id: now.id + 1, chat }));
+      setPending(chat);
+      newest.current = chat;
+      setCancelled(undefined);
+      // The person has just asked for it: an old "on" that could not be switched off is theirs now.
+      setFresh(false);
+      // A failed save may still have arrived; without its chat it must not start.
+      saving.current = update({ voiceConversation: true }).then(
+        () => {
+          if (newest.current === chat) newest.current = undefined;
+          setPending((now) => (now === chat ? undefined : now));
+        },
+        () => {
+          if (newest.current === chat) cancel();
+        },
+      );
+      return true;
+    },
+    [peer, value, update, cancel, choices],
+  );
+  const starter = useMemo(
+    () => ({
+      start,
+      cancel,
+      ending: () => ending.current,
+      starting: engaged ? undefined : first,
+      choices,
+    }),
+    [start, cancel, engaged, first, choices],
+  );
   // Nobody clicked anything: for a moment it says that the mode has ended, on the live island too,
   // since they may be in another app.
-  const [left, setLeft] = useState<string>();
-  const over = !value && left;
+  const [left, setLeft] = useState<Ending>();
+  const over = value ? undefined : left;
   useEffect(() => {
     if (!over) return;
     window.pibotVoice?.presence({
-      botName: over.slice(0, 200),
+      botName: over.botName.slice(0, 200),
       state: "off",
-      notice: "ended",
+      notice: over.notice,
       onPage: true,
     });
     const timer = setTimeout(() => {
@@ -182,8 +376,20 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   // The engine sits beside the pages, so turning the mode on or off does not remount them.
   return (
     <ConversationContext.Provider value={value}>
-      {on && <ConversationEngine publish={publish} onGoodbye={setLeft} />}
-      <ConversationEnded.Provider value={!!left && !value}>{children}</ConversationEnded.Provider>
+      {/* An earlier start's "on" must not use up the chat that the newest one has chosen. */}
+      {on && !fresh && !cancelled && !pending && (
+        <ConversationEngine
+          key={session.id}
+          publish={publish}
+          onGoodbye={setLeft}
+          session={session}
+          change={setSession}
+          owe={owe}
+        />
+      )}
+      <ConversationStart.Provider value={starter}>
+        <ConversationEnded.Provider value={over?.notice}>{children}</ConversationEnded.Provider>
+      </ConversationStart.Provider>
     </ConversationContext.Provider>
   );
 }
@@ -221,31 +427,111 @@ function useComputerMuted(ask: boolean): boolean {
   return ask && muted;
 }
 
+/** The mode from one start to its end. Its chat gets to be known better, but never changes. */
+interface Session {
+  id: number;
+  chat?: ConversationChat | undefined;
+}
+
+/**
+ * What became of words whose task could not be told, because the connection was lost: said again on
+ * the next one. Until then the brain keeps the task's steps held.
+ */
+interface Owed {
+  botId: string;
+  /** The task a "stop" was said to. */
+  stop?: string;
+}
+
 function ConversationEngine({
   publish,
   onGoodbye,
+  session,
+  change,
+  owe,
 }: {
   publish(value: ConversationValue | null): void;
-  /** They have just ended the mode by saying so. */
-  onGoodbye(botName?: string): void;
+  /** Ended by saying so, or by choosing another chat. Without one: it has begun again. */
+  onGoodbye(ending?: Ending): void;
+  session: Session;
+  change: Dispatch<SetStateAction<Session>>;
+  owe(what: Owed): void;
 }) {
   const t = useT();
   const { peer } = useRpc();
-  const { settings, update } = useSettings();
-  const { settingsOverlay } = useNavigation();
+  const { settings, language } = useSettings();
+  const { settingsOverlay, view } = useNavigation();
   const { model, canSpeak } = useConversationReady();
-  const [bound, setBound] = useState<ConversationChat>();
+  const { id: sessionId, chat: bound } = session;
+  /** The same chat, known better by now; a newer session's stays as it is. */
+  const setBound = useCallback(
+    (next: (now: ConversationChat | undefined) => ConversationChat | undefined) =>
+      change((now) => {
+        const chat = now.id === sessionId ? next(now.chat) : now.chat;
+        return chat === now.chat ? now : { ...now, chat };
+      }),
+    [change, sessionId],
+  );
   const [bands, setBands] = useState(0);
   useEffect(() => onGoodbye(), [onGoodbye]);
 
-  const controller = peer && bound ? chatController(peer, bound.target) : undefined;
+  // A topic begun as a draft exists by now: on a new connection the draft would begin another one.
+  const firstPeer = useRef(peer);
+  firstPeer.current ??= peer;
+  const target =
+    bound?.conversationId && bound.target.draftId && peer !== firstPeer.current
+      ? { botId: bound.botId, topicId: bound.conversationId }
+      : bound?.target;
+  const controller = peer && target ? chatController(peer, target) : undefined;
   const chat = useSyncExternalStore(
     controller?.subscribe ?? nothing,
     controller?.getSnapshot ?? none,
     controller?.getSnapshot ?? none,
   );
-  // A new topic got its conversation: other pages reopen the chat by that id.
-  const conversationId = chat?.conversationId ?? bound?.conversationId;
+  // The page of this chat may never have been opened: nothing can be sent before it is loaded.
+  useEffect(() => {
+    if (controller?.getSnapshot().loading) void controller.start().catch(() => {});
+  }, [controller]);
+  // A Bot without a current topic takes no message until a new one is begun. Its page does the same,
+  // and then both must use one topic, or the answer would not appear on that page.
+  const needsTopic =
+    chat?.needsFreshTopic === true && !bound?.target.topicId && !bound?.target.draftId;
+  const topicBot = bound?.botId;
+  const dm = view.name === "chat" && !view.groupId && !view.topicId ? view : undefined;
+  const pageDraft = dm && dm.botId === bound?.botId ? dm.draftId : undefined;
+  /** The page is about to begin the topic; `pageDraft` follows. Without a Bot it shows the main one. */
+  const pageBegins =
+    !!dm &&
+    !dm.draftId &&
+    !dm.focus &&
+    (dm.botId ? dm.botId === bound?.botId : chat?.bot?.isMain !== false);
+  useEffect(() => {
+    if (!needsTopic) return;
+    const begin = () =>
+      setBound((now) => {
+        // It may have moved to another chat since.
+        if (!now || now.botId !== topicBot || now.target.topicId || now.target.draftId) return now;
+        const draftId = pageDraft ?? crypto.randomUUID();
+        return {
+          ...now,
+          target: { ...now.target, draftId },
+          composerKey: dmDraftKey(now.botId, draftId),
+        };
+      });
+    if (!pageBegins) return begin();
+    // A page that cannot load its Bot never begins one.
+    const timer = setTimeout(begin, PAGE_TOPIC_MS);
+    return () => clearTimeout(timer);
+  }, [needsTopic, pageBegins, pageDraft, topicBot, setBound]);
+  // A new topic got its conversation: other pages reopen the chat by that id. The first one known
+  // is the session's: "the Bot's current topic" can be another one after a lost connection.
+  const found = chat?.conversationId;
+  useEffect(() => {
+    if (found)
+      setBound((now) => (now && !now.conversationId ? { ...now, conversationId: found } : now));
+  }, [found, setBound]);
+  const strayed = !!found && !!bound?.conversationId && found !== bound.conversationId;
+  const conversationId = bound?.conversationId ?? found;
   const current = useMemo(
     () => (bound ? { ...bound, conversationId } : undefined),
     [bound, conversationId],
@@ -285,8 +571,6 @@ function ConversationEngine({
     [running, chat],
   );
 
-  /** The Bot a hold was placed on: "talk here" can move the conversation before it is released. */
-  const heldBot = useRef<string | undefined>(undefined);
   const spokenDraft = useSpokenDraft();
   /** The composer on the page. Its chat can be open as a new topic or by its conversation. */
   const composer = useRef<string | undefined>(undefined);
@@ -321,15 +605,216 @@ function ConversationEngine({
   live.current = { running, paused, computer, lapsed: !!lapsed };
 
   const resume = useCallback(async () => {
-    if (peer && botId) await peer.call("computer.resume", { botId });
-  }, [peer, botId]);
+    // Of this chat only: another one of the same Bot may be held for words of its own.
+    if (peer && botId) await peer.call("computer.resume", { botId, ...(runId ? { runId } : {}) });
+  }, [peer, botId, runId]);
+
+  /** The task told by word to pause: "continue" is then for it, also without a computer step. */
+  const stoodStill = useRef<string | undefined>(undefined);
+  /** Every step of this task that changes something waits, in whatever tool. */
+  const standStill = async (to: NonNullable<typeof peer>, bot: string) => {
+    await to.call("computer.pause", {
+      botId: bot,
+      ...(runId ? { runId, everything: true } : {}),
+    });
+    stoodStill.current = runId ?? undefined;
+  };
 
   const draftKey = ({ botId, target }: ConversationChat) =>
-    composer.current ?? dmDraftKey(botId, conversationId ?? target.draftId ?? target.topicId);
+    composer.current ??
+    dmDraftKey(
+      botId,
+      // Asked now: a new topic may have got its conversation since, which is where it opens again.
+      bound?.conversationId ??
+        controller?.getSnapshot().conversationId ??
+        conversationId ??
+        target.draftId ??
+        target.topicId,
+    );
 
+  /** The approval of this chat, unless the mouse is asked for or several wait at once. */
+  const approval = computer?.foreground?.status === "asking" ? undefined : (card ?? lapsed);
+  const alone =
+    !!approval &&
+    activity.approvals.filter(
+      ({ status, runId, conversationId }) =>
+        status === "pending" &&
+        (runId === approval.runId ||
+          (!!conversationId && conversationId === approval.conversationId)),
+    ).length === 1;
+  const liveApproval = useRef<Approval | undefined>(undefined);
+  liveApproval.current = alone ? approval : undefined;
+  /** What they are told about it. `begunAt`: when that began, so a no before it is about nothing. */
+  const asking = useRef<
+    | {
+        ask: ApprovalAsk;
+        reads: number;
+        reading: boolean;
+        heard: boolean;
+        begunAt?: number;
+        run?: string;
+      }
+    | undefined
+  >(undefined);
+  /** The card an answer is on its way for: it is not read out meanwhile. */
+  const answering = useRef<string | undefined>(undefined);
+  const [shownAsk, setShownAsk] = useState<ApprovalAsk>();
+  const [answeredNow, setAnsweredNow] = useState<"card_allowed" | "card_denied">();
+  const say = (key: "how" | "denied" | "notSent" | "uncertain" | "answerFailed") => {
+    if (canSpeak) void conversation.speak(t(`voice.conversation.say.${key}`, { bot: botName }));
+  };
+  const readAsk = async () => {
+    const now = asking.current;
+    if (!now || now.reading || !canSpeak) return;
+    now.reading = true;
+    now.reads++;
+    now.begunAt ??= performance.now();
+    const run = liveApproval.current?.runId ?? undefined;
+    if (run) now.run = run;
+    const whole = await conversation.read(now.ask.line, now.run).catch(() => false);
+    now.reading = false;
+    if (whole) now.heard = true;
+    setAskTurn((turn) => turn + 1);
+  };
+  const [askTurn, setAskTurn] = useState(0);
+  /** The card a question is being put together for. */
+  const putting = useRef<string | undefined>(undefined);
+  const askedAt = (at: number) => {
+    const now = asking.current;
+    const to = liveApproval.current;
+    if (now?.begunAt === undefined || at < now.begunAt) return undefined;
+    return to && spokenBasis(to) === now.ask.read ? now.ask.read : undefined;
+  };
+  const sendAnswer = async (to: Approval, decision: "allow" | "deny", byVoice = false) => {
+    if (!peer) throw new Error("closed");
+    let answered: object | null = null;
+    const spoken = { spoken: { read: spokenBasis(to) } };
+    if (byVoice && decision !== "deny") throw new Error("approval_requires_card");
+    if (to.computer) {
+      const answer =
+        decision === "deny"
+          ? { approvalId: to.id, decision, ...(byVoice ? spoken : {}) }
+          : (narrowestComputerAnswer(to) ?? undefined);
+      if (!answer) throw new Error("approval_requires_card");
+      answered = await peer.call("computer.grant.resolve", answer);
+    } else if (to.draft)
+      answered = await peer.call("drafts.resolve", {
+        approvalId: to.id,
+        action: decision === "allow" ? "send" : "discard",
+        ...(decision === "allow" ? { reviewedDigest: to.draft.contentDigest } : {}),
+      });
+    else
+      answered = await peer.call("approvals.resolve", {
+        id: to.id,
+        decision,
+        remember: false,
+        ...(byVoice ? spoken : {}),
+      });
+    // The chat has moved on: the answer was taken, but nothing was done.
+    if (answered && "superseded" in answered && answered.superseded)
+      throw new Error("approval_superseded");
+  };
+  const answerAs = async (
+    to: Approval,
+    decision: "allow" | "deny",
+    byVoice = false,
+    track = (job: Promise<void>) => job,
+  ) => {
+    const before = asking.current;
+    const about = spokenBasis(to);
+    if (answering.current === about) return;
+    answering.current = about;
+    asking.current = undefined;
+    setShownAsk(undefined);
+    try {
+      await track(sendAnswer(to, decision, byVoice));
+      setAnsweredNow(decision === "allow" ? "card_allowed" : "card_denied");
+      if (byVoice) say("denied");
+    } catch (error) {
+      answering.current = undefined;
+      // Still open: it stays on the screen for a click and is not read out again.
+      const same = liveApproval.current && before?.ask.read === spokenBasis(liveApproval.current);
+      if (same && !asking.current) {
+        asking.current = { ...before, reading: false, heard: true };
+        setShownAsk(before.ask);
+      }
+      say(
+        error instanceof Error && error.message === "draft_execution_uncertain"
+          ? "uncertain"
+          : "answerFailed",
+      );
+    }
+  };
+  /** A no to a draft leaves it where it is, unless a click has already sent it on its way. */
+  const leaveDraft = async (to: Approval) => {
+    const view = await peer
+      ?.call("drafts.get", { approvalId: to.id, conversationId: to.conversationId ?? "" })
+      .catch(() => undefined);
+    if (view?.status === "pending") return say("notSent");
+    say(
+      view && ["sending", "sent", "unknown"].includes(view.status) ? "uncertain" : "answerFailed",
+    );
+  };
+  const answerSpoken = (
+    reply: ApprovalReply,
+    asked: string,
+    track: <T>(job: Promise<T>) => Promise<T>,
+  ) => {
+    const to = liveApproval.current;
+    // Answered elsewhere, changed or gone while they spoke: nothing happens.
+    if (mutedNow.current || !to || spokenBasis(to) !== asked || asking.current?.ask.read !== asked)
+      return;
+    if (reply !== "no") return say("how");
+    // Refusing a draft on its card throws its text away: a no only leaves it unsent there.
+    if (to.draft) return void track(leaveDraft(to));
+    void answerAs(to, "deny", true, track);
+  };
+  const putAsk = async (to: Approval) => {
+    const about = spokenBasis(to);
+    if (putting.current === about || answering.current === about) return;
+    putting.current = about;
+    const { draft } = to;
+    let content: string | undefined;
+    if (draft && draft.operation !== "calendar_create" && to.conversationId) {
+      const view = await peer
+        ?.call("drafts.get", { approvalId: to.id, conversationId: to.conversationId })
+        .catch(() => undefined);
+      if (view?.draft.contentDigest === draft.contentDigest) content = view.content;
+    }
+    const options = {
+      t,
+      language: language.startsWith("zh") ? ("zh" as const) : ("en" as const),
+      botName,
+      draft: content,
+    };
+    let ask = approvalAsk(to, options);
+    if (ask.told && ask.text) {
+      const all = await window.pibotVoice?.saysAll(ask.text).catch(() => false);
+      if (all !== true) ask = approvalAsk(to, { ...options, gaps: true });
+    }
+    if (putting.current !== about) return;
+    putting.current = undefined;
+    if (!liveApproval.current || spokenBasis(liveApproval.current) !== about || mutedNow.current)
+      return;
+    asking.current = {
+      ask,
+      reads: 0,
+      reading: false,
+      heard: false,
+      // Nothing is read out: a no counts as soon as the card is there.
+      ...(canSpeak ? {} : { begunAt: performance.now() }),
+    };
+    setShownAsk(ask);
+    await readAsk();
+  };
   const onApproval = () => {
     if (!askId) return false;
-    if (canSpeak) void conversation.speak(t("voice.conversation.say.confirm", { bot: botName }));
+    const now = asking.current;
+    // Still being read, or about to be: that is the answer.
+    if (now?.ask.id === askId && now.reading) return true;
+    if (now?.ask.id === askId) say("how");
+    else if (canSpeak)
+      void conversation.speak(t("voice.conversation.say.confirm", { bot: botName }));
     return true;
   };
   /** The choice card the person has been told about: the only one that words can answer. */
@@ -341,10 +826,14 @@ function ConversationEngine({
   };
   /** The choice card what is said now may answer. An approval on the screen comes first. */
   const cardFor = (messages: readonly Message[] | undefined) =>
-    askId || live.current.running ? undefined : openQuestion(messages ?? []);
-  const tell = (key: "settled" | "dismissed" | "closeFailed") => {
+    askId || live.current.running ? undefined : openCard(messages ?? []);
+  const tell = (
+    key: "settled" | "dismissed" | "closeFailed" | "stopOrGoOn" | "clickScreen" | "noAppList",
+  ) => {
     if (canSpeak) void conversation.speak(t(`voice.conversation.say.${key}`));
   };
+  /** The reply they do not want to hear any more. */
+  const hushed = useRef<string | undefined>(undefined);
   /** Closes a choice card everywhere. Closing it twice does no harm, so it is tried again. */
   const closeCard = async (messageId: string): Promise<"closed" | "gone" | "failed"> => {
     for (let left = 2; peer && left > 0; left--)
@@ -360,17 +849,70 @@ function ConversationEngine({
       }
     return "failed";
   };
+  /** Closes an app-choice card without picking; closing twice is harmless, so it is tried again. */
+  const closeAppChoice = async (messageId: string): Promise<"closed" | "gone" | "failed"> => {
+    for (let left = 2; peer && left > 0; left--)
+      try {
+        await peer.call(
+          "computer.appChoice.pick",
+          { messageId, pick: null, spoken: true },
+          { timeoutMs: QUESTION_TIMEOUT_MS },
+        );
+        return "closed";
+      } catch (error) {
+        if (error instanceof Error && QUESTION_GONE.has(error.message)) return "gone";
+      }
+    return "failed";
+  };
   /**
    * Takes what was said as the answer to the card that was open when they began to say it.
    * `rest` is left to be sent: all of it when it is something else, or what came after "不用了".
    */
+  const askedCard = useRef<ReturnType<typeof openCard>>(undefined);
+  /** Counts spoken stops, also those with nothing running: a card may be on its way. */
+  const halted = useRef(0);
   const answerCard = async (
     text: string,
     card: string | undefined,
   ): Promise<{ sent: boolean | "unsure" } | { rest: string; closed?: string }> => {
     const open = cardFor(controller?.getSnapshot().messages);
-    const reply = open?.messageId === card && open && questionReply(text, open, botName);
-    if (!peer || !open || !reply) return { rest: text };
+    const before = askedCard.current;
+    if (card && open?.messageId !== card && before?.messageId === card) {
+      // Answered elsewhere while they spoke: to the task that goes on it would mean something else.
+      const chose =
+        before.kind === "appChoice"
+          ? appChoiceReply(text, botName)?.kind === "screen"
+          : questionReply(text, before, botName)?.kind === "choose";
+      if (!chose) return { rest: text };
+      tell("settled");
+      return { sent: true };
+    }
+    if (!peer || !open || open.messageId !== card) return { rest: text };
+    if (open.kind === "appChoice") {
+      const reply = appChoiceReply(text, botName);
+      if (!reply) return { rest: text };
+      if (reply.kind === "screen") {
+        // Too old, or from before a restart: there is nothing to click any more.
+        const left = await peer
+          .call("computer.appChoice.get", { messageId: open.messageId }, { timeoutMs: 2000 })
+          .then(
+            ({ apps }) => apps.length > 0,
+            (error) =>
+              error instanceof Error && QUESTION_GONE.has(error.message) ? false : undefined,
+          );
+        // Answered or closed while that was asked: nothing is left to click either.
+        const still = cardFor(controller?.getSnapshot().messages)?.messageId === card;
+        tell(!still || left === false ? "settled" : left ? "clickScreen" : "noAppList");
+        return { sent: true };
+      }
+      const outcome = await closeAppChoice(open.messageId);
+      if (reply.rest)
+        return { rest: reply.rest, ...(outcome === "failed" ? {} : { closed: open.messageId }) };
+      tell(outcome === "closed" ? "dismissed" : outcome === "gone" ? "settled" : "closeFailed");
+      return { sent: outcome === "failed" ? "unsure" : true };
+    }
+    const reply = questionReply(text, open, botName);
+    if (!reply) return { rest: text };
     if (reply.kind === "again") return { sent: askAgain(card) };
     const { messageId } = open;
     if (reply.kind === "dismiss") {
@@ -381,12 +923,16 @@ function ConversationEngine({
       tell(outcome === "closed" ? "dismissed" : outcome === "gone" ? "settled" : "closeFailed");
       return { sent: outcome === "failed" ? "unsure" : true };
     }
+    const halts = halted.current;
     try {
-      await peer.call(
+      const going = await peer.call(
         "execution.question.answer",
         { messageId, reply: { optionId: reply.optionId }, spoken: true },
         { timeoutMs: QUESTION_TIMEOUT_MS },
       );
+      // Stopped while the answer was on its way: so is what it let go on.
+      if (halts !== halted.current && going.continuation)
+        await controller?.abort(going.continuation.runId);
       return { sent: true };
     } catch (error) {
       if (!(error instanceof Error && QUESTION_GONE.has(error.message))) return { sent: "unsure" };
@@ -395,68 +941,152 @@ function ConversationEngine({
       return { sent: true };
     }
   };
-  const off = useCallback(() => {
-    endConversation();
-    void update({ voiceConversation: false });
-  }, [update]);
+  const off = endConversation;
   /** Only the mode ends: a running task goes on, and cards stay where they are. */
   const leaveTaking = () => {
-    onGoodbye(botName);
+    onGoodbye({ botName, notice: "ended" });
     off();
   };
   // Off is off at once: words still waiting are not sent while the setting is being saved, and a
   // failed save does not open the microphone again.
   const [ended, setEnded] = useState(false);
+  /** Nothing listens: words not yet on their way stay in the composer. */
+  const deaf = useRef(false);
   useEffect(() => {
-    const end = () => setEnded(true);
+    const end = () => {
+      deaf.current = true;
+      setEnded(true);
+    };
     window.addEventListener(CONVERSATION_END, end);
     return () => window.removeEventListener(CONVERSATION_END, end);
   }, []);
-  const conversation = useConversation(!!peer && !!bound && !ended, model, {
+  /** Tasks ended by what the person said next. */
+  const tookOver = useRef(new Set<string>());
+  /**
+   * The reply that was being written when they said something new. It is not read any further:
+   * only what the task writes once it has their words is an answer to them.
+   */
+  const outdated = useRef<{ id: string; known: ReadonlySet<string> } | undefined>(undefined);
+  const added = (list: readonly Message[]) => list.filter((message) => chatAddition(message));
+  /** The words are taken. Returns the task that has nothing to do but write: it is ended for them. */
+  const goOnWith = (text: string) => {
+    // "Yes", "go on" and the like leave the answer as it is.
+    if (bareAnswer(text) || spokenCommand(text, botName)) return undefined;
+    const state = controller?.getSnapshot();
+    const list = state?.messages ?? [];
+    // Others may wait their turn behind the task that is answering: they are not ended for this.
+    const active = state && activeRun(state);
+    const reply = list.findLast(
+      (message) => message.role === "assistant" && (!active || message.runId === active),
+    );
+    if (reply?.status !== "streaming") return undefined;
+    outdated.current = { id: reply.id, known: new Set(added(list).map(({ id }) => id)) };
+    // Steps wait while somebody speaks, so none can have begun meanwhile unseen.
+    const steps = list.some(({ runId, tools }) => runId === reply.runId && !!tools?.length);
+    const only = !steps && !live.current.computer && chat?.bot?.kind !== "agent" && !waiting;
+    return only ? (reply.runId ?? undefined) : undefined;
+  };
+  const listens = !!peer && !!bound && !ended && !strayed;
+  /** A stop has not arrived: what it was meant for must not go on because the talking is over. */
+  const unstopped = useRef(false);
+  const halt = async (meant?: string) => {
+    const run = meant ?? runId ?? undefined;
+    await controller?.abort(run);
+    if (!botId || !run || controller?.getSnapshot().stoppedRuns?.includes(run)) return;
+    unstopped.current = true;
+    owe({ botId, stop: run });
+  };
+  const conversation = useConversation(listens, model, {
+    botId,
     speaks: canSpeak,
     botName,
     nameOnly: settings?.voiceNameOnly === true,
     running,
     async hold() {
-      if (!peer || !botId || !live.current.running) return false;
-      heldBot.current = botId;
+      if (!peer || !botId) return false;
       try {
         await peer.call("computer.pause", { botId, by: "voice" });
-        return true;
       } catch {
-        return false;
+        // It may have arrived all the same: it is given back like any other.
       }
+      return true;
     },
     release(said) {
-      const held = heldBot.current;
-      heldBot.current = undefined;
-      if (peer && held)
-        void peer
-          .call("computer.resume", {
-            botId: held,
-            by: "voice",
-            ...(said ? { said: true } : {}),
-          })
-          .catch(() => {});
+      if (!peer || !botId) return;
+      const lost = unstopped.current || said;
+      unstopped.current = false;
+      void peer
+        .call("computer.resume", { botId, by: "voice", ...(lost ? { said: lost } : {}) })
+        .catch(() => owe({ botId }));
     },
     keep(text) {
       if (bound) spokenDraft.keep(draftKey(bound), text);
     },
-    async command(command: SpokenCommand) {
+    async left(text, run, sending) {
+      if (spokenCommand(text, botName) !== "stop") {
+        if (bound) spokenDraft.keep(draftKey(bound), text);
+        return;
+      }
+      halted.current++;
+      const open = cardFor(controller?.getSnapshot().messages);
+      if (open?.kind === "appChoice") void closeAppChoice(open.messageId);
+      if (!controller) return;
+      const now = controller.getSnapshot();
+      const meant = run ?? (sending ? (activeRun(now) ?? undefined) : undefined);
+      if (meant || now.pending) await halt(meant);
+    },
+    run: runId ?? undefined,
+    stops: () => controller?.getSnapshot().stops ?? 0,
+    tookOver: (run) => tookOver.current.has(run),
+    sending: () => !!controller?.getSnapshot().pending || !!handing.current,
+    async command(command: SpokenCommand, run?: string) {
       const now = live.current;
       if (command === "goodbye") {
         leaveTaking();
         return "done";
       }
       if (command === "resume") {
+        // Said to a task that has ended meanwhile: the next one was not meant.
+        if (run && runId && run !== runId) return "done";
         // With a card open "continue" answers it as little as "yes" does.
-        if (!now.paused) {
+        const stood = !!runId && stoodStill.current === runId;
+        if (!now.paused && !stood) {
           if (onApproval()) return "done";
           // A step may be waiting for this word after something they said did not get through.
           if (now.running) await resume();
           return "passed_on";
         }
+        stoodStill.current = undefined;
         await resume();
+        return "done";
+      }
+      if (command === "hush") {
+        // The task goes on; the rest of what it writes is there to read.
+        const reply = controller?.getSnapshot().messages.findLast((m) => m.role === "assistant");
+        if (reply) hushed.current = reply.id;
+        return "done";
+      }
+      if (command === "unclear") {
+        const { state, pausedBy } = now.computer ?? {};
+        // Held by these very words, it is one that acts.
+        const acts =
+          state === "background" ||
+          state === "foreground" ||
+          (state === "paused" && pausedBy === "voice");
+        // Without steps to hold it is something said to the Bot like anything else.
+        if (!now.running || !acts || !peer || !botId) return "passed_on";
+        await standStill(peer, botId);
+        tell("stopOrGoOn");
+        return "done";
+      }
+      if (command === "stop") halted.current++;
+      const open = command === "stop" ? cardFor(controller?.getSnapshot().messages) : undefined;
+      // The task ended on a choice of app and would go on with a click.
+      if (open?.kind === "appChoice" && (await closeAppChoice(open.messageId)) === "failed")
+        tell("closeFailed");
+      // Only just sent, or ended since it was said: neither lets anything go on.
+      if (command === "stop" && controller && (run || controller.getSnapshot().pending)) {
+        await halt(run);
         return "done";
       }
       // Nothing is running: there is nothing to stop or hold, and nothing to ask the model.
@@ -464,33 +1094,62 @@ function ConversationEngine({
       if (command === "stop") {
         // The same as the Stop button. Awaited, so the held step ends with the run instead of
         // being let go just before it.
-        await controller.abort();
+        await halt();
         return "done";
       }
-      // Pausing holds computer steps; a run that has none has no point to wait at.
-      if (!now.computer || !["background", "foreground", "paused"].includes(now.computer.state))
-        return "cannot_pause";
-      await peer.call("computer.pause", { botId });
-      return "done";
+      await standStill(peer, botId);
+      // Its next step will wait; what it is doing now, thinking or writing, goes on.
+      const steps = controller
+        .getSnapshot()
+        .messages.some((message) => message.runId === runId && !!message.tools?.length);
+      const acts =
+        !!now.computer && ["background", "foreground", "paused"].includes(now.computer.state);
+      return acts || steps ? "done" : "cannot_pause";
     },
     onCard: (card) => onApproval() || askAgain(card),
+    asked: askedAt,
+    replies(text, asked) {
+      const now = asking.current;
+      if (!now || (asked !== undefined && asked !== now.ask.read)) return undefined;
+      return approvalReply(text, botName);
+    },
+    answerApproval: answerSpoken,
     card() {
       const open = cardFor(controller?.getSnapshot().messages);
-      return open?.messageId === told.current ? open?.messageId : undefined;
+      // App choices are never read out by the card, so they accept dismissals right away.
+      if (!open || (open.kind !== "appChoice" && open.messageId !== told.current)) return undefined;
+      askedCard.current = open;
+      return open.messageId;
     },
     answers(text, card) {
       const open = cardFor(controller?.getSnapshot().messages);
-      return open?.messageId === card ? questionReply(text, open, botName)?.kind : undefined;
+      if (!open || open.messageId !== card) return undefined;
+      if (open.kind === "appChoice") {
+        const reply = appChoiceReply(text, botName);
+        return reply?.kind === "screen" ? "again" : reply?.kind;
+      }
+      return questionReply(text, open, botName)?.kind;
     },
     async say(text, card) {
       if (!bound) return false;
+      const now = controller?.getSnapshot().conversationId;
+      if (bound.conversationId && now && now !== bound.conversationId) {
+        spokenDraft.keep(draftKey(bound), text);
+        return false;
+      }
+      hushed.current = undefined;
       // Settled before sending: by the time a refusal arrives they may be talking to another chat.
       const { target } = bound;
       const key = draftKey(bound);
       // What a plain Enter in the composer does, minus anything drafted there.
       const isDraft = !!target.draftId && !conversationId;
       const send = async (said: string, card?: string): Promise<boolean | "unsure"> => {
+        const halts = halted.current;
         const answer = await answerCard(said, card);
+        if (halts !== halted.current && "rest" in answer) {
+          spokenDraft.keep(key, answer.rest);
+          return false;
+        }
         if ("sent" in answer) {
           if (answer.sent !== true) spokenDraft.keep(key, said);
           if (answer.sent === "unsure")
@@ -507,6 +1166,11 @@ function ConversationEngine({
           onApproval();
           spokenDraft.keep(key, text);
           return false;
+        }
+        const written = goOnWith(text);
+        if (written) {
+          tookOver.current.add(written);
+          controller?.takeOver(written);
         }
         const before = controller?.getSnapshot();
         const passedOver = cardFor(before?.messages);
@@ -527,7 +1191,8 @@ function ConversationEngine({
           spokenDraft.sent(key, text);
           // They went on to something else. Closing the card starts nothing; only the message that
           // has arrived does. Were it lost, the question would still be there to answer.
-          if (passedOver && passedOver.messageId !== answer.closed)
+          // App choices end in the brain as soon as a new user message arrives.
+          if (passedOver?.kind === "question" && passedOver.messageId !== answer.closed)
             void closeCard(passedOver.messageId).then((outcome) => {
               if (outcome === "failed") tell("closeFailed");
             });
@@ -563,7 +1228,9 @@ function ConversationEngine({
       };
       const go = (): Promise<boolean | "unsure"> => {
         entry.begun = true;
-        if (stops === controller?.getSnapshot().stops) return entry.send(entry.text, entry.card);
+        // Also when the microphone was closed while they waited behind another message.
+        if (!deaf.current && stops === controller?.getSnapshot().stops)
+          return entry.send(entry.text, entry.card);
         // The task was stopped meanwhile: these words are not sent, and stay in the composer.
         spokenDraft.keep(key, entry.text);
         return Promise.resolve(false);
@@ -576,11 +1243,21 @@ function ConversationEngine({
       return entry.done;
     },
   });
-  const { speak, phase, muted, setMuted, notice, dismiss, speaking, heard, quiet } = conversation;
-  const { unsent, undo, answered, leave } = conversation;
+  const { speak, phase, muted, setMuted, notice, dismiss, speaking, heard, quiet, silence } =
+    conversation;
+  const { unsent, undo, answered } = conversation;
+  const mutedNow = useRef(muted);
+  mutedNow.current = muted;
+  useEffect(() => {
+    deaf.current = !listens || muted;
+    return () => {
+      deaf.current = true;
+    };
+  }, [listens, muted]);
 
   // The task was stopped, by whichever button: words still waiting for their undo are not sent.
   const stops = chat?.stops;
+  const stoppedRuns = chat?.stoppedRuns;
   const stopped = useRef({ controller, stops });
   const takeBack = useEffectEvent(() => {
     if (unsent && bound && !spokenCommand(unsent, botName))
@@ -609,63 +1286,136 @@ function ConversationEngine({
     });
   }, [messages, current, spokenDraft, notice, dismiss]);
 
-  // What has been said out loud, per message: the length of its text already covered.
-  const spoken = useRef(new Map<string, number>());
+  // How far each reply has been said out loud.
+  const spoken = useRef(new Map<string, PieceState>());
   const lastProgress = useRef(0);
   const last = chat?.messages.findLast((message) => message.role === "assistant");
   const listeningNow = phase === "hearing" || phase === "thinking";
 
-  const narrate = useEffectEvent((message: Message, finished: boolean) => {
+  // Before the effects that read replies out: the same change may stop the task and end its reply.
+  useEffect(() => {
+    if (stoppedRuns?.length) silence(stoppedRuns);
+  }, [stoppedRuns, silence]);
+
+  const wasStopped = (message: Message) => {
+    if (message.runId && stoppedRuns?.includes(message.runId)) return true;
+    // A task that waits for the person ends like this too, and says what it waits for.
+    const { usage } = message;
+    const waits = !!usage && typeof usage === "object" && "executionPause" in usage;
+    return message.status === "aborted" && !(waits && usage.executionPause);
+  };
+  /** Says what is new in a reply; while it is too soon for that, how long it is still to wait. */
+  const narrate = useEffectEvent((message: Message, finished: boolean): number | undefined => {
     // An answer that ends while a sound is heard waits for what the sound was.
     if (!canSpeak || phase === "thinking" || (listeningNow && !finished)) return;
-    const from = spoken.current.get(message.id) ?? 0;
-    const fresh = message.content.slice(from);
-    if (finished) {
-      spoken.current.set(message.id, message.content.length);
-      // The choice card at its end is read out instead (below).
-      if (question?.messageId === message.id) return;
-      const line = speakable(fresh, ANSWER_MAX_CHARS);
-      if (line) void speak(line, true);
+    if (asking.current?.reading) return;
+    const before = spoken.current.get(message.id);
+    if (wasStopped(message) || hushed.current === message.id) return;
+    const old = outdated.current;
+    if (old?.id === message.id) {
+      // Up to where the task got their words, all of it is from before.
+      spoken.current.set(message.id, {
+        ...(before ?? FRESH),
+        from: message.content.length,
+        full: false,
+        used: 0,
+      });
+      const read = added(chat?.messages ?? []).some(
+        (item) =>
+          !old.known.has(item.id) &&
+          item.runId === message.runId &&
+          chatAddition(item)?.state !== "queued",
+      );
+      if (read) outdated.current = undefined;
       return;
     }
-    const upTo = completeUpTo(fresh);
-    if (!upTo || Date.now() - lastProgress.current < PROGRESS_GAP_MS) return;
-    spoken.current.set(message.id, from + upTo);
-    const line = speakable(fresh.slice(0, upTo), PROGRESS_MAX_CHARS);
-    if (!line) return;
-    lastProgress.current = Date.now();
-    void speak(line);
+    // The choice card at its end is read out instead (below).
+    if (finished && question?.messageId === message.id) return;
+    // A new report while the task runs comes no sooner than this after the last one.
+    const since = Date.now() - lastProgress.current;
+    if (!finished && !before?.used && since < PROGRESS_GAP_MS) return PROGRESS_GAP_MS - since;
+    const { lines, state } = nextPieces(
+      before ?? FRESH,
+      message.content,
+      finished,
+      ANSWER_MAX_CHARS,
+    );
+    spoken.current.set(message.id, state);
+    if (!lines.length) return;
+    if (!before?.used && !finished) lastProgress.current = Date.now();
+    for (const line of lines) void speak(line, true, message.runId ?? undefined, message.id);
   });
 
-  // Narration while the task runs: once streaming text settles, the first sentence not yet said.
-  // A streamed message is replaced as it grows, so `last` changes with its text.
+  // While the reply is being written: each sentence as soon as it is complete. A streamed message
+  // is replaced as it grows, so `last` changes with its text.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: what was held back while they spoke comes after
   useEffect(() => {
     if (!running || !last) return;
-    const timer = setTimeout(() => narrate(last, false), SETTLE_MS);
+    const wait = narrate(last, false);
+    if (!wait) return;
+    const timer = setTimeout(() => narrate(last, false), wait);
     return () => clearTimeout(timer);
-  }, [running, last]);
+  }, [running, last, listeningNow]);
 
+  const replyEnded = useEffectEvent((message: Message | undefined) => {
+    if (!message || !wasStopped(message)) answered();
+    if (message) narrate(message, true);
+  });
   // The reply finished: say how it starts. Moving to an idle chat is not a finished reply.
   const was = useRef({ bound, running });
   const [silenced, setSilenced] = useState<string>();
   useEffect(() => {
     if (was.current.bound !== bound) setSilenced(undefined);
     else if (was.current.running && !running) {
-      answered();
-      if (last) narrate(last, true);
+      replyEnded(last);
       setSilenced(last && leftMuted(last) ? last.id : undefined);
     }
     was.current = { bound, running };
-  }, [bound, running, last, answered]);
+  }, [bound, running, last]);
   const computerMuted = useComputerMuted(!running && !!silenced && last?.id === silenced);
 
   // Waiting for the person's OK: a fixed line, said once per card.
+  // An approval of this chat is read out with what it would do, once they are not speaking.
   const asked = useRef<string | undefined>(undefined);
+  const cardStopped = !!approval?.runId && !!stoppedRuns?.includes(approval.runId);
+  const spokenCard = alone && !cardStopped ? approval : undefined;
+  const basis = spokenCard && spokenBasis(spokenCard);
   useEffect(() => {
-    if (!canSpeak || !askId || asked.current === askId) return;
+    if (!canSpeak || !askId || spokenCard || cardStopped || asked.current === askId) return;
     asked.current = askId;
     void speak(t("voice.conversation.say.confirm", { bot: botName }));
-  }, [askId, canSpeak, botName, speak, t]);
+  }, [askId, spokenCard, cardStopped, canSpeak, botName, speak, t]);
+  const putApproval = useEffectEvent(() => {
+    const now = asking.current;
+    if (!spokenCard) {
+      // The card is gone: nothing more is said about it.
+      if (now?.reading && now.run) silence([now.run]);
+      asking.current = undefined;
+      setShownAsk(undefined);
+      return;
+    }
+    if (muted || paused) return;
+    if (now?.ask.read !== basis) void putAsk(spokenCard);
+    // Broken off by a noise or another line: said again as soon as it is quiet.
+    else if (now && !now.reading && !now.heard && now.reads < ASK_READS) void readAsk();
+  });
+  const calm = phase === "listening" && !speaking;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each of these is a reason to look again
+  useEffect(() => {
+    if (!basis || calm || muted || paused) putApproval();
+  }, [basis, calm, muted, paused, askTurn]);
+  useEffect(
+    () => () => {
+      asking.current = undefined;
+      liveApproval.current = undefined;
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!answeredNow) return;
+    const timer = setTimeout(() => setAnsweredNow(undefined), ANSWERED_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [answeredNow]);
 
   // A choice card that comes up while they talk is read out, once; one from before is not, they
   // have seen it. From then on they can answer it.
@@ -673,6 +1423,10 @@ function ConversationEngine({
     undefined,
   );
   const readOut = useRef<string | undefined>(undefined);
+  const cardRun = useEffectEvent((messageId: string) => {
+    const run = chat?.messages.find(({ id }) => id === messageId)?.runId ?? undefined;
+    return { run, stopped: !!run && !!stoppedRuns?.includes(run) };
+  });
   useEffect(() => {
     if (!bound) return;
     if (!talking.current || !sameChat(talking.current.chat, bound))
@@ -683,18 +1437,19 @@ function ConversationEngine({
     readOut.current = messageId;
     // A reply begun before they came here still ended while they were here.
     const before = !talking.current.ran && Date.parse(question.createdAt) < talking.current.since;
-    if (!canSpeak || before) told.current = messageId;
+    const { run: of, stopped } = cardRun(messageId);
+    if (!canSpeak || before || stopped) told.current = messageId;
     else
-      void speak(questionLine(question, t), true).finally(() => {
+      void speak(questionLine(question, t), true, of).finally(() => {
         told.current = messageId;
       });
   }, [bound, running, askId, question, canSpeak, speak, t]);
 
   const state: VoiceConversationState =
-    phase === "off" || phase === "starting"
-      ? phase
-      : muted
-        ? "muted"
+    muted && listens
+      ? "muted"
+      : phase === "off" || phase === "starting"
+        ? phase
         : speaking
           ? "speaking"
           : paused && !listeningNow
@@ -702,10 +1457,20 @@ function ConversationEngine({
             : phase;
 
   // With the computer muted nobody hears the answer that says so.
-  const shownNotice = notice ?? (computerMuted ? "computer_muted" : undefined);
+  const shownNotice = answeredNow ?? notice ?? (computerMuted ? "computer_muted" : undefined);
 
   // The settings page covers the chat and its band.
   const onPage = bands > 0 && !settingsOverlay;
+  const islandCard = useMemo(() => {
+    if (!shownAsk) return undefined;
+    const { id: approvalId, text, risky, line, told } = shownAsk;
+    return {
+      approvalId,
+      note: !told ? line : t(`voice.conversation.card.${muted ? "click" : "how"}`),
+      ...(text ? { text } : {}),
+      ...(risky ? { confirmLabel: t("voice.conversation.card.confirm") } : {}),
+    };
+  }, [shownAsk, muted, t]);
   const shown = !!bound;
   useEffect(() => {
     window.pibotVoice?.presence(
@@ -717,36 +1482,47 @@ function ConversationEngine({
             // For the undo on the live island; gone again the moment it is sent or taken back.
             ...(unsent ? { unsent: unsent.slice(0, HEARD_SHOWN_CHARS) } : {}),
             onPage,
+            ...(islandCard ? { card: islandCard } : {}),
           }
         : null,
     );
-  }, [shown, botName, state, shownNotice, unsent, onPage]);
-  useEffect(() => () => window.pibotVoice?.presence(null), []);
+  }, [shown, botName, state, shownNotice, unsent, onPage, islandCard]);
+  /** A click on the island's card: for what it showed, and only while that is still the card. */
+  const clicked = useEffectEvent((id: string, decision: "allow" | "deny") => {
+    const to = liveApproval.current;
+    if (to?.id !== id || shownAsk?.id !== id || spokenBasis(to) !== shownAsk.read) return;
+    if (decision === "allow" && !shownAsk.text) return;
+    void answerAs(to, decision);
+  });
   useEffect(
     () =>
       window.pibotVoice?.onAction((action) => {
-        if (action === "off") off();
+        if (typeof action === "object") clicked(action.approvalId, action.decision);
+        else if (action === "off") off();
         else if (action === "undo") undo();
         else setMuted(action === "mute");
       }),
-    [off, setMuted, undo],
+    [setMuted, undo],
   );
 
-  /** Moving to another chat: a stop said to this one stops it, other words stay in its composer. */
-  const moveOn = useRef<(next: ConversationChat) => void>(() => {});
-  moveOn.current = (next) => {
-    if (!current || sameChat(current, next)) return;
-    const key = draftKey(current);
-    leave((text) => {
-      const command = spokenCommand(text, botName);
-      if (command === "stop") return controller?.abort();
-      if (!command) spokenDraft.keep(key, text);
-    });
-  };
-  const talkTo = useCallback((next: ConversationChat) => {
-    moveOn.current(next);
-    setBound(next);
-  }, []);
+  const follow = useCallback(
+    (shown: ConversationChat) =>
+      setBound((now) => {
+        if (now && !sameChat(now, shown)) return now;
+        // A page that is still loading does not know yet which topic it shows.
+        return shown.conversationId || !now?.conversationId
+          ? shown
+          : { ...shown, conversationId: now.conversationId };
+      }),
+    [setBound],
+  );
+  const endForOther = useCallback(() => {
+    onGoodbye({ botName, notice: "other_chat" });
+    off();
+  }, [onGoodbye, botName]);
+  useEffect(() => {
+    if (strayed) endForOther();
+  }, [strayed, endForOther]);
   // Works on every page: the microphone listens on all of them.
   const toggleMute = useEffectEvent((event: KeyboardEvent) => {
     if (!bound || event.defaultPrevented || event.repeat) return;
@@ -782,7 +1558,8 @@ function ConversationEngine({
       muted,
       speaking,
       paused,
-      talkTo,
+      follow,
+      endForOther,
       showBand,
       showComposer,
       mute: setMuted,
@@ -802,14 +1579,14 @@ function ConversationEngine({
       muted,
       speaking,
       paused,
-      talkTo,
+      follow,
+      endForOther,
       showBand,
       showComposer,
       setMuted,
       quiet,
       dismiss,
       resume,
-      off,
     ],
   );
   useEffect(() => publish(value), [publish, value]);

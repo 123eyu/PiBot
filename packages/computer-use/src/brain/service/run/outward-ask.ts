@@ -16,6 +16,7 @@ import { incomplete } from "./computer-text.ts";
 import { type Picture, pictureOf, thingAt, thingsOf } from "./picture-places.ts";
 import {
   askedFor,
+  deedOf,
   goesBackTo,
   isLocalApp,
   isMenuShortcut,
@@ -134,6 +135,52 @@ const labelOf = ({ step }: OutwardFacts) =>
       ? (step.toName ?? "")
       : (step.name ?? "");
 
+const WRITTEN = /^(?:AX(?:TextField|TextArea|SearchField|DateTimeArea)|Edit|Document|entry|text)$/;
+const CHOSEN = /^(?:AX(?:ComboBox|PopUpButton)|ComboBox|combo box)$/;
+const TICKED = /^(?:AX(?:CheckBox|RadioButton)|CheckBox|RadioButton|check box|radio button)$/;
+const WRITTEN_SHOWN = 6;
+const WRITTEN_MAX = 300;
+/** What is filled in, chosen or ticked in the window. `all`: every bit of it, and none cut short. */
+function writtenIn(view: View | undefined) {
+  const elements = view?.elements ?? [];
+  const filled = elements.filter(
+    (e) =>
+      !e.secure &&
+      (TICKED.test(e.role)
+        ? e.selected || /^(?:1|true|on|checked)$/i.test(e.value ?? "")
+        : (WRITTEN.test(e.role) || CHOSEN.test(e.role)) && e.value?.trim()),
+  );
+  const shown = filled.slice(0, WRITTEN_SHOWN);
+  const flat = (text: string | undefined) => (text ?? "").replace(/\p{Cc}+/gu, " ").trim();
+  return {
+    fields: shown.map((e) => ({
+      ...(e.name?.trim() ? { label: oneLine(e.name, 60) } : {}),
+      value: TICKED.test(e.role) ? "✓" : oneLine(e.value ?? "", WRITTEN_MAX),
+    })),
+    all:
+      shown.length === filled.length &&
+      !elements.some((e) => e.secure) &&
+      shown.every((e) => flat(e.name).length <= 60 && flat(e.value).length <= WRITTEN_MAX),
+  };
+}
+
+const AMOUNT =
+  /[¥￥$€£]\s?\d|\d\s?(?:元|块钱|美元|欧元|usd|cny|rmb|eur|dollars?|euros?)(?![\p{Script=Latin}])/iu;
+const TO =
+  /^(?:to|cc|bcc|recipients?|send to)\b|收件人|收信人|接收人|发给|發給|发送给|發送給|抄送|密送/i;
+const NO_NAME =
+  /^(?:new (?:message|mail|e-?mail|chat|post)|compose|untitled|draft|新建|新邮件|新郵件|新消息|写信|写邮件|撰写|无标题|未命名|草稿)|^(?:inbox|sent|messages?|chats?|mail|reply|forward|contact(?: us)?|form|feedback|收件箱|已发送|消息|聊天|回复|转发|表单|反馈)(?:$|\s*[-–—|(（·])/i;
+/** Whether the card says who gets it: in a field for it, or as the name of the window. */
+function namesSomebody(
+  title: string | undefined,
+  app: string,
+  fields: readonly { label?: string; value: string }[],
+) {
+  if (fields.some(({ label }) => label && TO.test(label))) return true;
+  const name = title?.trim();
+  return !!name && name.toLowerCase() !== app.trim().toLowerCase() && !NO_NAME.test(name);
+}
+
 const oneLine = (text: string, max: number) => {
   const flat = text.replace(/\p{Cc}+/gu, " ").trim();
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
@@ -169,8 +216,14 @@ export async function askOutward(
   // A key has no command in its name, and the field it goes to only says where.
   const label = facts.step.kind === "keys" ? keyLabel(facts.step) : labelOf(facts);
   const { db } = local.deps;
+  const outwardOnly = { outward: true };
   const asks = () =>
-    askedFor(personWords(db, context.runId), label, laterWords(db, context.runId), loses);
+    askedFor(
+      personWords(db, context.runId, outwardOnly),
+      label,
+      laterWords(db, context.runId, outwardOnly),
+      loses,
+    );
   if (asks()) return undefined;
   const step: Asked = { facts, ...(atPlace ? { atPlace } : {}) };
   for (let asked = 0; asked < QUESTIONS; asked++) {
@@ -228,7 +281,24 @@ function card(
             ? "按一个没有名称的按钮"
             : "press a button without a name";
   const keys = step.kind === "keys" ? (step.combo ?? ["enter"]).join("+") : undefined;
+  const written = writtenIn(view);
+  const named = deedOf(facts, step.kind === "keys" ? keyLabel(step) : labelOf(facts));
+  // With an amount on the screen a "send" may be a payment.
+  const priced =
+    AMOUNT.test(title ?? "") ||
+    view?.elements.some((e) => AMOUNT.test(e.name ?? "") || AMOUNT.test(e.value ?? ""));
+  const deed = named === "send" && priced ? undefined : named;
+  const nobody = !!view && deed === "send" && !namesSomebody(title, app.name, written.fields);
+  // Only what stands on the card is read out: an amount beside it was not told.
+  const told = [title ?? "", ...written.fields.map(({ value }) => value)];
+  const noAmount = !!view && deed === "pay" && !told.some((text) => AMOUNT.test(text));
+  const unread = !view || !!view.partial || !written.all || nobody || noAmount;
   return {
+    outward: {
+      ...(deed ? { deed } : {}),
+      ...(unread ? { partial: true as const } : {}),
+      ...(written.fields.length ? { fields: written.fields } : {}),
+    },
     title: zh
       ? `允许在${app.name}里${what}${keys ? ` ${keys}` : ""}？`
       : `Allow Pi Bot to ${what}${keys ? ` ${keys}` : ""} in ${app.name}?`,
@@ -243,6 +313,39 @@ function card(
               kind: "program" as const,
               label: zh ? "窗口" : "Window",
               value: oneLine(title, 120),
+            },
+          ]
+        : []),
+      ...(nobody
+        ? [
+            {
+              kind: "program" as const,
+              label: zh ? "收件人" : "Recipient",
+              value: zh
+                ? "没有认出来，请先看一眼窗口。"
+                : "Not recognised. Look at the window first.",
+            },
+          ]
+        : []),
+      ...(noAmount
+        ? [
+            {
+              kind: "program" as const,
+              label: zh ? "金额" : "Amount",
+              value: zh
+                ? "没有认出来，请先看一眼窗口。"
+                : "Not recognised. Look at the window first.",
+            },
+          ]
+        : []),
+      ...(view && !view.partial && !written.all
+        ? [
+            {
+              kind: "program" as const,
+              label: zh ? "没有列全" : "Not all listed",
+              value: zh
+                ? "这个窗口里填写的内容没有全部列在这里。请先自己看一眼窗口。"
+                : "Not everything filled in in this window is listed here. Look at the window yourself first.",
             },
           ]
         : []),

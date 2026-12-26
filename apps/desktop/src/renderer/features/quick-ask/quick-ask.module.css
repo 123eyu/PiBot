@@ -54,6 +54,8 @@
 }
 
 .botChip:focus-visible,
+.talkButton:focus-visible,
+.talkSettings:focus-visible,
 .screenToggle:focus-visible,
 .removeAttachment:focus-visible,
 .sendButton:focus-visible {
@@ -79,6 +81,70 @@
   flex: 1;
   min-width: 0;
   margin-top: 1px;
+}
+
+.talkButton {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-pill);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-quick) var(--ease-out),
+    border-color var(--dur-quick) var(--ease-out),
+    color var(--dur-quick) var(--ease-out);
+}
+
+.talkButton:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.talkButton[data-active="true"] {
+  background: var(--accentBg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.talkButton:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.talkReason {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 0 16px 10px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+  line-height: 1.4;
+}
+
+.talkSettings {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.talkSettings:hover {
+  text-decoration: underline;
 }
 
 .menu {
@@ -349,6 +415,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .botChip,
+  .talkButton,
   .screenToggle,
   .sendButton {
     transition: none;

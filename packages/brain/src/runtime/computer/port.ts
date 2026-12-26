@@ -61,6 +61,22 @@ export interface ComputerStepInput {
 }
 type Tail<T extends unknown[]> = T extends [unknown, ...infer R] ? R : never;
 export interface ComputerRuntime {
+  /** Only a live, local user turn may leave a choice in the chat. */
+  appChoiceTurn(
+    value: ComputerRunContext,
+  ): Pick<NonNullable<ToolRunContext["todoRun"]>, "paused"> | undefined;
+  confirmAppChoice(input: {
+    botId: string;
+    conversationId: string;
+    messageId: string;
+    wanted: string;
+    name: string;
+    spoken?: true;
+    signal: AbortSignal;
+    check(): void;
+    commit(): void;
+    accepted(runId: string): void;
+  }): Promise<void>;
   computerHost(
     context: ComputerRunContext,
   ):
@@ -82,6 +98,7 @@ export interface ComputerRuntime {
       ...args: Tail<Parameters<ApprovalService["request"]>>
     ): ReturnType<ApprovalService["request"]>;
     resolve: ApprovalService["resolve"];
+    refuseSpoken: ApprovalService["refuseSpoken"];
     pauseExpiredChat: ApprovalService["pauseExpiredChat"];
   };
   connectionRestriction(
@@ -160,6 +177,14 @@ export interface ComputerToolRun {
 }
 /** Engine consumers never receive services, grant tokens, foreground lock objects or repositories. */
 export interface ComputerUsePort {
+  appChoices?: {
+    has(runId: string): boolean;
+    close(runId: string): void;
+    ended(runId: string): void;
+    /** The window that shows the choices is gone. */
+    stop(): void;
+    userMessage(conversationId: string): void;
+  };
   grants: ComputerGrantPort;
   steps: ComputerStepsPort;
   cancel(): void;
@@ -184,13 +209,41 @@ export interface ComputerUsePort {
     fail(): void;
     broken(): Promise<{ text: string; told(): void } | undefined>;
   };
+  /**
+   * Before any tool call that changes something: waits while the person is talking to this Bot.
+   * Then the text to answer with instead, when they said something the model has not read, or
+   * asked to pause. After words that were lost such steps wait until the person adds to the task or
+   * tells it to go on: no page and no command says reliably that it sends, buys or deletes nothing.
+   * After a mere "um" only a `step` that goes outside or cannot
+   * be undone waits. Returns at once, without a look at anything, for a person who only types.
+   */
+  afterSpeech?(
+    context: ComputerRunContext,
+    signal: AbortSignal,
+    step?: "ordinary" | "outward" | { press: { role: string; name?: string }; wrote: boolean },
+  ): Promise<string | undefined>;
+  /** The same at once, for what goes out without the model: such a step is left undone. */
+  waitsForWords?(context: Pick<ComputerRunContext, "botId" | "runId">): boolean;
+  /** Whether the message is a fixed command to open one installed app. */
+  opensApp?(context: ComputerRunContext, message: string, signal: AbortSignal): Promise<boolean>;
   /** The one step a fixed command stands for ("scroll down"), or undefined to ask the model. */
   instantStep?(
     context: ComputerRunContext,
     message: string,
     signal: AbortSignal,
+    /** `spoken`: said in conversation mode at this computer. */
+    options?: { spoken?: boolean },
   ): Promise<
-    { tool: "open_app" | "keys"; input: Record<string, unknown>; said: string } | undefined
+    | {
+        tool: "open_app" | "keys";
+        input: Record<string, unknown>;
+        said: string;
+        overtaken?: string;
+        behind?: string;
+        unsure?: string;
+        done?(): boolean;
+      }
+    | undefined
   >;
   /** The windows a desktop task starts from, or undefined when the run should start without. */
   firstView?(

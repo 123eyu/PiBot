@@ -62,6 +62,8 @@ export interface ChatState {
   stopping: boolean;
   /** Counts the stops asked for here, so that speech on its way is not sent after one. */
   stops?: number;
+  /** The tasks that were stopped, here or from another window; the newest last. */
+  stoppedRuns?: readonly string[];
   stopError: boolean;
   requestError?: ChatRequestError;
   retryText?: string;

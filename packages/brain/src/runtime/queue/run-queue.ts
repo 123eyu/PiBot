@@ -303,7 +303,13 @@ export class RunQueue {
    * `text` is what the model gets, `stored` what the chat shows. Undefined once that run has
    * started, or when something typed stands behind it. Runs in the caller's transaction.
    */
-  joinSpoken(botId: string, conversationId: string, text: string, stored: string) {
+  joinSpoken(
+    botId: string,
+    conversationId: string,
+    text: string,
+    stored: string,
+    afterStop?: string,
+  ) {
     const last = [...this.entries.values()].findLast(
       ({ record, input }) =>
         record.botId === botId &&
@@ -313,6 +319,8 @@ export class RunQueue {
     );
     if (
       last?.input.spoken !== "words" ||
+      // A stop between the two reaches only the first.
+      (afterStop !== undefined && last.input.afterStop !== afterStop) ||
       !last.record.userMessageId ||
       last.run.signal.aborted ||
       this.repo.get(last.record.id)?.status !== "queued"
@@ -327,15 +335,16 @@ export class RunQueue {
     last.input.text = `${last.input.text}\n${text}`;
     return { record: last.record, message };
   }
-  /** Runs of a conversation that were asked for by voice: those not begun, or `begun` ones too. */
-  spokenWaiting(botId: string, conversationId: string, begun = false): string[] {
+  /** Runs asked for by voice that have not begun, but none that was said after `stopped` was. */
+  spokenWaiting(botId: string, conversationId: string, stopped: string): string[] {
     return [...this.entries.values()]
       .filter(
         ({ record, input }) =>
           input.spoken &&
+          input.afterStop !== stopped &&
           record.botId === botId &&
           record.conversationId === conversationId &&
-          (begun || this.repo.get(record.id)?.status === "queued"),
+          this.repo.get(record.id)?.status === "queued",
       )
       .map(({ record }) => record.id);
   }
@@ -520,6 +529,8 @@ export class RunQueue {
   }
   publish(record: Run, input: QueueInput) {
     if (this.entries.has(record.id) || this.repo.get(record.id)?.status !== "queued") return;
+    if (input.userInitiated && record.userMessageId)
+      this.deps.local?.computerUse?.appChoices?.userMessage(record.conversationId);
     if (input.continuationAuthority)
       this.deps.local?.tasks.bindContinuation(
         record.id,
@@ -533,6 +544,7 @@ export class RunQueue {
       externalRequest: this.repo.externalRequest(record.id),
       backgroundResults: input.backgroundResults,
       worktreeReview: input.worktreeReview,
+      justSaid: input.spoken === "words",
       executionTaskId: input.executionTaskId,
       parentFollowThrough: input.parentFollowThrough,
       budgetRootRunId: input.budgetRootRunId,
@@ -684,6 +696,7 @@ export class RunQueue {
     this.status(record, "idle");
   }
   private notifyEnded(id: string) {
+    this.deps.local?.computerUse?.appChoices?.ended(id);
     const record = this.ended && this.repo.get(id);
     if (!record) return;
     try {

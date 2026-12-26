@@ -111,6 +111,7 @@ body[data-dragging="true"] .pill{cursor:grabbing}
 .card-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .card-title{font-size:var(--font-size-body);font-weight:600;line-height:1.35;color:var(--text);
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.island-card[data-full] .card-title{white-space:normal;overflow-wrap:anywhere}
 .card-sub{font-size:var(--font-size-secondary);line-height:1.45;color:var(--text2);
   overflow-wrap:anywhere}
 .ring{position:relative;width:36px;height:36px;flex:none;display:inline-flex;align-items:center;justify-content:center}

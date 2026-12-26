@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { allowResidentModelSettings } from "@pibot/policy";
 import {
+  approvalsElsewhere,
   type BufferedEvent,
+  carriesApprovals,
   createPeer,
   type EventBuffer,
   Events,
@@ -464,11 +466,13 @@ export function phoneGateway(options: GatewayOptions) {
       const work = execute(method, params, signal);
       tasks.add(work);
       try {
-        const value = Methods[method].result.parse(await work);
+        const parsed = Methods[method].result.parse(await work);
+        const value = carriesApprovals(method) ? approvalsElsewhere(parsed) : parsed;
         if (method === "audit.list") {
           // Notification provenance is desktop-only. Older phones accept the existing ACP value.
           for (const { detail } of value as MethodResults["audit.list"]) {
-            if (detail.answeredVia === "system_notification") delete detail.answeredVia;
+            if (detail.answeredVia === "system_notification" || detail.answeredVia === "voice")
+              delete detail.answeredVia;
             delete detail.answerDevice;
           }
         }

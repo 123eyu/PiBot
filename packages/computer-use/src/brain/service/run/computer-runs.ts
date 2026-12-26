@@ -17,6 +17,7 @@ import {
   ChatAdditionsRepo,
   ComputerSettingsRepo,
   ConversationsRepo,
+  RunsRepo,
   SettingsRepo,
 } from "@pibot/storage";
 
@@ -25,13 +26,15 @@ import { delay, ForegroundLock } from "../grants/computer-foreground.ts";
 import { evaluateComputerCall } from "../grants/computer-grants-checks.ts";
 import { coversApps, type RunGrant } from "../grants/computer-grants-issue.ts";
 import { ComputerGuardSync } from "../grants/computer-guard-sync.ts";
+import { outward } from "./plan-outward.ts";
 import { forPerson } from "./time-limit.ts";
 
 // A foreground step may last one driver call (15 s budget) before another Bot gets its turn.
 const FOREGROUND_LEASE_MS = 20_000;
 /**
  * Whether showing an app the person asked to see, with no input to it, needs the same OK as a
- * foreground step. Without it, `raisesUnasked` says for which runs and how often.
+ * foreground step. Without it, `raisesUnasked` says for which runs and how often. Someone who says
+ * "open Notes" to the Bot has asked for just that, so there it needs none.
  */
 const RAISE_NEEDS_OK: boolean = true;
 /** Work the person does not follow in their own chat: there an app never comes forward unasked. */
@@ -66,6 +69,17 @@ export interface VisibilityRecoveryState {
   promise?: Promise<VisibilityRecoveryState>;
 }
 
+type HeldTask = Pick<ComputerRunContext, "botId" | "runId" | "conversationId">;
+
+/**
+ * What a step outside the computer tools does: "ordinary" can be taken back and reaches nobody;
+ * a press is judged by what the control is called (`wrote`: the Bot has filled something in there).
+ */
+export type SpeechStep =
+  | "ordinary"
+  | "outward"
+  | { press: { role: string; name?: string }; wrote: boolean };
+
 /** In-memory view of one run that has asked to operate the computer. */
 export interface ComputerRun {
   botId: string;
@@ -85,6 +99,13 @@ export interface ComputerRun {
   unclear: boolean;
   /** When the person said something that this task was not given (`missedWords`). */
   missed?: number;
+  /** When they made a sound that is hardly ever a "stop" (`murmured`). */
+  murmur?: number;
+  /**
+   * While "open X" is carried out as a fixed command, without the model: when it was sent. What the
+   * person says after it can take it back ("no, the calculator").
+   */
+  fixedSince?: number;
   /** A step was held back for them; the island says so. */
   heldForWords?: boolean;
   pausedBy: "activity" | "locked" | null;
@@ -100,6 +121,10 @@ export interface ComputerRun {
   skipAskApps: Set<string>;
   /** Apps this run has brought forward without asking. */
   raised: Set<string>;
+  /** The app the person has just told it aloud to open, while that one step runs. */
+  toldToShow?: string;
+  /** The app a spoken fixed key is for: it goes out only while that app is in front. */
+  onlyInFront?: string;
   confirm?: {
     requestId: string;
     action: string;
@@ -136,11 +161,28 @@ const clean = (value: string, max: number, fallback: string) =>
  */
 export class ComputerRuns {
   readonly map = new Map<string, ComputerRun>();
+  /** When the person last said something to each Bot that no task was given. */
+  private readonly lastMissed = new Map<string, number>();
   /** Bots whose person is talking right now: a run that starts meanwhile is held as well. */
   private readonly talking = new Map<
     string,
     { since: number; timer: ReturnType<typeof setTimeout> }
   >();
+  /** When the last words to a Bot began that were meant for its task, however they arrived. */
+  private readonly spokenTo = new Map<string, number>();
+  private readonly murmurs = new Map<string, number>();
+  /** The tasks told to go on since such a sound. */
+  private readonly murmursPassed = new Map<string, string>();
+  /**
+   * Tasks that wait for such words with a step in the browser, a command or a file. They may have
+   * nothing of the computer, and the person has to see all the same that they wait, and let them
+   * go on or stop.
+   */
+  private readonly heldTasks = new Map<string, HeldTask>();
+  /** Tasks told to go on after such words, each with the Bot they were said to. */
+  private readonly letGo = new Map<string, string>();
+  /** The tasks the person told by word to pause: nothing of them that changes something goes on. */
+  private readonly still = new Set<string>();
   private readonly doneBanners = new Map<
     string,
     { entry: ComputerGuardEntry; timer: ReturnType<typeof setTimeout> }
@@ -185,8 +227,9 @@ export class ComputerRuns {
         closed: false,
         stoppedByUser: false,
         stop: new AbortController(),
-        paused: this.talking.has(context.botId),
-        pausedByVoice: this.talking.has(context.botId),
+        paused: this.talking.has(context.botId) || this.still.has(this.asked(context).runId),
+        pausedByVoice:
+          this.talking.has(context.botId) && !this.still.has(this.asked(context).runId),
         unclear: false,
         pausedBy: null,
         pausedAt: null,
@@ -200,6 +243,8 @@ export class ComputerRuns {
         resume: new Set(),
         userActive: false,
         screenLocked: false,
+        missed: this.lost(this.asked(context)),
+        murmur: this.lost(this.asked(context), this.murmurs),
       };
       this.map.set(context.runId, run);
     }
@@ -259,35 +304,202 @@ export class ComputerRuns {
     signal.throwIfAborted();
     const unclear = run.unclear;
     run.unclear = false;
-    if (new ChatAdditionsRepo(this.local.deps.db).steering(run.runId)) return "added";
+    // Said to the task that started this one, it is about its steps too.
+    if (new ChatAdditionsRepo(this.local.deps.db).steering(this.asked(run).runId)) return "added";
     if (run.paused) return "paused";
     return unclear ? "unclear" : undefined;
   }
 
+  /** The same for a step that is not about the computer, of a run that may have none of it. */
+  async afterSpeech(context: ComputerRunContext, signal: AbortSignal, step?: SpeechStep) {
+    const held = await this.stepAfterSpeech(context, signal, step);
+    if (held === "missed") {
+      this.heldTasks.set(context.runId, context);
+      this.guard.changed();
+    } else if (!this.unread(context) && !this.still.has(this.asked(context).runId))
+      this.forgetHeld(({ runId }) => runId === context.runId);
+    return held;
+  }
+
+  /** Words, or a mere sound, that this task still waits about: other steps of it may go on. */
+  private unread(context: Pick<ComputerRunContext, "botId" | "runId">) {
+    const task = this.asked(context);
+    return this.lost(task) !== undefined || this.lost(task, this.murmurs) !== undefined;
+  }
+
+  /** An opening held before the task has any app: it has no row of its own yet. */
+  heldOpening(context: ComputerRunContext) {
+    this.heldTasks.set(context.runId, context);
+    this.guard.changed();
+  }
+
+  standStill(botId: string, runId: string) {
+    const task = this.taskOf(botId, runId);
+    if (!task) return;
+    this.still.add(task.runId);
+    // Shown at once, with its "Continue"; a task that uses the computer has a row of its own.
+    const run = new RunsRepo(this.local.deps.db).get(task.runId);
+    if (run && !run.groupId)
+      this.heldTasks.set(task.runId, { ...task, conversationId: run.conversationId });
+    this.guard.changed();
+  }
+
+  /** Whether a step of this task may not go out now; asked where nothing can wait any more. */
+  waitsForWords(context: Pick<ComputerRunContext, "botId" | "runId">): boolean {
+    const task = this.asked(context);
+    return this.talking.has(task.botId) || this.still.has(task.runId) || this.unread(task);
+  }
+
+  /** The run has ended. */
+  ended(runId: string): void {
+    this.still.delete(runId);
+    this.letGo.delete(runId);
+    this.murmursPassed.delete(runId);
+    this.forgetHeld((context) => context.runId === runId);
+  }
+
+  private forgetHeld(which: (context: HeldTask) => boolean): void {
+    let any = false;
+    for (const [runId, context] of this.heldTasks)
+      if (which(context)) any = this.heldTasks.delete(runId) || any;
+    if (any) this.guard.changed();
+  }
+
+  private async stepAfterSpeech(
+    context: ComputerRunContext,
+    signal: AbortSignal,
+    step: SpeechStep = "outward",
+  ): Promise<"added" | "unclear" | "missed" | undefined> {
+    if (this.still.size && this.still.has(this.asked(context).runId)) {
+      const task = this.asked(context).runId;
+      context.executionClock?.pause("computer_paused");
+      try {
+        await forPerson(context.runId, async () => {
+          while (this.still.has(task)) await delay(TALK_POLL_MS, signal);
+        });
+      } finally {
+        context.executionClock?.resume("computer_paused");
+      }
+      signal.throwIfAborted();
+      if (new ChatAdditionsRepo(this.local.deps.db).steering(task)) return "added";
+    }
+    if (!this.talking.size && !this.spokenTo.size && !this.murmurs.size) return undefined;
+    const { botId, runId } = this.asked(context);
+    const since = this.talking.get(botId)?.since;
+    if (since !== undefined)
+      await forPerson(runId, async () => {
+        while (this.talking.has(botId)) await delay(TALK_POLL_MS, signal);
+      });
+    signal.throwIfAborted();
+    // What they have just said may have been "pause".
+    if (this.still.has(runId)) return this.stepAfterSpeech(context, signal, step);
+    if (since === undefined && !this.spokenTo.has(botId) && !this.murmurs.has(botId))
+      return undefined;
+    if (new ChatAdditionsRepo(this.local.deps.db).steering(runId)) return "added";
+    if (since !== undefined && Date.now() - since >= TALK_UNCLEAR_MS) return "unclear";
+    if (this.lost({ botId, runId }) !== undefined) return "missed";
+    const outside =
+      step === "outward" ||
+      (step !== "ordinary" &&
+        outward({
+          appId: "",
+          web: true,
+          wrote: step.wrote,
+          step: { kind: "press", ...step.press },
+        }));
+    return outside && this.lost({ botId, runId }, this.murmurs) !== undefined
+      ? "missed"
+      : undefined;
+  }
+
+  /** The run the person gave the task to: what they say is also about the runs it has started. */
+  private asked({ botId, runId }: Pick<ComputerRunContext, "botId" | "runId">) {
+    const runs = new RunsRepo(this.local.deps.db);
+    let run = runs.get(runId);
+    for (let depth = 0; run?.automatic && run.parentRunId && depth < 64; depth++) {
+      const parent = runs.get(run.parentRunId);
+      if (!parent) break;
+      run = parent;
+    }
+    return run ? { botId: run.botId, runId: run.id } : { botId, runId };
+  }
+
+  /** When words began that this run was not given and that nothing has been added to it since. */
+  private lost(
+    { botId, runId }: Pick<ComputerRunContext, "botId" | "runId">,
+    said = this.spokenTo,
+  ): number | undefined {
+    const spoken = said.get(botId);
+    const passed = said === this.murmurs ? this.murmursPassed : this.letGo;
+    if (spoken === undefined || passed.has(runId)) return undefined;
+    const { db } = this.local.deps;
+    if (new ChatAdditionsRepo(db).steeredSince(runId, spoken)) return undefined;
+    // A run that began after those words was started by them, or has nothing to do with them; nor
+    // has a routine's.
+    const run = new RunsRepo(db).get(runId);
+    return run && !run.automatic && Date.parse(run.createdAt) < spoken ? spoken : undefined;
+  }
+
+  /** A routine's run: words in a chat are not for it. */
+  routine(runId: string): boolean {
+    const run = new RunsRepo(this.local.deps.db).get(this.asked({ botId: "", runId }).runId);
+    return run?.automatic === true;
+  }
+
   /**
    * Whether the person said something that could not be added to this task, and has neither added
-   * anything since nor told it to go on. It may have been the correction of the very form that
-   * goes out next.
+   * anything since nor told it to go on. It may have been a stop, or the correction of the very
+   * step that comes next.
    */
   missedWords(run: ComputerRun): boolean {
     if (
       run.missed !== undefined &&
-      new ChatAdditionsRepo(this.local.deps.db).steeredSince(run.runId, run.missed)
+      new ChatAdditionsRepo(this.local.deps.db).steeredSince(this.asked(run).runId, run.missed)
     )
       this.wordsRead(run);
     return run.missed !== undefined;
   }
 
+  /** Whether they made a sound like "um" that may have been a "stop", and nothing since. */
+  private murmured(run: ComputerRun): boolean {
+    if (
+      run.murmur !== undefined &&
+      new ChatAdditionsRepo(this.local.deps.db).steeredSince(this.asked(run).runId, run.murmur)
+    )
+      this.wordsRead(run);
+    return run.murmur !== undefined;
+  }
+
+  /** `heard`, and for a fixed command also words that wait as a message of their own. */
+  async lateWords(run: ComputerRun, signal: AbortSignal) {
+    return (
+      (await this.heard(run, signal)) ?? (this.saidSince(run) ? ("elsewhere" as const) : undefined)
+    );
+  }
+
+  /**
+   * Whether words that no task was given began after the fixed command `run` carries out. Its own
+   * words can still be ending when it starts, and others can end before it was known here.
+   */
+  saidSince(run: ComputerRun): boolean {
+    return run.fixedSince !== undefined && (this.lastMissed.get(run.botId) ?? 0) >= run.fixedSince;
+  }
+
   private wordsRead(run: ComputerRun) {
     run.missed = undefined;
+    run.murmur = undefined;
+    if (!this.still.has(this.asked(run).runId)) this.forgetHeld(({ runId }) => runId === run.runId);
     if (!run.heldForWords) return;
     run.heldForWords = false;
     this.changed(run);
   }
 
-  /** Whether this step has to wait for such words; then the person is shown why. */
-  holdForWords(run: ComputerRun, outward: () => boolean): boolean {
-    if (!this.missedWords(run) || !outward()) return false;
+  /**
+   * Whether this step has to wait for such words; then the person is shown why. `goesOut`: whether
+   * it reaches outside or cannot be undone, which is all that waits after a mere sound.
+   */
+  holdForWords(run: ComputerRun, waits: () => boolean, goesOut: () => boolean): boolean {
+    if (!(this.missedWords(run) ? waits() : this.murmured(run) && goesOut())) return false;
     run.heldForWords = true;
     this.changed(run);
     return true;
@@ -301,7 +513,9 @@ export class ComputerRuns {
       this.talking.delete(botId);
       return !!now && Date.now() - now.since >= TALK_UNCLEAR_MS;
     }
-    const timer = setTimeout(() => this.pause(botId, false, "voice"), TALK_MAX_MS);
+    // The window is gone or has lost its connection: what they said is not known, so the steps wait
+    // for the person as after any other words that were lost.
+    const timer = setTimeout(() => this.pause(botId, false, "voice", true), TALK_MAX_MS);
     timer.unref();
     this.talking.set(botId, { since: now?.since ?? Date.now(), timer });
     return false;
@@ -316,17 +530,74 @@ export class ComputerRuns {
       .catch(() => {});
   }
 
-  pause(botId: string, paused: boolean, by?: "voice", said = false): void {
-    const since = this.talking.get(botId)?.since ?? Date.now() - TALK_MAX_MS;
+  /** The task that a run belongs to; undefined once that run is over or if it is another Bot's. */
+  private taskOf(botId: string, runId: string) {
+    const run = new RunsRepo(this.local.deps.db).get(runId);
+    return run && !run.finishedAt && run.botId === botId ? this.asked({ botId, runId }) : undefined;
+  }
+
+  /** The one task of this Bot that waits; undefined for none and for several. */
+  private onlyWaiting(botId: string) {
+    const waiting = [
+      ...this.ofBot(botId).filter((run) => run.paused || run.heldForWords || this.missedWords(run)),
+      ...[...this.heldTasks.values()].filter((context) => context.botId === botId),
+    ];
+    const tasks = new Map(waiting.map((run) => this.asked(run)).map((task) => [task.runId, task]));
+    return tasks.size === 1 ? [...tasks.values()][0] : undefined;
+  }
+
+  /**
+   * By voice it is about the Bot: the person is talking to it, whatever it is doing. Without it,
+   * "Pause" and "Continue" by word or by click are about one task, the one of `runId`: letting
+   * another chat's step go could send what the person has just wanted to stop. Whoever names no
+   * run pauses all of them, and lets one go on only if no other one waits.
+   */
+  pause(
+    botId: string,
+    paused: boolean,
+    by?: "voice",
+    said: boolean | "unsure" = false,
+    runId?: string,
+  ): void {
+    const task = runId !== undefined ? this.taskOf(botId, runId) : this.onlyWaiting(botId);
+    if (!by && task === undefined && (runId !== undefined || !paused)) return;
+    const only = by || (paused && runId === undefined) ? undefined : task;
+    const unsure = said === "unsure";
+    const words = unsure ? this.murmurs : this.spokenTo;
+    // Said again after a lost connection, it is about the same words: not about older ones, which
+    // a task begun since would have nothing to do with.
+    const since =
+      this.talking.get(botId)?.since ?? Math.max(Date.now() - TALK_MAX_MS, words.get(botId) ?? 0);
     const unclear = by === "voice" && this.talk(botId, paused);
-    for (const run of this.ofBot(botId)) {
+    if (!paused && said) words.set(botId, since);
+    if (!paused && said)
+      for (const [id, bot] of unsure ? this.murmursPassed : this.letGo)
+        if (bot === botId) (unsure ? this.murmursPassed : this.letGo).delete(id);
+    // "Continue", by word or by click: the task may act again.
+    if (!paused && only) {
+      this.letGo.set(only.runId, only.botId);
+      this.murmursPassed.set(only.runId, only.botId);
+      this.still.delete(only.runId);
+      this.forgetHeld((context) => this.asked(context).runId === only.runId);
+    }
+    if (!paused && said && !unsure) this.lastMissed.set(botId, since);
+    const runs = only
+      ? [...this.map.values()].filter((run) => this.asked(run).runId === only.runId)
+      : this.ofBot(botId);
+    for (const run of runs) {
       if (!paused && !by) this.wordsRead(run);
       if (!paused && said) {
-        run.missed = since;
+        if (unsure) run.murmur = since;
+        else run.missed = since;
         this.missedWords(run);
       }
       // Speech can start before the first step has its permission.
       if (by !== "voice" && !this.valid(run)) continue;
+      if (!paused && !by && this.talking.has(botId)) {
+        run.paused = run.pausedByVoice = true;
+        this.changed(run);
+        continue;
+      }
       if (unclear && run.pausedByVoice) run.unclear = true;
       // The end of an utterance releases only its own hold, never a pause the person asked for.
       if (!paused && by === "voice" && run.paused && !run.pausedByVoice) continue;
@@ -460,7 +731,7 @@ export class ComputerRuns {
   /** Once for each app, and only in a task the person gave the Bot themselves. */
   private raisesUnasked(run: ComputerRun, context: ComputerRunContext, app: ComputerApp): boolean {
     const id = app.id.toLowerCase();
-    if (RAISE_NEEDS_OK || run.raised.has(id)) return false;
+    if ((RAISE_NEEDS_OK && run.toldToShow !== id) || run.raised.has(id)) return false;
     // The run's own context and the one of this call: an approval can be delegated for one call.
     if ([run.context, context].some((each) => raiseAlwaysAsks(each))) return false;
     if (this.local.startedByOthers(context)) return false;
@@ -634,7 +905,8 @@ export class ComputerRuns {
             ? "waiting_idle"
             : request.status;
         this.changed(run);
-        if (!run.pausedBy) return true;
+        // They may have begun to speak during that question.
+        if (!run.pausedBy && !run.paused) return true;
         await delay(ACTIVITY_POLL_MS, signal);
       }
       return false;
@@ -652,18 +924,45 @@ export class ComputerRuns {
       }
       return;
     }
+    if (action.kind === "stopAll") this.local.computerGrants.appChoices.stop();
+    else if (action.kind === "stop" && action.runId)
+      this.local.computerGrants.appChoices.close(action.runId);
+    else if (action.kind === "stop") this.local.computerGrants.appChoices.stop(action.botId);
+    if (action.kind === "stop" || action.kind === "stopAll") {
+      // Whoever names no task ends one only if no other one of this Bot waits.
+      const only =
+        action.kind === "stop" && !action.runId ? this.onlyWaiting(action.botId) : undefined;
+      this.forgetHeld((context) => {
+        const { runId } = context;
+        if (action.kind === "stop") {
+          if (action.runId ? runId !== action.runId : this.asked(context).runId !== only?.runId)
+            return false;
+        }
+        const { withdrawSpoken, abortRun } = this.local.computerGrants;
+        // What was said to it and waits for its turn goes with it, before its end could start that.
+        void withdrawSpoken?.(runId).catch(() =>
+          this.local.deps.logger.warn(`queued speech not withdrawn run=${runId}`),
+        );
+        void abortRun?.(runId).catch(() =>
+          this.local.deps.logger.warn(`held task stop failed run=${runId}`),
+        );
+        return true;
+      });
+    }
     const botIds =
       action.kind === "stopAll"
         ? [...new Set([...this.map.values()].map((run) => run.botId))]
         : [action.botId];
     for (const botId of botIds) {
       if (action.kind === "pause" || action.kind === "resume")
-        this.pause(botId, action.kind === "pause");
+        this.pause(botId, action.kind === "pause", undefined, false, action.runId);
       else
-        for (const run of this.ofBot(botId))
+        for (const run of this.ofBot(botId)) {
+          if (action.kind === "stop" && action.runId && run.runId !== action.runId) continue;
           void this.stopRun(run.runId, action.kind === "stopAll" ? "shortcut" : "user").catch(() =>
             this.local.deps.logger.warn(`computer stop failed run=${run.runId}`),
           );
+        }
     }
   }
 
@@ -718,20 +1017,39 @@ export class ComputerRuns {
     this.guard.changed();
   }
 
-  private navigationOf(run: ComputerRun): ComputerGuardEntry["target"] {
-    const conversationId = run.context.conversationId;
-    if (!conversationId) return { view: "new-chat", botId: run.botId };
+  private navigationOf({
+    botId,
+    conversationId,
+  }: Omit<HeldTask, "runId">): ComputerGuardEntry["target"] {
+    if (!conversationId) return { view: "new-chat", botId };
     const conversation = new ConversationsRepo(this.local.deps.db).get(conversationId);
     if (conversation?.groupId) {
       return conversation.kind === "thread"
         ? { view: "group", groupId: conversation.groupId, threadId: conversation.id }
         : { view: "group", groupId: conversation.groupId };
     }
-    return { botId: run.botId, tab: "topics", conversationId };
+    return { botId, tab: "topics", conversationId };
   }
 
   private entries(): ComputerGuardEntry[] {
     const bots = new BotsRepo(this.local.deps.db);
+    const shownAs = (botId: string) => {
+      const bot = bots.get(botId);
+      return {
+        botName: clean(bot?.name ?? "", 80, "Bot"),
+        ...colorOf(bot?.avatarColor),
+        ...(bot
+          ? {
+              avatar: {
+                shape: bot.avatarShape,
+                color: bot.avatarColor,
+                eyes: bot.avatarEyes,
+                image: bot.avatarImage ?? null,
+              },
+            }
+          : {}),
+      };
+    };
     const active = [...this.map.values()]
       .filter(
         (run) =>
@@ -741,7 +1059,6 @@ export class ComputerRuns {
       .slice(0, 20)
       .map((run): ComputerGuardEntry => {
         const grant = this.valid(run) as RunGrant;
-        const bot = bots.get(run.botId);
         const waiting = !!run.foreground && run.foreground.status !== "running";
         const activeApp = run.app ? clean(run.app.name, 200, run.app.id) : undefined;
         const grantApps = grant.apps.map((app) => clean(app.name, 200, app.id));
@@ -752,18 +1069,7 @@ export class ComputerRuns {
         return {
           botId: run.botId,
           runId: run.runId,
-          botName: clean(bot?.name ?? "", 80, "Bot"),
-          ...colorOf(bot?.avatarColor),
-          ...(bot
-            ? {
-                avatar: {
-                  shape: bot.avatarShape,
-                  color: bot.avatarColor,
-                  eyes: bot.avatarEyes,
-                  image: bot.avatarImage ?? null,
-                },
-              }
-            : {}),
+          ...shownAs(run.botId),
           apps,
           mode: paused
             ? "paused"
@@ -773,12 +1079,12 @@ export class ComputerRuns {
                 ? "foreground"
                 : "background",
           pausedBy: run.paused ? (run.pausedByVoice ? "voice" : "user") : run.pausedBy,
-          ...(run.heldForWords ? { unread: true as const } : {}),
+          ...(run.heldForWords || this.heldTasks.has(run.runId) ? { unread: true as const } : {}),
           ...(paused && run.pausedAt ? { pausedAt: run.pausedAt } : {}),
           step: run.step,
           stepCount: run.stepCount,
           ...(run.plan ? { plan: run.plan } : {}),
-          target: this.navigationOf(run),
+          target: this.navigationOf(run.context),
           confirm: run.confirm
             ? {
                 requestId: run.confirm.requestId,
@@ -796,6 +1102,31 @@ export class ComputerRuns {
             : null,
         };
       });
+    for (const [runId, context] of this.heldTasks)
+      if (!active.some((entry) => entry.runId === runId))
+        active.push({
+          botId: context.botId,
+          runId,
+          ...shownAs(context.botId),
+          apps: [],
+          ...(this.still.has(this.asked(context).runId)
+            ? { mode: "paused" as const, pausedBy: "user" as const }
+            : { mode: "waiting" as const, pausedBy: null, unread: true as const }),
+          step: null,
+          target: this.navigationOf(context),
+          confirm: null,
+        });
+    // Two chats of one Bot that wait: "Continue" is about one of them, so each says which.
+    const conversations = new ConversationsRepo(this.local.deps.db);
+    const unread = active.filter((entry) => entry.unread);
+    for (const entry of unread) {
+      if (unread.filter(({ botId }) => botId === entry.botId).length < 2) continue;
+      const id =
+        this.map.get(entry.runId)?.context.conversationId ??
+        this.heldTasks.get(entry.runId)?.conversationId;
+      const title = clean((id && conversations.get(id)?.title) || "", 40, "");
+      if (title) entry.botName = `${entry.botName.slice(0, 36)} · ${title}`;
+    }
     const activeBots = new Set(active.map((entry) => entry.botId));
     const done = [...this.doneBanners.values()]
       .map((item) => item.entry)
@@ -894,7 +1225,7 @@ export class ComputerRuns {
         pausedBy: null,
         step: null,
         stepCount: run.stepCount,
-        target: this.navigationOf(run),
+        target: this.navigationOf(run.context),
         confirm: null,
       };
       const timer = setTimeout(() => {

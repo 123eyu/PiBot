@@ -36,11 +36,13 @@ import {
   VOICE_MICROPHONE_STATUS_CHANNEL,
   VOICE_PRESENCE_CHANNEL,
   VOICE_REMOVE_CHANNEL,
+  VOICE_SAYS_ALL_CHANNEL,
   VOICE_SPEAK_CANCEL_CHANNEL,
   VOICE_SPEAK_CHANNEL,
   VOICE_STATUS_CHANNEL,
   VOICE_TRANSCRIBE_CHANNEL,
   type VoiceDictateStartResult,
+  VoiceListenSessionSchema,
   type VoiceListenStartResult,
   type VoiceMicrophone,
   type VoiceMicrophoneStatus,
@@ -54,6 +56,7 @@ import {
   type VoiceTranscribeResult,
 } from "../../shared/voice.ts";
 import { createLevelsHost } from "../computer/levels-host.ts";
+import { voiceSaysAll } from "./sayable.ts";
 import { VOICE_MODELS } from "./voice-catalog.ts";
 import { createVoiceEngine, voiceEngineDir } from "./voice-engine.ts";
 import { createVoiceModels } from "./voice-models.ts";
@@ -252,17 +255,28 @@ export function createVoiceController(options: {
     if (!options.mainWindow.isDestroyed())
       options.mainWindow.webContents.send(VOICE_CONVERSATION_EVENT_CHANNEL, event);
   });
+  /** The session the window wants; one switched off while its models are looked up never starts. */
+  let wanted: number | undefined;
   ipcMain.handle(
     VOICE_LISTEN_START_CHANNEL,
-    async (event, chosen: unknown, speak: unknown): Promise<VoiceListenStartResult> => {
-      if (!own(event)) return { ok: false, reason: "engine_failed" };
+    async (
+      event,
+      number: unknown,
+      chosen: unknown,
+      speak: unknown,
+    ): Promise<VoiceListenStartResult> => {
+      const session = VoiceListenSessionSchema.safeParse(number).data;
+      if (!own(event) || !session) return { ok: false, reason: "engine_failed" };
+      wanted = session;
       if (!engine.available) return { ok: false, reason: "engine_unavailable" };
       const parsed = VoiceModelIdSchema.safeParse(chosen);
       const modelDir = await readyModel("asr", parsed.success ? parsed.data : undefined);
       const vadDir = await readyModel("vad");
       if (!modelDir || !vadDir) return { ok: false, reason: "no_model" };
       const speechDir = speak === true ? await readyModel("tts") : undefined;
-      return engine.listen({ modelDir, vadModel: join(vadDir, "silero_vad.onnx"), speechDir })
+      if (wanted !== session) return { ok: false, reason: "busy" };
+      const vadModel = join(vadDir, "silero_vad.onnx");
+      return engine.listen({ session, modelDir, vadModel, speechDir })
         ? { ok: true }
         : { ok: false, reason: "engine_unavailable" };
     },
@@ -302,28 +316,45 @@ export function createVoiceController(options: {
     const now = await levels.levels({ action: "read_volume" });
     return "output" in now && now.output.muted === true;
   });
+  ipcMain.handle(VOICE_SAYS_ALL_CHANNEL, async (event, text: unknown) => {
+    if (!own(event) || typeof text !== "string") return false;
+    const dir = await readyModel("tts");
+    return !!dir && voiceSaysAll(dir, text);
+  });
+  const stopListening = () => {
+    wanted = undefined;
+    engine.stopListening();
+  };
   ipcMain.handle(VOICE_LISTEN_STOP_CHANNEL, (event) => {
-    if (own(event)) engine.stopListening();
+    if (own(event)) stopListening();
     return true;
   });
   const stopDictation = engine.onDictation((event) => {
     if (!options.mainWindow.isDestroyed())
       options.mainWindow.webContents.send(VOICE_DICTATE_EVENT_CHANNEL, event);
   });
+  /** Counts starts and ends: a dictation ended while its models are looked up never starts. */
+  let dictations = 0;
+  const endDictation = (keep: boolean) => {
+    dictations++;
+    engine.endDictation(keep);
+  };
   ipcMain.handle(
     VOICE_DICTATE_START_CHANNEL,
     async (event, accurate: unknown): Promise<VoiceDictateStartResult> => {
       if (!own(event)) return { ok: false, reason: "engine_failed" };
       if (!engine.available) return { ok: false, reason: "engine_unavailable" };
+      const mine = ++dictations;
       const liveDir = await readyModel("live");
       if (!liveDir) return { ok: false, reason: "no_model" };
       const modelDir = accurate === true ? await readyModel("asr") : undefined;
+      if (mine !== dictations) return { ok: false, reason: "busy" };
       const id = engine.dictate({ liveDir, modelDir });
       return id ? { ok: true, id } : { ok: false, reason: "busy" };
     },
   );
   ipcMain.handle(VOICE_DICTATE_END_CHANNEL, (event, keep: unknown) => {
-    if (own(event)) engine.endDictation(keep === true);
+    if (own(event)) endDictation(keep === true);
     return true;
   });
   /** ~50 ms pieces of the window's microphone; anything far larger is not the live stream. */
@@ -372,8 +403,8 @@ export function createVoiceController(options: {
   });
   // A reload or a crashed renderer must not leave the microphone stream decoding.
   const reset = () => {
-    engine.stopListening();
-    engine.endDictation(false);
+    stopListening();
+    endDictation(false);
     report(null);
   };
   options.mainWindow.webContents.on("did-navigate", reset);
@@ -429,6 +460,7 @@ export function createVoiceController(options: {
       stopDictation();
       ipcMain.removeListener(VOICE_PRESENCE_CHANNEL, onPresence);
       ipcMain.removeHandler(VOICE_COMPUTER_MUTED_CHANNEL);
+      ipcMain.removeHandler(VOICE_SAYS_ALL_CHANNEL);
       levels.dispose();
       report(null);
       forward();

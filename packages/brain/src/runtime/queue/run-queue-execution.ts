@@ -12,6 +12,7 @@ import {
   SidebarRepo,
   transaction,
 } from "@pibot/storage";
+import { interruptedPrompt } from "../../conversations/chat/message-quote.ts";
 import { externalRequestPrompt } from "../../core/external-request.ts";
 import { memoryRecallQuery } from "../memory/query.ts";
 import { restrictRunMemory } from "../memory/run-privacy.ts";
@@ -137,6 +138,11 @@ export function pumpStep(this: RunQueueOperations): void {
       current: [input.text],
       references: [],
     };
+    // Only now is the text of the ended run complete.
+    const prompt =
+      input.afterStop && !authorizedPerson
+        ? interruptedPrompt(this.deps.db, taskPrompt.text, input.afterStop, record)
+        : taskPrompt.text;
     const usage = source?.usage;
     const sourceUsage =
       usage && typeof usage === "object" && !Array.isArray(usage) ? usage : undefined;
@@ -144,7 +150,7 @@ export function pumpStep(this: RunQueueOperations): void {
     run.finished = generateRun(
       { ...this.deps, finished: () => {} },
       run,
-      run.externalRequest ? externalRequestPrompt(taskPrompt.text) : taskPrompt.text,
+      run.externalRequest ? externalRequestPrompt(prompt) : prompt,
       conversation?.kind === "dm" ? conversation.piSessionFile : null,
       input.bot,
       input.images ?? [],

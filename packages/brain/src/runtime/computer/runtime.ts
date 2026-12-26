@@ -1,7 +1,15 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { matchesRoutineComputerApps } from "@pibot/policy";
 import { HostComputerMethods, type HostComputerResults, RpcError } from "@pibot/protocol-base";
-import { AppBlocklistRepo, BotsRepo, SettingsRepo } from "@pibot/storage";
+import {
+  AppBlocklistRepo,
+  BotsRepo,
+  ChatAdditionsRepo,
+  MessagesRepo,
+  RunsRepo,
+  SettingsRepo,
+} from "@pibot/storage";
+import type { ChatService } from "../../conversations/chat/chat.ts";
 import { externalRequest } from "../../core/external-request.ts";
 import type { HostCall } from "../../core/host-call.ts";
 import { startedByOthers } from "../../core/person-words.ts";
@@ -13,7 +21,9 @@ import {
 } from "../../core/run-permissions.ts";
 import { runYolo } from "../../core/yolo.ts";
 import type { LocalService } from "../../local-service.ts";
+import { canAskUser } from "../questions/user-question-tools.ts";
 import { observeDelivery } from "../review/delivery-observer.ts";
+import { ownTurn } from "../tools/browser/spoken-browser.ts";
 import { runAttended } from "../tools/connectors/network-approval.ts";
 import { connectedLocalAppRestriction } from "./connection-preference.ts";
 import { sharePlanScreenshot } from "./group-screenshot.ts";
@@ -27,6 +37,7 @@ const CARD_WAIT_MS = 500;
 /** The capability sees computer data; trusted runtime identity is re-read for every engine action. */
 export function computerRuntime(
   local: LocalService,
+  chat: Pick<ChatService, "confirmRoutine">,
   abortRun: (id: string) => Promise<void>,
   withdrawSpoken?: (id: string) => Promise<void>,
 ): ComputerRuntime {
@@ -49,6 +60,46 @@ export function computerRuntime(
     return Promise.race([closed().catch(() => {}), sleep(CARD_WAIT_MS)]);
   };
   return {
+    appChoiceTurn(value) {
+      const current = context(value);
+      if (
+        current.signal.aborted ||
+        current.todoRun?.paused ||
+        !canAskUser(current) ||
+        current.runWorkplace?.boundary.location?.target.startsWith("runner:") ||
+        !ownTurn(local, current)
+      )
+        return undefined;
+      const run = new RunsRepo(local.deps.db).get(current.runId);
+      if (
+        run?.origin !== "desktop" ||
+        run.status !== "running" ||
+        run.automatic ||
+        run.taskId ||
+        run.parentRunId ||
+        new MessagesRepo(local.deps.db).hasUserAfter(current.messageId) ||
+        new ChatAdditionsRepo(local.deps.db).fromPhone(current.runId)
+      )
+        return undefined;
+      return current.todoRun;
+    },
+    async confirmAppChoice(input) {
+      await chat.confirmRoutine(
+        input.botId,
+        `${input.wanted}\n${input.name}`,
+        input.conversationId,
+        input.commit,
+        async () => input.check(),
+        input.signal,
+        {
+          inputOrigin: "user",
+          questionMessageId: input.messageId,
+          questionAnswerText: input.name,
+          ...(input.spoken ? { spoken: true } : {}),
+        },
+        input.accepted,
+      );
+    },
     computerHost(value) {
       const cached = hosts.get(value.runId);
       if (cached) return cached;
@@ -129,6 +180,7 @@ export function computerRuntime(
       pauseExpiredChat: (id) => local.approvals.pauseExpiredChat(id),
       grants: local.approvals.grants,
       resolve: (...args) => local.approvals.resolve(...args),
+      refuseSpoken: (...args) => local.approvals.refuseSpoken(...args),
       request: (value, ...args) =>
         local.approvals.request({ ...context(value), signal: value.signal }, ...args),
     },

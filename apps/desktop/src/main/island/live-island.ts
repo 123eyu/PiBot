@@ -72,6 +72,7 @@ function cardForItem(
   item: LiveActivityItem,
   language: Language,
   t: Translate,
+  spoken?: VoicePresence["card"],
 ): IslandPresentation["view"]["items"][number]["card"] {
   if (item.islandApproval) {
     const info = item.islandApproval;
@@ -79,18 +80,41 @@ function cardForItem(
       ? pickLocalized(item.localizedTitle, language)
       : (item.title ?? t("liveIsland.status.waiting"));
     const title = compactApprovalTitle(rawTitle, item.botName);
-    const summary = info.localizedSummary
-      ? pickLocalized(info.localizedSummary, language)
-      : info.summary;
+    const summary = info.full
+      ? pickLocalized(info.full, language)
+      : info.localizedSummary
+        ? pickLocalized(info.localizedSummary, language)
+        : info.summary;
     const startedAt = Math.max(0, Date.parse(item.startedAt) || Date.now());
     const expiresAt = Math.max(Date.now(), Date.parse(info.expiresAt) || Date.now() + 600_000);
     const reviewOnly = info.kind === "review";
+    if (spoken?.approvalId === info.approvalId)
+      return {
+        cardType: "approval",
+        approvalId: info.approvalId,
+        kind: spoken.text ? (reviewOnly ? "approval" : info.kind) : "review",
+        ...(info.highRisk ? { highRisk: true } : {}),
+        title,
+        full: true,
+        voice: true,
+        ...((spoken.text ?? summary) ? { summary: spoken.text ?? summary } : {}),
+        reviewNote: spoken.note,
+        ...(spoken.text
+          ? { allowLabel: t("liveIsland.allow") }
+          : { reviewLabel: t("liveIsland.reviewInWindow") }),
+        ...(spoken.confirmLabel ? { confirmLabel: spoken.confirmLabel } : {}),
+        expiresAt,
+        durationMs: Math.max(1_000, expiresAt - startedAt),
+        openLabel: t("liveIsland.viewInChat"),
+        denyLabel: t("liveIsland.deny"),
+      };
     return {
       cardType: "approval",
       approvalId: info.approvalId,
       kind: info.kind,
       ...(info.highRisk ? { highRisk: true } : {}),
       title,
+      ...(info.full ? { full: true } : {}),
       ...(summary ? { summary } : {}),
       ...(reviewOnly
         ? {
@@ -173,7 +197,11 @@ export function createLiveIsland(options: {
   /** Bring the main window forward and open this place. */
   open(target: UiNavigation): void | Promise<void>;
   /** Audited one-time simple approval answer (`approvals.resolve`, remember: false). */
-  resolveApproval?(approvalId: string, decision: "allow" | "deny"): Promise<void>;
+  resolveApproval?(
+    approvalId: string,
+    decision: "allow" | "deny",
+    computerApps?: string[],
+  ): Promise<void>;
   /** Audited simple send/calendar draft answer (`drafts.resolve`). */
   resolveDraft?(
     approvalId: string,
@@ -239,7 +267,7 @@ export function createLiveIsland(options: {
         void Promise.resolve(options.open({ view: "audit", botId: action.botId })).catch(() => {});
         return;
       }
-      const row = guardState?.rows.find((entry) => entry.botId === action.botId);
+      const row = guardState?.rows.find((entry) => entry.runId === action.runId);
       const nav: UiNavigation = row?.target ?? { view: "new-chat", botId: action.botId };
       void Promise.resolve(options.open(nav)).catch(() => {});
       return;
@@ -252,7 +280,12 @@ export function createLiveIsland(options: {
               action.decision === "allow" ? "send" : "discard",
               action.reviewedDigest,
             )
-          : options.resolveApproval?.(action.approvalId, action.decision);
+          : options.resolveApproval?.(
+              action.approvalId,
+              action.decision,
+              items.find((entry) => entry.islandApproval?.approvalId === action.approvalId)
+                ?.islandApproval?.computerApps,
+            );
       if (!work) {
         const nav = shown.find(
           (entry) => entry.islandApproval?.approvalId === action.approvalId,
@@ -317,7 +350,7 @@ export function createLiveIsland(options: {
 
   const toIslandItems = (list: LiveActivityItem[], t: Translate) =>
     list.map((item) => {
-      const card = cardForItem(item, language, t);
+      const card = cardForItem(item, language, t, voicePresence?.card);
       return {
         key: item.key,
         name: item.botName,
@@ -373,6 +406,7 @@ export function createLiveIsland(options: {
     labels: guard.labels,
     rows: guard.rows.map((row) => ({
       botId: row.botId,
+      runId: row.runId,
       botName: row.botName,
       avatar: row.avatar,
       ...(row.color ? { color: row.color } : {}),
@@ -412,7 +446,10 @@ export function createLiveIsland(options: {
   const render = () => {
     if (disposed || support === "no_display") return;
     const kinds = new Set(settings?.liveIslandKinds ?? LIVE_ISLAND_KINDS);
-    shown = items.filter((item) => kinds.has(item.kind));
+    // The card of a running conversation shows wherever the person is and whatever is unticked.
+    const card = voicePresence?.card?.approvalId;
+    const spoken = items.filter((item) => !!card && item.islandApproval?.approvalId === card);
+    shown = [...spoken, ...items.filter((item) => !spoken.includes(item) && kinds.has(item.kind))];
     const activeGuard = guardState && guardState.rows.length > 0 ? guardState : undefined;
 
     if (activeGuard) {
@@ -426,10 +463,17 @@ export function createLiveIsland(options: {
       const guardBots = new Set(activeGuard.rows.map((row) => row.botId));
       const islandEnabled = settings?.liveIsland !== false;
       // The control bar already stands for its own Bot, except when that Bot waits on the
-      // person: its "needs you" card has to show under the bar, or it would only be in the chat.
+      // person: its "needs you" card, or the one for this very use of the computer, has to show
+      // under the bar, or it would only be in the chat.
       const otherItems =
         islandEnabled && support === "supported"
-          ? shown.filter((item) => !guardBots.has(item.botId) || !!item.islandHandoff)
+          ? shown.filter(
+              (item) =>
+                !guardBots.has(item.botId) ||
+                !!item.islandHandoff ||
+                !!item.islandApproval?.full ||
+                spoken.includes(item),
+            )
           : [];
       const configuredOpacity = settings?.liveIslandOpacity ?? DEFAULT_LIVE_ISLAND_OPACITY;
       const opacity = islandEnabled
@@ -491,19 +535,21 @@ export function createLiveIsland(options: {
         }),
       );
     reported = reason;
-    if (hidden && !voice) {
+    if (hidden && !voice && !(spoken.length && settings?.liveIsland !== false)) {
       window?.hide();
       return;
     }
     const t = createTranslator(language);
     const quiet = !!hidden || support !== "supported";
+    // With the island off or unpinned the card stays in the window.
+    const asking = support === "supported" && settings?.liveIsland !== false ? spoken : [];
     const presentation: IslandPresentation = {
       title: t("liveIsland.windowTitle"),
       view: {
         mode: settings?.liveIslandContent ?? "full",
         opacity: settings?.liveIslandOpacity ?? DEFAULT_LIVE_ISLAND_OPACITY,
         labels: labels(t),
-        items: quiet ? [] : toIslandItems(shown, t),
+        items: toIslandItems(quiet ? asking : shown, t),
         ...(feedback && !quiet ? { feedback } : {}),
         ...(voice ? { voice } : {}),
       },

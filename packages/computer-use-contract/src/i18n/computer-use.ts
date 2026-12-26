@@ -178,7 +178,7 @@ export const computerUseZh = {
   "computerUse.stepReason.still_failing_in_front": "窗口已拉到前面，这一步仍然做不了",
   "computerUse.stepReason.not_frontmost": "目标窗口没能切到最前面，这一步没有发出去",
   "computerUse.stepReason.screenshot_stale": "截图是旧的或空的",
-  "computerUse.stepReason.words_unread": "先看你刚说的话，还没提交",
+  "computerUse.stepReason.words_unread": "刚才那句没听清，这一步没做",
   "computerUse.foreground.skip": "跳过这步",
   "computerUse.foreground.skipApp": "以后在「{app}」里不用问",
   "computerUse.foreground.asking": "等你同意在「{app}」里用一下鼠标",
@@ -453,7 +453,8 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
   "computerUse.stepReason.not_frontmost":
     "Couldn't bring the window to the front; nothing was sent",
   "computerUse.stepReason.screenshot_stale": "The screenshot was stale or empty",
-  "computerUse.stepReason.words_unread": "Your last words come first; nothing was submitted",
+  "computerUse.stepReason.words_unread":
+    "Your last words weren’t understood; this step was not done",
   "computerUse.foreground.skip": "Skip this step",
   "computerUse.foreground.skipApp": "Don't ask again for {app}",
   "computerUse.foreground.asking": "Waiting for you to allow mouse use in {app}",

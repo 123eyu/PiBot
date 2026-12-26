@@ -77,19 +77,19 @@ export const voiceInputZh = {
   "voice.conversation.title": "对话模式",
   "voice.conversation.enable": "对话模式",
   "voice.conversation.enableNote":
-    "一直听你说话，切到别的应用或关掉窗口也在听：随时开口就能插话，Bot 会在下一步前停下来听你说完再接着做。说「停」结束任务，说「等一下」暂停操作电脑，说「继续」接着做，说「退下」或「结束」关闭对话模式。Bot 让你选一个时，说选项的名字或「第一个」就行，说「不用了」就关掉。半分钟没和它说话后，听到的话会先显示一下，可以撤销，然后才发出去；先叫 Bot 的名字就不用等。按 {shortcut} 静音。",
+    "一直听你说话，切到别的应用或关掉窗口也在听：随时开口就能插话，Bot 会在下一步前停下来听你说完再接着做。说「停」结束任务，说「等一下」暂停操作电脑，说「继续」接着做，说「退下」或「结束」关闭对话模式。Bot 让你选一个时，说选项的名字或「第一个」就行，说「不用了」就关掉。需要你批准时，它会念出要做什么：同意要点一下「允许」，不同意说「不行」。半分钟没和它说话后，听到的话会先显示一下，可以撤销，然后才发出去；先叫 Bot 的名字就不用等。按 {shortcut} 静音。",
   "voice.conversation.needsModels":
     "需要上面的准确识别模型和下面的两个模型。关掉「用声音回答」的话，下面只需要「语音检测」。",
   "voice.conversation.start": "开始语音对话",
   "voice.conversation.speak": "用声音回答",
   "voice.conversation.speakNote":
-    "对话模式里，用简短的话说出进度和回答的开头；不会读出输入框里的内容、密码或验证码。",
+    "对话模式里，用简短的话说出进度和回答的开头。请你确认发送时，会念出收件人和要发的内容；密码和验证码不会念。",
   "voice.conversation.speakNoModel": "下载下面的「语音合成」模型后才能用声音回答。",
   "voice.conversation.nameOnly": "旁边有人时，先叫名字才听",
   "voice.conversation.nameOnlyNote":
     "打开后，只有以 Bot 的名字开头的话才会发出去。每一句都要叫名字：接着说的下一句要，停顿之后再说的也要。「停」和「等一下」不用叫名字，「继续」要叫。没叫名字的话只显示一下，不发送。名字要有两个字以上：只有一个字的名字，这个开关不起作用，所有话照常发送。名字常被听错时，看一下显示出来的文字，换一个常见、好念的名字。",
   "voice.conversation.privacy":
-    "对话模式打开后麦克风一直收音，直到你静音或关闭它；看不到聊天时，灵动岛会显示正在收音。声音在这台电脑上识别和合成，不保存，也不会发送出去。",
+    "对话模式打开后麦克风一直开着，直到你关闭它；静音时麦克风是关着的；重新打开 Pi Bot 后，对话模式是关着的；看不到聊天时，灵动岛会显示正在收音。声音在这台电脑上识别和合成，不保存，也不会发送出去。",
   "voice.conversation.role.vad": "听出你什么时候开始和停止说话",
   "voice.conversation.role.tts": "中文和英文，一个女声",
   "voice.conversation.state.off": "对话模式未在收音",
@@ -103,7 +103,7 @@ export const voiceInputZh = {
   "voice.conversation.heard": "听到：{text}",
   "voice.conversation.undo": "撤销",
   "voice.conversation.elsewhere": "正在另一个聊天里和 {bot} 对话",
-  "voice.conversation.talkHere": "改到这里说",
+  "voice.conversation.endThere": "结束那边的对话",
   "voice.conversation.resume": "继续",
   "voice.conversation.island": "和 {bot} 对话 · {state}",
   "voice.conversation.short.off": "没在收音",
@@ -126,14 +126,18 @@ export const voiceInputZh = {
   "voice.conversation.notice.no_model": "对话模式需要的语音模型不可用了。",
   "voice.conversation.notice.failed": "对话模式停止了，请关闭后再打开。",
   "voice.conversation.notice.mic_lost": "麦克风断开或权限被收回，对话模式已停止收音。",
+  "voice.conversation.notice.no_sound":
+    "麦克风没有传来声音，对话模式已停止。检查或换一个麦克风后再打开。",
   "voice.conversation.notice.not_sent": "没有发出去，已放在输入框里。",
   "voice.conversation.notice.maybe_sent":
     "不确定有没有发出去，已放在输入框里，发送前先看一眼聊天记录。",
   "voice.conversation.notice.cannot_pause":
-    "这个任务没有在操作电脑，没法暂停；说「停」可以结束它。",
+    "现在没有可以暂停的步骤；它要动手时会先等你说「继续」。说「停」可以结束它。",
   "voice.conversation.notice.not_called": "这句没有先叫名字，没有发送。",
+  "voice.conversation.notice.not_sure": "不确定是不是你说的，没有发送。请再说一遍，或者点按操作。",
   "voice.conversation.notice.computer_muted": "电脑已静音",
   "voice.conversation.notice.ended": "语音已结束",
+  "voice.conversation.notice.other_chat": "语音已结束。要和这个聊天对话，请再开始一次",
   "voice.conversation.say.confirm": "{bot} 在等你确认，请在屏幕上点一下。",
   "voice.conversation.say.options": "可以选：{options}",
   "voice.conversation.say.option": "第{number}个，{label}。",
@@ -142,6 +146,31 @@ export const voiceInputZh = {
   "voice.conversation.say.settled": "这个问题已经处理过了。",
   "voice.conversation.say.closeFailed": "卡片没能关掉，请再说一次「不用了」。",
   "voice.conversation.say.dismissed": "好的，不选了。",
+  "voice.conversation.say.stopOrGoOn": "先停在这一步。要结束任务请说“停”，要接着做请说“继续”。",
+  "voice.conversation.say.ask":
+    "{bot} 在等你确认：{text}。同意请在灵动岛或窗口里点「允许」，不同意就说「不行」。",
+  "voice.conversation.say.click.choice":
+    "{bot} 在等你确认。这一项要在窗口里选，请点一下；不同意可以说「不行」。",
+  "voice.conversation.say.click.unread":
+    "{bot} 在等你确认。那个窗口没有全部读到，请先看一眼再点；不同意可以说「不行」。",
+  "voice.conversation.say.click.unclear":
+    "{bot} 在等你确认。这一步会做什么，卡片上说不准，请看过再点；不同意可以说「不行」。",
+  "voice.conversation.say.click.long":
+    "{bot} 在等你确认。内容没法完整念出来，请看过再点；不同意可以说「不行」。",
+  "voice.conversation.say.how":
+    "用声音不能同意。请在灵动岛或窗口里点「允许」，不同意就说「不行」。",
+  "voice.conversation.say.notYours": "这不是你发起的任务",
+  "voice.conversation.say.denied": "好的，已拒绝。",
+  "voice.conversation.say.notSent": "好的，先放着，草稿还在窗口里。",
+  "voice.conversation.say.uncertain": "不确定有没有发出去，请先去那边看一眼，再决定要不要重发。",
+  "voice.conversation.say.answerFailed": "没有成功，请在屏幕上看一下。",
+  "voice.conversation.card.how": "点「允许」，或者说「不行」",
+  "voice.conversation.card.click": "请点按钮回答",
+  "voice.conversation.card.confirm": "确定允许",
+  "voice.conversation.notice.card_allowed": "已允许",
+  "voice.conversation.notice.card_denied": "已拒绝",
+  "voice.conversation.say.clickScreen": "请在屏幕上点选。",
+  "voice.conversation.say.noAppList": "没能列出应用，请再说一次应用的全名。",
 } as const;
 
 export const voiceInputEn = {
@@ -235,19 +264,19 @@ export const voiceInputEn = {
   "voice.conversation.title": "Conversation mode",
   "voice.conversation.enable": "Conversation mode",
   "voice.conversation.enableNote":
-    "Keeps listening, also while you use another app or close the window: talk at any time and the Bot holds before its next step until you finish. Say 'stop' to end the task, 'wait' to pause its computer use, 'continue' to carry on, 'goodbye' or 'exit' to turn conversation mode off. When the Bot offers a choice, say an option's name or 'the first one', or 'never mind' to close it. After half a minute of not talking with it, what it hears is shown for a moment with an Undo before it is sent; start with the Bot's name to skip that. {shortcut} mutes.",
+    "Keeps listening, also while you use another app or close the window: talk at any time and the Bot holds before its next step until you finish. Say 'stop' to end the task, 'wait' to pause its computer use, 'continue' to carry on, 'goodbye' or 'exit' to turn conversation mode off. When the Bot offers a choice, say an option's name or 'the first one', or 'never mind' to close it. When it needs your OK, it reads out what it would do: click Allow to agree, or say no. After half a minute of not talking with it, what it hears is shown for a moment with an Undo before it is sent; start with the Bot's name to skip that. {shortcut} mutes.",
   "voice.conversation.needsModels":
     "Needs the accurate model above and both models below. Without 'Answer out loud' only Voice activity is needed below.",
   "voice.conversation.start": "Start a voice conversation",
   "voice.conversation.speak": "Answer out loud",
   "voice.conversation.speakNote":
-    "In conversation mode, says short progress lines and the start of each answer; never what's typed into fields, passwords or codes.",
+    "In conversation mode, says short progress lines and the start of each answer. When it asks you to confirm sending, it reads out the recipient and the text; never passwords or codes.",
   "voice.conversation.speakNoModel": "Download the Speech model below to hear answers.",
   "voice.conversation.nameOnly": "Only listen when called by name",
   "voice.conversation.nameOnlyNote":
     "When on, only speech that starts with the Bot's name is sent. Each separate utterance needs the name: a follow-up does, and so does what you say after a pause. 'Stop' and 'wait' work without it; 'continue' needs it. Anything else is shown for a moment and not sent. The name needs at least two characters: with a one-character name this switch has no effect and everything is sent as usual. If the name is often misheard, look at the text shown and pick a common name that is easy to say.",
   "voice.conversation.privacy":
-    "With conversation mode on, the microphone stays open until you mute it or turn the mode off; when the chat is out of sight, the live island shows it. Speech is recognized and spoken on this computer, never saved and never sent anywhere.",
+    "With conversation mode on, the microphone stays open until you turn the mode off; while muted, the microphone is closed; when the chat is out of sight, the live island shows it. When you quit Pi Bot and open it again, the mode is off. Speech is recognized and spoken on this computer, never saved and never sent anywhere.",
   "voice.conversation.role.vad": "Hears when you start and stop talking",
   "voice.conversation.role.tts": "Chinese and English, one female voice",
   "voice.conversation.state.off": "Conversation mode isn't listening",
@@ -261,7 +290,7 @@ export const voiceInputEn = {
   "voice.conversation.heard": "Heard: {text}",
   "voice.conversation.undo": "Undo",
   "voice.conversation.elsewhere": "Talking with {bot} in another chat",
-  "voice.conversation.talkHere": "Talk here instead",
+  "voice.conversation.endThere": "End it there",
   "voice.conversation.resume": "Continue",
   "voice.conversation.island": "Talking with {bot} · {state}",
   "voice.conversation.short.off": "Not listening",
@@ -283,16 +312,21 @@ export const voiceInputEn = {
   "voice.conversation.notice.no_device": "No microphone found.",
   "voice.conversation.notice.no_model": "A voice model conversation mode needs isn't available.",
   "voice.conversation.notice.failed": "Conversation mode stopped. Turn it off and on again.",
+  "voice.conversation.notice.no_sound":
+    "No sound comes from the microphone, so listening stopped. Check it or choose another one, then start again.",
   "voice.conversation.notice.mic_lost":
     "The microphone was disconnected or its permission was withdrawn; listening stopped.",
   "voice.conversation.notice.not_sent": "Not sent. Your words are in the message box.",
   "voice.conversation.notice.maybe_sent":
     "This may have been sent. Check the chat before sending it again; it's in the message box.",
   "voice.conversation.notice.cannot_pause":
-    "This task isn't using the computer, so it can't be paused. Say \"stop\" to end it.",
+    'There\'s no step to pause right now. Before its next one it waits for your "continue". Say "stop" to end it.',
   "voice.conversation.notice.not_called": "Not sent: it didn't start with the Bot's name.",
+  "voice.conversation.notice.not_sure":
+    "Not sure that was you, so it wasn't sent. Say it again, or click.",
   "voice.conversation.notice.computer_muted": "The computer is muted",
   "voice.conversation.notice.ended": "Voice ended",
+  "voice.conversation.notice.other_chat": "Voice ended. Start it again to talk in this chat",
   "voice.conversation.say.confirm": "{bot} is waiting for your OK. Please answer on the screen.",
   "voice.conversation.say.options": "You can choose: {options}",
   "voice.conversation.say.option": "Option {number}, {label}.",
@@ -302,4 +336,32 @@ export const voiceInputEn = {
   "voice.conversation.say.closeFailed":
     "The card could not be closed. Please say 'never mind' again.",
   "voice.conversation.say.dismissed": "Okay, no choice then.",
+  "voice.conversation.say.stopOrGoOn":
+    "I'm holding here. Say “stop” to end the task, or “continue” to go on.",
+  "voice.conversation.say.ask":
+    "{bot} needs your OK: {text}. To agree, click Allow on the island or in the window. Otherwise say no.",
+  "voice.conversation.say.click.choice":
+    "{bot} needs your OK. This one has to be chosen in the window, so please click. You can say no.",
+  "voice.conversation.say.click.unread":
+    "{bot} needs your OK. Not all of that window could be read, so please look and click. You can say no.",
+  "voice.conversation.say.click.unclear":
+    "{bot} needs your OK. The card can't tell exactly what this step does, so please look and click. You can say no.",
+  "voice.conversation.say.click.long":
+    "{bot} needs your OK. It can't be read out in full, so please look and click. You can say no.",
+  "voice.conversation.say.how":
+    "I can't take a yes by voice. Click Allow on the island or in the window, or say no.",
+  "voice.conversation.say.notYours": "you did not start this task",
+  "voice.conversation.say.denied": "Okay, denied.",
+  "voice.conversation.say.notSent": "Okay, I'll leave it. The draft is still in the window.",
+  "voice.conversation.say.uncertain":
+    "It may or may not have been sent. Please check there before sending again.",
+  "voice.conversation.say.answerFailed": "That didn't work. Please check the screen.",
+  "voice.conversation.card.how": "Click Allow, or say no",
+  "voice.conversation.card.click": "Please use the buttons",
+  "voice.conversation.card.confirm": "Yes, allow it",
+  "voice.conversation.notice.card_allowed": "Allowed",
+  "voice.conversation.notice.card_denied": "Denied",
+  "voice.conversation.say.clickScreen": "Please click it on the screen.",
+  "voice.conversation.say.noAppList":
+    "The apps could not be listed. Please say the app's full name again.",
 } as const;

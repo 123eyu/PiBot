@@ -5,6 +5,7 @@ export const globalNoticeZh = {
   "globalNotice.waitingAfterVoice": "有 {count} 项在等你处理。",
   "globalNotice.answeredAt": "处理方式",
   "globalNotice.answeredAtNotification": "系统通知",
+  "globalNotice.answeredByVoice": "语音回答",
   "globalNotice.device": "处理设备",
   "globalNotice.localDevice": "这台电脑",
   "globalNotice.badge": "在应用图标上显示待办数",
@@ -72,6 +73,14 @@ export const globalNoticeZh = {
   "quickAsk.hintSingle": "Enter 发送 · Esc 关闭",
   "quickAsk.unavailable": "Pi Bot 还没准备好，请先在主窗口完成初始化。",
   "quickAsk.sendFailed": "没能发送消息，请稍后再试。",
+  "quickAsk.talk": "语音对话",
+  "quickAsk.talkEnd": "结束对话",
+  "quickAsk.talkLabel": "和 {name} 语音对话",
+  "quickAsk.talkEndElsewhere": "结束正在进行的语音对话",
+  "quickAsk.talkEndLabel": "结束和 {name} 的语音对话",
+  "quickAsk.talkNotThisBot": "{name} 不支持语音对话",
+  "quickAsk.voiceOff": "要语音对话，先在设置里打开语音输入。",
+  "quickAsk.voiceNoModels": "要语音对话，先在设置里下载所需的语音模型。",
 } as const;
 
 export const globalNoticeEn = {
@@ -81,6 +90,7 @@ export const globalNoticeEn = {
   "globalNotice.waitingAfterVoice": "Waiting for you: {count}",
   "globalNotice.answeredAt": "Answered via",
   "globalNotice.answeredAtNotification": "System notification",
+  "globalNotice.answeredByVoice": "By voice",
   "globalNotice.device": "Device",
   "globalNotice.localDevice": "This computer",
   "globalNotice.badge": "Show the Inbox count on the app icon",
@@ -153,4 +163,12 @@ export const globalNoticeEn = {
   "quickAsk.hintSingle": "Enter send · Esc close",
   "quickAsk.unavailable": "Pi Bot isn’t ready yet. Finish setup in the main window first.",
   "quickAsk.sendFailed": "Couldn’t send your message. Try again in a moment.",
+  "quickAsk.talk": "Talk",
+  "quickAsk.talkEnd": "End",
+  "quickAsk.talkLabel": "Talk with {name}",
+  "quickAsk.talkEndElsewhere": "End the voice conversation that is on",
+  "quickAsk.talkEndLabel": "End the conversation with {name}",
+  "quickAsk.talkNotThisBot": "{name} can’t hold a voice conversation",
+  "quickAsk.voiceOff": "To talk, first turn on voice input in Settings.",
+  "quickAsk.voiceNoModels": "To talk, first download the voice models it needs in Settings.",
 } as const;

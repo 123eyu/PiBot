@@ -94,7 +94,7 @@ export class ApprovalPausesRepo {
       const at = new Date().toISOString();
       this.db
         .prepare(`UPDATE approvals SET status=?,remembered=0,resolved_at=?,
-        request=CASE WHEN json_valid(request) THEN json_set(request,'$.superseded',json('true')) ELSE request END
+        request=CASE WHEN json_valid(request) THEN json_set(json_remove(request,'$.outward.fields'),'$.superseded',json('true')) ELSE request END
         WHERE id=? AND status='pending'`)
         .run(status, at, id);
       this.db

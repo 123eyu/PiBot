@@ -109,6 +109,16 @@ export function renderChatComposer(
     !!state.bot &&
     !!state.conversationId &&
     state.messages.some((message) => message.role === "assistant");
+  const conversationChat =
+    state.bot && state.bot.category !== "image"
+      ? {
+          target: screen.target,
+          botId: state.bot.id,
+          conversationId: state.conversationId,
+          composerKey: screen.draftKey,
+          ...(isDraft ? { draft: { mode: draftMode, options: screen.draftOptions } } : {}),
+        }
+      : undefined;
   return (
     <div className={styles.composerArea}>
       {brainStarting ? (
@@ -405,17 +415,7 @@ export function renderChatComposer(
           }}
         />
       )}
-      {state.bot && state.bot.category !== "image" && (
-        <ConversationBar
-          chat={{
-            target: screen.target,
-            botId: state.bot.id,
-            conversationId: state.conversationId,
-            composerKey: screen.draftKey,
-            ...(isDraft ? { draft: { mode: draftMode, options: screen.draftOptions } } : {}),
-          }}
-        />
-      )}
+      {conversationChat && <ConversationBar chat={conversationChat} />}
       <form
         className={styles.composer}
         onSubmit={(event) => {
@@ -530,8 +530,11 @@ export function renderChatComposer(
                 editText(value);
               }}
             />
-            {state.bot && state.bot.category !== "image" && (
-              <ConversationButton disabled={disconnected || state.loading} />
+            {conversationChat && (
+              <ConversationButton
+                chat={conversationChat}
+                disabled={disconnected || state.loading}
+              />
             )}
             {state.appendUncertain ? (
               <IconButton

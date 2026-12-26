@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
   ApprovalSchema,
+  computerCardText,
   isSimpleIslandApproval,
   type LiveActivityItem,
   LiveActivityItemSchema,
@@ -9,6 +10,7 @@ import {
   LiveIslandHandoffSchema,
   type NowRunning,
   type NowUpcoming,
+  narrowestComputerAnswer,
   type UiNavigation,
 } from "@pibot/protocol-base";
 import { handoffExtra } from "../conversations/chat-notices.ts";
@@ -148,6 +150,8 @@ function islandApprovalOf(row: Row): LiveIslandApproval | undefined {
         expiresAt,
       };
     }
+    const full = simple ? computerCardText(approval) : undefined;
+    const access = full && narrowestComputerAnswer(approval);
     const leadZh = short(
       approval.localized?.zh.lead ?? approval.localized?.zh.facts[0]?.value,
       240,
@@ -169,6 +173,8 @@ function islandApprovalOf(row: Row): LiveIslandApproval | undefined {
       approvalId: approval.id,
       kind: simple ? "approval" : "review",
       ...(highRisk ? { highRisk: true } : {}),
+      ...(full ? { full } : {}),
+      ...(access ? { computerApps: access.apps } : {}),
       ...(leadZh && leadEn
         ? { localizedSummary: { zh: leadZh, en: leadEn } }
         : fallback

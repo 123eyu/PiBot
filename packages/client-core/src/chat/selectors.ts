@@ -17,6 +17,17 @@ export function activeRun(state: ChatState) {
   return message?.runId;
 }
 
+/** Whether `run` ended by a stop; waiting for the person's yes also shows as aborted. */
+export function wasStopped(messages: readonly Message[], run: string) {
+  const own = messages.filter((message) => message.runId === run && message.role === "assistant");
+  const usage = own.at(-1)?.usage;
+  return (
+    own.at(-1)?.status === "aborted" &&
+    !own.some(({ status }) => status === "streaming") &&
+    !(usage && typeof usage === "object" && "executionPause" in usage && usage.executionPause)
+  );
+}
+
 export function currentImageModel(state: Pick<ChatState, "bot" | "imageModels">) {
   const bot = state.bot;
   if (bot?.category !== "image" || !bot.modelProvider || !bot.modelId) return undefined;

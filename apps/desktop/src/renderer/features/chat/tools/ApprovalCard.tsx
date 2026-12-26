@@ -859,6 +859,13 @@ function StandardApprovalCard({
             </dd>
           </div>
         ))}
+        {approval.outward?.fields?.map(({ label, value }, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: two fields can hold the same text
+          <div key={index}>
+            <dt>{label ?? t("facts.filled")}</dt>
+            <dd style={{ whiteSpace: "pre-wrap" }}>{value}</dd>
+          </div>
+        ))}
       </dl>
     </>
   );

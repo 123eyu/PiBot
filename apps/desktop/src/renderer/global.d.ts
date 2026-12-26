@@ -34,6 +34,7 @@ declare global {
     /** On-device voice input (desktop main window only; absent in other windows). */
     readonly pibotVoice?: {
       computerMuted(): Promise<boolean>;
+      saysAll(text: string): Promise<boolean>;
       status(): Promise<import("../shared/voice.ts").VoiceStatus | null>;
       onChange(listener: (status: import("../shared/voice.ts").VoiceStatus) => void): () => void;
       download(id: import("../shared/voice.ts").VoiceModelId): Promise<boolean>;
@@ -60,9 +61,10 @@ declare global {
       ): () => void;
       /**
        * Conversation mode: starts the live listener (VAD + recognizer) in the voice worker;
-       * with `speak`, the speech model is loaded alongside.
+       * with `speak`, the speech model is loaded alongside. Its events carry `session`.
        */
       listen(
+        session: number,
         model?: import("../shared/voice.ts").VoiceModelId,
         speak?: boolean,
       ): Promise<import("../shared/voice.ts").VoiceListenStartResult>;
@@ -129,6 +131,12 @@ declare global {
         setShortcutEnabled(
           enabled: boolean,
         ): Promise<import("../shared/quick-ask.ts").QuickAskShortcutStatus>;
+        talk(command: import("../shared/quick-ask.ts").QuickAskTalkCommand): void;
+        pushTalk(state: import("../shared/quick-ask.ts").QuickAskTalk): void;
+        onTalk(
+          callback: (command: import("../shared/quick-ask.ts").QuickAskTalkCommand) => void,
+        ): () => void;
+        setTalkFirst(on: boolean): Promise<import("../shared/quick-ask.ts").QuickAskShortcutStatus>;
         onState(
           callback: (state: import("../shared/quick-ask.ts").QuickAskState) => void,
         ): () => void;

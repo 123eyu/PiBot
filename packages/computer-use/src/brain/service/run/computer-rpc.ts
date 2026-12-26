@@ -2,6 +2,8 @@ import type { RegisterRpc } from "@pibot/brain/kit";
 import {
   type ComputerPermissions,
   type ComputerStatus,
+  computerCardText,
+  narrowestComputerAnswer,
   RpcError,
   RpcErrorCodes,
   sameAppId,
@@ -114,7 +116,41 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
       },
     });
 
-  handle("computer.grant.resolve", (params, { phone, source, signal }) => {
+  handle("computer.appChoice.get", ({ messageId }, { desktopRenderer }) => {
+    if (!desktopRenderer) throw new RpcError(-32601, "method_unavailable");
+    return gate.appChoices.get(messageId);
+  });
+  handle("computer.appChoice.pick", (params, { desktopRenderer, signal }) => {
+    if (!desktopRenderer) throw new RpcError(-32601, "method_unavailable");
+    return gate.appChoices.pick(params, signal);
+  });
+  handle("computer.grant.resolve", (params, context) => {
+    const { phone, source, desktopMain, signal } = context;
+    // By voice only a no of the person at this computer; a yes takes a click.
+    if ("spoken" in params && params.spoken) {
+      if (phone || source || desktopMain || params.decision !== "deny")
+        throw new RpcError(RpcErrorCodes.invalidParams, "approval_requires_card");
+      return local.approvals.refuseSpoken(params.approvalId, params.spoken.read, () =>
+        gate.resolve(params, "user", signal),
+      );
+    }
+    // On the live island there is nothing to choose: only the narrowest yes.
+    if (desktopMain && params.decision === "allow") {
+      const approval = approvals.get(params.approvalId);
+      const narrowest = approval && narrowestComputerAnswer(approval);
+      if (
+        !narrowest ||
+        !computerCardText(approval) ||
+        params.duration !== narrowest.duration ||
+        params.always ||
+        params.preauthorize ||
+        params.allowCoordinates ||
+        !params.foregroundAsk ||
+        new Set(params.apps).size !== narrowest.apps.length ||
+        params.apps.some((id: string) => !narrowest.apps.some((app) => sameAppId(app, id)))
+      )
+        throw new RpcError(RpcErrorCodes.invalidParams, "approval_requires_card");
+    }
     // An editor's "Allow once" (ACP) is one decision for this task: no always-list, no routine
     // pre-authorization, no longer window, and only apps the card itself offered.
     if (
@@ -149,12 +185,13 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
     await gate.stop(botId);
     return { ok: true };
   });
-  handle("computer.pause", async ({ botId, by }) => {
-    gate.runs.pause(botId, true, by);
+  handle("computer.pause", async ({ botId, by, runId, everything }) => {
+    if (everything && runId) gate.runs.standStill(botId, runId);
+    gate.runs.pause(botId, true, by, false, runId);
     return { ok: true };
   });
-  handle("computer.resume", async ({ botId, by, said }) => {
-    gate.runs.pause(botId, false, by, said);
+  handle("computer.resume", async ({ botId, by, said, runId }) => {
+    gate.runs.pause(botId, false, by, said, runId);
     return { ok: true };
   });
   handle("computer.handoff.resolve", async ({ id, action }) => {

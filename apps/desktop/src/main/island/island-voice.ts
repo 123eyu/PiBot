@@ -20,7 +20,10 @@ export function islandVoice(
       : notice
         ? t(`voice.conversation.notice.${notice}`)
         : t("voice.conversation.island", { bot, state: t(`voice.conversation.short.${state}`) }),
-    problem: !!notice && notice !== "ended" && !unsent,
+    problem:
+      !!notice &&
+      !["ended", "other_chat", "card_allowed", "card_denied"].includes(notice) &&
+      !unsent,
     ...(unsent ? { undoLabel: t("voice.conversation.undo") } : {}),
     // Nothing to mute while nothing is listening.
     ...(state === "off"

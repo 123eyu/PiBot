@@ -25,13 +25,14 @@ export class ToolGroupHistory {
     // A role that writes or reviews code starts with code navigation, because
     // discovering the review group first would cost a turn on every fresh conversation. The Bot's
     // role is a mark only, so it can never widen what policy allows for a single call.
-    this.initialReview = developmentRole(new BotsRepo(local.deps.db).get(context.botId)?.role?.id);
+    const bot = new BotsRepo(local.deps.db).get(context.botId);
+    this.initialReview = developmentRole(bot?.role?.id);
     this.initialComputer =
       this.scoped &&
       !this.recent.length &&
       (!!desktopRequest(context.memoryQuery) || this.computerRecently());
     // One small tool: "turn it down to 30" is then one call, not a search for the tool first.
-    this.initialLevels = this.scoped && mentionsLevels(context.memoryQuery);
+    this.initialLevels = this.scoped && mentionsLevels(context.memoryQuery, bot ? [bot.name] : []);
   }
   private readonly initialReview: boolean;
   private readonly initialComputer: boolean;

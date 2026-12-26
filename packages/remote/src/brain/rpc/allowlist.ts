@@ -374,7 +374,8 @@ export function restrictPhoneParams(method: string, params: unknown) {
   // older phones omit `preauthorize` and remain one-time decisions. `grantWindowsConsent` stays
   // open: the phone sends it only after the same native unlock it asks before a dangerous allow,
   // and the brain accepts it only on the card that offered it.
-  if (method === "approvals.resolve") denied(["rememberSecrets", "connectorConsent"]);
+  if (method === "approvals.resolve") denied(["rememberSecrets", "connectorConsent", "spoken"]);
+  if (method === "computer.grant.resolve") denied(["spoken"]);
   if (method === "drafts.resolve") denied(["content", "rememberTarget", "rememberTool"]);
   // The phone shows a read-only summary: changing any detail or filling a missing one needs
   // the computer's editor, so a phone answer is always the card exactly as the Bot proposed it.

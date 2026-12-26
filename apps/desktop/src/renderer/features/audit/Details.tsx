@@ -79,6 +79,9 @@ export function AuditDetails({
           },
         ]
       : []),
+    ...(entry.detail.answeredVia === "voice"
+      ? [{ label: t("globalNotice.answeredAt"), value: t("globalNotice.answeredByVoice") }]
+      : []),
     ...(entry.detail.answerDevice === "local"
       ? [
           {

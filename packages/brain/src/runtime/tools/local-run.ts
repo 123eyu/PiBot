@@ -122,7 +122,9 @@ import { levelsOffered } from "../levels/device-levels.ts";
 import { memoryProjectPath } from "../memory/project.ts";
 import { canAskUser } from "../questions/user-question-tools.ts";
 import { createBrowserToolPort } from "./browser/browser-adapter.ts";
+import { onlyLooks } from "./browser/browser-dispatch.ts";
 import { isBrowserTool, visualBrowserTools } from "./browser/browser-tools.ts";
+import { speechStep } from "./browser/speech-step.ts";
 import { removeStagedUploads, stageUploads } from "./browser/upload-staging.ts";
 import {
   commandBrowserOpenGuidance,
@@ -155,7 +157,7 @@ import { runnerHidesTool, runnerLinkLost, targetSupportsTool } from "./target-to
 import { scopedToolCatalog } from "./tool-catalog.ts";
 import { authorizationCheckText } from "./tool-error-text.ts";
 import { ToolGroupHistory } from "./tool-group-history.ts";
-import { blockedReason, isCollaboration, toolSummary } from "./tools.ts";
+import { blockedReason, isCollaboration, questionPendingFailure, toolSummary } from "./tools.ts";
 
 const builtinToolCapabilities = new Map<string, CapabilityId>(
   CAPABILITIES.flatMap((capability) =>
@@ -402,6 +404,8 @@ export class LocalRun implements ToolRuntime {
       },
       callBroken: (id) => this.callBroken(id),
       authorize: async (requested, signal) => {
+        if (context.todoRun?.paused?.appChoice)
+          return { allow: false, reason: questionPendingFailure().text };
         const call = translate(requested);
         const state = this.state(call);
         // Nothing of it runs any more: `execute` only tells what its steps did.
@@ -741,7 +745,7 @@ export class LocalRun implements ToolRuntime {
     }
     // A call that ran is no longer in the list; what is left was refused before it got there.
     if (event.end) return this.endPlanStreams(event.id);
-    if (this.brokenCalls.has(event.id)) return;
+    if (this.context.todoRun?.paused?.appChoice || this.brokenCalls.has(event.id)) return;
     if (event.start !== undefined) {
       const entry = { push: (_: string) => {}, held: !event.start, steps: [] } as NonNullable<
         ReturnType<typeof this.planStreams.get>
@@ -800,11 +804,6 @@ export class LocalRun implements ToolRuntime {
   }
   toolGroups() {
     return this.groupHistory.snapshot(this.ports.definitions);
-  }
-  /** Whether this run starts with the computer tools; known before the model's session opens. */
-  startsWithComputer() {
-    const groups = [...this.groupHistory.always(), ...(this.groupHistory.initial() ?? [])];
-    return groups.includes("computer") && this.toolGroups().available.includes("computer");
   }
   /**
    * Said once in the run state when the computer tools were loaded up front: the discovery list
@@ -976,6 +975,12 @@ export class LocalRun implements ToolRuntime {
     )
       this.backgroundPoll = undefined;
     const action = async () => {
+      // The SDK can authorize a whole batch before the first tool executes.
+      if (this.context.todoRun?.paused?.appChoice) {
+        const { text } = questionPendingFailure();
+        this.blocked(call, text);
+        return { text, isError: true };
+      }
       const deferred = this.deferredWebReads.get(call.id);
       if (deferred !== undefined) {
         this.deferredWebReads.delete(call.id);
@@ -1237,6 +1242,12 @@ export class LocalRun implements ToolRuntime {
           this.context.botId,
           runPermissionScope(this.local, this.context),
         );
+  }
+  async afterSpeech(prepared: PreparedToolView, signal: AbortSignal) {
+    const { tool } = prepared.call;
+    if (onlyLooks(tool) || parallelToolCall(prepared as PreparedTool, this.platform)) return;
+    const step = speechStep(this.local, this.context, prepared as PreparedTool);
+    return this.local.computerUse?.afterSpeech?.(this.context, signal, step);
   }
   /** Programs Pi Bot installed for this Bot's skills; best-effort, never blocks the command. */
   async commandSkillToolIds(signal: AbortSignal) {

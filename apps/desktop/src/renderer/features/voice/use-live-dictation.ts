@@ -27,6 +27,8 @@ let slowTold = false;
 interface Session {
   id: number | undefined;
   capture: { stop(): void } | undefined;
+  /** Closes the microphone, also one that is still being opened. */
+  closed: AbortController;
   /** What was recorded before main answered with the dictation's id. */
   early: Float32Array[];
   seconds: number;
@@ -239,6 +241,7 @@ export function useLiveDictation({
   const drop = useCallback(() => {
     const current = session.current;
     session.current = undefined;
+    current?.closed.abort();
     current?.capture?.stop();
     if (current) void window.pibotVoice?.endDictation(false);
     current?.end(false);
@@ -279,6 +282,7 @@ export function useLiveDictation({
     const current: Session = {
       id: undefined,
       capture: undefined,
+      closed: new AbortController(),
       early: [],
       seconds: 0,
       ended,
@@ -293,9 +297,11 @@ export function useLiveDictation({
     };
     // The model loads while the microphone opens; what is said meanwhile is kept.
     const [started, capture] = await Promise.all([
-      api.dictate(accurate),
+      // Failed, it must not leave the microphone open.
+      api.dictate(accurate).catch(() => ({ ok: false, reason: "engine_failed" }) as const),
       openCapture({
         batchMs: 50,
+        closed: current.closed.signal,
         onChunk(chunk, rate) {
           if (session.current !== current) return;
           const samples = resample(chunk, rate);
@@ -342,8 +348,9 @@ export function useLiveDictation({
 
   const toggle = useCallback(() => {
     if (phase === "recording") void finish();
+    else if (phase === "starting") cancel();
     else if (phase === "idle") void start();
-  }, [finish, phase, start]);
+  }, [cancel, finish, phase, start]);
 
   // Leaving the conversation (or turning voice off) frees the microphone; the draft keeps the text.
   useEffect(() => {
@@ -358,6 +365,7 @@ export function useLiveDictation({
       const current = session.current;
       session.current = undefined;
       state.current = undefined;
+      current?.closed.abort();
       current?.capture?.stop();
       if (current) void window.pibotVoice?.endDictation(false);
     },

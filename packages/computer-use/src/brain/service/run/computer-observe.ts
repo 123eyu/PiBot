@@ -450,7 +450,7 @@ export function rememberTree(
     if (whole?.kind === "tree" && !whole.filter && whole.windowId === result.window.id) return;
   }
   if (!asked.filter) keepPlaces(context, app, placesOf(result));
-  forRun(context).set(appKey(app), {
+  setBaseline(context, app, {
     kind: "tree",
     ...asked,
     windowId: result.window.id,
@@ -470,7 +470,7 @@ export function rememberShot(
   if (seen)
     noteViewed(context, app, { id: seen.window.id, title: seen.window.title }, seen, window);
   else if (window) noteViewed(context, app, { named: window });
-  forRun(context).set(appKey(app), { kind: "shot", ...(window ? { window } : {}) });
+  setBaseline(context, app, { kind: "shot", ...(window ? { window } : {}) });
 }
 
 /**
@@ -629,6 +629,21 @@ function partText(
 export function viewLines(context: object, app: string): string[] | undefined {
   const base = forRun(context).get(appKey(app));
   return base?.kind === "tree" ? base.lines.map(withoutBounds) : undefined;
+}
+
+/** The last view of an app that is kept under more than one name changes under all of them. */
+function setBaseline(context: object, app: string, now: Baseline) {
+  const all = forRun(context);
+  const before = all.get(appKey(app));
+  if (before) for (const [key, kept] of all) if (kept === before) all.set(key, now);
+  all.set(appKey(app), now);
+}
+
+/** From here on both names of an app stand for the same last view. */
+export function oneBaseline(context: object, app: string, name: string) {
+  const all = forRun(context);
+  const view = all.get(appKey(app));
+  if (view) all.set(appKey(name), view);
 }
 
 export function baselineOf(context: object, app: string): Baseline | undefined {

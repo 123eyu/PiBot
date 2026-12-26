@@ -118,7 +118,10 @@ export function createComputerGuard(options: {
       action.kind === "stopAll" ||
       (action.kind === "foreground"
         ? entries.some((entry) => entry.confirm?.requestId === action.requestId)
-        : entries.some((entry) => entry.botId === action.botId));
+        : entries.some(
+            (entry) =>
+              entry.botId === action.botId && (!action.runId || entry.runId === action.runId),
+          ));
     if (known) push(action);
   };
   const overlays = createOverlayPresenter({
@@ -233,7 +236,10 @@ export function createComputerGuard(options: {
                       ? "computerGuard.pausedLocked"
                       : entry.pausedBy === "voice"
                         ? "computerGuard.pausedVoice"
-                        : "computerGuard.pausedUser",
+                        : // Nothing of the computer was taken over: only the task waits.
+                          app
+                          ? "computerGuard.pausedUser"
+                          : "computerGuard.pausedAsked",
                   vars,
                 )
               : entry.unread
@@ -267,6 +273,7 @@ export function createComputerGuard(options: {
         const confirmApp = entry.confirm?.windowApp ?? entry.confirm?.appName ?? app;
         return {
           botId: entry.botId,
+          runId: entry.runId,
           botName: entry.botName,
           avatar,
           ...(color ? { color } : {}),
@@ -275,8 +282,11 @@ export function createComputerGuard(options: {
           resumeLabel: t("computerGuard.resume", { bot: entry.botName }),
           ...(entry.pausedAt ? { pausedAt: entry.pausedAt } : {}),
           ...(entry.target ? { target: entry.target } : {}),
-          canPause: entry.mode !== "paused" && entry.mode !== "done",
-          canResume: entry.pausedBy === "user" || entry.pausedBy === "voice",
+          canPause: entry.mode !== "paused" && entry.mode !== "done" && !entry.unread,
+          canResume:
+            entry.pausedBy === "user" ||
+            entry.pausedBy === "voice" ||
+            (entry.unread === true && entry.mode !== "done"),
           showEscHint: entry.mode === "foreground" && escapeWanted && escapeAvailable,
           showBackgroundHint: entry.mode === "background",
           confirm: entry.confirm

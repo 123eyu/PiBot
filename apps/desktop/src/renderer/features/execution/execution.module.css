@@ -769,6 +769,11 @@ button.stepText {
   margin-left: 8px;
   color: var(--accent);
 }
+.questionHint {
+  margin-left: 8px;
+  color: var(--text2);
+  font-size: var(--font-size-small);
+}
 .questionCard textarea {
   box-sizing: border-box;
   width: 100%;

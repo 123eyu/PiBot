@@ -170,6 +170,7 @@ export interface ToolRunContext {
       groupPlanId?: string;
       stall?: import("@pibot/protocol-base").ExecutionStall;
       question?: import("@pibot/protocol-base").UserQuestion;
+      appChoice?: import("@pibot/protocol-base").AppChoice;
       groupDecision?: import("@pibot/protocol-base").GroupDecisionCategory;
     };
     progress: Set<string>;

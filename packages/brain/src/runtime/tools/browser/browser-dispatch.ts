@@ -6,6 +6,21 @@ import type { LocalRun } from "../local-run.ts";
 import type { BrowserInput } from "../tools.ts";
 import { publishSite, recordComposerStep } from "./browser-publish.ts";
 import { consumeBrowserSecrets } from "./secret-handles.ts";
+import { speechStep } from "./speech-step.ts";
+
+/** These only look at the page; everything else waits while the person is speaking. */
+const LOOKS: ReadonlySet<string> = new Set([
+  "browser_snapshot",
+  "browser_screenshot",
+  "browser_inspect",
+  "browser_diagnostics",
+  "browser_network",
+  "browser_wait",
+  "browser_scroll",
+  "browser_tabs",
+  "browser_download_list",
+]);
+export const onlyLooks = (tool: string) => LOOKS.has(tool);
 
 /**
  * One authorized browser tool call: a single tool, or one step of a browser script. Both take
@@ -18,6 +33,10 @@ export async function dispatchBrowser(
   signal: AbortSignal,
 ): Promise<ToolResult> {
   const { local, context } = run;
+  const held = LOOKS.has(input.tool)
+    ? undefined
+    : await local.computerUse?.afterSpeech?.(context, signal, speechStep(local, context, prepared));
+  if (held) return { text: held, isError: true };
   if (prepared.browserSecretUses?.length) {
     run.assertDispatch(prepared);
     if (!prepared.confirmedNow)
@@ -59,6 +78,9 @@ export async function dispatchBrowser(
       uploading = { ...prepared, uploadFiles: [...staged.staged, ...(prepared.uploadFiles ?? [])] };
     browserInput = { ...input, args: { ...input.args, paths: staged.paths } };
   }
+  // Handles, files and the approval of a site take time: asked again now that they are there.
+  const late = await run.afterSpeech(prepared, signal);
+  if (late) return { text: late, isError: true };
   // The site typed text lands on; without a browser the step fails below with its own message.
   const site = run.browser
     ? publishSite(local.browser.forContext(context).pageUrl(context.botId))

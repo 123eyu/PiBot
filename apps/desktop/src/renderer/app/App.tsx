@@ -27,6 +27,7 @@ import { TaskInputProvider } from "../features/execution/task-inputs.tsx";
 import { GlobalStatus } from "../features/global-state/GlobalStatus.tsx";
 import { OfflineSendsProvider } from "../features/global-state/offline-sends.tsx";
 import { QuickAskBridge } from "../features/quick-ask/QuickAskBridge.tsx";
+import { QuickAskTalk } from "../features/quick-ask/QuickAskTalk.tsx";
 import { ConversationProvider } from "../features/voice/ConversationProvider.tsx";
 import { WelcomeFlow } from "../features/welcome/index.tsx";
 import { WorkspaceProvider } from "../features/workspace/data.tsx";
@@ -275,6 +276,7 @@ function Routes() {
       <div inert={state !== "ready" || !peer || showCache}>
         {settings.onboardingCompleted ? (
           <ConversationProvider>
+            <QuickAskTalk />
             <ChatScreen />
           </ConversationProvider>
         ) : (

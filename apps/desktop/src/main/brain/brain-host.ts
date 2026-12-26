@@ -915,9 +915,20 @@ export function startBrainHost(options: BrainHostOptions) {
         throw new Error("brain_unavailable");
       return inboxTotal(await mainPeer.call("inbox.counts", undefined, { signal }));
     },
-    async resolveApproval(id: string, decision: "allow" | "deny") {
+    async resolveApproval(id: string, decision: "allow" | "deny", computerApps?: string[]) {
       if (state !== "ready" || stopped || replacing || !mainPeer)
         throw new Error("brain_unavailable");
+      if (computerApps && decision === "allow") {
+        await mainPeer.call("computer.grant.resolve", {
+          approvalId: id,
+          decision,
+          apps: computerApps,
+          duration: "task",
+          foregroundAsk: true,
+          allowCoordinates: false,
+        });
+        return;
+      }
       await mainPeer.call("approvals.resolve", {
         id,
         decision,

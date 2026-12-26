@@ -496,7 +496,7 @@ export const AuditDetailSchema = z.strictObject({
   autoApprove: z.boolean().optional(),
   // "external_agent" marks what an external agent did through Pi Bot.
   source: z.enum(["chat", "routine", "trial", "external_agent", "acp"]).optional(),
-  answeredVia: z.enum(["acp", "system_notification"]).optional(),
+  answeredVia: z.enum(["acp", "system_notification", "voice"]).optional(),
   answerDevice: z.literal("local").optional(),
   acpClient: z.strictObject({ name: z.string().max(120), version: z.string().max(100) }).optional(),
   acpFolders: z.array(z.string().max(32768)).max(21).optional(),

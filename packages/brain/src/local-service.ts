@@ -828,7 +828,6 @@ export class LocalService {
     reply(): string | undefined;
     setMessage(messageId: string): void;
     runSynthetic: LocalRun["runSynthetic"];
-    startsWithComputer: LocalRun["startsWithComputer"];
     toolArguments: LocalRun["toolArguments"];
     reuseCheck: LocalRun["reuseCheck"];
     finish(): void;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IdSchema } from "../core/ids.ts";
 
 /** What conversation mode is doing, as its band and the live island show it. */
 export const VoiceConversationStateSchema = z.enum([
@@ -20,12 +21,17 @@ export const VoiceConversationNoticeSchema = z.enum([
   "no_model",
   "failed",
   "mic_lost",
+  "no_sound",
   "not_sent",
   "maybe_sent",
   "cannot_pause",
   "not_called",
+  "not_sure",
   "computer_muted",
   "ended",
+  "card_allowed",
+  "card_denied",
+  "other_chat",
 ]);
 export type VoiceConversationNotice = z.infer<typeof VoiceConversationNoticeSchema>;
 
@@ -42,9 +48,25 @@ export const VoicePresenceSchema = z.strictObject({
   unsent: z.string().min(1).max(120).optional(),
   /** Its own band is on the page in front; with the window focused the island stays out. */
   onPage: z.boolean(),
+  /**
+   * The approval of this conversation, shown on the island wherever the person is. `text`: what a
+   * yes would do, in full; without it the card can only be allowed in the window. `confirmLabel`:
+   * allowing it there takes a second click.
+   */
+  card: z
+    .strictObject({
+      approvalId: IdSchema,
+      note: z.string().min(1).max(400),
+      text: z.string().min(1).max(400).optional(),
+      confirmLabel: z.string().min(1).max(100).optional(),
+    })
+    .optional(),
 });
 export type VoicePresence = z.infer<typeof VoicePresenceSchema>;
 
 /** The live island's buttons for it. */
-export const VoiceActionSchema = z.enum(["mute", "unmute", "off", "undo"]);
+export const VoiceActionSchema = z.union([
+  z.enum(["mute", "unmute", "off", "undo"]),
+  z.strictObject({ approvalId: IdSchema, decision: z.enum(["allow", "deny"]) }),
+]);
 export type VoiceAction = z.infer<typeof VoiceActionSchema>;

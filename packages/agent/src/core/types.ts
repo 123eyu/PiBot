@@ -498,6 +498,12 @@ export interface LocalToolResult {
     userRejected?: boolean;
     /** The tool stopped before anything it does went out, although its call had begun. */
     nothingSent?: true;
+    /** The person said something else before this step went out; it waits as a message of its own. */
+    overtaken?: true;
+    /** With `overtaken`: it was opened by then, and only not brought to the front. */
+    opened?: true;
+    /** A fixed command that does not fit what is in front: the model takes the message instead. */
+    leftToModel?: true;
     resultCount?: number | null;
     open_topic?: import("@pibot/protocol-base").OpenTopicAction;
     fallback?: "browser";

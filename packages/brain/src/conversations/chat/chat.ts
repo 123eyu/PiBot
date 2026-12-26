@@ -70,12 +70,12 @@ import { type UserMessageDisplay, userMessageUsage } from "./user-message-displa
 
 type BusinessPeer = Peer<typeof KernelMethods, typeof KernelEvents>;
 
-/** A stop arriving this soon after its run ended was meant for what the person saw running. */
-const JUST_ENDED_MS = 3_000;
-
 export class ChatService {
-  /** Sends from conversation mode still being accepted (their entry in `preparing`). */
-  private readonly spokenSends = new WeakSet<AbortController>();
+  /**
+   * Sends from conversation mode still being accepted (their entry in `preparing`), with the run
+   * that had been stopped before they were said.
+   */
+  private readonly spokenSends = new WeakMap<AbortController, string | undefined>();
   readonly queue: RunQueue;
   abortRoutine?: (runId: string) => Promise<boolean>;
   retiring?: (botId: string) => Promise<void>;
@@ -180,6 +180,7 @@ export class ChatService {
   }
   admitInteractive(connected: boolean) {
     this.interactive = connected;
+    if (!connected) this.local?.computerUse?.appChoices?.stop();
     this.queue.interactive = connected;
   }
   async drainInteractive() {
@@ -489,6 +490,7 @@ export class ChatService {
     if (yoloCommitted?.updatedSettings)
       this.peer.emit("settings.changed", yoloCommitted.updatedSettings);
     if (yoloCommitted) this.peer.emit("conversations.yolo.changed", yoloCommitted.state);
+    local.computerUse?.appChoices?.userMessage(id);
     this.openConversation(id);
     if (groupId) this.peer.emit("groups.changed", { groupId, reason: "updated" });
     this.peer.emit("sidebar.changed", {
@@ -524,6 +526,7 @@ export class ChatService {
     draftOptions?: DraftTopicOptions,
     spoken?: SpokenInput,
     acceptBefore?: number,
+    afterStop?: string,
   ) {
     const pending = this.prepare(
       botId,
@@ -543,6 +546,7 @@ export class ChatService {
       draftOptions,
       spoken,
       acceptBefore,
+      afterStop,
     );
     this.preflights.set(pending, botId);
     void pending.finally(() => this.preflights.delete(pending)).catch(() => {});
@@ -654,6 +658,7 @@ export class ChatService {
     beforeCommit: () => Promise<void>,
     signal: AbortSignal,
     display?: UserMessageDisplay,
+    accepted?: (runId: string) => void,
   ) {
     const pending = this.prepare(
       botId,
@@ -664,6 +669,7 @@ export class ChatService {
       false,
       {
         commit,
+        accepted,
         beforeCommit,
         signal,
       },
@@ -685,7 +691,12 @@ export class ChatService {
     attachmentIds: string[],
     topicId?: string,
     newTopic = false,
-    confirmation?: { commit(): void; beforeCommit(): Promise<void>; signal: AbortSignal },
+    confirmation?: {
+      commit(): void;
+      beforeCommit(): Promise<void>;
+      signal: AbortSignal;
+      accepted?(runId: string): void;
+    },
     workplace?: FolderSelection,
     initialMode?: ExecutionMode,
     replyToMessageId?: string,
@@ -696,6 +707,7 @@ export class ChatService {
     draftOptions?: DraftTopicOptions,
     spoken?: SpokenInput,
     acceptBefore?: number,
+    afterStop?: string,
   ) {
     if (dispatchTopic && (!newTopic || !this.local))
       throw new RpcError(-32602, "dispatch_topic_unavailable");
@@ -735,7 +747,14 @@ export class ChatService {
       throw new RpcError(-32011, "Chat preparation capacity exceeded");
     const controller = new AbortController();
     this.preparing.set(admission, controller);
-    if (spoken) this.spokenSends.add(controller);
+    if (spoken) this.spokenSends.set(controller, afterStop);
+    // Their stop may still be on its way, or lost: what was said after it stops that run as well.
+    // Doing it twice changes nothing.
+    if (spoken && afterStop && selected) {
+      const stopped = new RunsRepo(this.db).get(afterStop);
+      if (stopped?.botId === botId && stopped.conversationId === selected.id && !stopped.groupId)
+        void this.userStop(afterStop).catch(() => {});
+    }
     const signal = AbortSignal.any([
       controller.signal,
       ...(confirmation ? [confirmation.signal] : []),
@@ -845,7 +864,7 @@ export class ChatService {
         throw new RpcError(RpcErrorCodes.timeout, "RPC timed out");
       if (spoken === "words" && selected && !quote && !prepared.items.length) {
         const joined = transaction(this.db, () =>
-          this.queue.joinSpoken(botId, selected.id, text, this.redactor.redact(text)),
+          this.queue.joinSpoken(botId, selected.id, text, this.redactor.redact(text), afterStop),
         );
         if (joined) {
           const { record, message } = joined;
@@ -953,6 +972,8 @@ export class ChatService {
         return [conversation, user, record] as const;
       });
       accepted = true;
+      // Bind only after commit, before publishing can start or cancel the new run.
+      confirmation?.accepted?.(runId);
       if (yoloCommitted?.updatedSettings)
         this.peer.emit("settings.changed", yoloCommitted.updatedSettings);
       if (yoloCommitted) this.peer.emit("conversations.yolo.changed", yoloCommitted.state);
@@ -967,6 +988,7 @@ export class ChatService {
         images: prepared.images,
         imageGeneration,
         ...(spoken ? { spoken } : {}),
+        ...(afterStop ? { afterStop } : {}),
         ...(workflow ? { workflow } : {}),
       });
       this.peer.emit("sidebar.changed", { conversationKey: `dm:${botId}` });
@@ -999,6 +1021,7 @@ export class ChatService {
   }
 
   async abort(runId: string): Promise<void> {
+    this.local?.computerUse?.appChoices?.close(runId);
     await this.abortRoutine?.(runId);
     await this.queue.abortTree(runId, { code: "user_stopped" });
   }
@@ -1029,17 +1052,20 @@ export class ChatService {
   /**
    * What was said to the same conversation and has not started: stopping a task means those words
    * too, while typed messages keep their place. Speech still being accepted is turned away, so
-   * the window keeps it as not sent. If the run ended just before the stop arrived, the speech
-   * that took its place is what the person wants stopped.
+   * the window keeps it as not sent. What was said after the stop may arrive before it: it names
+   * the run and is left alone. A stop that arrives after the run has ended reaches no other:
+   * the window knows what it had sent behind that run, and names it.
    */
   private spokenWith(runId: string): string[] {
     const run = new RunsRepo(this.db).get(runId);
-    if (!run || run.groupId) return [];
+    if (!run || run.groupId || run.finishedAt) return [];
+    // Stopped already: that stop took them along. What has come since was said after it.
+    if (run.stopReason === "user_stopped") return [];
     const sending = this.preparing.get(`${run.botId}:${run.conversationId}`);
-    if (sending && this.spokenSends.has(sending)) sending.abort(new RpcError(-32011, "busy"));
-    const justEnded = !!run.finishedAt && Date.now() - Date.parse(run.finishedAt) < JUST_ENDED_MS;
+    if (sending && this.spokenSends.has(sending) && this.spokenSends.get(sending) !== runId)
+      sending.abort(new RpcError(-32011, "busy"));
     return this.queue
-      .spokenWaiting(run.botId, run.conversationId, justEnded)
+      .spokenWaiting(run.botId, run.conversationId, runId)
       .filter((id) => id !== runId);
   }
   async userStopGroup(groupId: string, conversationId: string): Promise<void> {

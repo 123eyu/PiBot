@@ -23,6 +23,7 @@ export class ChatController {
   confirmAppend: ChatSession["confirmAppend"];
   clearRequestError: ChatSession["clearRequestError"];
   abort: ChatSession["abort"];
+  takeOver: ChatSession["takeOver"];
   constructor(
     peer: ChatPeer,
     target: ChatTarget = {},
@@ -49,6 +50,7 @@ export class ChatController {
     this.confirmAppend = session.confirmAppend.bind(session);
     this.clearRequestError = session.clearRequestError.bind(session);
     this.abort = session.abort.bind(session);
+    this.takeOver = session.takeOver.bind(session);
   }
 }
 const controllersKey = Symbol("peer chat controllers");

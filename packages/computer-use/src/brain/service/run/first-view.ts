@@ -5,7 +5,7 @@ import { BotComputerAlwaysRepo } from "@pibot/storage";
 import type { ComputerContext } from "../../context.ts";
 import { CARD_DECLINED, CARD_UNANSWERED } from "../grants/computer-grants.ts";
 import { evaluateComputerCall } from "../grants/computer-grants-checks.ts";
-import { lastWindow, rememberTree } from "./computer-observe.ts";
+import { lastWindow, oneBaseline, rememberTree } from "./computer-observe.ts";
 import { documentText, otherWindowsText, treeTruncationText } from "./computer-text.ts";
 import { boundedTree } from "./tree-budget.ts";
 
@@ -111,37 +111,38 @@ export async function firstView(
     );
   const apps = [...standing, ...asked];
   if (!apps.length || apps.length > MAX_APPS) return undefined;
+  // What was read is always given, also when another app could not be: the host acts in the window
+  // read last, and a step the model decides on must not depend on one it was never shown.
   const parts: string[] = [];
+  const given = () => (parts.length ? { view: parts.join("\n\n") } : undefined);
   try {
     // The person takes as long as they need; the other reads' limit starts after their answer.
     for (const app of asked) {
       const step = await ask?.(app.name);
       signal.throwIfAborted();
-      if (!step) return undefined;
+      if (!step) return given();
       if (!step.allowed) {
         const answered = step.reason === CARD_DECLINED;
         // Refused for another reason (blocked, a browser with its extension, no host): no card
         // was answered, so there is nothing to tell the model that its own call would not find.
         return answered || step.reason === CARD_UNANSWERED
-          ? { declined: { app: app.name, answered } }
-          : undefined;
+          ? { ...given(), declined: { app: app.name, answered } }
+          : given();
       }
-      // A read that failed or is too long is the model's to repeat with a filter.
-      if (step.failed || !step.text || step.text.length > VIEW_CHARS) return undefined;
+      // A read that failed is the model's to repeat.
+      if (step.failed || !step.text) return given();
       parts.push(`app ${JSON.stringify(app.name)}\n${step.text}`);
     }
     const limit = AbortSignal.any([signal, AbortSignal.timeout(VIEW_WAIT_MS)]);
     for (const app of standing) {
       const part = await read(app, limit);
-      // Half of what the task needs would send the model reading anyway.
-      if (part === undefined) return undefined;
+      if (part === undefined) return given();
       parts.push(part);
     }
   } catch {
     signal.throwIfAborted();
-    return undefined;
   }
-  return { view: parts.join("\n\n") };
+  return given();
 
   async function read(app: ComputerApp, active: AbortSignal) {
     const decision = await local.computerGrants.authorize(
@@ -189,6 +190,7 @@ export async function firstView(
       context.computerElements.set(e.id, `${e.role}${e.name ? ` ${e.name}` : ""}`);
     // Under every name the model may use for it in its first step.
     for (const name of new Set([app.id, app.name])) rememberTree(context, name, where, result);
+    oneBaseline(context, app.id, app.name);
     return `app ${JSON.stringify(app.name)} window ${JSON.stringify(result.window)}${treeTruncationText(result)}${documentText(result)}${otherWindowsText(result)}\n${shown.text}${shown.note}`;
   }
 }

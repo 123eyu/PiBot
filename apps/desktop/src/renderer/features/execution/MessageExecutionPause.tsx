@@ -1,7 +1,12 @@
 import type { Message } from "@pibot/protocol";
-import { ExecutionStallSchema, UserQuestionPauseSchema } from "@pibot/protocol";
+import {
+  AppChoicePauseSchema,
+  ExecutionStallSchema,
+  UserQuestionPauseSchema,
+} from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { Button } from "@pibot/ui";
+import { AppChoiceCard } from "./AppChoiceCard.tsx";
 import styles from "./execution.module.css";
 import { UserQuestionCard } from "./UserQuestionCard.tsx";
 import { useExecution } from "./workspace.tsx";
@@ -30,6 +35,8 @@ export function MessageExecutionPause({ message }: { message: Message }) {
   if (!pause || typeof pause !== "object" || Array.isArray(pause)) return null;
   const question = UserQuestionPauseSchema.safeParse(pause);
   if (question.success) return <UserQuestionCard message={message} pause={question.data} />;
+  const appChoice = AppChoicePauseSchema.safeParse(pause);
+  if (appChoice.success) return <AppChoiceCard message={message} pause={appChoice.data} />;
   const reason = reasons.find((value) => value === pause.reason);
   if (!reason) return null;
   // An out-of-date pause is no longer waiting; its card already says why and what to do.

@@ -17,6 +17,7 @@ AND (c.routine_id IS NULL OR (${routineQuestionOriginSql}))
 AND m.role='assistant' AND m.status='done' AND r.status='done'
 AND r.kind IN ('chat','wake','group_task')
 AND json_extract(m.usage,'$.executionPause.reason')='needs_user'
+AND json_type(m.usage,'$.executionPause.question')='object'
 AND json_extract(m.usage,'$.executionPause.answer') IS NULL
 AND json_extract(m.usage,'$.executionPause.sourceMessageId') IS NULL
 AND COALESCE(json_extract(m.usage,'$.executionPause.fixedOptions'),0)=0

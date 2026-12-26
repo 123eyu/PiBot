@@ -198,6 +198,10 @@ export function nativeInputFailure(
   // refuses rather than send Cmd+V, which is a command there (a clipping file in Finder).
   if (report.error?.includes("focused element takes no text"))
     return failPaste("driver_error", "no_focused_text_input");
+  // Windows: sent, but the app lost the front or was too busy, so it may not have had the click.
+  const unsure = report.index === undefined ? undefined : actions[report.index]?.type;
+  if (unsure && unsure !== "type" && unsure !== "key" && report.error?.startsWith("not confirmed"))
+    return deliveryUnknown("driver_error", "pointer_step_unconfirmed");
   // The text was sent, and the field does not show it or cannot be read. Never "not delivered",
   // whatever the count says: typed again, it could stand there twice.
   if (report.error?.startsWith("not confirmed"))

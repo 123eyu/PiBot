@@ -51,13 +51,29 @@ function sender(db: DatabaseSync, usage: unknown): string | undefined {
   return typeof row?.runId === "string" ? row.runId : undefined;
 }
 
+/** The run whose choice card this message answers by voice; null when that run is not known. */
+function answeredAloud(db: DatabaseSync, usage: unknown): string | null | undefined {
+  const { spoken, questionMessageId } = (usage ?? {}) as {
+    spoken?: unknown;
+    questionMessageId?: unknown;
+  };
+  if (spoken !== true || typeof questionMessageId !== "string") return undefined;
+  return new MessagesRepo(db).get(questionMessageId)?.runId ?? null;
+}
+
 /**
  * The person's own words this run goes back to: typed or spoken in the app, on their phone, in
  * their editor or their own messaging account, or as the instructions of a routine. A task another
  * Bot gave starts with that Bot's text; then the message counts that made the first run start.
  * Only these words may widen what a run may do. "" when there are none.
+ * `outward`: for a step that reaches others. An answer given to a choice card by voice permits none,
+ * and it carries the model's own question; what counts is what the run that asked goes back to.
  */
-export function personWords(db: DatabaseSync, runId: string): string {
+export function personWords(
+  db: DatabaseSync,
+  runId: string,
+  { outward = false }: { outward?: boolean } = {},
+): string {
   const runs = new RunsRepo(db);
   const messages = new MessagesRepo(db);
   const recovery = new RunRecoveryRepo(db);
@@ -71,11 +87,14 @@ export function personWords(db: DatabaseSync, runId: string): string {
     if (!run) continue;
     if (runs.externalRequest(id)) return "";
     const message = run.userMessageId ? messages.get(run.userMessageId) : undefined;
-    const words = message && written(message, run.origin);
+    const asking = outward ? answeredAloud(db, message?.usage) : undefined;
+    if (asking === null) return "";
+    const words = message && asking === undefined && written(message, run.origin);
     if (words) return words;
     // A step of a group's plan has no parent; its budget belongs to the run that made the plan.
     const record = recovery.get(id);
     for (const next of [
+      asking,
       run.parentRunId,
       sender(db, message?.usage),
       record?.resumedFrom,
@@ -98,8 +117,14 @@ export interface LaterWords {
  * task or to one it came from, typed or spoken, and what else they wrote in those conversations.
  * Another Bot's input to a task is stored like an addition; only what was sent from a chat carries
  * a fingerprint, and nothing else counts here.
+ * `outward`: what was said in conversation mode permits no step that reaches others, since it may
+ * come from a video or somebody else in the room; it can still take a permission back.
  */
-export function laterWords(db: DatabaseSync, runId: string): LaterWords[] {
+export function laterWords(
+  db: DatabaseSync,
+  runId: string,
+  { outward = false }: { outward?: boolean } = {},
+): LaterWords[] {
   const runs = new RunsRepo(db);
   const messages = new MessagesRepo(db);
   const recovery = new RunRecoveryRepo(db);
@@ -122,10 +147,17 @@ export function laterWords(db: DatabaseSync, runId: string): LaterWords[] {
     for (const row of added) {
       const message = messages.get(String(row.id));
       if (!message) continue;
-      const given = row.mode === "steer" && ["received", "processed"].includes(String(row.state));
+      const aloud = (message.usage as { spoken?: unknown } | undefined)?.spoken === true;
+      const given =
+        row.mode === "steer" &&
+        ["received", "processed"].includes(String(row.state)) &&
+        !(outward && aloud);
       found.set(message.id, { text: message.content, forTask: given, at: message.createdAt });
     }
     const first = run.userMessageId ? messages.get(run.userMessageId) : undefined;
+    const asking = outward ? answeredAloud(db, first?.usage) : undefined;
+    if (first && asking !== undefined)
+      found.set(first.id, { text: first.content, forTask: false, at: first.createdAt });
     const words = first && written(first, run.origin);
     if (first && words) {
       const after = db
@@ -139,10 +171,11 @@ export function laterWords(db: DatabaseSync, runId: string): LaterWords[] {
         const text = written(message, origin);
         if (text) found.set(message.id, { text, forTask: false, at: message.createdAt });
       }
-      break;
+      if (!asking) break;
     }
     const record = recovery.get(id);
     for (const next of [
+      asking,
       run.parentRunId,
       sender(db, first?.usage),
       record?.resumedFrom,
@@ -157,7 +190,8 @@ export function laterWords(db: DatabaseSync, runId: string): LaterWords[] {
 
 /**
  * Whether another Bot or somebody outside started this run. The person's own runs, their routines
- * and what follows from those are not: a wake or a follow-up is traced to the run behind it.
+ * and what follows from those are not: a wake or a follow-up is traced to the run behind it. So is
+ * an answer given by voice to a choice card: it does not make another Bot's task the person's own.
  */
 export function startedByOthers(db: DatabaseSync, runId: string): boolean {
   const runs = new RunsRepo(db);
@@ -174,6 +208,12 @@ export function startedByOthers(db: DatabaseSync, runId: string): boolean {
     const usage = run.userMessageId ? messages.get(run.userMessageId)?.usage : undefined;
     if (sender(db, usage)) return true;
     if (run.origin && ["bot", "channel", "webhook", "runner"].includes(run.origin)) return true;
+    const asking = answeredAloud(db, usage);
+    if (asking === null) return true;
+    if (asking) {
+      id = asking;
+      continue;
+    }
     if (run.origin !== "system") return false;
     const record = recovery.get(id);
     id = run.parentRunId ?? record?.resumedFrom ?? record?.rootRunId;

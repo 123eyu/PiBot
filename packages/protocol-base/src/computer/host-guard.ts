@@ -40,7 +40,8 @@ export const ComputerGuardEntrySchema = z.strictObject({
       image: AvatarImageSchema.nullable(),
     })
     .optional(),
-  apps: z.array(label(200)).min(1).max(MAX_COMPUTER_APPS),
+  /** None for a task that waits with a step outside the computer (`unread`). */
+  apps: z.array(label(200)).max(MAX_COMPUTER_APPS),
   mode: ComputerGuardModeSchema,
   pausedBy: z.enum(["user", "voice", "activity", "locked"]).nullable(),
   /** A step that may submit or send waits for something the person said that was not read yet. */
@@ -69,7 +70,12 @@ export const ComputerGuardEntrySchema = z.strictObject({
     .nullable(),
 });
 export const ComputerGuardActionSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.enum(["pause", "resume", "stop"]), botId: IdSchema }),
+  // `runId`: the row it was clicked on, so that no other task of the same Bot is touched.
+  z.strictObject({
+    kind: z.enum(["pause", "resume", "stop"]),
+    botId: IdSchema,
+    runId: IdSchema.optional(),
+  }),
   // The global shortcut stops every run that holds a grant.
   z.strictObject({ kind: z.literal("stopAll") }),
   z.strictObject({

@@ -182,6 +182,9 @@ export const settingsPagesZh = {
     "在任意应用中按 Alt + Space 呼出快捷提问条，切换 Bot 或附带当前屏幕直接提问。",
   "settings.quickAsk.conflict.mac": "Option + Space 已被其他应用占用，暂时无法注册。",
   "settings.quickAsk.conflict.other": "Alt + Space 已被其他应用占用，暂时无法注册。",
+  "settings.quickAsk.talkFirst": "按快捷键直接开始说话",
+  "settings.quickAsk.talkFirstNote":
+    "按 {shortcut} 直接和上次在提问条里选的 Bot 语音对话，再按一次结束。打开后快捷键不再呼出提问条：要打字，请用主窗口，或关掉这个开关。语音还没设置好时，仍会呼出提问条。",
 } as const;
 
 export const settingsPagesEn = {
@@ -379,4 +382,7 @@ export const settingsPagesEn = {
     "Option + Space is already used by another app and couldn’t be registered.",
   "settings.quickAsk.conflict.other":
     "Alt + Space is already used by another app and couldn’t be registered.",
+  "settings.quickAsk.talkFirst": "Start talking right away",
+  "settings.quickAsk.talkFirstNote":
+    "{shortcut} starts a voice conversation with the Bot you last chose in the quick-ask bar; press it again to end. The shortcut then no longer opens the bar: to type, use the main window or turn this off. If voice isn’t set up yet, the bar still opens.",
 };

@@ -37,6 +37,7 @@ import {
   type RoutineNonRememberableReason,
   type RoutinePreauthInput,
   RpcError,
+  spokenNoStands,
   type ToolTiming,
 } from "@pibot/protocol-base";
 import {
@@ -82,6 +83,20 @@ import { resolvePersonaLanguage } from "./personas/language.ts";
 import { PhoneConsents } from "./phone-consent.ts";
 import { redactValue } from "./privacy.ts";
 import { toolPermissionCategory } from "./tool-category.ts";
+
+const ACTIONS: Record<string, Approval["action"]> = {
+  send_file: "send",
+  trash_file: "trash",
+  memory_add: "memoryAdd",
+  memory_update: "memoryChange",
+  memory_remove: "memoryDelete",
+};
+/** What a yes to this card does, for somebody who has to name it. */
+function actionOf(tool: string, { category, facts }: PolicyResult): Approval["action"] {
+  if (Object.hasOwn(ACTIONS, tool)) return ACTIONS[tool];
+  if (category !== "write_file") return undefined;
+  return facts.some(({ value }) => /(?:^|_)move_to_trash$/.test(value)) ? "trash" : "write";
+}
 
 export class ApprovalChangedError extends RpcError {
   constructor() {
@@ -348,6 +363,26 @@ export class ApprovalService {
     this.phones = new PhoneConsents(deps);
     this.commands = new CommandConsents(deps);
   }
+  /** Refusals on their way that were given by voice, for the record. */
+  private readonly spoken = new Set<string>();
+  isSpoken(id: string) {
+    return this.spoken.has(id);
+  }
+  /**
+   * A no given by voice: only for the card the person was told about, unchanged and still open.
+   * `refuse` then gives it like a click. There is no such way for a yes.
+   */
+  async refuseSpoken<T>(id: string, read: string, refuse: () => Promise<T>): Promise<T> {
+    const approval = this.waiting.get(id)?.approval ?? this.repo.get(id);
+    if (this.spoken.has(id) || !spokenNoStands(approval ?? undefined, read))
+      throw new RpcError(-32602, "approval_changed");
+    this.spoken.add(id);
+    try {
+      return await refuse();
+    } finally {
+      this.spoken.delete(id);
+    }
+  }
   recover() {
     for (;;) {
       const pending = this.repo.pendingForRecovery({ limit: 200 });
@@ -511,6 +546,7 @@ export class ApprovalService {
         facts: ApprovalFact[];
         taskAutoApprove?: true;
         screenshot?: Approval["screenshot"];
+        outward?: Approval["outward"];
         step?: string;
         why?: string;
       };
@@ -850,6 +886,8 @@ export class ApprovalService {
     const texts = { zh: textFor("zh"), en: textFor("en") };
     // Display only and the same in both languages; the decision is bound by the call itself.
     const screenshot = card?.text?.(context.language).screenshot;
+    const outward = card?.text?.(context.language).outward;
+    const action = actionOf(call.tool, result);
     const { title, shown, facts } = texts[context.language];
     const searchDisclosure =
       call.tool === "web_search" && result.reason === "search_disclosure_required"
@@ -1024,6 +1062,8 @@ export class ApprovalService {
         : {}),
       ...(card?.computer ? { computer: card.computer } : {}),
       ...(screenshot ? { screenshot } : {}),
+      ...(outward ? { outward } : {}),
+      ...(action ? { action } : {}),
       ...(card?.login ? { login: card.login } : {}),
       ...(card?.connectorNetworkSite ? { connectorNetworkSite: card.connectorNetworkSite } : {}),
       ...(connector
@@ -1488,6 +1528,9 @@ export class ApprovalService {
               ...(connectorChoice ? { connectorConsent: connectorChoice } : {}),
               status,
               ...(by === "acp" ? { answeredVia: "acp" as const } : {}),
+              ...(by === "user" && this.spoken.has(approval.id)
+                ? { answeredVia: "voice" as const, risk: approval.risk }
+                : {}),
               ...(notificationAnswer
                 ? {
                     answeredVia: "system_notification" as const,

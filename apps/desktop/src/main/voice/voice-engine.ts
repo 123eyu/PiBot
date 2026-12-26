@@ -60,7 +60,12 @@ export interface VoiceEngine {
   endDictation(keep: boolean): void;
   onDictation(listener: (event: VoiceDictationEvent) => void): () => void;
   /** Conversation mode: start cutting the microphone stream into utterances and decoding them. */
-  listen(input: { modelDir: string; vadModel: string; speechDir?: string }): boolean;
+  listen(input: {
+    session: number;
+    modelDir: string;
+    vadModel: string;
+    speechDir?: string;
+  }): boolean;
   /** ~50 ms of 16 kHz mono audio from the window; ignored unless listening. */
   hear(samples: Float32Array): void;
   stopListening(): void;
@@ -85,10 +90,23 @@ export function createVoiceEngine(options: {
   let busy = false;
   let nextId = 1;
   let disposed = false;
-  let listening = false;
+  /** The running session and its process: an old one's late failure or exit is not its own. */
+  let listening: { session: number; proc: Electron.UtilityProcess } | undefined;
+  /** Stopped sessions whose last words are still being recognized. */
+  const ending = new Set<number>();
+  const endAll = () => {
+    for (const session of ending) {
+      // What was still to be recognized is lost, and nobody knows whether that was a "stop".
+      tell({ type: "heard", session, from: 0, text: "", speechMs: 0, decodeMs: 0 });
+      tell({ type: "over", session });
+    }
+    ending.clear();
+  };
   let nextSpeech = 1;
   let nextDictation = 1;
+  /** The running dictation; like every other work it ends with its own process, not an older one. */
   let dictating: number | undefined;
+  let dictatingIn: Electron.UtilityProcess | undefined;
   let settleTimer: ReturnType<typeof setTimeout> | undefined;
   const dictation = new Set<(event: VoiceDictationEvent) => void>();
   const dictated = (event: VoiceDictationEvent) => {
@@ -102,7 +120,7 @@ export function createVoiceEngine(options: {
     rest();
   };
   /** Replies still being synthesized; the worker stays up until they are spoken. */
-  const speeches = new Set<number>();
+  const speeches = new Map<number, Electron.UtilityProcess>();
   const conversation = new Set<(event: VoiceConversationEvent) => void>();
   const tell = (event: VoiceConversationEvent) => {
     for (const listener of conversation) listener(event);
@@ -110,12 +128,13 @@ export function createVoiceEngine(options: {
   /** Idle means nothing to decode, nobody listening and nothing left to say. */
   const rest = () => {
     clearTimeout(idle);
-    if (!disposed && !busy && !listening && dictating === undefined && speeches.size === 0)
-      idle = setTimeout(stop, IDLE_MS);
+    if (disposed || busy || listening || ending.size > 0) return;
+    if (dictating === undefined && speeches.size === 0) idle = setTimeout(stop, IDLE_MS);
   };
   let pending:
     | {
         id: number;
+        proc: Electron.UtilityProcess;
         resolve(result: VoiceTranscribeResult): void;
         timer: ReturnType<typeof setTimeout>;
       }
@@ -136,6 +155,7 @@ export function createVoiceEngine(options: {
     const current = worker;
     worker = undefined;
     current?.kill();
+    endAll();
   }
 
   function start() {
@@ -145,9 +165,33 @@ export function createVoiceEngine(options: {
       stdio: "ignore",
     });
     proc.on("message", (message: unknown) => {
+      // Ended already: a newer process may be at work under the same names.
+      if (worker !== proc) return;
       const parsed = VoiceWorkerReplySchema.safeParse(message);
       if (!parsed.success) return;
       const reply = parsed.data;
+      if ("session" in reply && reply.session !== listening?.session) {
+        if (!ending.has(reply.session)) return;
+        if (reply.type === "listen.onset") return;
+        // One of its utterances failed; the next one may still be a "stop".
+        if (reply.type === "listen.failed") {
+          tell({
+            type: "heard",
+            session: reply.session,
+            from: 0,
+            text: "",
+            speechMs: 0,
+            decodeMs: 0,
+          });
+          return;
+        }
+        if (reply.type === "listen.over") {
+          ending.delete(reply.session);
+          tell({ type: "over", session: reply.session });
+          rest();
+          return;
+        }
+      }
       switch (reply.type) {
         case "dictate.text":
           if (reply.id === dictating)
@@ -169,21 +213,30 @@ export function createVoiceEngine(options: {
           if (reply.id === dictating) endDictating(reply.failed);
           return;
         case "listen.onset":
-          if (listening) tell({ type: "onset" });
+          tell({ type: "onset", session: reply.session, from: reply.from });
+          return;
+        case "listen.over":
           return;
         case "listen.heard":
-          if (listening)
-            tell({
-              type: "heard",
-              text: reply.text,
-              speechMs: reply.speechMs,
-              decodeMs: reply.decodeMs,
-            });
+          tell({
+            type: "heard",
+            session: reply.session,
+            from: reply.from,
+            text: reply.text,
+            ...(reply.again ? { again: reply.again } : {}),
+            speechMs: reply.speechMs,
+            decodeMs: reply.decodeMs,
+          });
           return;
         case "listen.failed":
-          if (!listening) return;
-          listening = false;
-          tell({ type: "stopped", reason: reply.reason });
+          // With more to come the window ends the session itself and still gets the rest.
+          if (!reply.more) listening = undefined;
+          tell({
+            type: "stopped",
+            session: reply.session,
+            reason: reply.reason,
+            ...(reply.more ? { more: true } : {}),
+          });
           rest();
           return;
         case "speak.audio":
@@ -218,18 +271,26 @@ export function createVoiceEngine(options: {
       } else finish({ ok: false, reason: reply.reason });
     });
     proc.on("exit", (code) => {
-      if (worker === proc) worker = undefined;
-      if (listening) {
-        listening = false;
-        tell({ type: "stopped", reason: "engine_failed" });
+      if (worker === proc) {
+        worker = undefined;
+        endAll();
       }
-      for (const id of speeches) tell({ type: "speak_failed", id });
-      speeches.clear();
-      if (dictating !== undefined) endDictating(true);
-      if (pending) {
+      if (listening?.proc === proc) {
+        const { session } = listening;
+        listening = undefined;
+        tell({ type: "stopped", session, reason: "engine_failed" });
+      }
+      for (const [id, own] of speeches)
+        if (own === proc) {
+          speeches.delete(id);
+          tell({ type: "speak_failed", id });
+        }
+      if (dictating !== undefined && dictatingIn === proc) endDictating(true);
+      if (pending?.proc === proc) {
         options.logger.warn(JSON.stringify({ module: "voice", event: "voice_worker_exit", code }));
         finish({ ok: false, reason: "engine_failed" });
       }
+      rest();
     });
     worker = proc;
     return proc;
@@ -258,7 +319,7 @@ export function createVoiceEngine(options: {
           },
           BASE_TIMEOUT_MS + seconds * 2_000,
         );
-        pending = { id, resolve, timer };
+        pending = { id, proc, resolve, timer };
         proc.postMessage({ type: "transcribe", id, modelDir, sampleRate, samples });
       });
     },
@@ -268,6 +329,7 @@ export function createVoiceEngine(options: {
       if (!proc) return undefined;
       clearTimeout(idle);
       dictating = nextDictation++;
+      dictatingIn = proc;
       proc.postMessage({ type: "dictate.start", id: dictating, liveDir, modelDir });
       return dictating;
     },
@@ -300,15 +362,15 @@ export function createVoiceEngine(options: {
       return () => dictation.delete(listener);
     },
     get listening() {
-      return listening;
+      return !!listening;
     },
-    listen({ modelDir, vadModel, speechDir }) {
+    listen({ session, modelDir, vadModel, speechDir }) {
       if (disposed || !options.engineDir) return false;
       const proc = start();
       if (!proc) return false;
       clearTimeout(idle);
-      listening = true;
-      proc.postMessage({ type: "listen.start", modelDir, vadModel, speechDir });
+      listening = { session, proc };
+      proc.postMessage({ type: "listen.start", session, modelDir, vadModel, speechDir });
       return true;
     },
     hear(samples) {
@@ -316,7 +378,8 @@ export function createVoiceEngine(options: {
     },
     stopListening() {
       if (!listening) return;
-      listening = false;
+      ending.add(listening.session);
+      listening = undefined;
       worker?.postMessage({ type: "listen.stop" });
       rest();
     },
@@ -326,12 +389,15 @@ export function createVoiceEngine(options: {
       if (!proc) return undefined;
       clearTimeout(idle);
       const id = nextSpeech++;
-      speeches.add(id);
+      speeches.set(id, proc);
       proc.postMessage({ type: "speak", id, modelDir, text });
       return id;
     },
     cancelSpeech(id) {
-      if (speeches.has(id)) worker?.postMessage({ type: "speak.cancel", id });
+      if (!speeches.delete(id)) return;
+      worker?.postMessage({ type: "speak.cancel", id });
+      // Nobody waits for it any more, whether or not the process still brings it to an end.
+      rest();
     },
     onConversation(listener) {
       conversation.add(listener);
@@ -340,15 +406,17 @@ export function createVoiceEngine(options: {
     release() {
       finish({ ok: false, reason: "engine_failed" });
       if (listening) {
-        listening = false;
-        tell({ type: "stopped", reason: "engine_failed" });
+        const { session } = listening;
+        listening = undefined;
+        tell({ type: "stopped", session, reason: "engine_failed" });
       }
       if (dictating !== undefined) endDictating(true);
       stop();
     },
     dispose() {
       disposed = true;
-      listening = false;
+      ending.clear();
+      listening = undefined;
       conversation.clear();
       dictation.clear();
       dictating = undefined;

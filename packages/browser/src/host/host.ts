@@ -237,7 +237,7 @@ export function registerBrowserHost(
       return browser.page(target);
     }),
   );
-  handle("host.browser.type", ({ botId, runId, tab, ref, text, submit }) =>
+  handle("host.browser.type", ({ botId, runId, tab, ref, text, submit }, signal) =>
     act(botId, runId, async (browser) => {
       const target = browser.tab(tab);
       target.clickCapture.clear();
@@ -252,6 +252,8 @@ export function registerBrowserHost(
       );
       notePointerAt(browser, target, ref, "type");
       if (submit) {
+        // Typing takes a moment; a task stopped meanwhile does not send it.
+        signal?.throwIfAborted();
         await pressKeys(target.control, target.refs, undefined, ["enter"], false);
         await target.settle();
       }

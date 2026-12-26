@@ -82,13 +82,19 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
       if (!current) return;
       session.current = undefined;
       const run = generation.current;
+      if (!decode) {
+        release(current);
+        setStartedAt(undefined);
+        setPhase("idle");
+        return;
+      }
       current.node.port.postMessage("flush");
       // The audio thread answers within one render quantum; the timeout covers a closed context.
       await Promise.race([current.done, new Promise((resolve) => setTimeout(resolve, 500))]);
       const rate = current.context.sampleRate;
       release(current);
       setStartedAt(undefined);
-      if (!decode || !model) {
+      if (!model) {
         setPhase("idle");
         return;
       }
@@ -125,6 +131,12 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
     [model],
   );
 
+  /** The microphone while its sound is not taken in yet. */
+  const opening = useRef<MediaStream | undefined>(undefined);
+  const closeOpening = useCallback(() => {
+    for (const track of opening.current?.getTracks() ?? []) track.stop();
+    opening.current = undefined;
+  }, []);
   const start = useCallback(async () => {
     const api = window.pibotVoice;
     if (!api || !model || session.current) return;
@@ -138,6 +150,8 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
       setPhase("idle");
       return;
     }
+    // Cancelled while the system was asking: the microphone is not opened any more.
+    if (stale()) return;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
@@ -161,6 +175,11 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
       setPhase("idle");
       return;
     }
+    if (stale()) {
+      for (const track of stream.getTracks()) track.stop();
+      return;
+    }
+    opening.current = stream;
     let opened: Awaited<ReturnType<typeof openContext>>;
     try {
       opened = await openContext(stream);
@@ -196,31 +215,35 @@ export function useVoiceRecorder(model: VoiceModelId | undefined, onText: (text:
     stream.getAudioTracks()[0]?.addEventListener("ended", () => {
       if (session.current === current) void finish(true);
     });
+    opening.current = undefined;
     session.current = current;
     setStartedAt(Date.now());
     setPhase("recording");
   }, [finish, model]);
 
-  const toggle = useCallback(() => {
-    if (phase === "recording") void finish(true);
-    else if (phase === "idle") void start();
-  }, [finish, phase, start]);
-
   const cancel = useCallback(() => {
     generation.current++;
+    closeOpening();
     void finish(false);
     setPhase("idle");
-  }, [finish]);
+  }, [closeOpening, finish]);
+
+  const toggle = useCallback(() => {
+    if (phase === "recording") void finish(true);
+    else if (phase === "starting") cancel();
+    else if (phase === "idle") void start();
+  }, [cancel, finish, phase, start]);
 
   // Leaving the conversation (or turning voice off) drops the recording and frees the device.
   useEffect(
     () => () => {
       generation.current++;
+      closeOpening();
       const current = session.current;
       session.current = undefined;
       if (current) release(current);
     },
-    [],
+    [closeOpening],
   );
 
   return {

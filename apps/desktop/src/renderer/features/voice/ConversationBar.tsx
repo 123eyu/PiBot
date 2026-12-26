@@ -21,20 +21,20 @@ export function ConversationBar({ chat }: { chat: ConversationChat }) {
   const { openSettings } = useNavigation();
   const conversation = useVoiceConversation();
   const ended = useConversationEnded();
-  const talkTo = conversation?.talkTo;
+  const follow = conversation?.follow;
   const showBand = conversation?.showBand;
   const showComposer = conversation?.showComposer;
   const unbound = !!conversation && !conversation.bound;
 
   // The first chat on screen with the mode on is the one it talks to.
-  const start = useEffectEvent(() => talkTo?.(chat));
+  const start = useEffectEvent(() => follow?.(chat));
   useEffect(() => {
     if (unbound) start();
   }, [unbound]);
   useEffect(() => showBand?.(), [showBand]);
   const here = !!conversation?.bound && sameChat(conversation.bound, chat);
   // A new topic's choices can still change before the first words are said.
-  const keep = useEffectEvent(() => talkTo?.(chat));
+  const keep = useEffectEvent(() => follow?.(chat));
   const draftKey = here && !chat.conversationId ? JSON.stringify(chat.draft ?? null) : undefined;
   useEffect(() => {
     if (draftKey !== undefined) keep();
@@ -51,7 +51,7 @@ export function ConversationBar({ chat }: { chat: ConversationChat }) {
     return (
       <div className={`${chatStyles.band} ${styles.bar}`} data-tone="info" role="status">
         <span className={styles.dot} data-state="off" aria-hidden="true" />
-        <span className={styles.text}>{t("voice.conversation.notice.ended")}</span>
+        <span className={styles.text}>{t(`voice.conversation.notice.${ended}`)}</span>
       </div>
     );
   if (!conversation?.bound) return null;
@@ -108,8 +108,12 @@ export function ConversationBar({ chat }: { chat: ConversationChat }) {
         </span>
       )}
       {!here && (
-        <Button variant="pill" onClick={() => conversation.talkTo(chat)}>
-          {t("voice.conversation.talkHere")}
+        <Button
+          variant="pill"
+          // Nothing said to that chat can end up in this one: it is started anew here.
+          onClick={conversation.endForOther}
+        >
+          {t("voice.conversation.endThere")}
         </Button>
       )}
       {here && paused && (

@@ -7,8 +7,10 @@ import { BotPageSchema, PageSchema } from "../core/page.ts";
 import { LoginApprovalRequestSchema } from "../credentials/site.ts";
 import { ModelPreferenceSchema } from "../providers/providers.ts";
 import { GrantScopeSchema } from "./grants.ts";
+import { computerCardText } from "./island-text.ts";
 import { PolicyStepSchema } from "./policy-explain.ts";
 import { CategorySchema, DomainSchema, IsolationSchema } from "./settings.ts";
+import { SpokenNoSchema } from "./spoken-approval.ts";
 import {
   RoutineNonRememberableReasonSchema,
   RoutinePreauthInputSchema,
@@ -185,6 +187,27 @@ export const ApprovalSchema = z
     rememberOnly: z.literal("secrets").optional(),
     canRememberSecrets: z.boolean().optional(),
     draft: DraftMetadataSchema.optional(),
+    /** What a file or memory tool does, where the category alone does not tell. */
+    action: z
+      .enum(["send", "write", "trash", "memoryAdd", "memoryChange", "memoryDelete"])
+      .optional(),
+    /** A computer step that leaves this computer. */
+    outward: z
+      .strictObject({
+        /** Absent when what the step does could not be told. */
+        deed: z.enum(["send", "pay", "delete", "discard"]).optional(),
+        /** Part of the window was not read, so the card cannot say everything. */
+        partial: z.literal(true).optional(),
+        /**
+         * What is filled in in that window, for whoever answers at this computer. It is not sent to
+         * phones, and is dropped once the card is closed.
+         */
+        fields: z
+          .array(z.strictObject({ label: z.string().max(80).optional(), value: text }))
+          .max(6)
+          .optional(),
+      })
+      .optional(),
     canRemember: z.boolean(),
     /** Direct-run choice. False means only a one-time approval is available. */
     directRunRemember: z
@@ -380,6 +403,8 @@ export const ApprovalMethods = {
       preflightApproved: z.array(z.number().int().nonnegative()).max(32).optional(),
       /** Desktop-main caller surface (`island` vs OS `notification`); ignored/rejected elsewhere. */
       surface: z.enum(["island", "notification"]).optional(),
+      /** Refused by voice in conversation mode. Never with "allow". */
+      spoken: SpokenNoSchema.optional(),
     }),
     /** `superseded`: the paused card was out of date and is now closed; nothing was run. */
     result: ok.extend({ superseded: z.literal(true).optional() }),
@@ -402,8 +427,8 @@ export type ApprovalFinalStatus = z.infer<typeof ApprovalFinalStatusSchema>;
 /**
  * Whether a pending approval is a simple confirmation that may be answered directly on the
  * Live Island (calendar, send draft, or normal-risk one-time allow). Dangerous, outside-sandbox,
- * persistent/multi-choice, computer-access, login, secret or security-settings cards always open
- * in the main window.
+ * persistent/multi-choice, login, secret or security-settings cards always open in the main
+ * window, and so do computer cards whose meaning the island cannot show in full.
  */
 export function isSimpleIslandApproval(
   approval: Pick<
@@ -424,6 +449,10 @@ export function isSimpleIslandApproval(
     | "directRunRemember"
     | "pibotConfirmation"
     | "draft"
+    | "id"
+    | "afterUntrustedSource"
+    | "outward"
+    | "localized"
   >,
 ): boolean {
   if (approval.status !== "pending" || approval.risk !== "normal") return false;
@@ -433,7 +462,6 @@ export function isSimpleIslandApproval(
   )
     return false;
   if (
-    approval.computer ||
     approval.login ||
     approval.connectorConsent ||
     approval.connectorNetworkSite ||
@@ -444,6 +472,7 @@ export function isSimpleIslandApproval(
     approval.category === "settings_change"
   )
     return false;
+  if (approval.computer || approval.outward) return computerCardText(approval) !== undefined;
   if (approval.draft) return true;
   if (approval.category === "run_command" && !approval.isolation.available) return false;
   return (

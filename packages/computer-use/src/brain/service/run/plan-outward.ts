@@ -352,6 +352,25 @@ const NOT_DOING =
 const kindsOf = (text: string) =>
   KINDS.filter(([, words]) => words.test(text)).map(([kind]) => kind);
 
+/** Hands something in, which may as well be an order or a payment. */
+const HANDS_IN =
+  /\b(?:submit|apply|register|sign ?up|hand in)\b|提交|递交|遞交|申请|申請|注册|註冊|报名|報名/i;
+
+/**
+ * What a step does, in one word the person can say back. Undefined when its name says nothing or
+ * two different things: then nobody can be sure that a sending is not also a purchase.
+ */
+export function deedOf(
+  facts: OutwardFacts,
+  label: string,
+): "send" | "pay" | "delete" | "discard" | undefined {
+  const kinds = kindsOf(spaced(label));
+  if (losesWork(facts)) return kinds.some((kind) => kind !== "delete") ? undefined : "discard";
+  const [kind, other] = kinds;
+  if (!kind || other || (kind === "send" && HANDS_IN.test(label))) return undefined;
+  return kind === "buy" ? "pay" : kind === "delete" || kind === "send" ? kind : undefined;
+}
+
 /** Of the words above those that say no, not those that only name a time or a condition. */
 const FORBIDS =
   /\b(?:not|never)\b|n['’]t\b|不要|不用|不必|不需要|无需|無需|请勿|請勿|勿|先不|暂不|暫不|[别別](?![的人处處])/i;
@@ -530,6 +549,15 @@ export function outwardRefusal(state: {
 type Seen = { role: string; name?: string; web?: boolean };
 /** What fills in or looks, whatever it is done to. */
 const FILLS = new Set(["setValue", "focus", "select", "scroll", "scrollTo", "showMenu"]);
+
+/** Whether a call changes something, as the host gets it: all but moving the view and the mouse. */
+export function changesCall(method: string, params: unknown): boolean {
+  const call = params as { action?: string; kind?: string; actions?: unknown[] };
+  if (method === "host.computer.pointer") return call.kind !== "scroll" && call.kind !== "move";
+  if (call.action === "batch")
+    return (call.actions ?? []).some((step) => changesCall(method, step));
+  return call.action !== "scroll" && call.action !== "scrollTo";
+}
 
 /**
  * The same question for a call as the host gets it, plan or not. What cannot be told from the call

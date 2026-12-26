@@ -13,27 +13,10 @@ import {
 import type { QuickAskScreenshot, QuickAskState } from "../../../shared/quick-ask.ts";
 import { BotMenu, QUICK_ASK_MENU_ID, quickAskOptionId } from "./BotMenu.tsx";
 import styles from "./quick-ask.module.css";
+import { LAST_BOT_KEY, readStorage, writeStorage } from "./quick-ask-storage.ts";
 import { useBotMention } from "./use-bot-mention.ts";
 
-const LAST_BOT_KEY = "pibot.quickAsk.botId";
 const OPEN_AFTER_SEND_KEY = "pibot.quickAsk.openAfterSend";
-
-function readStorage(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    // Storage may be unavailable in restricted contexts; fall back to defaults.
-    return null;
-  }
-}
-
-function writeStorage(key: string, value: string) {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {
-    // In-memory choice still applies for the open session.
-  }
-}
 
 export function QuickAskSurface() {
   const [state, setState] = useState<QuickAskState>(() => ({
@@ -50,6 +33,7 @@ export function QuickAskSurface() {
   const [errorKey, setErrorKey] = useState<
     "quickAsk.captureFailed" | "quickAsk.sendFailed" | "quickAsk.unavailable" | null
   >(null);
+  const [talkNotice, setTalkNotice] = useState(false);
   const [openAfterSend, setOpenAfterSend] = useState<boolean>(
     () => readStorage(OPEN_AFTER_SEND_KEY) !== "false",
   );
@@ -79,6 +63,7 @@ export function QuickAskSurface() {
     const offFocus = api.onFocus(() => {
       setErrorKey(null);
       setSubmitting(false);
+      setTalkNotice(false);
       requestAnimationFrame(() => {
         textareaRef.current?.focus();
       });
@@ -204,6 +189,59 @@ export function QuickAskSurface() {
     !capturing &&
     (Boolean(text.trim()) || Boolean(screenshot));
 
+  const talk = state.talk;
+  const talking = talk?.state === "talking";
+  const here = Boolean(selectedBot && talking && talk?.botId === selectedBot.id);
+  const elsewhere = talking && !here;
+  const talkDisabled =
+    // Ending must work without a connection too; starting could not be saved.
+    (!state.ready && !here) ||
+    !selectedBot ||
+    submitting ||
+    capturing ||
+    !talk ||
+    !selectedBot.talks ||
+    talk.state === "unsupported";
+  const talkText = t(talking ? "quickAsk.talkEnd" : "quickAsk.talk");
+  const talkAriaLabel = selectedBot
+    ? t(
+        here
+          ? "quickAsk.talkEndLabel"
+          : elsewhere
+            ? "quickAsk.talkEndElsewhere"
+            : "quickAsk.talkLabel",
+        { name: selectedBot.name },
+      )
+    : undefined;
+  const talkTitle = !selectedBot
+    ? undefined
+    : !selectedBot.talks
+      ? t("quickAsk.talkNotThisBot", { name: selectedBot.name })
+      : talk?.state === "unsupported"
+        ? t("voice.unavailable")
+        : talkAriaLabel;
+  const talkProblem =
+    talk?.state === "voice_off"
+      ? "quickAsk.voiceOff"
+      : talk?.state === "no_models"
+        ? "quickAsk.voiceNoModels"
+        : null;
+  const talkReason =
+    state.ready && selectedBot && talkProblem && (talkNotice || state.talkFirst)
+      ? talkProblem
+      : null;
+
+  const onTalkClick = () => {
+    if (!selectedBot || talkDisabled || !talk) return;
+    if (talk.state === "voice_off" || talk.state === "no_models") {
+      setTalkNotice(true);
+      return;
+    }
+    window.pibot?.quickAsk?.talk(
+      here ? { action: "end" } : { action: "start", botId: selectedBot.id },
+    );
+  };
+
   const submit = useCallback(async () => {
     if (!canSend || !selectedBot) return;
     const api = window.pibot?.quickAsk;
@@ -265,9 +303,22 @@ export function QuickAskSurface() {
       <div ref={frameRef} className={styles.frame}>
         <section className={styles.card} aria-label={t("quickAsk.label")}>
           {!state.ready || !selectedBot ? (
-            <p className={styles.unavailable} role="status">
-              {t("quickAsk.unavailable")}
-            </p>
+            <div className={styles.askRow}>
+              <p className={styles.unavailable} role="status">
+                {t("quickAsk.unavailable")}
+              </p>
+              {talking && (
+                <button
+                  type="button"
+                  className={styles.talkButton}
+                  data-active="true"
+                  onClick={() => window.pibot?.quickAsk?.talk({ action: "end" })}
+                >
+                  <Icon name="voice" size={14} />
+                  <span>{t("quickAsk.talkEnd")}</span>
+                </button>
+              )}
+            </div>
           ) : (
             <div className={styles.inputWrap}>
               <div className={styles.askRow}>
@@ -313,6 +364,18 @@ export function QuickAskSurface() {
                   }
                   onKeyDown={onInputKeyDown}
                 />
+                <button
+                  type="button"
+                  className={styles.talkButton}
+                  data-active={here ? "true" : undefined}
+                  disabled={talkDisabled}
+                  aria-label={talkAriaLabel}
+                  title={talkTitle}
+                  onClick={onTalkClick}
+                >
+                  <Icon name="voice" size={14} />
+                  <span>{talkText}</span>
+                </button>
               </div>
               {screenshot && (
                 <div className={styles.attachmentRow}>
@@ -352,6 +415,19 @@ export function QuickAskSurface() {
           {mention.missing && canPick && (
             <p className={styles.missing} role="status">
               {t("quickAsk.noSuchBot", { name: mention.missing })}
+            </p>
+          )}
+
+          {talkReason && (
+            <p className={styles.talkReason} role="status">
+              <span>{t(talkReason)}</span>
+              <button
+                type="button"
+                className={styles.talkSettings}
+                onClick={() => window.pibot?.quickAsk?.talk({ action: "settings" })}
+              >
+                {t("voice.openSettings")}
+              </button>
             </p>
           )}
 

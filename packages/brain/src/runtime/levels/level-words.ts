@@ -3,99 +3,106 @@
  * fixed command, whether a request is about it at all, and which numbers were named.
  */
 
-/** `up` and `down` are one step each; a number is never a fixed command. */
-export type LevelCommand = "up" | "down" | "mute" | "unmute";
+import { matchIntent } from "../computer/intent-grammar.ts";
+import { INTENT_PACKS } from "../computer/intent-packs.ts";
 
-/**
- * Only whole utterances that can't be meant any other way. "声音小" is a complaint and wants the
- * opposite, "声音关了" and "有声音" say how things are: those are the model's to understand.
- */
-const COMMANDS: readonly [LevelCommand, RegExp][] = [
-  [
-    "up",
-    /^(?:(?:音量|声音)调大(?:一?点儿?)?|大声一?点儿?|turn (?:up the (?:volume|sound)|the (?:volume|sound) up)(?: a (?:bit|little))?|volume up|louder)$/,
-  ],
-  [
-    "down",
-    /^(?:(?:音量|声音)调小(?:一?点儿?)?|小声一?点儿?|turn (?:down the (?:volume|sound)|the (?:volume|sound) down)(?: a (?:bit|little))?|volume down|quieter)$/,
-  ],
-  ["mute", /^(?:静音|把声音关掉|mute|turn (?:off the sound|the sound off))$/],
-  ["unmute", /^(?:取消静音|unmute)$/],
-];
+/** `up` and `down` are one step each; `{ set }` is only returned for integers 0..80. */
+export type LevelCommand = "up" | "down" | "mute" | "unmute" | { set: number };
 
-/** The command the whole utterance is; undefined leaves it to the model. */
-export function levelCommand(said: string): LevelCommand | undefined {
-  if (said.length > 40) return undefined;
-  const words = said
-    .normalize("NFKC")
-    .toLowerCase()
-    .trim()
-    .replace(/\s*[.。!]$/, "");
-  return COMMANDS.find(([, phrase]) => phrase.test(words))?.[0];
+/** The volume command the whole utterance is; undefined leaves it to the model. */
+export function levelCommand(said: string, botNames?: readonly string[]): LevelCommand | undefined {
+  const match = matchIntent(said, botNames, INTENT_PACKS);
+  if (!match || match.kind !== "volume") return undefined;
+  return match.action === "set" ? { set: match.level } : match.action;
 }
 
 const ABOUT =
   /音量|静音|(?:有|没)声音|声音.{0,6}(?:大|小|高|低|响|轻|关|开|调)|(?:大|小)声|\b(?:volume|(?:un)?muted?|louder|quieter|sound (?:on|off|up|down))\b/i;
 
 /** Whether the request may need the tool: it is then there from the start, without a search. */
-export function mentionsLevels(request: string | undefined): boolean {
-  return !!request && (ABOUT.test(request.slice(0, 500)) || !!levelCommand(request));
+export function mentionsLevels(request: string | undefined, botNames?: readonly string[]): boolean {
+  return !!request && (ABOUT.test(request.slice(0, 500)) || !!levelCommand(request, botNames));
 }
 
-const DIGIT: Record<string, number> = {
-  零: 0,
-  〇: 0,
-  一: 1,
-  二: 2,
-  两: 2,
-  三: 3,
-  四: 4,
-  五: 5,
-  六: 6,
-  七: 7,
-  八: 8,
-  九: 9,
-};
-const ENGLISH: Record<string, number> = {
-  zero: 0,
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-};
+const DIGITS = "零一二三四五六七八九";
+const TENS = ["ten", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const UNITS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const HAN = "零〇一二两三四五六七八九";
+/** A level as spoken or written. */
+const LEVEL =
+  `(?<level>\\d{1,3}|[${HAN}]?十[${HAN}]?|一?百|[${HAN}]|最大|最高|最响|满` +
+  `|(?:one |a )?hundred|max(?:imum)?|full|zero|(?:${TENS.join("|")})(?:[\\s-]+(?:${UNITS.join("|")}))?|${UNITS.join("|")})(?:\\s*(?:%|percent\\b))?`;
+// No word in these lists is made of others in it: that would make a long text slow to refuse.
+const FIRST =
+  "(?:(?:请|麻烦|[你帮给]我?|我要|可以|可不可以|能不能|能|那|就|还是|好的?|嗯|对|直接|再|hey|yes|okay|ok|please|just|now|actually|can you|could you|would you|will you)\\s*)*";
+const LAST =
+  "(?:\\s*(?:吧|就行|就好|就可以|谢谢|啊|please|then|now|instead|thanks|thank you|for me))*";
+const HERE =
+  "(?:(?:这台|我的|的|电脑|系统|output|the|my|this|computer(?:'s)?|laptop(?:'s)?|pc(?:'s)?|mac(?:'s)?|system)\\s*)*";
+/** "提高到 90" is a level, "提高 90" is by how much. */
+const RAISE =
+  "(?:(?:调[节整]?|开|放|拉|加|提|升|弄)[大高响]?[到成至]|(?:调[节整]?|设置?|开|放|改|换|弄)?(?:[到成为至]|要|用)?)";
+/** Orders that name the volume. Each is the whole clause: nothing in it may be left unread. */
+const VOLUME_ORDERS = [
+  `(?:[把将]\\s*)?${HERE}的?(?:音量|声音|volume)\\s*(?:[给帮]我|都|再|直接|往上)*${RAISE}\\s*${LEVEL}声?`,
+  `(?:把|将)?${RAISE}\\s*${LEVEL}的?${HERE}(?:音量|声音?)`,
+  `(?:(?:turn|set|put|crank|raise|increase|bring|change|adjust|make) (?:up )?)?${HERE}(?:volume|sound|音量)(?: level)?(?: all the way)?(?: up| down)? to ${LEVEL}`,
+  `(?:turn|set|put|crank|change|adjust|make) (?:up )?${HERE}(?:volume|sound|音量)(?: level)?(?: up| down)? at ${LEVEL}`,
+  `(?:(?:set|make) )?${HERE}(?:volume|sound|音量)(?: level)? ${LEVEL}`,
+  `(?:at |to |i want |i need )?${LEVEL} volume`,
+].map(whole);
+/** The number alone answers the question how loud it may be. */
+const ANSWER = whole(
+  `(?:${RAISE}|(?:(?:turn|set|put|make) )?(?:it |that )?(?:up )?(?:(?:to|at) )?)\\s*${LEVEL}`,
+);
+function whole(form: string): RegExp {
+  return new RegExp(`^${FIRST}${form}${LAST}$`);
+}
+/** Asked as a favour, from the first word on: then a question mark doesn't make it a question. */
+const FAVOUR = /^(?:能|可以|可不可以|请|麻烦|帮|can you|could you|would you|will you|please)/;
+const NOTHING_SAID = /^(?:好的?|嗯|哦|啊|行|对|可以|谢谢|yes|ok|okay|please|thanks|thank you)$/;
 
-function chinese(word: string): number | undefined {
-  if (/^一?百$/.test(word)) return 100;
-  const [, tens, units] = /^([一二三四五六七八九])?十([一二三四五六七八九])?$/.exec(word) ?? [];
-  if (word.includes("十") && /^[一二三四五六七八九]?十[一二三四五六七八九]?$/.test(word))
-    return (tens ? (DIGIT[tens] ?? 1) : 1) * 10 + (units ? (DIGIT[units] ?? 0) : 0);
-  return word.length === 1 ? DIGIT[word] : undefined;
+function value(level: string): number {
+  if (/^\d/.test(level)) return Number(level);
+  const han = (digit: string) => DIGITS.indexOf(digit.replace("〇", "零").replace("两", "二"));
+  if (level.includes("十")) {
+    const [tens = "", units = ""] = level.split("十");
+    return (tens ? han(tens) : 1) * 10 + (units ? han(units) : 0);
+  }
+  if (level.length === 1 && han(level) >= 0) return han(level);
+  if (level === "zero") return 0;
+  const [first = "", second = ""] = level.split(/[\s-]+/);
+  if (UNITS.includes(first) && !second) return UNITS.indexOf(first) + 1;
+  // What is neither is a hundred, or the greatest there is.
+  if (!TENS.includes(first)) return 100;
+  return (TENS.indexOf(first) + 1) * 10 + UNITS.indexOf(second) + 1;
 }
 
 /**
- * The levels the person named: "85", "85%", "百分之八十五", "eighty-five", and the greatest there
- * is ("最大", "max"). Only these let the volume go above the limit.
+ * The level the person ordered: "音量85", "把音量调到百分之八十五", "turn the volume up to
+ * eighty-five", or the greatest there is ("音量最大", "max volume"). Only it lets the volume go
+ * above the limit, so it is strict: each message has to be such an order as a whole, or the number
+ * alone when that is all they said. Anything more in it ("95 on my phone", "95, no, 90", "once I
+ * nod") names none. Then they are asked, which is better than a sudden noise.
  */
 export function namedLevels(words: string): ReadonlySet<number> {
-  const text = words.normalize("NFKC").toLowerCase().replaceAll("百分之", " ");
-  const named = new Set<number>();
-  for (const [digits] of text.matchAll(/(?<![\d.])\d{1,3}(?![\d]|\.\d)/g))
-    named.add(Number(digits));
-  for (const [word] of text.matchAll(/[零〇一二两三四五六七八九十百]+/g)) {
-    const value = chinese(word);
-    if (value !== undefined) named.add(value);
+  const messages = words
+    .normalize("NFKC")
+    .toLowerCase()
+    .replaceAll("百分之", "")
+    .split("\n")
+    .map((message) => message.replace(/[,\s]+(?=(?:谢谢|please|thanks|thank you)[.!。\s]*$)/, " "))
+    .map((message) => message.replace(/[.!。\s]+$/, "").trim())
+    .filter((message) => message && !NOTHING_SAID.test(message));
+  let named: number | undefined;
+  for (const message of messages) {
+    const order = message.replace(/\s*吗?\s*\?$|吗$/, "");
+    if (order.length > 80 || (order !== message && !FAVOUR.test(order))) return new Set();
+    const level = [...VOLUME_ORDERS, ...(messages.length === 1 ? [ANSWER] : [])]
+      .map((form) => form.exec(order)?.groups?.level)
+      .find((found) => found);
+    if (!level) return new Set();
+    named = value(level);
   }
-  for (const [, tens, unit] of text.matchAll(
-    /\b(eighty|ninety)(?:[\s-]+(one|two|three|four|five|six|seven|eight|nine))?\b/g,
-  ))
-    named.add((tens === "eighty" ? 80 : 90) + (unit ? (ENGLISH[unit] ?? 0) : 0));
-  if (/\bzero\b/.test(text)) named.add(0);
-  if (/\bhundred\b|最大|最高|最响|开满|调满|\b(?:max(?:imum)?|full volume)\b/.test(text))
-    named.add(100);
-  return named;
+  return new Set(named === undefined || named > 100 ? [] : [named]);
 }

@@ -1,8 +1,13 @@
 /*
  * A choice card (ask_user) in conversation mode: which one is open, what is said about it, and
- * what an utterance means to it. Approval cards are not these: nothing said ever answers one.
+ * what an utterance means to it. Approval cards have their own rules (approval-question.ts).
  */
-import { type Message, type UserQuestion, UserQuestionPauseSchema } from "@pibot/protocol";
+import {
+  AppChoicePauseSchema,
+  type Message,
+  type UserQuestion,
+  UserQuestionPauseSchema,
+} from "@pibot/protocol";
 import type { useT } from "@pibot/renderer-kit";
 import {
   bare,
@@ -19,32 +24,58 @@ export interface OpenQuestion {
   question: UserQuestion;
 }
 
+export interface OpenAppChoice {
+  messageId: string;
+  createdAt: string;
+}
+
+export type OpenCard =
+  | ({ kind: "question" } & OpenQuestion)
+  | ({ kind: "appChoice" } & OpenAppChoice);
+
 /** The choice card still waiting at the end of a chat; anything the person sent since closes it. */
-export function openQuestion(messages: readonly Message[]): OpenQuestion | undefined {
+export function openCard(messages: readonly Message[]): OpenCard | undefined {
   for (const message of messages.toReversed()) {
     if (message.role === "user") return undefined;
     const usage = message.usage;
     if (message.role !== "assistant" || message.status !== "done") continue;
     if (!usage || typeof usage !== "object" || Array.isArray(usage)) continue;
-    const pause = UserQuestionPauseSchema.safeParse(
-      (usage as Record<string, unknown>).executionPause,
-    );
-    if (!pause.success) continue;
-    // Program-owned decisions have their own card and wording.
-    if (pause.data.answer || pause.data.fixedOptions) return undefined;
-    return { messageId: message.id, createdAt: message.createdAt, question: pause.data.question };
+    const raw = (usage as Record<string, unknown>).executionPause;
+    const pause = UserQuestionPauseSchema.safeParse(raw);
+    if (pause.success) {
+      // Program-owned decisions have their own card and wording.
+      if (pause.data.answer || pause.data.fixedOptions) return undefined;
+      return {
+        kind: "question",
+        messageId: message.id,
+        createdAt: message.createdAt,
+        question: pause.data.question,
+      };
+    }
+    const appChoice = AppChoicePauseSchema.safeParse(raw);
+    if (appChoice.success) {
+      if (appChoice.data.answer) return undefined;
+      return { kind: "appChoice", messageId: message.id, createdAt: message.createdAt };
+    }
   }
   return undefined;
+}
+
+/** The ask_user choice card still waiting at the end of a chat. */
+export function openQuestion(messages: readonly Message[]): OpenQuestion | undefined {
+  const card = openCard(messages);
+  return card?.kind === "question" ? card : undefined;
 }
 
 /** Whether that card has its answer: then words said to it are settled, whoever answered. */
 export function questionClosed(messages: readonly Message[], messageId: string) {
   const usage = messages.find((message) => message.id === messageId)?.usage;
   if (!usage || typeof usage !== "object" || Array.isArray(usage)) return false;
-  const pause = UserQuestionPauseSchema.safeParse(
-    (usage as Record<string, unknown>).executionPause,
-  );
-  return pause.success && !!pause.data.answer;
+  const raw = (usage as Record<string, unknown>).executionPause;
+  const pause = UserQuestionPauseSchema.safeParse(raw);
+  if (pause.success) return !!pause.data.answer;
+  const appChoice = AppChoicePauseSchema.safeParse(raw);
+  return appChoice.success && !!appChoice.data.answer;
 }
 
 /**
@@ -324,4 +355,80 @@ export function questionReply(
     (LAST.test(without) || ORDINAL.test(without) || NUMBERS.some((number) => number.test(without)))
     ? { kind: "again" }
     : undefined;
+}
+
+/** Places in an app-choice list (1..5): never pick by voice, only prompt to click on screen. */
+const APP_PLACES = [
+  ["一1", "one", "first|1st"],
+  ["二两2", "two", "second|2nd"],
+  ["三3", "three", "third|3rd"],
+  ["四4", "four", "fourth|4th"],
+  ["五5", "five", "fifth|5th"],
+].map(
+  ([digits, word, nth]) =>
+    new RegExp(
+      `^(?:(?:我|就|要)*(?:第[${digits}](?:个(?:选项|应用)?|项|种|号)?|(?:选项|应用)[${digits}])|(?:the)?(?:${nth})(?:one|option|app)?|(?:option|number|no|app)(?:${word}|${digits?.slice(-1)}))$`,
+    ),
+);
+const APP_ORDINAL =
+  /^(?:(?:我|就|要)*(?:第[\p{Nd}一二两三四五六七八九十]+(?:个(?:选项|应用)?|项|种|号)?|(?:选项?|应用)[\p{Nd}一二两三四五六七八九十]+)|(?:the)?(?:sixth|seventh|eighth|ninth|tenth)(?:one|option|app)?|(?:option|number|no|app)(?:six|seven|eight|nine|ten|\d+))$/u;
+const APP_LAST = /^(?:最后(?:一个(?:应用)?|一项|一种)|(?:the)?last(?:one|option|app))$/;
+const APP_BARE_NUMBER = /^(?:[一二两三四五1-5]号?|one|two|three|four|five)$/;
+
+function isAppPlace(words: string) {
+  return (
+    APP_LAST.test(words) ||
+    APP_ORDINAL.test(words) ||
+    APP_BARE_NUMBER.test(words) ||
+    APP_PLACES.some((place) => place.test(words))
+  );
+}
+
+/** Closes the list of apps: its last entry, and a plain no. */
+const NONE_OF_THEM =
+  /^(?:都不是了?|不是|不|不行|不可以|不要|不同意|拒绝|取消|停止?|noneofthese|no|nope|deny|cancel|stop)$/;
+
+/** The same with more behind it: "都不是，用 Safari". */
+const NONE_FIRST =
+  /^[\s\p{P}]*[那嗯哦]?[\s\p{P}]*(?:都不是了?|none of these)\s*[，。,.!！;；][\s\p{P}]*(?=[^\s\p{P}])/iu;
+/** Without a pause nobody can tell what is refused: "都不是打开微信", "none of these are safe". */
+const NONE_UNCLEAR = /^[\s\p{P}]*[那嗯哦]?[\s\p{P}]*(?:都不是|none of these\b)/iu;
+/** As `bareAnswer` reads it. */
+const plain = (text: string) => bare(text).replace(/^(?:那|嗯|哦|啊|please)/, "");
+
+export type AppChoiceReply =
+  /** `rest` is what they said after the dismissal, and goes out as their message. */
+  | { kind: "dismiss"; rest?: string }
+  /** A spoken number or place in the list: never picks; remind the person to click on screen. */
+  | { kind: "screen" };
+
+/** What `text` means to an open app-choice card; undefined: send as a normal message. */
+export function appChoiceReply(text: string, botName = ""): AppChoiceReply | undefined {
+  const spoken = withoutName(text, botName).trim();
+  if (NONE_OF_THEM.test(plain(spoken))) return { kind: "dismiss" };
+  const rest = spoken.replace(NONE_FIRST, "").replace(DISMISSED_FIRST, "");
+  if (rest !== spoken) {
+    // "不用了，好": the yes only goes with it.
+    if (bareAnswer(rest) || THANKS.test(bare(rest))) return { kind: "dismiss" };
+    const next = appChoiceReply(rest);
+    return next?.kind === "screen" || next?.kind === "dismiss" ? next : { kind: "dismiss", rest };
+  }
+  if (NONE_UNCLEAR.test(spoken)) return { kind: "dismiss" };
+  if (spokenGoodbye(spoken, botName)) return undefined;
+  // A yes names none of them; sent as a message it would only start a task about nothing.
+  if (bareAnswer(spoken)) return { kind: "screen" };
+  const refused = bare(spoken).replace(/^[那嗯哦]/, "");
+  const politely = refused.replace(/^(?:谢谢你?|thanks)|(?:谢谢你?|thanks)$/g, "");
+  if (DISMISSALS.has(refused) || DISMISSALS.has(politely)) return { kind: "dismiss" };
+  const closed = spoken.replace(/[\s\p{P}]*(?:吧|啊|呀|哦|please)?[\s\p{P}]*$/iu, "");
+  const short = closed.replace(
+    /^[\s\p{P}]*(?:(?:请|那就|就|我?要|我?选择?|用|打开)+(?=.)|(?:(?:please|i(?:['’]ll| will)? (?:take|want|choose|open)|choose|pick|open|use)\s+)+)/iu,
+    "",
+  );
+  for (const said of [spoken, closed, short]) {
+    const words = bare(said);
+    if (words && isAppPlace(words)) return { kind: "screen" };
+  }
+  const without = bare(short).replace(/^(?:不[要选用是]?|别[选用]?|not|no)/, "");
+  return without !== bare(short) && isAppPlace(without) ? { kind: "screen" } : undefined;
 }

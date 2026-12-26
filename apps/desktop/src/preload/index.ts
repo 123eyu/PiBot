@@ -30,12 +30,17 @@ import {
   QUICK_ASK_STATE_CHANNEL,
   QUICK_ASK_SUBMIT_CHANNEL,
   QUICK_ASK_SUBMIT_RESULT_CHANNEL,
+  QUICK_ASK_TALK_CHANNEL,
+  QUICK_ASK_TALK_FIRST_SET_CHANNEL,
+  QUICK_ASK_TALK_STATE_CHANNEL,
   QuickAskCaptureResultSchema,
   QuickAskResizeSchema,
   QuickAskShortcutStatusSchema,
   QuickAskStateSchema,
   QuickAskSubmitResultSchema,
   QuickAskSubmitSchema,
+  QuickAskTalkCommandSchema,
+  QuickAskTalkSchema,
 } from "../shared/quick-ask.ts";
 import {
   RENDERER_RECOVERY_CHANNEL,
@@ -77,6 +82,7 @@ import {
   VOICE_MICROPHONE_STATUS_CHANNEL,
   VOICE_PRESENCE_CHANNEL,
   VOICE_REMOVE_CHANNEL,
+  VOICE_SAYS_ALL_CHANNEL,
   VOICE_SPEAK_CANCEL_CHANNEL,
   VOICE_SPEAK_CHANNEL,
   VOICE_STATUS_CHANNEL,
@@ -238,9 +244,9 @@ contextBridge.exposeInMainWorld(
       };
     },
     // Conversation mode: live listening and spoken replies (see voice-controller.ts).
-    async listen(model?: string, speak?: boolean) {
+    async listen(session: number, model?: string, speak?: boolean) {
       const parsed = VoiceListenStartResultSchema.safeParse(
-        await ipcRenderer.invoke(VOICE_LISTEN_START_CHANNEL, model, speak === true),
+        await ipcRenderer.invoke(VOICE_LISTEN_START_CHANNEL, session, model, speak === true),
       );
       return parsed.success ? parsed.data : ({ ok: false, reason: "engine_failed" } as const);
     },
@@ -262,11 +268,17 @@ contextBridge.exposeInMainWorld(
     },
     /** Whether the sound output of this computer is muted right now. */
     computerMuted: () => ipcRenderer.invoke(VOICE_COMPUTER_MUTED_CHANNEL) as Promise<boolean>,
-    /** The live island's mute, unmute and off. */
+    /** Whether the voice says every character of the text; it leaves out what it does not know. */
+    saysAll: (text: string) => ipcRenderer.invoke(VOICE_SAYS_ALL_CHANNEL, text) as Promise<boolean>,
+    /** The live island's mute, unmute and off, and its answers to a card of the conversation. */
     onAction(listener: (action: import("@pibot/protocol").VoiceAction) => void) {
       const receive = (_event: Electron.IpcRendererEvent, value: unknown) => {
         if (value === "mute" || value === "unmute" || value === "off" || value === "undo")
-          listener(value);
+          return listener(value);
+        if (!value || typeof value !== "object" || !("approvalId" in value)) return;
+        const { approvalId, decision } = value as { approvalId: unknown; decision?: unknown };
+        if (typeof approvalId === "string" && (decision === "allow" || decision === "deny"))
+          listener({ approvalId, decision });
       };
       ipcRenderer.on(VOICE_ACTION_CHANNEL, receive);
       return () => {
@@ -550,6 +562,38 @@ contextBridge.executeInMainWorld({
               window.postMessage({ type: "pibot:quick-ask-shortcut-set", id, enabled }, "*");
             });
           },
+          talk(command: unknown) {
+            window.postMessage({ type: "pibot:quick-ask-talk", command }, "*");
+          },
+          pushTalk(state: unknown) {
+            window.postMessage({ type: "pibot:quick-ask-talk-state", state }, "*");
+          },
+          setTalkFirst(on: boolean): Promise<unknown> {
+            const id = crypto.randomUUID();
+            return new Promise((resolve) => {
+              const receive = (event: MessageEvent) => {
+                if (
+                  event.source === window &&
+                  event.data?.type === "pibot:quick-ask-talk-first-set-result" &&
+                  event.data.id === id
+                ) {
+                  window.removeEventListener("message", receive);
+                  resolve(event.data.result);
+                }
+              };
+              window.addEventListener("message", receive);
+              window.postMessage({ type: "pibot:quick-ask-talk-first-set", id, on }, "*");
+            });
+          },
+          onTalk(callback: (command: unknown) => void) {
+            const receive = (event: MessageEvent) => {
+              if (event.source === window && event.data?.type === "pibot:quick-ask-talk-push") {
+                callback(event.data.command);
+              }
+            };
+            window.addEventListener("message", receive);
+            return () => window.removeEventListener("message", receive);
+          },
           onState(callback: (state: unknown) => void) {
             const receive = (event: MessageEvent) => {
               if (event.source === window && event.data?.type === "pibot:quick-ask-state-push") {
@@ -705,6 +749,14 @@ window.addEventListener("message", (event) => {
     const parsed = QuickAskSubmitResultSchema.safeParse(event.data.result);
     if (parsed.success) ipcRenderer.send(QUICK_ASK_SUBMIT_RESULT_CHANNEL, parsed.data);
   }
+  if (event.data?.type === "pibot:quick-ask-talk") {
+    const parsed = QuickAskTalkCommandSchema.safeParse(event.data.command);
+    if (parsed.success) ipcRenderer.send(QUICK_ASK_TALK_CHANNEL, parsed.data);
+  }
+  if (event.data?.type === "pibot:quick-ask-talk-state") {
+    const parsed = QuickAskTalkSchema.safeParse(event.data.state);
+    if (parsed.success) ipcRenderer.send(QUICK_ASK_TALK_STATE_CHANNEL, parsed.data);
+  }
   if (
     event.data?.type === "pibot:quick-ask-capture-screen" &&
     typeof event.data.id === "string" &&
@@ -769,9 +821,11 @@ window.addEventListener("message", (event) => {
       .invoke(QUICK_ASK_SHORTCUT_STATUS_CHANNEL)
       .then((value: unknown) => {
         const parsed = QuickAskShortcutStatusSchema.safeParse(value);
-        return parsed.success ? parsed.data : { enabled: false, registered: false };
+        return parsed.success
+          ? parsed.data
+          : { enabled: false, registered: false, talkFirst: false };
       })
-      .catch(() => ({ enabled: false, registered: false }))
+      .catch(() => ({ enabled: false, registered: false, talkFirst: false }))
       .then((result) =>
         window.postMessage({ type: "pibot:quick-ask-shortcut-status-result", id, result }, "*"),
       );
@@ -787,11 +841,33 @@ window.addEventListener("message", (event) => {
       .invoke(QUICK_ASK_SHORTCUT_SET_CHANNEL, event.data.enabled)
       .then((value: unknown) => {
         const parsed = QuickAskShortcutStatusSchema.safeParse(value);
-        return parsed.success ? parsed.data : { enabled: false, registered: false };
+        return parsed.success
+          ? parsed.data
+          : { enabled: false, registered: false, talkFirst: false };
       })
-      .catch(() => ({ enabled: false, registered: false }))
+      .catch(() => ({ enabled: false, registered: false, talkFirst: false }))
       .then((result) =>
         window.postMessage({ type: "pibot:quick-ask-shortcut-set-result", id, result }, "*"),
+      );
+  }
+  if (
+    event.data?.type === "pibot:quick-ask-talk-first-set" &&
+    typeof event.data.id === "string" &&
+    event.data.id.length <= 64 &&
+    typeof event.data.on === "boolean"
+  ) {
+    const id = event.data.id;
+    void ipcRenderer
+      .invoke(QUICK_ASK_TALK_FIRST_SET_CHANNEL, event.data.on)
+      .then((value: unknown) => {
+        const parsed = QuickAskShortcutStatusSchema.safeParse(value);
+        return parsed.success
+          ? parsed.data
+          : { enabled: false, registered: false, talkFirst: false };
+      })
+      .catch(() => ({ enabled: false, registered: false, talkFirst: false }))
+      .then((result) =>
+        window.postMessage({ type: "pibot:quick-ask-talk-first-set-result", id, result }, "*"),
       );
   }
 });
@@ -847,4 +923,9 @@ ipcRenderer.on(QUICK_ASK_SUBMIT_CHANNEL, (_event, value: unknown) => {
   const parsed = QuickAskSubmitSchema.safeParse(value);
   if (parsed.success)
     window.postMessage({ type: "pibot:quick-ask-submit-push", payload: parsed.data }, "*");
+});
+ipcRenderer.on(QUICK_ASK_TALK_CHANNEL, (_event, value: unknown) => {
+  const parsed = QuickAskTalkCommandSchema.safeParse(value);
+  if (parsed.success)
+    window.postMessage({ type: "pibot:quick-ask-talk-push", command: parsed.data }, "*");
 });

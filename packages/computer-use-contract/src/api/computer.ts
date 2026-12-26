@@ -42,18 +42,27 @@ export const ComputerMethods = {
   // Stops the Bot's current run and revokes the run's grant; the always-list is untouched.
   "computer.stop": { params: botId, result: ok },
   // `by: "voice"`: conversation mode heard the person start talking; the Bot waits at its next
-  // step and the window resumes it once what they said has been passed on.
+  // step and the window resumes it once what they said has been passed on. `runId`: only the task
+  // of that run; without it, only a task that waits alone goes on.
   "computer.pause": {
-    params: z.strictObject({ botId: IdSchema, by: z.literal("voice").optional() }),
+    params: z.strictObject({
+      botId: IdSchema,
+      runId: IdSchema.optional(),
+      by: z.literal("voice").optional(),
+      // Asked for by word: also commands, pages and whatever else changes something wait.
+      everything: z.literal(true).optional(),
+    }),
     result: ok,
   },
   // `by: "voice"` ends only a voice hold; a pause the person asked for stays until they resume.
-  // `said`: there were words for the Bot, so the task must have been given them.
+  // `said`: there were words for the Bot, so the task must have been given them; "unsure": only a
+  // sound like "um", which people also make to agree.
   "computer.resume": {
     params: z.strictObject({
       botId: IdSchema,
+      runId: IdSchema.optional(),
       by: z.literal("voice").optional(),
-      said: z.literal(true).optional(),
+      said: z.union([z.literal(true), z.literal("unsure")]).optional(),
     }),
     result: ok,
   },
@@ -71,6 +80,26 @@ export const ComputerMethods = {
     result: ok,
   },
   // Snapshot for reconnecting windows; later changes arrive as `computer.state` events.
+  /** For the desktop window alone; no apps means the choice is over. */
+  "computer.appChoice.get": {
+    params: z.strictObject({ messageId: IdSchema }),
+    result: z.strictObject({
+      apps: z
+        .array(z.strictObject({ name: z.string().max(200), hint: z.string().max(300).optional() }))
+        .max(5),
+    }),
+  },
+  /** `pick` is the place in that list; null closes it without a choice. */
+  "computer.appChoice.pick": {
+    timeoutMs: 95_000,
+    params: z.strictObject({
+      messageId: IdSchema,
+      pick: z.number().int().min(0).max(4).nullable(),
+      /** Closed in conversation mode. */
+      spoken: z.literal(true).optional(),
+    }),
+    result: ok,
+  },
   "computer.status": { params: noParams, result: z.array(ComputerStateSchema).max(200) },
   "computer.permissions": { params: noParams, result: ComputerPermissionsSchema },
   "computer.openSystemSettings": {

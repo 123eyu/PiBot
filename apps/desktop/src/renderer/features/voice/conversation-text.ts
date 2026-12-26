@@ -3,19 +3,40 @@
  * Pure functions: no audio, no React.
  */
 
-export type SpokenCommand = "stop" | "pause" | "resume" | "goodbye";
+import { isFiller } from "../../../shared/voice-fillers.ts";
+import { type Halt, spokenHalt } from "./spoken-stop.ts";
+
+/** hush: the voice is to stop, not the task. unclear: something is to end, but not what. */
+export type SpokenCommand = Halt | "resume" | "goodbye";
 
 /**
  * Said on their own these are carried out at once, without asking the model. Stop ends the task;
  * pause holds it, like the pause button, until "continue". Anything longer is an instruction. A
  * goodbye turns conversation mode off and leaves the task alone; its words are further down.
  */
-const COMMANDS: Record<Exclude<SpokenCommand, "goodbye">, readonly string[]> = {
-  stop: ["停", "停下", "停下来", "停止", "取消", "别做了", "不要做了", "stop", "stopit", "cancel"],
+const COMMANDS: Record<"stop" | "pause" | "resume", readonly string[]> = {
+  stop: [
+    "停",
+    "停下",
+    "停下来",
+    "停止",
+    "取消",
+    "别做了",
+    "不要做了",
+    "别弄了",
+    "不要弄了",
+    "别搞了",
+    "stop",
+    "stopit",
+    "cancel",
+  ],
   pause: [
     "暂停",
     "先暂停",
     "暂停一下",
+    "先暂停一下",
+    "帮我暂停",
+    "帮我暂停一下",
     "停一下",
     "先停一下",
     "等一下",
@@ -79,23 +100,6 @@ const run = (words: string, name: readonly string[], more?: string) => {
   return `(?:(?=(?<w${more ? 2 : 1}>${list.join("|")}${more ? `|${more}` : ""}))\\k<w${more ? 2 : 1}>)*`;
 };
 
-/** Sounds people make while thinking; heard alone they are not an instruction. */
-const FILLERS = new Set([
-  "嗯",
-  "啊",
-  "哦",
-  "呃",
-  "额",
-  "唔",
-  "哈",
-  "uh",
-  "um",
-  "hmm",
-  "mm",
-  "ah",
-  "oh",
-]);
-
 /** Answers to a question on the screen, politeness aside. */
 const ANSWERS = new Set(
   (
@@ -108,6 +112,13 @@ const ANSWERS = new Set(
 export function bareAnswer(text: string) {
   return ANSWERS.has(bare(text).replace(/^(嗯|哦|啊|please)/, ""));
 }
+
+/** "继续？" asks something. */
+const ASKS = /[?？]["”’」』\s]*$/;
+/** “停下” in quotation marks is a word somebody talks about. */
+const QUOTED = /^\s*["'“‘「『].*["'”’」』][\s。.，,！!？?]*$/s;
+/** Sounds before a command: "嗯，继续吧", "hmm, pause". */
+const LEAD = /^(?:嗯+|呃+|啊+|哦+|哎呀|哎+|唉+|h+m+|u+m+|u+h+|a+h+|o+h+)/;
 
 /** Lowercase letters, digits and CJK only: punctuation, spaces and case do not matter. */
 export function bare(text: string) {
@@ -130,6 +141,18 @@ function afterName(text: string, botName: string) {
   return inWord(text, all.length - rest.length) ? undefined : rest;
 }
 
+/** The same with its spaces and marks. */
+function textAfterName(text: string, botName: string) {
+  const rest = afterName(text, botName);
+  if (rest === undefined) return undefined;
+  let from = text.length;
+  while (from > 0 && bare(text.slice(from)) !== rest) from--;
+  return text.slice(from);
+}
+
+/** What was said to the Bot after its name, or undefined when it was not called. */
+export const calledWith = afterName;
+
 /** Whether a Latin word goes on after the first `count` characters of `bare(text)`. */
 function inWord(text: string, count: number) {
   let seen = 0;
@@ -148,11 +171,45 @@ function inWord(text: string, count: number) {
  */
 export function spokenCommand(text: string, botName = "") {
   const find = (said: string) => COMMAND_OF.find(([, phrases]) => phrases.test(said))?.[0];
-  const command = (said: string) =>
-    find(said) ?? find(said.replace(/^(请|please)/, "").replace(/(吧|啊|呀|哦|please)$/, ""));
+  const command = (said: string) => {
+    const plain = said.replace(LEAD, "");
+    return (
+      find(said) ??
+      find(plain) ??
+      find(plain.replace(/^(请|please)/, "").replace(/(吧|啊|呀|哦|please)$/, ""))
+    );
+  };
+  if (QUOTED.test(text)) return undefined;
   const known = command(bare(text)) ?? command(afterName(text, botName) ?? "");
-  if (known) return known;
+  // Asking lets nothing go on; "stop?" still stops, holding back is always safe.
+  if (known) return known === "resume" && ASKS.test(text) ? undefined : known;
+  const halt = spokenHalt(text, botName) ?? spokenHalt(textAfterName(text, botName) ?? text);
+  // "Enough?" asks; a stop with a question mark is the recognizer's.
+  if (halt) return halt === "unclear" && ASKS.test(text) ? undefined : halt;
   return spokenGoodbye(text, botName) ? "goodbye" : undefined;
+}
+
+/** After a "stop" in the same breath these take it back, or are about something else. */
+const TAKEN_BACK =
+  /继续|接着|算了|别停|不用停|不要停|没事|\b(?:continue|resume|go on|carry on|keep going|never mind|don['’]t stop)\b/i;
+
+/** The word itself is the subject, or somebody in a story said it. */
+const ABOUT_THE_WORD =
+  /(?:这|那)个字|几个字|怎么(?:写|读|念|拼)|(?:他|她|有人)(?:喊|叫|说|吼)|\b(?:spell(?:ed|ing|s)?|comma|(?:he|she|they|someone|somebody) (?:said|says|yelled|shouted|cried|screamed|told|called|whispered))\b/i;
+
+/**
+ * "停，用第二个", "stop, use the second one": what is said after the stop, which is an instruction
+ * of its own; undefined for anything else. "停一下音乐" and "stop the music" have no break there.
+ */
+export function afterStop(text: string, botName = "") {
+  if (QUOTED.test(text) || ABOUT_THE_WORD.test(text)) return undefined;
+  for (const { index, 0: mark } of text.matchAll(/[，,。.！!、；;…—]+\s*/gu)) {
+    if (spokenCommand(text.slice(0, index), botName) !== "stop") continue;
+    const rest = text.slice(index + mark.length).trim();
+    if (bare(rest) && spokenCommand(rest, botName) !== "stop")
+      return TAKEN_BACK.test(rest) ? undefined : rest;
+  }
+  return undefined;
 }
 
 /**
@@ -161,6 +218,7 @@ export function spokenCommand(text: string, botName = "") {
  * is to end.
  */
 export function spokenGoodbye(text: string, botName = "") {
+  if (ASKS.test(text) || QUOTED.test(text)) return undefined;
   const said = bare(text);
   // Nobody says goodbye at such length; a recognizer that repeats itself does.
   if (said.length > GOODBYE_MAX_CHARS) return undefined;
@@ -171,8 +229,7 @@ export function spokenGoodbye(text: string, botName = "") {
     ).exec(said)?.groups?.word;
   const word = find(PARTINGS);
   if (word) return { word, short: false };
-  // "结束了？" asks.
-  const short = /[?？]\s*$/.test(text) ? undefined : find(SHORT_PARTINGS);
+  const short = find(SHORT_PARTINGS);
   return short ? { word: short, short: true } : undefined;
 }
 
@@ -194,35 +251,59 @@ export function addressed(text: string, botName: string) {
 export function isNoise(text: string) {
   const plain = bare(text);
   if (!plain) return true;
-  if (FILLERS.has(plain)) return true;
-  // "嗯嗯", "啊啊啊": the same filler repeated.
-  if ([...FILLERS].some((filler) => plain === filler.repeat(plain.length / filler.length)))
-    return true;
-  return /^[a-z]$/.test(plain);
+  return isFiller(plain) || /^[a-z]$/.test(plain);
+}
+
+/** Characters of a script without spaces one by one, everything else word by word. */
+const UNITS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]|(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}])[\p{L}\p{M}\p{N}])+/gu;
+const units = (text: string) => text.toLowerCase().match(UNITS) ?? [];
+
+/** The same word, or one the recognizer may have made of it ("test" of "tests"). */
+function alike(a: string, b: string) {
+  if (a === b) return true;
+  const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  return short.length >= 4 && long.length - short.length <= 2 && long.startsWith(short);
+}
+
+/** How many of `heard` are in `part`, in the same order. */
+function inOrder(heard: string[], part: string[]) {
+  let row = new Array<number>(part.length + 1).fill(0);
+  for (const word of heard) {
+    const next = [0];
+    for (const [i, said] of part.entries())
+      next.push(alike(word, said) ? (row[i] ?? 0) + 1 : Math.max(row[i + 1] ?? 0, next[i] ?? 0));
+    row = next;
+  }
+  return row.at(-1) ?? 0;
 }
 
 /**
  * Whether `heard` is Pi Bot's own voice coming back through the speakers (echo cancellation is
- * good, not perfect): most of what was heard appears, in order, in what was just said.
+ * good, not perfect): most of its words come close together, in order, in what was just said. A
+ * few words must all be there, or "use the second one" would be lost to a line about "the second
+ * one". Scattered matches say nothing: a long line has most short words' letters in it.
+ *
+ * "part": one of the words is not in it. The recognizer may have made it up, or it is the person's:
+ * "不要下载" has three of its four characters in "要继续下载吗".
  */
-export function isEcho(heard: string, spoken: readonly string[]) {
-  const plain = bare(heard);
-  if (plain.length < 2) return false;
-  return spoken.some((said) => {
-    const source = bare(said);
-    if (!source) return false;
-    if (source.includes(plain)) return true;
-    // Recognition of a speaker is imperfect: count characters found in order.
-    let at = 0;
-    let found = 0;
-    for (const char of plain) {
-      const next = source.indexOf(char, at);
-      if (next < 0) continue;
-      found++;
-      at = next + 1;
-    }
-    return found / plain.length >= 0.7;
-  });
+export function isEcho(heard: string, spoken: readonly string[]): "all" | "part" | false {
+  const words = units(heard);
+  if (bare(heard).length < 2 || !words.length) return false;
+  let echo: "part" | false = false;
+  const written = words.some((word) => word.length > 1);
+  const enough = written && words.length <= 4 ? words.length : Math.ceil(words.length * 0.7);
+  // What is heard may begin in one line and end in the next.
+  const said = units(spoken.join(" "));
+  const span = Math.ceil(words.length * 1.3) + 1;
+  for (let at = 0; at < said.length; at++) {
+    const first = said[at] ?? "";
+    if (!words.some((word) => alike(word, first))) continue;
+    const found = inOrder(words, said.slice(at, at + span));
+    if (found === words.length) return "all";
+    if (found >= enough) echo = "part";
+  }
+  return echo;
 }
 
 /** Sentences that may hold a secret are never spoken: codes, passwords, keys, card numbers. */
@@ -232,23 +313,39 @@ const SECRET =
 const LONG_NUMBER = /\d(?:[\s-]?\d){5,}/;
 const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/;
 
+/** A short code that is worth something for a few minutes. */
+const SHORT_CODE =
+  /\b(?:your|the|this|login|sign-in|verification|security|access) (?:code|pin|otp)\b[^.\n\d]{0,24}\d{4,}|(?:口令|暗号)[^。\n\d]{0,12}\d{4,}/i;
+/** Names a secret and stops there: what comes next is the secret itself. */
+const NAMES_NEXT = /(?:[:：=]|是|为|為|\b(?:is|are))\s*$/i;
+
+/** Whether `text` only announces a secret, so that the sentence or line after it must not be said. */
+export function secretFollows(text: string) {
+  return SECRET.test(`${text} x`) && NAMES_NEXT.test(text.replace(/[*_~`]+/g, ""));
+}
+
 /** Whether `text` may be said out loud: nothing in it looks like a secret, an address or a number. */
-export function safeToSay(text: string) {
-  return !SECRET.test(text) && !LONG_NUMBER.test(text) && !EMAIL.test(text);
+export function safeToSay(text: string, addresses = false) {
+  if (SHORT_CODE.test(text)) return false;
+  return !SECRET.test(text) && !LONG_NUMBER.test(text) && (addresses || !EMAIL.test(text));
 }
 
 /** Markdown and links turned into plain words; code and tables are left out entirely. */
 function plain(text: string) {
-  return text
-    .replace(/```[\s\S]*?(```|$)/g, " ")
-    .replace(/^\s*\|.*\|\s*$/gm, " ")
-    .replace(/`[^`]*`/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/https?:\/\/\S+/g, " ")
-    .replace(/^\s{0,3}(#{1,6}|[-*+]|\d+[.)]|>)\s+/gm, "")
-    .replace(/[*_~]{1,3}([^*_~\n]+)[*_~]{1,3}/g, "$1")
-    .replace(/[ \t]+/g, " ");
+  return (
+    text
+      .replace(/```[\s\S]*?(```|$)/g, " ")
+      .replace(/^\s*\|.*\|\s*$/gm, " ")
+      // A table may do without the bars at its sides.
+      .replace(/^.*\s\|\s.*$/gm, " ")
+      .replace(/`[^`]*`/g, " ")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/https?:\/\/\S+/g, " ")
+      .replace(/^\s{0,3}(#{1,6}|[-*+]|\d+[.)]|>)\s+/gm, "")
+      .replace(/[*_~]{1,3}([^*_~\n]+)[*_~]{1,3}/g, "$1")
+      .replace(/[ \t]+/g, " ")
+  );
 }
 
 /** Sentences in order, each with its closing punctuation; a line break also ends one. */
@@ -266,8 +363,11 @@ export function sentences(text: string) {
  */
 export function speakable(text: string, max: number) {
   let out = "";
+  let hidden = false;
   for (const sentence of sentences(text)) {
-    if (!safeToSay(sentence)) continue;
+    const skipped = hidden;
+    hidden = secretFollows(sentence);
+    if (skipped || hidden || !safeToSay(sentence)) continue;
     // CJK sentences (and fullwidth punctuation) join without a space, Latin ones with one.
     const next = out
       ? `${out}${/[\u3000-\u9fff\uff00-\uffef]$/.test(out) ? "" : " "}${sentence}`

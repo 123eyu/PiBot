@@ -94,6 +94,7 @@ export async function registerCapabilities(ctx: StartupContext) {
       computer: {
         runtime: computerRuntime(
           ctx.capabilities,
+          ctx.chat,
           (id) => ctx.chat.abort(id),
           (id) => ctx.chat.withdrawSpoken(id),
         ),

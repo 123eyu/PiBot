@@ -58,6 +58,23 @@ export const UserQuestionPauseSchema = z.strictObject({
     })
     .optional(),
 });
+/**
+ * An app was not found by its name and the person chooses among similar ones, in the desktop window
+ * only. The names are not stored: whoever else reads this message learns how many there are.
+ * It has no `question`, so nothing that shows or answers questions elsewhere takes it for one.
+ */
+export const AppChoiceSchema = z.strictObject({
+  count: z.number().int().min(1).max(5),
+  wanted: z.string().trim().min(1).max(80),
+});
+export const AppChoicePauseSchema = z.strictObject({
+  reason: z.literal("needs_user"),
+  summary: z.string().max(500),
+  appChoice: AppChoiceSchema,
+  /** The picked app's name, or one of the texts below. */
+  answer: z.strictObject({ text: z.string().max(4000), answeredAt: z.iso.datetime() }).optional(),
+});
+export type AppChoice = z.infer<typeof AppChoiceSchema>;
 /** ACP readers receive only source-card display data, never the surrounding message. */
 export const AcpQuestionCardSchema = z.strictObject({
   messageId: IdSchema,

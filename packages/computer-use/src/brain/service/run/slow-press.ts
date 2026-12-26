@@ -6,6 +6,7 @@ interface QuietPress {
   app: string;
   id: string;
   what: string;
+  window?: string;
   at: number;
   lines: string[];
 }
@@ -15,8 +16,14 @@ const quiet = new WeakMap<object, QuietPress>();
 export const SLOW_APP_MS = 6_000;
 const POLL_MS = 400;
 
-const same = (a: QuietPress, app: string, id: string, what: string) =>
-  a.app === app.toLowerCase() && (a.id === id || (what !== "" && a.what === what));
+type Press = Pick<QuietPress, "app" | "id" | "what" | "window">;
+/** A button of that name in another window of the app is another button. */
+const same = (a: QuietPress, now: Press) =>
+  a.app === now.app.toLowerCase() &&
+  (a.id === now.id ||
+    (now.what !== "" &&
+      a.what === now.what &&
+      (a.window ?? now.window) === (now.window ?? a.window)));
 
 /**
  * A slow app shows nothing for seconds after a press, and pressing again then sends the message or
@@ -25,13 +32,13 @@ const same = (a: QuietPress, app: string, id: string, what: string) =>
  */
 export async function holdRepeat(
   context: ComputerRunContext,
-  press: { app: string; id: string; what: string },
+  press: Press,
   look: () => Promise<string[] | undefined>,
   signal: AbortSignal,
   halted: () => boolean,
 ): Promise<"send" | "changed" | "halted"> {
   const last = quiet.get(context);
-  if (!last || !same(last, press.app, press.id, press.what)) return "send";
+  if (!last || !same(last, press)) return "send";
   for (;;) {
     if (halted()) return "halted";
     const now = await look();
@@ -47,7 +54,7 @@ export async function holdRepeat(
 /** After a press: remembers it while its window looks as before, forgets it once it reacted. */
 export function notePress(
   context: ComputerRunContext,
-  press: { app: string; id: string; what: string; at: number },
+  press: Press & { at: number },
   before: string[] | undefined,
   after: string[] | undefined,
 ) {

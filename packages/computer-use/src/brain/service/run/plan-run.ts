@@ -535,6 +535,8 @@ async function runPlan(
   source?: PlanSource,
 ): Promise<LocalToolResult> {
   const { local, context } = run;
+  const chosen = (app: string) => local.computerGrants.appChoices.boundId(context, app) ?? app;
+  args = { ...args, app: chosen(args.app) };
   /** The call's own, narrowed by the time limit of the step that runs. */
   let signal = outer;
   /** A step was given up; if it still goes on somewhere, it sends nothing more. */
@@ -713,7 +715,7 @@ async function runPlan(
    * on a screenshot belongs to that picture.
    */
   const appOf = (step: Step): string => {
-    if (step.app !== undefined) return step.app;
+    if (step.app !== undefined) return chosen(step.app);
     if (step.elementId !== undefined || step.pointer) return args.app;
     // The last acting step that says where it acts: by naming an app, or by an id of the plan's own.
     const last = steps
@@ -722,7 +724,7 @@ async function runPlan(
         (s: PlanStep) =>
           !PASSIVE.has(s.action) && (s.app !== undefined || s.elementId !== undefined || s.pointer),
       );
-    return last?.app ?? args.app;
+    return chosen(last?.app ?? args.app);
   };
   const key = (app: string) => app.toLowerCase();
 

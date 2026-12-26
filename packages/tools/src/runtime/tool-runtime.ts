@@ -333,6 +333,11 @@ export interface ToolRuntime {
   commandSkillPackageIds?(): readonly string[] | undefined;
   /** Set when only these attachments may be read by a command of this run. */
   commandAttachmentFiles?(): readonly string[] | undefined;
+  /**
+   * Asked again where a step has waited since it was let through: why it must not go out now,
+   * because the person has begun to speak. Waits while they do.
+   */
+  afterSpeech?(prepared: PreparedToolView, signal: AbortSignal): Promise<string | undefined>;
   commandSkillToolIds?(signal: AbortSignal): Promise<readonly string[] | undefined>;
   watchCommandRoots(prepared: PreparedToolView, serial?: boolean): Promise<void>;
   clearCommandChecks(): void;

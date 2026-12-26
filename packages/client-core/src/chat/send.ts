@@ -11,6 +11,7 @@ import {
 } from "@pibot/protocol";
 import { activeRun } from "./selectors.ts";
 import type { ChatSession } from "./session.ts";
+import type { ChatState } from "./types.ts";
 
 /**
  * Speech must be accepted within this time, well before the request times out here (30 s): the
@@ -58,8 +59,10 @@ export async function send(
     (this.state.requestError === "uncertain" && this.state.historyError)
   )
     return false;
-  const currentRun = activeRun(this.state);
+  const currentRun = activeRun(this.state) ?? undefined;
   const { stops } = this.state;
+  // What follows a stop is a message of its own, also while the stopped run is still ending.
+  const ending = !!currentRun && !!this.state.stoppedRuns?.includes(currentRun);
   /** A spoken message sent again stays one: if this fails too, the next try takes no files along. */
   const again =
     this.state.retrySpoken === true &&
@@ -79,6 +82,7 @@ export async function send(
     currentRun &&
     mode &&
     mode !== "queue" &&
+    !ending &&
     bot.category !== "image" &&
     !replyToMessageId &&
     (bot.kind === "agent" || attachments.length || attachmentIds.length || !slashHelpRequest(text))
@@ -95,10 +99,13 @@ export async function send(
     // Speech the run could not take because it was stopped does not start another one.
     if (this.disposed || (spoken && stops !== this.state.stops)) return false;
   }
+  const known = new Set(this.state.messages.map(({ id }) => id));
   this.earlyEvents = [];
   this.earlySize = 0;
   // An older history request can return a checkpoint of the newly accepted send.
   this.historyVersion++;
+  this.sendingBehind = spoken && !ending ? currentRun : undefined;
+  this.sendingAfter = spoken && ending ? currentRun : undefined;
   this.patch({ pending: true, requestError: undefined, retryText: undefined, stopError: false });
   try {
     const isNewDraft = !!this.target.draftId && !this.state.conversationId;
@@ -112,6 +119,7 @@ export async function send(
       ...(attachments.length ? { attachments } : {}),
       ...(attachmentIds.length ? { attachmentIds } : {}),
       ...(spoken ? { spoken, acceptBefore: Date.now() + SPOKEN_ACCEPT_MS } : {}),
+      ...(this.sendingAfter ? { afterStop: this.sendingAfter } : {}),
     });
     const now = new Date().toISOString();
     const base = {
@@ -157,6 +165,14 @@ export async function send(
     this.earlyEvents = [];
     this.earlySize = 0;
     this.patch({ pending: false });
+    if (this.sendingBehind && base.runId) this.spokenBehind.set(base.runId, this.sendingBehind);
+    if (this.sendingAfter && base.runId) this.spokenAfter.set(base.runId, this.sendingAfter);
+    this.sendingBehind = undefined;
+    this.sendingAfter = undefined;
+    if (this.stopNext) {
+      this.stopNext = false;
+      if (base.runId) void this.abort(base.runId);
+    }
     void this.flushHistoryRefresh();
     return true;
   } catch (error) {
@@ -226,21 +242,108 @@ export async function send(
     this.earlySize = 0;
     this.patch({ pending: false });
     if (ended) this.historyRefreshPending = true;
+    // Stopped before anyone knew whether it had arrived: it had, so it is stopped now.
+    // Another window may have started a task meanwhile: that one is not meant.
+    const arrived = this.state.messages.findLast(
+      (message) => message.role === "user" && message.content === text && !known.has(message.id),
+    )?.runId;
+    if (this.stopNext && arrived && arrived !== currentRun) void this.abort(arrived);
+    this.stopNext = false;
+    this.sendingBehind = undefined;
+    this.sendingAfter = undefined;
     await this.flushHistoryRefresh();
     return false;
   }
 }
 
-export async function abort(this: ChatSession) {
-  const runId = activeRun(this.state);
-  if (!runId || this.state.stopping) return;
-  this.patch({ stopping: true, stopError: false, stops: (this.state.stops ?? 0) + 1 });
+const STOPPED_RUNS_KEPT = 50;
+
+/** The state after a stop of `runId`. */
+export function withStop(state: ChatState, runId?: string, counts = true) {
+  const known = state.stoppedRuns ?? [];
+  return {
+    stops: (state.stops ?? 0) + (counts ? 1 : 0),
+    ...(runId && !known.includes(runId)
+      ? { stoppedRuns: [...known, runId].slice(-STOPPED_RUNS_KEPT) }
+      : {}),
+  };
+}
+
+/**
+ * Stops the task that runs, or `meant`: the one that ran when the stop was said, with what was
+ * said to it before. A task sent after the stop, or after that one had ended, is never meant.
+ */
+export async function abort(this: ChatSession, meant?: string) {
+  const active = activeRun(this.state) ?? undefined;
+  const runId = meant ?? active;
+  if (!runId) {
+    // Sent, but not taken yet: it is stopped as soon as it has a name.
+    if (this.state.pending && !this.stopNext) {
+      this.stopNext = true;
+      this.patch(withStop(this.state));
+    }
+    return;
+  }
+  // Said to that task, but a run of its own by now: it may have begun when the other ended.
+  for (const [run, behind] of this.spokenBehind)
+    if (behind === runId) {
+      this.spokenBehind.delete(run);
+      void this.abort(run);
+    }
+  if (this.sendingBehind === runId) this.stopNext = true;
+  // Whoever stops the same task again waits for the same stop.
+  const underWay = this.aborts.get(runId);
+  if (underWay) {
+    // Said once more after a new message, it means that one.
+    if (this.sendingAfter === runId) this.stopNext = true;
+    for (const [run, stopped] of this.spokenAfter)
+      if (stopped === runId) {
+        this.spokenAfter.delete(run);
+        void this.abort(run);
+      }
+    return underWay;
+  }
+  const stop = stopRun.call(this, runId, active);
+  this.aborts.set(runId, stop);
+  return stop.finally(() => this.aborts.delete(runId));
+}
+
+/**
+ * Ends an answer because the person has gone on to something else, which is sent right after. That
+ * is no stop of what they say: words begun before it still count.
+ */
+export function takeOver(this: ChatSession, runId: string) {
+  if (this.aborts.has(runId)) return;
+  const stop = stopRun.call(this, runId, activeRun(this.state) ?? undefined, false);
+  this.aborts.set(runId, stop);
+  void stop.finally(() => this.aborts.delete(runId));
+}
+
+async function stopRun(
+  this: ChatSession,
+  runId: string,
+  active: string | undefined,
+  counts = true,
+) {
+  this.stoppingRun = runId;
+  const shown = runId === active;
+  this.patch({
+    ...(shown ? { stopping: true, stopError: false } : {}),
+    ...withStop(this.state, runId, counts),
+  });
   try {
     await this.peer.call("chat.abort", { runId });
     await this.refreshHistory();
   } catch {
-    this.patch({ stopError: true });
+    // Not stopped after all: what it says is heard again. A later stop has its own outcome.
+    this.patch({
+      stoppedRuns: (this.state.stoppedRuns ?? []).filter((id) => id !== runId),
+      ...(shown && this.stoppingRun === runId ? { stopError: true } : {}),
+    });
   } finally {
-    this.patch({ stopping: false });
+    if (this.stoppingRun === runId) {
+      this.stoppingRun = undefined;
+      this.patch({ stopping: false });
+    }
   }
 }

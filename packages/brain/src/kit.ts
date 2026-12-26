@@ -159,7 +159,11 @@ export { defaultAutoCheckForNewBot } from "./runtime/checks/auto-check.ts";
 export { computerTarget, isComputerTool } from "./runtime/computer/computer-grants-policy.ts";
 export { COMPUTER_CLOSING, TREE_NODES_MAX } from "./runtime/computer/computer-tools.ts";
 export type { ComputerInput } from "./runtime/computer/input.ts";
-export { appNameKey, instantCommand } from "./runtime/computer/instant-command.ts";
+export {
+  appNameKey,
+  instantCommand,
+  warmIntentMatchers,
+} from "./runtime/computer/instant-command.ts";
 export type { OutwardAnswer } from "./runtime/computer/outward-wait.ts";
 export { PLAN_VERBS } from "./runtime/computer/plan-lines.ts";
 export type {

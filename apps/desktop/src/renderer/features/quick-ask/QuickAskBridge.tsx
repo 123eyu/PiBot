@@ -16,6 +16,7 @@ function toQuickAskBots(bots: readonly Bot[]): QuickAskBot[] {
         id: bot.id,
         name: bot.name,
         isMain: bot.isMain,
+        talks: bot.category !== "image",
         ...(bot.kind ? { kind: bot.kind } : {}),
         ...(description ? { description } : {}),
         avatarShape: bot.avatarShape,
@@ -68,9 +69,11 @@ export function QuickAskBridge() {
     [peer],
   );
 
+  const { ready } = snapshot;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: settings can load after the peer.
   useEffect(() => {
     void pushSnapshot(false);
-  }, [pushSnapshot]);
+  }, [pushSnapshot, ready]);
 
   useEffect(() => {
     const api = window.pibot?.quickAsk;

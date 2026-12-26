@@ -18,7 +18,7 @@ import type {
   ImageContent,
   Result,
 } from "@pibot/computer-use-contract/full";
-import { sameAppId, windowVisibilityReason } from "@pibot/computer-use-contract/full";
+import { RpcError, sameAppId, windowVisibilityReason } from "@pibot/computer-use-contract/full";
 import { MessagesRepo, RunsRepo } from "@pibot/storage";
 import type { ComputerExecutionRun } from "../../context.ts";
 import { blockedText, HELD_FOR_PERSON, STOPPED_BY_USER } from "../grants/computer-grants.ts";
@@ -49,6 +49,7 @@ import {
   computerStoppedText,
   finishComputerProgress,
 } from "./computer-progress.ts";
+import type { ComputerRun } from "./computer-runs.ts";
 import {
   AT_END_EN,
   AT_END_ZH,
@@ -88,7 +89,7 @@ import { noEffectText } from "./no-effect.ts";
 import { askBeforeStep, viewOf } from "./outward-ask.ts";
 import { confirmPersonValue, confirmRepeatPress, personValueText } from "./person-value.ts";
 import { keepPicture, namedPlaces, pictureFrom, pictureOf } from "./picture-places.ts";
-import { isSaveShortcut, outwardCall, savesByKeys } from "./plan-outward.ts";
+import { changesCall, isSaveShortcut, outwardCall, savesByKeys } from "./plan-outward.ts";
 import { NOT_SETTABLE, TAKES_KEYS } from "./plan-rename.ts";
 import { executePlan, type PlanArgs, type PlanHooks, type PointerArgs } from "./plan-run.ts";
 import { openPlanStream, otherPlansEnded, streamedPlan, takeAbandoned } from "./plan-stream-run.ts";
@@ -177,6 +178,12 @@ export async function executeComputer(
   plan?: PlanHooks,
 ): Promise<LocalToolResult> {
   const sent: Sent = {};
+  // Raw reads and window evidence must use the same identity as the grant and dispatch.
+  // A streamed batch compares its original arguments before resolving individual steps.
+  if (input.args.app && !(input.tool === "ui_action" && input.args.action === "batch")) {
+    const bound = run.local.computerGrants.appChoices.boundId(run.context, input.args.app);
+    if (bound) input = { ...input, args: { ...input.args, app: bound } } as Input;
+  }
   try {
     if (plan) return await executeStep(run, prepared, input, signal, sent, plan);
     const result = await within(
@@ -197,6 +204,15 @@ export async function executeComputer(
     // and not one whose outcome is unknown. A plan's earlier steps may have run, so it keeps that.
     if (signal.aborted && sent.atCard && !sent.delivered && !plan)
       return { text: "已停止 / Stopped", isError: true, details: { nothingSent: true } };
+    if (
+      error instanceof RpcError &&
+      error.message === "computer_app_identity_unavailable" &&
+      run.local.computerGrants.appChoices.hasBinding(run.context.runId)
+    )
+      return {
+        text: "未能确认所选应用仍在这台电脑上 / Could not verify the selected app is still installed",
+        isError: true,
+      };
     if (error instanceof TookTooLong) {
       noteBrokenAfter(run, input.tool, error);
       return finishComputerProgress(run, input, {
@@ -290,6 +306,32 @@ function typedAlready(
   return was.field && field && was.field !== field ? undefined : failureText(was.failure);
 }
 const SENDS = new Set(["host.computer.uiAction", "host.computer.pointer", "host.computer.keys"]);
+const OPENS = new Set(["host.computer.open", "host.computer.bringToFront"]);
+/** A space for no element that was seen: it presses a button that has the focus. */
+function spaceSomewhere(params: unknown): boolean {
+  const { elementId, combo, text, actions } = params as {
+    elementId?: string;
+    combo?: string[];
+    text?: string;
+    actions?: unknown[];
+  };
+  if (actions?.some(spaceSomewhere)) return true;
+  if (elementId) return false;
+  return !!combo?.some((key) => key.toLowerCase() === "space") || (!!text && !text.trim());
+}
+const LATE_WORDS = "held_for_words:";
+function overtakenBy(words: keyof typeof HELD_FOR_PERSON) {
+  return {
+    why: HELD_FOR_PERSON[words],
+    ...(words === "elsewhere" ? { overtaken: true as const } : {}),
+  };
+}
+/** What the person said just before such a call would have gone out; then it did not. */
+function lateWords(answer: { ok: boolean; detail?: string }) {
+  return !answer.ok && answer.detail?.startsWith(LATE_WORDS)
+    ? (answer.detail.slice(LATE_WORDS.length) as keyof typeof HELD_FOR_PERSON)
+    : undefined;
+}
 
 async function executeStep(
   run: ComputerExecutionRun,
@@ -482,17 +524,61 @@ async function sendStep(
   const remote = !!context.runWorkplace?.boundary.location?.target.startsWith("runner:");
   const { runs } = local.computerGrants;
   let heldFor: keyof typeof HELD_FOR_PERSON | undefined;
+  let otherInFront = false;
   /** This call has reached the host already; what follows is a try of its own. */
   let dispatched = false;
   // Set as each call goes out: after a card the same step is sent again, and the time the person
   // took is not the step's.
+  const missedFor = (now: ComputerRun, method: string, params: unknown) => {
+    const goesOut = () =>
+      SENDS.has(method) &&
+      outwardCall(method, params, appIdOf((params as { app: string }).app), (id) =>
+        shownElement(context, id),
+      );
+    return runs.holdForWords(
+      now,
+      () => (runs.routine(context.runId) ? goesOut() : changesCall(method, params)),
+      () => goesOut() || spaceSomewhere(params),
+    );
+  };
   const timed: typeof direct = {
     async call(method, params, active) {
       // Brought back from the Dock and sent again: they may have asked to wait meanwhile.
       if (SENDS.has(method) && dispatched) {
         const now = runs.map.get(context.runId);
         heldFor = now && (await runs.heard(now, active ?? signal));
+        if (!heldFor && now && missedFor(now, method, params)) heldFor = "missed";
         if (heldFor) return HELD_BACK as never;
+      }
+      // They may have said something while a card or the read gate was open: "no, use Chrome".
+      const fixed = SENDS.has(method) ? runs.map.get(context.runId) : undefined;
+      // The same for a fixed command that is a key: "no, up" after "scroll down".
+      if (fixed?.fixedSince !== undefined) {
+        let front:
+          | Awaited<ReturnType<typeof direct.call<"host.computer.frontmostApp">>>
+          | undefined;
+        let asked: number;
+        do {
+          // Spoken, it means the page they see, and that has to be the app it was meant for.
+          front =
+            fixed.onlyInFront === undefined
+              ? undefined
+              : await direct.call("host.computer.frontmostApp", { token }, active);
+          // Last of all, also after that lookup: a correction counts more than where it would go.
+          asked = performance.now();
+          heldFor = await runs.lateWords(fixed, active ?? signal);
+          if (heldFor) return HELD_BACK as never;
+          // It waited for someone speaking: another app may be in front by now.
+        } while (front && performance.now() - asked > FRONT_FRESH_MS);
+        if (front && !(front.ok && front.app && sameAppId(front.app.id, fixed.onlyInFront ?? ""))) {
+          otherInFront = true;
+          return HELD_BACK as never;
+        }
+      }
+      if (input.tool === "open_app" && OPENS.has(method)) {
+        const now = runs.map.get(context.runId);
+        const words = now && (await runs.lateWords(now, active ?? signal));
+        if (words) return { ...HELD_BACK, detail: `${LATE_WORDS}${words}` } as never;
       }
       dispatched ||= SENDS.has(method);
       const until = SENDS.has(method) && !remote ? endOf(signal) : undefined;
@@ -519,18 +605,9 @@ async function sendStep(
       const before = sent.delivered;
       dispatched = false;
       // Asked again here: cards, waits for the foreground and reads lie between the gate and this.
-      const now = SENDS.has(method) ? runs.map.get(context.runId) : undefined;
+      const now = SENDS.has(method) || OPENS.has(method) ? runs.map.get(context.runId) : undefined;
       heldFor = now && (await runs.heard(now, active ?? signal));
-      if (
-        !heldFor &&
-        now &&
-        runs.holdForWords(now, () =>
-          outwardCall(method, params, appIdOf((params as { app: string }).app), (id) =>
-            shownElement(context, id),
-          ),
-        )
-      )
-        heldFor = "missed";
+      if (!heldFor && now && missedFor(now, method, params)) heldFor = "missed";
       if (heldFor) {
         // The step the foreground was taken for ends here, so its time runs as after any other.
         if (params && "delivery" in params && params.delivery === "foreground")
@@ -597,7 +674,8 @@ async function sendStep(
           app: input.args.app,
           id: input.args.elementId,
           what: context.computerElements?.get(input.args.elementId) ?? "",
-          window: input.args.window,
+          // The number its tree gave first: a step may name the same window by its title.
+          window: shownIn(context, input) ?? input.args.window,
         }
       : undefined;
   const alert = alertOf(run, input);
@@ -642,7 +720,22 @@ async function sendStep(
   // The revoke cancelled this call mid-way; its "cancelled" / "skipped" result would read as a
   // failure to retry, and it is no lack of progress either.
   if (stoppedByUser()) return { text: STOPPED_BY_USER, isError: true };
-  if (heldFor) return { text: HELD_FOR_PERSON[heldFor], isError: true };
+  if (otherInFront)
+    return {
+      text: "另一个应用在最前面，所以没有按键 / another app is in front, so no key was sent",
+      isError: true,
+      details: { nothingSent: true, leftToModel: true },
+    };
+  if (heldFor)
+    return {
+      text: HELD_FOR_PERSON[heldFor],
+      isError: true,
+      ...(runs.map.get(context.runId)?.fixedSince !== undefined
+        ? {
+            details: { nothingSent: true, ...(heldFor === "elsewhere" ? { overtaken: true } : {}) },
+          }
+        : {}),
+    };
   // The name of an entry in a list is no value: a plan selects it, opens the field for the name,
   // types there and reads the list again.
   if (
@@ -867,10 +960,12 @@ export function streamPlan(
         source,
       ),
     (app) =>
+      local.computerGrants.appChoices.boundId(context, app) ??
       local.computerGrants
         .grantedApps(context.runId)
         .find((item) => sameAppId(item.id, app) || item.name.toLowerCase() === app.toLowerCase())
-        ?.id ?? app,
+        ?.id ??
+      app,
   );
 }
 
@@ -883,6 +978,8 @@ function requestOf({ local, context }: ComputerExecutionRun) {
 }
 /** The tree that goes with a picture is not worth more waiting than this once the picture is there. */
 const PICTURE_TREE_MS = 300;
+/** What the system said about the app in front counts for this long. */
+const FRONT_FRESH_MS = 50;
 
 /** The window after a step or a plan, read straight from the host: a failed look is no failed step. */
 /** The window in which the model saw what this step is for. */
@@ -1837,6 +1934,15 @@ async function executeWith(
     }
   }
   const opened = await host.call("host.computer.open", { token, target }, signal);
+  const overtaken = lateWords(opened);
+  if (overtaken) {
+    await step(app, "ui", description, "skipped", "background", undefined, action);
+    return {
+      text: HELD_FOR_PERSON[overtaken],
+      isError: true,
+      details: { nothingSent: true, ...(overtaken === "elsewhere" ? { overtaken: true } : {}) },
+    };
+  }
   if (!opened.ok) return refused(opened, app, "ui", description, action);
   await step(app, "ui", description, "done", "background", undefined, action);
   const identity = opened.app
@@ -1848,6 +1954,7 @@ async function executeWith(
       ? {
           text: `${zh ? `失败：${app.name} 没有到最前面。原因：` : `Failed: ${app.name} is not in front. Reason: `}${shown.why}${zh ? `\n应用本身开着。现在就如实告诉用户窗口没有到最前面，不要再用别的办法把它调出来` : `\nThe app itself is open. Tell the user now that its window did not come to the front, and do not try other ways to bring it up`}${identity}`,
           isError: true,
+          ...(shown.overtaken ? { details: { overtaken: true, opened: true } } : {}),
         }
       : {
           text: `${zh ? `已打开：${description}，现在在最前面（已核对）` : `Opened: ${description}; it is in front now (checked)`}${
@@ -1868,7 +1975,7 @@ async function executeWith(
   async function raise(
     app: ComputerApp,
     window: string | undefined,
-  ): Promise<{ title?: string } | { why: string }> {
+  ): Promise<{ title?: string } | { why: string; overtaken?: true }> {
     if (context.runWorkplace?.boundary.location?.target.startsWith("runner:"))
       return {
         why: "执行端不支持把窗口放到最前面 / the runner cannot bring a window to the front (runner_foreground_unsupported)",
@@ -1894,10 +2001,10 @@ async function executeWith(
     }
     let drained = true;
     try {
-      // They may have said something while the card was open.
+      // They may have said something while the card was open; the foreground is given back then.
       const now = runs.map.get(context.runId);
-      const words = now && (await runs.heard(now, signal));
-      if (words) return { why: HELD_FOR_PERSON[words] };
+      const before = now && (await runs.lateWords(now, signal));
+      if (before) return overtakenBy(before);
       drained = false;
       const brought = await host.call(
         "host.computer.bringToFront",
@@ -1905,6 +2012,8 @@ async function executeWith(
         signal,
       );
       drained = brought.ok || !/drain_unconfirmed|client_retired/.test(brought.detail ?? "");
+      const words = lateWords(brought);
+      if (words) return overtakenBy(words);
       if (brought.ok) {
         await step(app, "ui", wanted, "done", "foreground");
         const title = brought.title && local.deps.redactor.redact(brought.title);

@@ -16,14 +16,19 @@ export function resample(samples: Float32Array, from: number) {
   return out;
 }
 
-/** Asks for the microphone and hands over its sound in small pieces until stopped. */
+/**
+ * Asks for the microphone and hands over its sound in small pieces until stopped. `closed`: closes
+ * the microphone at once, also while it is still being opened.
+ */
 export async function openCapture(options: {
   batchMs: number;
   onChunk(chunk: Float32Array, rate: number): void;
   onLost(): void;
+  closed: AbortSignal;
 }) {
   if ((await window.pibotVoice?.microphone()) !== "granted")
     throw new DOMException("microphone", "NotAllowedError");
+  options.closed.throwIfAborted();
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       channelCount: 1,
@@ -35,6 +40,9 @@ export async function openCapture(options: {
   const free = () => {
     for (const track of stream.getTracks()) track.stop();
   };
+  if (options.closed.aborted) free();
+  options.closed.throwIfAborted();
+  options.closed.addEventListener("abort", free, { once: true });
   let context: AudioContext | undefined;
   try {
     try {

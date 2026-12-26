@@ -28,6 +28,7 @@ import { isOfficeInput } from "../media/office-tools.ts";
 import { projectNotesEdit } from "../notes/project-notes-edit.ts";
 import { dispatchBrowser } from "./browser/browser-dispatch.ts";
 import { executeBrowserRun } from "./browser/browser-run.ts";
+import { speechStep } from "./browser/speech-step.ts";
 import { businessConfirmation } from "./business-confirmation.ts";
 import { executeCapabilityConnector } from "./connectors/capability-execute.ts";
 import { unavailableConnectionSummary } from "./connectors/connection-summary.ts";
@@ -41,8 +42,10 @@ import { executeGitHook } from "./git-hook-dispatch.ts";
 import { executeGitOutput } from "./git-output-dispatch.ts";
 import { executeHostSsh } from "./host-ssh-dispatch.ts";
 import { authorizationSnapshot } from "./local-prepare.ts";
+import { parallelToolCall } from "./local-run/tool-batch.ts";
 import type { LocalRun } from "./local-run.ts";
 import { officeDerivedReads } from "./office-derived-reads.ts";
+import { waitsForSpeech } from "./speech-gate.ts";
 import { discoverTools, discoveryDiagnostics } from "./tool-catalog.ts";
 import { toolFailure } from "./tool-failure.ts";
 import {
@@ -52,6 +55,7 @@ import {
   isComputerInput,
   isDelegatedKernelToolName,
   parseTool,
+  type ToolInput,
 } from "./tools.ts";
 
 // Pages and drawings were sent after reading only the page's text structure (a pelican that looked
@@ -82,6 +86,15 @@ function unseenVisualDeliverable(
     return undefined;
   state.visualReminded = true;
   return { text: VISUAL_LOOK_FIRST, isError: true };
+}
+
+/** Not begun while the person is speaking, unless a command is proven to only read. */
+function heldBySpeech(run: LocalRun, prepared: PreparedTool, input: ToolInput): boolean {
+  if (isComputerInput(input) || isBrowserInput(input) || input.tool === "browser_run") return false;
+  return (
+    waitsForSpeech(input.tool, run.local.toolJournal.effectClass(prepared)) &&
+    !parallelToolCall(prepared, run.local.deps.platform)
+  );
 }
 
 export async function executeTool(
@@ -116,6 +129,11 @@ export async function executeTool(
   };
   try {
     local.reviews.guardTool(context, prepared.call.tool);
+    if (heldBySpeech(run, prepared, input)) {
+      const step = speechStep(local, context, prepared);
+      const held = await local.computerUse?.afterSpeech?.(context, signal, step);
+      if (held) return { text: held, isError: true };
+    }
     if (input.tool === "project_notes") {
       const edit = projectNotesEdit(input.args, context.language);
       const result = await executeFileTool(

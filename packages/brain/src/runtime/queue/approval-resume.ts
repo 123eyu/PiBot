@@ -200,6 +200,9 @@ async function resume(
             durationMs,
             status: decision === "allow" ? "allowed" : "denied",
             reasonCode: "approval_pause_resumed",
+            ...(local.approvals.isSpoken(id)
+              ? { answeredVia: "voice" as const, risk: approval.risk }
+              : {}),
             target: runId,
             ...(approval.videoModel
               ? { providerId: approval.videoModel.provider, modelId: approval.videoModel.id }

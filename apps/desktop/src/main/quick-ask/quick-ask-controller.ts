@@ -16,6 +16,9 @@ import {
   QUICK_ASK_STATE_CHANNEL,
   QUICK_ASK_SUBMIT_CHANNEL,
   QUICK_ASK_SUBMIT_RESULT_CHANNEL,
+  QUICK_ASK_TALK_CHANNEL,
+  QUICK_ASK_TALK_FIRST_SET_CHANNEL,
+  QUICK_ASK_TALK_STATE_CHANNEL,
   type QuickAskCaptureResult,
   QuickAskResizeSchema,
   type QuickAskShortcutStatus,
@@ -23,6 +26,10 @@ import {
   QuickAskStateSchema,
   QuickAskSubmitResultSchema,
   QuickAskSubmitSchema,
+  type QuickAskTalk,
+  type QuickAskTalkCommand,
+  QuickAskTalkCommandSchema,
+  QuickAskTalkSchema,
 } from "../../shared/quick-ask.ts";
 
 const CARD_WINDOW_WIDTH = 648;
@@ -31,30 +38,42 @@ const SCREENSHOT_SETTLE_MS = 60;
 const PNG_SOFT_LIMIT_BYTES = 4 * 1024 * 1024;
 const IMAGE_HARD_LIMIT_BYTES = 10 * 1024 * 1024;
 const SUBMIT_TIMEOUT_MS = 20_000;
+/** Longer than any system waits before it repeats a held key. */
+const SHORTCUT_REPEAT_MS = 1200;
 
 const PersistedQuickAskSchema = z.strictObject({
   enabled: z.boolean(),
+  talkFirst: z.boolean().optional(),
 });
 
-function readQuickAskEnabled(file: string, logger: Logger): boolean {
+type PersistedQuickAsk = {
+  enabled: boolean;
+  talkFirst: boolean;
+};
+
+function readQuickAskPrefs(file: string, logger: Logger): PersistedQuickAsk {
   try {
     const parsed = PersistedQuickAskSchema.parse(JSON.parse(readFileSync(file, "utf8")));
-    return parsed.enabled;
+    return { enabled: parsed.enabled, talkFirst: parsed.talkFirst ?? false };
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) {
       logger.warn(JSON.stringify({ module: "quick-ask", event: "state_read_failed" }));
     }
-    return true;
+    return { enabled: true, talkFirst: false };
   }
 }
 
-function writeQuickAskEnabled(file: string, enabled: boolean, logger: Logger) {
+function writeQuickAskPrefs(file: string, prefs: PersistedQuickAsk, logger: Logger): boolean {
   try {
     const tmp = `${file}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ enabled }), { mode: 0o600 });
+    // Only while on: a version from before this setting would discard the whole file.
+    const saved = prefs.talkFirst ? prefs : { enabled: prefs.enabled };
+    writeFileSync(tmp, JSON.stringify(saved), { mode: 0o600 });
     renameSync(tmp, file);
+    return true;
   } catch {
     logger.warn(JSON.stringify({ module: "quick-ask", event: "state_write_failed" }));
+    return false;
   }
 }
 
@@ -74,7 +93,9 @@ export function createQuickAskController(options: {
   logger: Logger;
 }) {
   const stateFile = join(options.dataDir, "quick-ask-state.json");
-  let enabled = readQuickAskEnabled(stateFile, options.logger);
+  const initialPrefs = readQuickAskPrefs(stateFile, options.logger);
+  let enabled = initialPrefs.enabled;
+  let talkFirst = initialPrefs.talkFirst;
   let registered = false;
   let disposed = false;
   let quickWindow: BrowserWindow | undefined;
@@ -83,6 +104,8 @@ export function createQuickAskController(options: {
   let currentHeight = INITIAL_WINDOW_HEIGHT;
   let capturingScreen = false;
   let lastState: QuickAskState | undefined;
+  let lastTalk: QuickAskTalk | undefined;
+  let lastShortcutAt = 0;
   const pendingSubmits = new Map<
     string,
     {
@@ -117,7 +140,11 @@ export function createQuickAskController(options: {
 
   const pushStateToQuick = () => {
     if (!lastState || !quickWindow || quickWindow.isDestroyed()) return;
-    quickWindow.webContents.send(QUICK_ASK_STATE_CHANNEL, lastState);
+    quickWindow.webContents.send(QUICK_ASK_STATE_CHANNEL, {
+      ...lastState,
+      ...(lastTalk ? { talk: lastTalk } : {}),
+      talkFirst,
+    });
   };
 
   const requestStateFromMain = () => {
@@ -253,11 +280,38 @@ export function createQuickAskController(options: {
     }
   };
 
+  const sendTalk = (command: QuickAskTalkCommand) => {
+    if (!options.mainWindow.isDestroyed())
+      options.mainWindow.webContents.send(QUICK_ASK_TALK_CHANNEL, command);
+  };
+
+  const onShortcut = () => {
+    if (disposed) return;
+    // Windows and Linux repeat a held key. Ending always counts; listening only starts with a new
+    // press, so holding the key can close the microphone but never open it a second time.
+    const now = Date.now();
+    const repeated = now - lastShortcutAt < SHORTCUT_REPEAT_MS;
+    lastShortcutAt = now;
+    if (!talkFirst) return toggle();
+    if (lastTalk?.state === "talking") {
+      hide();
+      // Until the main window reports again, a further press is not a second "end".
+      lastTalk = { state: "ready" };
+      return sendTalk({ action: "end" });
+    }
+    if (quickWindow && !quickWindow.isDestroyed() && quickWindow.isVisible()) return toggle();
+    if (!lastState?.ready || lastTalk?.state !== "ready") return toggle();
+    if (repeated) return;
+    // The next press ends it, even before the main window has said that it listens.
+    lastTalk = { state: "talking" };
+    sendTalk({ action: "toggle" });
+  };
+
   const syncShortcut = (): QuickAskShortcutStatus => {
-    if (disposed) return { enabled, registered: false };
+    if (disposed) return { enabled, registered: false, talkFirst };
     if (typeof globalShortcut?.register !== "function") {
       registered = false;
-      return { enabled, registered };
+      return { enabled, registered, talkFirst };
     }
     if (!enabled) {
       if (registered) {
@@ -268,11 +322,11 @@ export function createQuickAskController(options: {
         }
         registered = false;
       }
-      return { enabled, registered };
+      return { enabled, registered, talkFirst };
     }
-    if (registered) return { enabled, registered };
+    if (registered) return { enabled, registered, talkFirst };
     try {
-      registered = globalShortcut.register(QUICK_ASK_ACCELERATOR, toggle);
+      registered = globalShortcut.register(QUICK_ASK_ACCELERATOR, onShortcut);
       if (!registered) {
         options.logger.warn(
           JSON.stringify({
@@ -292,7 +346,7 @@ export function createQuickAskController(options: {
         }),
       );
     }
-    return { enabled, registered };
+    return { enabled, registered, talkFirst };
   };
 
   const onHide = (event: Electron.IpcMainEvent) => {
@@ -347,22 +401,69 @@ export function createQuickAskController(options: {
     entry.resolve(parsed.data);
   };
 
+  const onMainTalkState = (event: Electron.IpcMainEvent, raw: unknown) => {
+    if (!fromMain(event)) return;
+    const parsed = QuickAskTalkSchema.safeParse(raw);
+    if (!parsed.success) return;
+    const { choose, ...talk } = parsed.data;
+    lastTalk = talk;
+    pushStateToQuick();
+    // The shortcut could not tell which Bot is meant: the panel asks.
+    if (choose && !quickWindow?.isVisible()) toggle();
+  };
+
+  const onQuickTalk = (event: Electron.IpcMainEvent, raw: unknown) => {
+    if (!fromQuick(event)) return;
+    const parsed = QuickAskTalkCommandSchema.safeParse(raw);
+    if (!parsed.success || parsed.data.action === "toggle") return;
+    // Only the panel the person sees may open the microphone.
+    if (parsed.data.action === "start" && !quickWindow?.isVisible()) return;
+    hide();
+    if (parsed.data.action === "settings") options.openMainWindow();
+    sendTalk(parsed.data);
+  };
+
+  // A navigated or crashed renderer no longer holds the microphone state it reported.
+  const clearTalk = () => {
+    lastTalk = undefined;
+    pushStateToQuick();
+  };
+
+  if (!options.mainWindow.isDestroyed()) {
+    options.mainWindow.webContents.on("did-navigate", clearTalk);
+    options.mainWindow.webContents.on("render-process-gone", clearTalk);
+  }
+
   ipcMain.on(QUICK_ASK_HIDE_CHANNEL, onHide);
   ipcMain.on(QUICK_ASK_RESIZE_CHANNEL, onResize);
   ipcMain.on(QUICK_ASK_REQUEST_STATE_CHANNEL, onRequestState);
   ipcMain.on(QUICK_ASK_STATE_CHANNEL, onMainState);
   ipcMain.on(QUICK_ASK_SUBMIT_RESULT_CHANNEL, onMainSubmitResult);
+  ipcMain.on(QUICK_ASK_TALK_STATE_CHANNEL, onMainTalkState);
+  ipcMain.on(QUICK_ASK_TALK_CHANNEL, onQuickTalk);
 
   ipcMain.handle(QUICK_ASK_SHORTCUT_STATUS_CHANNEL, (event) => {
-    if (!fromMain(event)) return { enabled: false, registered: false };
-    return { enabled, registered };
+    if (!fromMain(event)) return { enabled: false, registered: false, talkFirst: false };
+    return { enabled, registered, talkFirst };
   });
 
   ipcMain.handle(QUICK_ASK_SHORTCUT_SET_CHANNEL, (event, value: unknown) => {
-    if (!fromMain(event) || typeof value !== "boolean") return { enabled, registered };
+    if (!fromMain(event)) return { enabled: false, registered: false, talkFirst: false };
+    if (typeof value !== "boolean") return { enabled, registered, talkFirst };
     enabled = value;
-    writeQuickAskEnabled(stateFile, enabled, options.logger);
+    writeQuickAskPrefs(stateFile, { enabled, talkFirst }, options.logger);
     return syncShortcut();
+  });
+
+  ipcMain.handle(QUICK_ASK_TALK_FIRST_SET_CHANNEL, (event, value: unknown) => {
+    if (!fromMain(event)) return { enabled: false, registered: false, talkFirst: false };
+    if (typeof value !== "boolean") return { enabled, registered, talkFirst };
+    // Unsaved, "off" would be "on" again at the next start: the switch then stays where it was.
+    if (writeQuickAskPrefs(stateFile, { enabled, talkFirst: value }, options.logger)) {
+      talkFirst = value;
+      pushStateToQuick();
+    }
+    return { enabled, registered, talkFirst };
   });
 
   ipcMain.handle(
@@ -482,10 +583,17 @@ export function createQuickAskController(options: {
     ipcMain.off(QUICK_ASK_REQUEST_STATE_CHANNEL, onRequestState);
     ipcMain.off(QUICK_ASK_STATE_CHANNEL, onMainState);
     ipcMain.off(QUICK_ASK_SUBMIT_RESULT_CHANNEL, onMainSubmitResult);
+    ipcMain.off(QUICK_ASK_TALK_STATE_CHANNEL, onMainTalkState);
+    ipcMain.off(QUICK_ASK_TALK_CHANNEL, onQuickTalk);
     ipcMain.removeHandler(QUICK_ASK_SHORTCUT_STATUS_CHANNEL);
     ipcMain.removeHandler(QUICK_ASK_SHORTCUT_SET_CHANNEL);
+    ipcMain.removeHandler(QUICK_ASK_TALK_FIRST_SET_CHANNEL);
     ipcMain.removeHandler(QUICK_ASK_CAPTURE_SCREEN_CHANNEL);
     ipcMain.removeHandler(QUICK_ASK_SUBMIT_CHANNEL);
+    if (!options.mainWindow.isDestroyed()) {
+      options.mainWindow.webContents.off("did-navigate", clearTalk);
+      options.mainWindow.webContents.off("render-process-gone", clearTalk);
+    }
     if (quickWindow && !quickWindow.isDestroyed()) quickWindow.destroy();
     quickWindow = undefined;
   };

@@ -5,7 +5,7 @@
     "填表和保存更可靠，在访达（macOS）和文件资源管理器（Windows）里改名也是：提交前先核对填好的内容，没确认成功就直说，已经发出过的内容不会不问你就再发一次。说的窗口找不到时，Bot 会列出开着的窗口，不再随便用一个。",
     "本机语音输入：在「设置 › 语音」打开，按 ⌘⇧M（Windows / Linux 是 Ctrl+Shift+M）说话，边说边出字，停顿后自动改准。要先下载模型：只用实时识别约 169 MB（中文和英文），只用准确识别约 987 MB（说完才出字）。录音不离开这台电脑。",
     "对话模式：Bot 干活时，随时开口和它说话，在别的应用里也行。说「停」结束任务，说「等一下」暂停操作电脑，说「继续」接着做，说「退下」关掉对话模式，任务会继续。它也能用中文和英文出声回答。默认关闭；打开后麦克风一直收音，直到你静音或关掉它。",
-    "对话模式更顺手：Bot 让你选一个时，说选项的名字就行，说「不用了」就关掉。旁边有人时，可以设成先叫 Bot 的名字才听。对话期间，Pi Bot 先不弹自己的通知。需要你批准的操作，仍然要在屏幕上点。",
+    "对话模式更顺手：Bot 让你选一个时，说选项的名字就行，说「不用了」就关掉。旁边有人时，可以设成先叫 Bot 的名字才听。对话期间，Pi Bot 先不弹自己的通知。需要你批准时，它会念出要做什么；同意要在灵动岛或窗口里点一下，不同意说「不行」就行。",
     "说话让 Bot 打开网页时，用的是你自己的浏览器：先用你点名的，再用这次对话里用过的，都没有就用系统默认的。你点名的浏览器没有装，Bot 会告诉你。",
     "对待文件更谨慎：列出或搜索整个主目录或磁盘根目录，每次都问你；主目录里你没提过的文件夹，会先问你，YOLO 也一样。读「桌面」「文稿」「下载」里你没提到的文件，也会先问你。你自己的例行任务照旧，除非有外部内容进来。",
     "不是你发起的任务更谨慎：由别的 Bot 或外面的人发起的任务，Pi Bot 认出某一步是在应用里发送、提交、购买或删除，而你没有要求过时，会先问你。它主要看按钮和菜单上的文字，可能有认不出的。",
@@ -16,7 +16,7 @@
     "已知限制（Linux）：操作电脑需要 X11 桌面，暂不支持 Wayland。Ubuntu 25.10 起和 Fedora 43 起的 GNOME 只有 Wayland，在那里还不能操作电脑；聊天、文件和命令不受影响。在 Linux 的文件管理器里，Bot 还不能可靠地给文件改名。",
     "已知限制（Linux 多账户）：几个账户共用一台电脑时，可能只有第一个在 Pi Bot 里运行命令的账户能运行命令，其他账户会看到「系统保护没有启动」。只有一个账户的电脑不受影响，以后的版本会修复。",
     "已知限制（操作电脑）：在 Windows 和 Linux 上，Bot 第一次在某个应用里按快捷键时可能会先问你。它输入长文字时，你按键或点鼠标不一定能马上让它停。从远程桌面或屏幕共享操作，不会让它停下。",
-    "已知限制（其他）：对话模式不认人，旁边的人说话也会听到。Antigravity 可能不问就改文件；项目里自带的 OpenCode 设置可能关掉询问，请只在信任的项目里用。另一台电脑上的 Pi Bot Runner 还没有全部操作电脑的改进。",
+    "已知限制（其他）：对话模式不认人，旁边的人和电视说话也会听到。Antigravity 可能不问就改文件；项目里自带的 OpenCode 设置可能关掉询问，请只在信任的项目里用。另一台电脑上的 Pi Bot Runner 还没有全部操作电脑的改进。",
     "修复与感谢：Amazon Bedrock 上的 Claude 可以正常回复了（#92，@alexanderjeurissen）；夏令时切换那天，每天一次的例行任务只跑一次（#85），远程 MCP 登录失败会说清原因（#89），自己添加的 MCP 连接可以标成「Bot 专用账号」，之后能记住授权（#90，这三项来自 @w01fb0ss）。"
   ],
   "en": [
@@ -25,7 +25,7 @@
     "More reliable forms and saving, and renaming in Finder (macOS) and File Explorer (Windows): the Bot checks a form before it submits, says so when it can't confirm a result, and asks before sending the same thing again. If the window you named isn't open, it lists the open ones.",
     "Voice input on your computer: turn it on in Settings › Voice, press ⌘⇧M (Ctrl+Shift+M on Windows and Linux) and see text as you speak, corrected at each pause. Models to download: live text about 169 MB (Chinese, English), accurate about 987 MB. Audio stays on this computer.",
     "Conversation mode: talk with a Bot while it works, even from another app. Say \"stop\", \"wait\" or \"continue\" to steer, \"goodbye\" to turn the mode off while the task goes on. It can answer out loud in Chinese and English. Off by default; the microphone then stays on until you mute it.",
-    "Easier to talk to: when a Bot offers a choice, say the option's name, or \"never mind\" to close it. With people around, let it listen only when called by name. Pi Bot holds back its own notifications while you talk. Approvals still need a click.",
+    "Easier to talk to: say an option's name or \"never mind\" to close it. With people around, let it listen only when called by name. When a Bot needs your OK, it reads out what it would do: click Allow on the live island or in the window, or say no.",
     "Ask by voice to open a page and it opens in your own browser: the one you name, else the one already used in this chat, else your default. If the browser you name isn't installed, the Bot tells you.",
     "More careful with your files: listing or searching your whole home folder or a disk root asks every time, and a home folder you didn't mention asks first, even in YOLO. So do unmentioned files in Desktop, Documents or Downloads. Your own routines work as before, unless outside content reaches them.",
     "More careful with tasks you didn't start: when another Bot or someone outside starts a task, Pi Bot asks before steps in an app that it recognizes as sending, submitting, buying or deleting, unless your own words asked for it. It mostly goes by button and menu names, so it can miss some.",
@@ -36,7 +36,7 @@
     "Known limit (Linux): computer use needs an X11 desktop; Wayland isn't supported yet. GNOME on Ubuntu from 25.10 and Fedora from 43 has only Wayland, so it isn't available there. Chats, files and commands still work. Bots can't reliably rename files in a Linux file manager yet.",
     "Known limit (Linux, shared computers): if several accounts use Pi Bot, commands may work only for the first account that runs one; others see \"System protection could not start\". Computers with one account aren't affected. A later version will fix this.",
     "Known limits (computer use): on Windows and Linux, a Bot's first keyboard shortcut in an app may ask you first. While it types a long text, your key press or click may not stop it at once. Input from remote desktop or screen sharing doesn't stop it.",
-    "Other known limits: conversation mode can't tell people apart. Antigravity may change files without asking, and a project's own OpenCode settings can switch asking off, so use projects you trust. Pi Bot Runner on another computer doesn't have every computer use improvement yet.",
+    "Other known limits: conversation mode can't tell people apart, and hears a TV too. Antigravity may change files without asking, and a project's own OpenCode settings can switch asking off, so use projects you trust. Pi Bot Runner on another computer doesn't have every computer use improvement yet.",
     "Fixes, with thanks: Claude on Amazon Bedrock answers again (#92, @alexanderjeurissen). From @w01fb0ss: daily routines run once when the clocks change (#85), a failed MCP sign-in says why (#89), and an MCP connection can be a Bot's own account, so it can remember approvals (#90)."
   ]
 }

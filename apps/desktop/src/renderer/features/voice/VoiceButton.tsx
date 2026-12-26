@@ -79,11 +79,11 @@ export function VoiceButton({
     // A dialog (settings, a confirmation) owns the keyboard while it is open.
     if (document.querySelector("dialog[open]")) return;
     event.preventDefault();
-    if (voice.phase === "recording") voice.toggle();
+    if (voice.phase === "recording" || voice.phase === "starting") voice.toggle();
     else if (!disabled && voice.phase === "idle") voice.toggle();
   });
   const cancelKey = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key === "Escape" && (voice.phase === "recording" || voice.phase === "settling")) {
+    if (event.key === "Escape" && voice.phase !== "idle" && voice.phase !== "transcribing") {
       event.preventDefault();
       event.stopPropagation();
       voice.cancel();
@@ -212,7 +212,8 @@ export function VoiceButton({
         aria-pressed={voice.phase === "recording"}
         aria-busy={busy || undefined}
         data-voice-phase={voice.phase}
-        disabled={busy || (disabled && voice.phase !== "recording")}
+        // Pressed again while it starts, it takes that back: the microphone may be open already.
+        disabled={voice.phase !== "starting" && (busy || (disabled && voice.phase !== "recording"))}
         // Keeps focus (and the caret the text goes to) in the composer.
         onMouseDown={(event) => event.preventDefault()}
         // The live model takes a second or two to load; the first words should not wait for it.

@@ -247,6 +247,7 @@ export class ExecutionService {
     tool: string,
     readMode: () => ExecutionMode,
   ) {
+    if (context.todoRun?.paused?.appChoice) return false;
     if (context.todoRun?.paused?.question && tool !== "todo_list") return false;
     return readMode() !== "plan" || PLAN_TOOLS.has(tool);
   }
@@ -259,7 +260,10 @@ export class ExecutionService {
       // After a choice card the run has nothing left to do but end: models polled todo_list to
       // "wait" for the answer. The answer
       // arrives as the user's next message, never through the plan.
-      if (call.tool === "todo_list" && context.todoRun?.paused?.question)
+      if (
+        context.todoRun?.paused?.appChoice ||
+        (call.tool === "todo_list" && context.todoRun?.paused?.question)
+      )
         return {
           text: executionServicePrompts.choiceWaiting,
         };

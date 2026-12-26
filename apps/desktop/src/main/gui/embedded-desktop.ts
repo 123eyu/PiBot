@@ -275,9 +275,9 @@ export async function startEmbeddedDesktop(options: {
       openWindow?.();
       brain?.navigate(target);
     },
-    resolveApproval: async (approvalId, decision) => {
+    resolveApproval: async (approvalId, decision, computerApps) => {
       if (!brain) throw new Error("brain_unavailable");
-      await brain.resolveApproval(approvalId, decision);
+      await brain.resolveApproval(approvalId, decision, computerApps);
     },
     resolveDraft: async (approvalId, action, reviewedDigest) => {
       if (!brain) throw new Error("brain_unavailable");

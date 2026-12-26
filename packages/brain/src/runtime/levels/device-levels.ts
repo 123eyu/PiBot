@@ -6,7 +6,7 @@ import {
   type LevelsRequest,
   type SoundOutput,
 } from "@pibot/protocol-base";
-import { ChatAdditionsRepo, MessagesRepo, RunsRepo } from "@pibot/storage";
+import { BotsRepo, ChatAdditionsRepo, MessagesRepo, RunsRepo } from "@pibot/storage";
 import type { ToolRunContext } from "../../core/local-types.ts";
 import { laterWords, personWords } from "../../core/person-words.ts";
 import type { LocalService } from "../../local-service.ts";
@@ -37,24 +37,36 @@ export function levelsOffered(local: LocalService, context: ToolRunContext): boo
   );
 }
 
+/** "Mute for a minute": nothing here would undo it again. */
+const FOR_A_TIME =
+  /\bfor (?:a|an|one|two|three|five|ten|\d+|the|some|now|just)\b|\b(?:until|till)\b|一会|片刻|(?:[\d一二两三四五六七八九十几半]+个?)(?:秒|分钟|小时|钟头)|直到/iu;
+
 /** The fixed command these spoken words are, as a tool call; undefined leaves it to the model. */
 export function instantLevel(
   local: LocalService,
   context: ToolRunContext,
   message: string,
 ): { tool: "device_levels"; input: DeviceLevelsArgs } | undefined {
-  const change = levelCommand(message);
+  const name = new BotsRepo(local.deps.db).get(context.botId)?.name;
+  const change = levelCommand(message, name ? [name] : []);
   // Typed, the same words may be about a video or a recording the talk is about.
-  if (!change || !spokenRun(local, context)) return undefined;
+  if (
+    !change ||
+    FOR_A_TIME.test(message.normalize("NFKC").replace(/\s+/g, " ")) ||
+    !spokenRun(local, context)
+  )
+    return undefined;
   // Right after a question these words may be the answer to it.
   if (questionOpen(local, context)) return undefined;
   return {
     tool: "device_levels",
     input: {
       action: "set",
-      ...(change === "mute" || change === "unmute"
-        ? { muted: change === "mute" }
-        : { step: change === "up" ? STEP : -STEP }),
+      ...(typeof change === "object"
+        ? { level: change.set }
+        : change === "mute" || change === "unmute"
+          ? { muted: change === "mute" }
+          : { step: change === "up" ? STEP : -STEP }),
     },
   };
 }

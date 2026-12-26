@@ -169,11 +169,11 @@ export function createOverlayPresenter(options: {
       const live = new Set(entries.map((entry) => entry.runId));
       for (const runId of [...targets.keys()]) if (!live.has(runId)) targets.delete(runId);
       const shown = new Set<string>();
-      const byBot = new Map(rows.map((row) => [row.botId, row]));
+      const byRun = new Map(rows.map((row) => [row.runId, row]));
       for (const entry of entries) {
         if (entry.mode === "done" || !options.createOverlay) continue;
         const target = targets.get(entry.runId);
-        const row = byBot.get(entry.botId);
+        const row = byRun.get(entry.runId);
         if (!target || !row || target.window.width < 80 || target.window.height < 60) continue;
         let overlay = overlays.get(entry.botId);
         if (!overlay) {

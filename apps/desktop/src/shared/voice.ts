@@ -29,6 +29,8 @@ export const VOICE_SPEAK_CANCEL_CHANNEL = "pibot:voice:speak-cancel";
 export const VOICE_PRESENCE_CHANNEL = "pibot:voice:presence";
 /** Whether the sound output of this computer is muted right now. */
 export const VOICE_COMPUTER_MUTED_CHANNEL = "pibot:voice:computer-muted";
+/** Whether the voice says every character of a text. */
+export const VOICE_SAYS_ALL_CHANNEL = "pibot:voice:says-all";
 /** Main → window: the live island's mute, unmute and off. */
 export const VOICE_ACTION_CHANNEL = "pibot:voice:action";
 /** Main → renderer: what the listener heard and the speech it synthesized. */
@@ -120,6 +122,9 @@ export const VoiceMicrophoneStatusSchema = z.enum([
 ]);
 export type VoiceMicrophoneStatus = z.infer<typeof VoiceMicrophoneStatusSchema>;
 
+/** Tells one start of conversation mode from the next. */
+export const VoiceListenSessionSchema = z.number().int().positive();
+
 /** Why listening could not start (or stopped by itself). */
 export const VoiceListenFailureSchema = z.enum([
   "no_model",
@@ -136,7 +141,7 @@ export const VoiceListenStartResultSchema = z.discriminatedUnion("ok", [
 export type VoiceListenStartResult = z.infer<typeof VoiceListenStartResultSchema>;
 
 /** Longest text one speak request may carry; callers send short status lines, not transcripts. */
-export const VOICE_SPEAK_MAX_CHARS = 240;
+export const VOICE_SPEAK_MAX_CHARS = 480;
 
 export const VoiceSpeakRequestSchema = z.strictObject({
   text: z.string().min(1).max(VOICE_SPEAK_MAX_CHARS),
@@ -153,16 +158,35 @@ export type VoiceSpeakResult = z.infer<typeof VoiceSpeakResultSchema>;
  * milliseconds of the person starting to speak (before any text), so the window can pause the
  * Bot and quiet its own voice at once; `heard` follows when the utterance ended and was decoded
  * (empty text: noise or a cough). `audio` is a piece of a spoken reply, `last` ends it.
+ * `session` is the number the window gave when it started listening. Words can still come after it
+ * was stopped, for that session alone; `over` says that these were all.
  */
 export const VoiceConversationEventSchema = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("onset") }),
+  /** `from`: how many samples the window had sent before the speech began. */
+  z.strictObject({
+    type: z.literal("onset"),
+    session: VoiceListenSessionSchema,
+    from: z.number().int().nonnegative(),
+  }),
+  z.strictObject({ type: z.literal("over"), session: VoiceListenSessionSchema }),
   z.strictObject({
     type: z.literal("heard"),
+    session: VoiceListenSessionSchema,
+    /** The `from` of its own onset. */
+    from: z.number().int().nonnegative(),
     text: z.string().max(100_000),
+    /** What a second, louder try made of a mere "um"; it may have been a quiet "stop". */
+    again: z.string().max(100_000).optional(),
     speechMs: z.number().nonnegative(),
     decodeMs: z.number().nonnegative(),
   }),
-  z.strictObject({ type: z.literal("stopped"), reason: VoiceListenFailureSchema.optional() }),
+  z.strictObject({
+    type: z.literal("stopped"),
+    session: VoiceListenSessionSchema,
+    reason: VoiceListenFailureSchema.optional(),
+    /** Words said before it stopped are still on their way; `over` ends them. */
+    more: z.literal(true).optional(),
+  }),
   z.strictObject({
     type: z.literal("audio"),
     id: z.number().int().positive(),

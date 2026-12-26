@@ -40,6 +40,8 @@ export interface QueueInput {
   userInitiated?: boolean;
   /** Said in conversation mode (see `joinSpoken` and `spokenWaiting`); held in memory only. */
   spoken?: SpokenInput;
+  /** Spoken after this run had been stopped: that stop does not mean it. */
+  afterStop?: string;
   routine?: {
     claim(run: ChatRun): boolean;
     settled(run: ChatRun, record: Run): Promise<void>;

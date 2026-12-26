@@ -94,6 +94,8 @@ export async function bringToFront(
       (await ctx.driver.borrowsForeground?.(window, signal))
     )
       return { ok: true as const, window: window.id };
+    // Counted from before that look: whoever does something during it keeps the focus.
+    const start = performance.now();
     const earlier = await inFront(ctx, signal).catch(() => undefined);
     await ctx.driver.bringToFront(window, signal);
     // Spaces/Stage Manager animate. Re-read the exact window; a different front window is not success.
@@ -118,7 +120,7 @@ export async function bringToFront(
       if (performance.now() >= deadline) break;
       await setTimeout(50, undefined, { signal });
     }
-    await giveBack(ctx, earlier, app.pid, window.id, signal);
+    await giveBack(ctx, earlier, app.pid, window.id, start, signal);
     if (p.reason === "foreground_step" && visible)
       throw notDelivered("target_moved", "target_app_not_frontmost");
     throw new ComputerError("window_not_found", "window_still_offscreen");
@@ -154,9 +156,9 @@ async function showAsked(ctx: ServiceContext, call: Call, app: AppInfo, named: s
     throw new ComputerError("unsupported", "window_activation_unsupported");
   if ((await ctx.driver.session(signal)).locked) throw new ComputerError("screen_locked");
   const away = offscreenDetail(window) === ELSEWHERE;
+  const start = performance.now();
   const earlier = await inFront(ctx, signal).catch(() => undefined);
   signal.throwIfAborted();
-  const start = performance.now();
   // An app that is active already does not make the system switch: then the window itself is raised.
   let byApp = away && named === undefined && !!ctx.driver.activateApp;
   if (byApp) await ctx.driver.activateApp?.(app.pid, signal);
@@ -172,13 +174,15 @@ async function showAsked(ctx: ServiceContext, call: Call, app: AppInfo, named: s
     if (performance.now() >= deadline) break;
     if (byApp && performance.now() - start > 1_500) {
       byApp = false;
-      await ctx.driver.bringToFront(window, signal);
+      // Whoever has touched the keyboard or the mouse since the first try keeps the focus, and an
+      // input clock that can't be read counts as touched. The first try may still get there.
+      if (await untouchedSince(ctx, start, signal)) await ctx.driver.bringToFront(window, signal);
     }
     await setTimeout(50, undefined, { signal });
   }
   const left = (await ctx.driver.windows(app.pid, signal)).find((w) => w.id === window.id);
   const state = left && offscreenDetail(left);
-  await giveBack(ctx, earlier, app.pid, window.id, signal);
+  await giveBack(ctx, earlier, app.pid, window.id, start, signal);
   throw new ComputerError(
     "window_not_found",
     shown
@@ -218,15 +222,24 @@ async function inFront(ctx: ServiceContext, signal: AbortSignal): Promise<Front 
   return app ? { pid: app.pid } : undefined;
 }
 
+/** Nobody has used the keyboard or the mouse since then. A clock that can't be read says no. */
+async function untouchedSince(ctx: ServiceContext, start: number, signal: AbortSignal) {
+  const person = await ctx.driver.session(signal).catch(() => undefined);
+  signal.throwIfAborted();
+  return !!person && !person.locked && person.hidIdleSeconds * 1000 >= performance.now() - start;
+}
+
 /**
  * The window did not come forward, but its app may have: the app that was in front goes back there,
- * so a step that did nothing leaves the screen as it was. Not when somebody has switched since.
+ * so a step that did nothing leaves the screen as it was. Not when somebody has switched since, or
+ * has done anything at all: then the focus is theirs.
  */
 async function giveBack(
   ctx: ServiceContext,
   earlier: Front | undefined,
   asked: number,
   wanted: string,
+  start: number,
   signal: AbortSignal,
 ) {
   if (
@@ -235,13 +248,14 @@ async function giveBack(
   )
     return;
   try {
-    const now = await inFront(ctx, signal);
-    if (now?.pid !== asked || (now.windowId !== undefined && now.windowId === earlier.windowId))
-      return;
     const top = (await ctx.driver.windows(earlier.pid, signal)).find(
       (w) => (earlier.windowId === undefined || w.id === earlier.windowId) && !offscreenDetail(w),
     );
-    if (top) await ctx.driver.bringToFront?.(top, signal);
+    if (!top) return;
+    const now = await inFront(ctx, signal);
+    if (now?.pid !== asked || (now.windowId !== undefined && now.windowId === earlier.windowId))
+      return;
+    if (await untouchedSince(ctx, start, signal)) await ctx.driver.bringToFront?.(top, signal);
   } catch {
     signal.throwIfAborted();
   }

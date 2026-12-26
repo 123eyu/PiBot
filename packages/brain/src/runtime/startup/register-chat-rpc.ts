@@ -68,6 +68,7 @@ export function registerChatRpc(ctx: StartupContext) {
       imageGeneration,
       spoken,
       acceptBefore,
+      afterStop,
     } = params;
     const display = {
       inputOrigin: source === "acp" ? "acp" : phone ? "phone" : "user",
@@ -112,6 +113,7 @@ export function registerChatRpc(ctx: StartupContext) {
       draftOptions,
       source !== "acp" && !phone ? spoken : undefined,
       acceptBefore,
+      afterStop,
     );
   });
   ctx.handle("groups.runs.stop", async ({ groupId, conversationId }) => {

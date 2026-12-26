@@ -1,13 +1,17 @@
-import type { BrainCapability, ComputerUsePort } from "@pibot/brain/kit";
+import { type BrainCapability, type ComputerUsePort, warmIntentMatchers } from "@pibot/brain/kit";
 import type { ComputerContext } from "./context.ts";
-import { ComputerGrantService } from "./service/grants/computer-grants.ts";
+import { ComputerGrantService, HELD_FOR_PERSON } from "./service/grants/computer-grants.ts";
 import { ComputerHandoffService } from "./service/handoff/computer-handoff.ts";
 import { registerComputerRpc } from "./service/run/computer-rpc.ts";
 import { executeComputer, streamPlan } from "./service/run/computer-run.ts";
 import { firstView } from "./service/run/first-view.ts";
-import { instantStep } from "./service/run/instant-step.ts";
+import { instantStep, opensApp } from "./service/run/instant-step.ts";
 import { ComputerSteps } from "./service/steps/computer-steps.ts";
 import { registerComputerStepsRpc } from "./service/steps/computer-steps-rpc.ts";
+
+/** After the first window is up and the runtime has settled. */
+const WARM_AFTER_MS = 5000;
+
 export function computerUseCapability(): BrainCapability {
   return {
     id: "computer-use",
@@ -33,6 +37,7 @@ export function computerUseCapability(): BrainCapability {
       local.computerGrants.providerName = runtime.providerName;
       local.computerHandoff.recover();
       const port: ComputerUsePort = {
+        appChoices: grants.appChoices,
         grants: {
           authorize: (...args) => grants.authorize(...args),
           grantedApps: (id) => grants.grantedApps(id),
@@ -61,9 +66,19 @@ export function computerUseCapability(): BrainCapability {
             broken: () => stream.broken(),
           };
         },
-        instantStep: (context, message, signal) => instantStep(local, context, message, signal),
+        async afterSpeech(context, signal, step) {
+          const held = await local.computerGrants.runs.afterSpeech(context, signal, step);
+          return held && HELD_FOR_PERSON[held];
+        },
+        waitsForWords: (context) => local.computerGrants.runs.waitsForWords(context),
+        opensApp: (context, message, signal) => opensApp(local, context, message, signal),
+        instantStep: (context, message, signal, options) =>
+          instantStep(local, context, message, signal, options),
+        // A pick is already unambiguous. Inferring targets from its two names could read a sibling.
         firstView: (context, message, signal, options) =>
-          firstView(local, context, message, signal, options),
+          grants.appChoices.hasBinding(context.runId)
+            ? Promise.resolve(undefined)
+            : firstView(local, context, message, signal, options),
       };
       ctx.computer.provide(port);
       registerComputerRpc(ctx.rpc.handle, local);
@@ -71,7 +86,13 @@ export function computerUseCapability(): BrainCapability {
       ctx.sleep.participate({
         idle: () => local.computerGrants.isIdle(),
       });
-      return { start: () => local.computerSteps.startSweep() };
+      return {
+        start: () => {
+          local.computerSteps.startSweep();
+          // The first match in a process takes longer than all later ones together.
+          setTimeout(warmIntentMatchers, WARM_AFTER_MS).unref();
+        },
+      };
     },
   };
 }

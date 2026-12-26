@@ -156,6 +156,8 @@ export async function executeBrowserLogin(
         } finally {
           browser.resumeTakeover();
         }
+        const held = await runtime.afterSpeech?.(prepared, signal);
+        if (held) return { text: held, isError: true };
       }
     }
   } catch (error) {

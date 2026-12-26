@@ -406,6 +406,7 @@ export const permissionsZh = {
   "approval.redoPrompt": "刚才「{title}」这一步没做成，请重新做一次。",
   "approval.redoPromptPlain": "刚才等我确认的那一步没做成，请重新做一次。",
   "facts.program": "程序",
+  "facts.filled": "填写的内容",
   "facts.read": "读取",
   "facts.write": "写入",
   "facts.library": "知识库",
@@ -1267,6 +1268,7 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "approval.redoPromptPlain":
     "The step that was waiting for me didn't go through. Please do it again.",
   "facts.program": "Programs",
+  "facts.filled": "Filled in",
   "facts.read": "Reads",
   "facts.write": "Writes",
   "facts.library": "Library",
