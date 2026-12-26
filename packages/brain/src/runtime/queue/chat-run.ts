@@ -182,6 +182,8 @@ export interface ChatRun {
   selectedModel?: { provider: string; id: string };
   finished: Promise<void>;
   aborting?: Promise<void>;
+  /** How long a stop waits for the end; an external agent's process takes longer than a session. */
+  stopLimitMs?: number;
 }
 
 export interface RunDependencies {

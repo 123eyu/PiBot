@@ -244,6 +244,8 @@ export class LocalRun implements ToolRuntime {
   private closed = false;
   /** Calls that had not come back when their stopped run ended; `acting`: past its approval. */
   private readonly left: { id: string; settled: Promise<void>; acting: boolean }[] = [];
+  /** Calls that have not settled yet, whoever still waits for them. */
+  private readonly underway = new Map<string, { settled: Promise<void>; acting: () => boolean }>();
   /**
    * After a stop a call has a moment to come back by itself. One that does not is left behind, so
    * that the chat goes on: its late answer is dropped, and `finish` keeps what it may still use.
@@ -256,6 +258,15 @@ export class LocalRun implements ToolRuntime {
     instead: () => T,
   ): Promise<T> {
     const { signal } = this.context;
+    const settled = work.then(
+      () => {},
+      () => {},
+    );
+    const entry = { settled, acting };
+    this.underway.set(call.id, entry);
+    void settled.then(() => {
+      if (this.underway.get(call.id) === entry) this.underway.delete(call.id);
+    });
     return new Promise<T>((resolve, reject) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const leave = () => {
@@ -265,10 +276,6 @@ export class LocalRun implements ToolRuntime {
           timer = setTimeout(leave, STUCK_AFTER_STOP_MS);
           return;
         }
-        const settled = work.then(
-          () => {},
-          () => {},
-        );
         // Once it answered, only looks at the result are left; those keep no folder.
         const answered = !!this.states.get(call.id)?.result;
         this.left.push({ id: call.id, settled, acting: acting() && !answered });
@@ -2259,7 +2266,15 @@ export class LocalRun implements ToolRuntime {
       // The computer of a stopped run that could not be given back in time is asked for again.
       stopped ? computer.catch(() => {}) : computer,
     ]).then(() => {});
-    const writing = this.left.flatMap(({ id, settled, acting }) => {
+    // An external agent's turn can be over before such a call counts as left behind.
+    const pending = stopped
+      ? [...this.underway].map(([id, call]) => ({
+          id,
+          settled: call.settled,
+          acting: call.acting() && !this.states.get(id)?.result,
+        }))
+      : [];
+    const writing = [...this.left, ...pending].flatMap(({ id, settled, acting }) => {
       const prepared = this.states.get(id)?.prepared;
       return acting && (!prepared || this.writeLockRoots(prepared).length) ? [settled] : [];
     });

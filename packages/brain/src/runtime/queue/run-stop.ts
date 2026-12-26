@@ -6,8 +6,8 @@ import type { ChatRun } from "./chat-run.ts";
  * session that will not stop leaves the Bot busy, so this never swallows the error or the timeout.
  */
 export async function stopSession(
-  run: Pick<ChatRun, "session" | "aborting" | "finished">,
-  ms = 5_000,
+  run: Pick<ChatRun, "session" | "aborting" | "finished" | "stopLimitMs">,
+  ms = run.stopLimitMs ?? 5_000,
 ): Promise<void> {
   if (run.session) {
     run.aborting ??= run.session.abort();

@@ -389,6 +389,7 @@ export async function runExternalAgent(
   const local = deps.local;
   const followUps = new AgentFollowUps();
   run.session = followUps.session as BotSession;
+  run.stopLimitMs = STOP_GRACE_MS + KILL_WAIT_MS + 1_000;
   const route = {
     botId: run.botId,
     conversationId: run.conversationId,
