@@ -177,6 +177,7 @@ const IslandViewObjectSchema = z.strictObject({
   voice: z
     .strictObject({
       state: VoiceConversationStateSchema,
+      caption: z.literal(true).optional(),
       text: line,
       problem: z.boolean(),
       mute: z.strictObject({ on: z.boolean(), label: line }).optional(),

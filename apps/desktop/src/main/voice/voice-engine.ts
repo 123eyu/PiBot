@@ -15,7 +15,7 @@ import type {
   VoiceDictationEvent,
   VoiceTranscribeResult,
 } from "../../shared/voice.ts";
-import { VoiceWorkerReplySchema } from "./voice-protocol.ts";
+import { PreviewText, type VoiceWorkerReply, VoiceWorkerReplySchema } from "./voice-protocol.ts";
 
 const IDLE_MS = 3 * 60_000;
 /** Loading the model takes a few seconds; decoding runs well under real time on a laptop. */
@@ -80,6 +80,7 @@ export interface VoiceEngine {
 }
 
 export function createVoiceEngine(options: {
+  previewDir?: () => Promise<string | undefined>;
   outputDir: string;
   engineDir: string | undefined;
   logger: Pick<Logger, "info" | "warn">;
@@ -125,6 +126,96 @@ export function createVoiceEngine(options: {
   const tell = (event: VoiceConversationEvent) => {
     for (const listener of conversation) listener(event);
   };
+  let preview: ReturnType<typeof openPreview> | undefined;
+
+  function openPreview(session: number, resolveDir: () => Promise<string | undefined>) {
+    let child: Electron.UtilityProcess | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let owner: { from: number; cursor: number } | undefined;
+    let pending: typeof owner | null = null; // null while loading
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      clearTimeout(timer);
+      const proc = child;
+      child = owner = pending = undefined;
+      proc?.kill();
+    };
+    const fail = () => {
+      if (owner && !stopped) tell({ type: "preview", session, from: owner.from, text: "" });
+      stop();
+    };
+    // One outstanding pull or decode. A slow preview never queues microphone buffers.
+    const pull = () => {
+      if (!owner || !child || pending !== undefined) return;
+      const { from, cursor } = owner;
+      try {
+        listening?.proc.postMessage({ type: "listen.pull", session, from, cursor });
+      } catch {
+        fail();
+      }
+    };
+    void resolveDir()
+      .then((dir) => {
+        if (stopped || !dir || dir.length > 4096) return;
+        const proc = utilityProcess.fork(
+          entry,
+          [`--voice-engine=${options.engineDir}`, `--preview=${dir}`],
+          { serviceName: "Pi Bot Preview", stdio: "ignore" },
+        );
+        child = proc;
+        timer = setTimeout(fail, 15_000);
+        proc.once("exit", () => {
+          if (!stopped) fail();
+        });
+        proc.on("message", (raw: unknown) => {
+          if (stopped || listening?.session !== session) return;
+          clearTimeout(timer);
+          const text = raw === null ? null : PreviewText.safeParse(raw).data;
+          if (text === undefined || pending === undefined) return fail();
+          if (owner && pending === owner && text !== null) {
+            tell({ type: "preview", session, from: owner.from, text });
+          }
+          pending = undefined;
+          pull();
+        });
+      })
+      .catch(fail);
+    return {
+      stop,
+      begin(from: number) {
+        owner = { from, cursor: from };
+        pull();
+      },
+      end(from: number) {
+        if (owner?.from !== from) return;
+        owner = undefined;
+        try {
+          child?.postMessage(null);
+        } catch {
+          fail();
+        }
+      },
+      push(chunk: Extract<VoiceWorkerReply, { type: "listen.pcm" }>) {
+        if (!child || !owner || owner.from !== chunk.from || pending !== undefined) return;
+        owner.cursor += chunk.samples.length;
+        pending = owner;
+        timer = setTimeout(fail, 500);
+        try {
+          child.postMessage(chunk);
+        } catch {
+          fail();
+        }
+      },
+    };
+  }
+
+  function detach() {
+    preview?.stop();
+    preview = undefined;
+    listening = undefined;
+  }
+
   /** Idle means nothing to decode, nobody listening and nothing left to say. */
   const rest = () => {
     clearTimeout(idle);
@@ -214,10 +305,15 @@ export function createVoiceEngine(options: {
           return;
         case "listen.onset":
           tell({ type: "onset", session: reply.session, from: reply.from });
+          preview?.begin(reply.from);
+          return;
+        case "listen.pcm":
+          preview?.push(reply);
           return;
         case "listen.over":
           return;
         case "listen.heard":
+          preview?.end(reply.from);
           tell({
             type: "heard",
             session: reply.session,
@@ -230,7 +326,7 @@ export function createVoiceEngine(options: {
           return;
         case "listen.failed":
           // With more to come the window ends the session itself and still gets the rest.
-          if (!reply.more) listening = undefined;
+          if (!reply.more) detach();
           tell({
             type: "stopped",
             session: reply.session,
@@ -277,7 +373,7 @@ export function createVoiceEngine(options: {
       }
       if (listening?.proc === proc) {
         const { session } = listening;
-        listening = undefined;
+        detach();
         tell({ type: "stopped", session, reason: "engine_failed" });
       }
       for (const [id, own] of speeches)
@@ -371,6 +467,8 @@ export function createVoiceEngine(options: {
       clearTimeout(idle);
       listening = { session, proc };
       proc.postMessage({ type: "listen.start", session, modelDir, vadModel, speechDir });
+      preview?.stop();
+      preview = options.previewDir && openPreview(session, options.previewDir);
       return true;
     },
     hear(samples) {
@@ -379,7 +477,7 @@ export function createVoiceEngine(options: {
     stopListening() {
       if (!listening) return;
       ending.add(listening.session);
-      listening = undefined;
+      detach();
       worker?.postMessage({ type: "listen.stop" });
       rest();
     },
@@ -407,7 +505,7 @@ export function createVoiceEngine(options: {
       finish({ ok: false, reason: "engine_failed" });
       if (listening) {
         const { session } = listening;
-        listening = undefined;
+        detach();
         tell({ type: "stopped", session, reason: "engine_failed" });
       }
       if (dictating !== undefined) endDictating(true);
@@ -416,7 +514,7 @@ export function createVoiceEngine(options: {
     dispose() {
       disposed = true;
       ending.clear();
-      listening = undefined;
+      detach();
       conversation.clear();
       dictation.clear();
       dictating = undefined;

@@ -162,6 +162,12 @@ export type VoiceSpeakResult = z.infer<typeof VoiceSpeakResultSchema>;
  * was stopped, for that session alone; `over` says that these were all.
  */
 export const VoiceConversationEventSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("preview"),
+    session: VoiceListenSessionSchema,
+    from: z.number().int().nonnegative(),
+    text: z.string().max(4096),
+  }),
   /** `from`: how many samples the window had sent before the speech began. */
   z.strictObject({
     type: z.literal("onset"),

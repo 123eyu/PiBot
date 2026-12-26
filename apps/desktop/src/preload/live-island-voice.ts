@@ -12,6 +12,7 @@ type Slot = {
   mute: HTMLButtonElement;
   off: HTMLButtonElement;
   muted: boolean;
+  caption?: boolean;
 };
 let slot: Slot | undefined;
 
@@ -51,6 +52,7 @@ export function renderIslandVoice(voice: NonNullable<IslandState["voice"]>, send
   dot.dataset.problem = String(voice.problem);
   if (text.textContent !== voice.text) text.textContent = voice.text;
   text.title = voice.text;
+  slot.caption = voice.caption;
   undo.hidden = !voice.undoLabel;
   if (voice.undoLabel && undo.textContent !== voice.undoLabel) undo.textContent = voice.undoLabel;
   mute.hidden = !voice.mute;
@@ -63,8 +65,13 @@ export function renderIslandVoice(voice: NonNullable<IslandState["voice"]>, send
   return el;
 }
 
+export function eraseCaption() {
+  if (slot?.caption) slot.text.textContent = slot.text.title = "";
+}
+
 /** Forgets the row, returning it for its exit animation. */
 export function dropIslandVoice() {
+  eraseCaption();
   const el = slot?.el;
   slot = undefined;
   return el;

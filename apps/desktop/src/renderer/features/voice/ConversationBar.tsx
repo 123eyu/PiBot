@@ -47,6 +47,11 @@ export function ConversationBar({ chat }: { chat: ConversationChat }) {
     [here, showComposer, composerKey],
   );
 
+  const caption =
+    here && !ended && !conversation?.unsent && conversation?.state !== "off"
+      ? conversation?.caption
+      : undefined;
+
   if (ended)
     return (
       <div className={`${chatStyles.band} ${styles.bar}`} data-tone="info" role="status">
@@ -69,7 +74,14 @@ export function ConversationBar({ chat }: { chat: ConversationChat }) {
             ? t(`voice.conversation.state.${state}`, { bot: botName })
             : t("voice.conversation.elsewhere", { bot: botName })}
         </span>
-        {here && !unsent && heard && state !== "off" && (
+        {caption && (
+          <span className={styles.heard} aria-hidden={!caption.final}>
+            {t(caption.final ? "voice.conversation.heard" : "voice.conversation.preview", {
+              text: caption.text,
+            })}
+          </span>
+        )}
+        {here && !caption && !unsent && heard && state !== "off" && (
           <span className={styles.heard}>“{heard}”</span>
         )}
         {unsent && (

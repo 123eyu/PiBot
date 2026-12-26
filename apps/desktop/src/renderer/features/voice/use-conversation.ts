@@ -137,6 +137,11 @@ export interface ConversationHandlers {
 }
 type Track = <T>(job: Promise<T>) => Promise<T>;
 
+export interface Caption {
+  text: string;
+  final: boolean;
+}
+
 /** What is open so far; a start that breaks off closes just that. */
 interface Capture {
   stream: MediaStream;
@@ -211,6 +216,12 @@ export function useConversation(
   const [notice, setNotice] = useState<VoiceConversationNotice>();
   const [speaking, setSpeaking] = useState(false);
   const [heard, setHeard] = useState<string>();
+  const [caption, show] = useState<Caption>();
+  const expiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const clearCaption = useCallback(() => {
+    clearTimeout(expiry.current);
+    show(undefined);
+  }, []);
   const latest = useRef(handlers);
   latest.current = handlers;
   /** Those of the last time it listened: a lost connection ends that, and has none to stop with. */
@@ -269,6 +280,7 @@ export function useConversation(
       from: number;
       at: number;
       clear: boolean;
+      preview?: boolean;
       card: string | undefined;
       asked: string | undefined;
       stops: number | undefined;
@@ -419,6 +431,7 @@ export function useConversation(
     const voice = new SpeechQueue((talking) => {
       const now = performance.now();
       if (!talking) answeredAt.current = now;
+      else clearCaption();
       (talking ? voiced : silent).current = now;
       setSpeaking(talking);
     });
@@ -428,7 +441,7 @@ export function useConversation(
       voice.dispose();
       if (player.current === voice) player.current = undefined;
     };
-  }, [quiet]);
+  }, [quiet, clearCaption]);
 
   /** Passes text on; the steer is queued for the next step, which the released hold lets run. */
   const pass = useCallback(
@@ -680,6 +693,7 @@ export function useConversation(
       last = heardBy.current;
       entries = begun.current;
       begun.current = [];
+      clearCaption();
       for (const item of entries) clearTimeout(item.timer);
       if (entries.some((item) => item.overdue)) lost();
       holds = [...holding.current];
@@ -714,11 +728,41 @@ export function useConversation(
     };
     close.current = shutdown;
 
+    const display = (start: (typeof begun.current)[number], raw: string, final: boolean) => {
+      if (start.overdue || start !== begun.current.at(-1)) return;
+      const text = raw.trim();
+      const voice = player.current;
+      // Nothing while Pi Bot speaks or has only just stopped, and nothing that is an echo of
+      // what it said.
+      if (
+        !start.clear ||
+        voiced.current >= start.at ||
+        voice?.speaking ||
+        // Only shown, never acted on: a rare wrong word does no harm.
+        isEcho(text, voice?.said() ?? []) ||
+        isNoise(text) ||
+        start.botName !== (latest.current.botName ?? "") ||
+        ((start.nameOnly || (latest.current.nameOnly && callable(start.botName))) &&
+          !addressed(text, start.botName))
+      ) {
+        clearCaption();
+        return;
+      }
+      const visible = text.slice(0, 120);
+      if (final) {
+        show({ text: visible, final: true });
+        expiry.current = setTimeout(clearCaption, HEARD_WAIT_MS);
+      } else {
+        start.preview = true;
+        show({ text: visible, final: false });
+      }
+    };
+
     const off = api.onConversation((event) => {
       if (!("session" in event) || event.session !== session) return;
       if (!live) {
         if (event.type === "heard") lateWords(event.from, event);
-        else if (event.type !== "onset") over();
+        else if (event.type !== "onset" && event.type !== "preview") over();
         return;
       }
       const voice = player.current;
@@ -734,6 +778,7 @@ export function useConversation(
           const at = starts.length
             ? Math.min(performance.now(), Math.min(...starts) + event.from / SAMPLES_A_MS)
             : Number.NEGATIVE_INFINITY;
+          clearCaption();
           begun.current.push({
             from: event.from,
             at,
@@ -748,6 +793,7 @@ export function useConversation(
             timer: setTimeout(() => {
               const late = begun.current.find((item) => item.from === event.from);
               if (late) late.overdue = true;
+              if (late?.preview && late === begun.current.at(-1)) clearCaption();
               if (talking()) return;
               missed();
               voice?.duck(false);
@@ -784,9 +830,17 @@ export function useConversation(
           }
           return;
         }
+        case "preview": {
+          const start = begun.current.at(-1);
+          if (start?.from !== event.from) return;
+          if (event.text) display(start, event.text, false);
+          else clearCaption();
+          return;
+        }
         case "heard": {
           const start = begun.current.find((item) => item.from === event.from);
           if (!start) return;
+          if (start.preview) display(start, event.text, true);
           clearTimeout(start.timer);
           begun.current = begun.current.filter((item) => item !== start);
           const { botName, nameOnly } = start;
@@ -1172,6 +1226,7 @@ export function useConversation(
     inConversation,
     showUncalled,
     track,
+    clearCaption,
   ]);
 
   /** Muting ends the session: the microphone closes. Unmuting begins a new one. */
@@ -1188,6 +1243,7 @@ export function useConversation(
     phase,
     muted,
     setMuted: mute,
+    caption: active && !muted && !speaking ? caption : undefined,
     notice,
     dismiss: useCallback(() => setNotice(undefined), []),
     speaking,

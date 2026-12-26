@@ -42,7 +42,7 @@ import {
 } from "./conversation-question.ts";
 import { bareAnswer, type SpokenCommand, spokenCommand } from "./conversation-text.ts";
 import { FRESH, nextPieces, type PieceState } from "./spoken-pieces.ts";
-import { MUTED_KEY, useConversation } from "./use-conversation.ts";
+import { type Caption, MUTED_KEY, useConversation } from "./use-conversation.ts";
 import { CONVERSATION_END, endConversation, useConversationReady } from "./use-voice-status.ts";
 import { matchesVoiceShortcut } from "./VoiceButton.tsx";
 
@@ -110,6 +110,7 @@ interface ConversationValue {
   state: VoiceConversationState;
   notice: VoiceConversationNotice | undefined;
   heard: string | undefined;
+  caption?: Caption;
   /** Heard while not in conversation: shown with an undo before it is sent. */
   unsent: string | undefined;
   undo(): void;
@@ -1245,7 +1246,7 @@ function ConversationEngine({
   });
   const { speak, phase, muted, setMuted, notice, dismiss, speaking, heard, quiet, silence } =
     conversation;
-  const { unsent, undo, answered } = conversation;
+  const { unsent, undo, answered, caption } = conversation;
   const mutedNow = useRef(muted);
   mutedNow.current = muted;
   useEffect(() => {
@@ -1472,11 +1473,23 @@ function ConversationEngine({
     };
   }, [shownAsk, muted, t]);
   const shown = !!bound;
+  const islandCaption =
+    caption &&
+    settings?.liveIsland !== false &&
+    (hostPlatform() === "darwin" || hostPlatform() === "win32") &&
+    !shownNotice &&
+    !islandCard &&
+    !unsent
+      ? caption
+      : undefined;
   useEffect(() => {
     window.pibotVoice?.presence(
       shown
         ? {
             botName: botName.slice(0, 200),
+            ...(islandCaption
+              ? { caption: { text: islandCaption.text, final: islandCaption.final } }
+              : {}),
             state,
             ...(shownNotice ? { notice: shownNotice } : {}),
             // For the undo on the live island; gone again the moment it is sent or taken back.
@@ -1486,7 +1499,7 @@ function ConversationEngine({
           }
         : null,
     );
-  }, [shown, botName, state, shownNotice, unsent, onPage, islandCard]);
+  }, [shown, botName, state, shownNotice, unsent, onPage, islandCard, islandCaption]);
   /** A click on the island's card: for what it showed, and only while that is still the card. */
   const clicked = useEffectEvent((id: string, decision: "allow" | "deny") => {
     const to = liveApproval.current;
@@ -1553,6 +1566,7 @@ function ConversationEngine({
       state,
       notice: shownNotice,
       heard,
+      caption,
       unsent,
       undo,
       muted,
@@ -1574,6 +1588,7 @@ function ConversationEngine({
       state,
       shownNotice,
       heard,
+      caption,
       unsent,
       undo,
       muted,

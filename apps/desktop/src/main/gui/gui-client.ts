@@ -1054,6 +1054,7 @@ async function runGuiClient(
     logger: options.logger,
   });
   voice = createVoiceController({
+    env: options.originalEnv,
     dataDir: options.dataDir,
     outputDir: options.outputDir,
     mainWindow: window,

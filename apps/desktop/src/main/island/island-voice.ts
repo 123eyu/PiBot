@@ -13,13 +13,27 @@ export function islandVoice(
 ): IslandPresentation["view"]["voice"] {
   if (!presence || (foreground && presence.onPage)) return undefined;
   const { state, notice, unsent, botName: bot } = presence;
+  const caption =
+    !notice &&
+    !unsent &&
+    !presence.card &&
+    state !== "off" &&
+    state !== "muted" &&
+    process.platform !== "linux"
+      ? presence.caption
+      : undefined;
   return {
     state,
+    ...(caption ? { caption: true as const } : {}),
     text: unsent
       ? t("voice.conversation.heard", { text: unsent })
       : notice
         ? t(`voice.conversation.notice.${notice}`)
-        : t("voice.conversation.island", { bot, state: t(`voice.conversation.short.${state}`) }),
+        : caption
+          ? t(caption.final ? "voice.conversation.heard" : "voice.conversation.preview", {
+              text: caption.text,
+            })
+          : t("voice.conversation.island", { bot, state: t(`voice.conversation.short.${state}`) }),
     problem:
       !!notice &&
       !["ended", "other_chat", "card_allowed", "card_denied"].includes(notice) &&

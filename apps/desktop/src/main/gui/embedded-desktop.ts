@@ -454,6 +454,7 @@ export async function startEmbeddedDesktop(options: {
     logger,
   });
   voice = createVoiceController({
+    env: options.originalEnv,
     dataDir,
     outputDir,
     mainWindow: window,

@@ -7,10 +7,15 @@
  * The engine folder comes from the host (argv): the packaged app's Resources/voice-engine, or
  * the sherpa-onnx platform package in development.
  */
-import { cpus } from "node:os";
+import { constants, cpus, setPriority } from "node:os";
 import { join } from "node:path";
 import { isFiller } from "../../shared/voice-fillers.ts";
-import { type VoiceWorkerReply, VoiceWorkerRequestSchema } from "./voice-protocol.ts";
+import {
+  PreviewChunk,
+  PreviewText,
+  type VoiceWorkerReply,
+  VoiceWorkerRequestSchema,
+} from "./voice-protocol.ts";
 
 interface Addon {
   createOfflineRecognizerAsync(config: unknown): Promise<unknown>;
@@ -196,7 +201,7 @@ const BEHIND_MS = 8_000;
 
 let live: { dir: string; recognizer: unknown } | undefined;
 
-function liveRecognizer(engine: Addon, dir: string) {
+function liveRecognizer(engine: Addon, dir: string, threads = 2) {
   if (live?.dir !== dir)
     live = {
       dir,
@@ -209,7 +214,7 @@ function liveRecognizer(engine: Addon, dir: string) {
             joiner: join(dir, "joiner.int8.onnx"),
           },
           tokens: join(dir, "tokens.txt"),
-          numThreads: Math.max(1, Math.min(2, Math.floor(cpus().length / 2))),
+          numThreads: Math.max(1, Math.min(threads, Math.floor(cpus().length / 2))),
           provider: "cpu",
           debug: 0,
         },
@@ -470,6 +475,7 @@ interface Decoded {
 }
 
 interface Listener {
+  pull?: { from: number; cursor: number };
   session: number;
   vad: unknown;
   modelDir: string;
@@ -546,6 +552,23 @@ function listenAudio(engine: Addon, samples: Float32Array) {
     takeUtterances(engine, current);
   }
   current.pending = joined.slice(at);
+  if (current.pull) previewAudio(current);
+}
+
+// Only copy on demand, after both detectors and the accurate pass have had first call.
+function previewAudio(current: Listener) {
+  const pull = current.pull;
+  if (!pull || pull.from !== current.from || !current.speaking) return;
+  // One second at most: whoever spoke while the preview was still loading is caught up with.
+  const length = Math.min(current.fed - pull.cursor, LISTEN_RATE);
+  if (length <= 0) return;
+  current.pull = undefined;
+  send({
+    type: "listen.pcm",
+    session: current.session,
+    from: current.from,
+    samples: recall(current, pull.cursor + length, length),
+  });
 }
 
 /** Decodes what the detector has cut out so far, one after another. */
@@ -584,8 +607,8 @@ function remember(current: Listener, frame: Float32Array) {
 }
 
 /** Up to PRE_ROLL samples that came right before `start` (counted from the first sample fed). */
-function recall(current: Listener, start: number) {
-  const from = Math.max(0, start - PRE_ROLL, current.fed - HISTORY);
+function recall(current: Listener, start: number, most = PRE_ROLL) {
+  const from = Math.max(0, start - most, current.fed - HISTORY);
   const lead = new Float32Array(Math.max(0, start - from));
   for (let i = 0; i < lead.length; i++) lead[i] = current.history[(from + i) % HISTORY] ?? 0;
   return lead;
@@ -791,11 +814,56 @@ async function speak(engine: Addon, id: number, modelDir: string, text: string) 
   }
 }
 
-process.parentPort.on("message", async (event) => {
+// The online addon loads and decodes synchronously. Only this disposable process runs it.
+function previewWorker(dir: string) {
+  setPriority(0, constants.priority.PRIORITY_LOW);
+  const engine = loadAddon();
+  if (!engine) return process.exit(1);
+  const model = liveRecognizer(engine, dir, 1);
+  let active: { from: number; stream: unknown; last: string } | undefined;
+  process.parentPort.on("message", ({ data }) => {
+    try {
+      if (data === null) {
+        active = undefined;
+        return;
+      }
+      const { from, samples } = PreviewChunk.parse(data);
+      if (active?.from !== from)
+        active = { from, stream: engine.createOnlineStream(model), last: "" };
+      const { stream } = active;
+      engine.acceptWaveformOnline(stream, { samples, sampleRate: LIVE_RATE });
+      let text: string | null = null;
+      while (engine.isOnlineStreamReady(model, stream)) {
+        engine.decodeOnlineStream(model, stream);
+        const result = JSON.parse(engine.getOnlineStreamResultAsJson(model, stream));
+        text = tidy(PreviewText.parse(result.text));
+      }
+      process.parentPort.postMessage(text === active.last ? null : text);
+      if (text !== null) active.last = text;
+    } catch {
+      // Exit is the only error report. Never print a native result.
+      process.exit(1);
+    }
+  });
+  process.parentPort.postMessage(null);
+}
+
+const previewDir = process.argv.find((arg) => arg.startsWith("--preview="))?.slice(10);
+if (previewDir) previewWorker(previewDir);
+else process.parentPort.on("message", handleVoice);
+
+async function handleVoice(event: { data: unknown }) {
   const parsed = VoiceWorkerRequestSchema.safeParse(event.data);
   if (!parsed.success) return;
   const request = parsed.data;
   const engine = loadAddon();
+  if (request.type === "listen.pull") {
+    if (listener?.session === request.session && listener.from === request.from) {
+      listener.pull = request;
+      previewAudio(listener);
+    }
+    return;
+  }
   if (request.type === "listen.audio") {
     if (engine) listenAudio(engine, request.samples);
     return;
@@ -882,4 +950,4 @@ process.parentPort.on("message", async (event) => {
   } catch {
     send({ type: "error", id: request.id, reason: "engine_failed" });
   }
-});
+}

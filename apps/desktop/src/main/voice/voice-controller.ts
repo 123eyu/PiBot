@@ -64,6 +64,7 @@ import { createVoiceModels } from "./voice-models.ts";
 const PARTITION = "pibot-voice-models";
 
 export function createVoiceController(options: {
+  env?: Readonly<NodeJS.ProcessEnv>;
   dataDir: string;
   outputDir: string;
   mainWindow: BrowserWindow;
@@ -75,6 +76,10 @@ export function createVoiceController(options: {
   let applied: string | null | undefined;
   let disposed = false;
   const engine = createVoiceEngine({
+    previewDir:
+      options.env?.PIBOT_TRIAL_LIVE_TEXT === "1"
+        ? async () => options.env?.PIBOT_TRIAL_LIVE_DIR || readyModel("live")
+        : undefined,
     outputDir: options.outputDir,
     engineDir: voiceEngineDir(app.isPackaged ? process.resourcesPath : undefined, app.isPackaged),
     logger: options.logger,

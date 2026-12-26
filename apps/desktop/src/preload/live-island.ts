@@ -8,7 +8,7 @@ import {
   LIVE_ISLAND_STATE,
 } from "../shared/live-island.ts";
 import { type FaceAvatar, face } from "./avatar-face.ts";
-import { dropIslandVoice, renderIslandVoice } from "./live-island-voice.ts";
+import { dropIslandVoice, eraseCaption, renderIslandVoice } from "./live-island-voice.ts";
 
 // Live island page. The page itself has no script (CSP default-src 'none'); this sandboxed
 // preload draws the pill and expanded cards with DOM APIs and textContent only, and sends
@@ -1519,6 +1519,7 @@ function render() {
 }
 
 ipcRenderer.on(LIVE_ISLAND_STATE, (_event, raw: unknown) => {
+  if (raw === null || pointerDown) eraseCaption();
   if (raw === null) {
     state = undefined;
     arm();

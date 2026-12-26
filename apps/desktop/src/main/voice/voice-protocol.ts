@@ -36,6 +36,12 @@ export const VoiceWorkerRequestSchema = z.discriminatedUnion("type", [
     speechDir: z.string().min(1).max(4096).optional(),
   }),
   z.strictObject({ type: z.literal("listen.audio"), samples: z.instanceof(Float32Array) }),
+  z.strictObject({
+    type: z.literal("listen.pull"),
+    session: z.number().int().positive(),
+    from: z.number().int().nonnegative(),
+    cursor: z.number().int().nonnegative(),
+  }),
   z.strictObject({ type: z.literal("listen.stop") }),
   z.strictObject({
     type: z.literal("speak"),
@@ -47,7 +53,16 @@ export const VoiceWorkerRequestSchema = z.discriminatedUnion("type", [
 ]);
 export type VoiceWorkerRequest = z.infer<typeof VoiceWorkerRequestSchema>;
 
+export const PreviewChunk = z.strictObject({
+  type: z.literal("listen.pcm"),
+  session: z.number().int().positive(),
+  from: z.number().int().nonnegative(),
+  samples: z.instanceof(Float32Array),
+});
+export const PreviewText = z.string().max(4096);
+
 export const VoiceWorkerReplySchema = z.discriminatedUnion("type", [
+  PreviewChunk,
   z.strictObject({
     type: z.literal("result"),
     id: z.number().int().positive(),

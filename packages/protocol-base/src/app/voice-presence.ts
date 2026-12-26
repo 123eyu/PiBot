@@ -37,10 +37,11 @@ export type VoiceConversationNotice = z.infer<typeof VoiceConversationNoticeSche
 
 /**
  * Conversation mode is on: reported by the window to whichever process draws the live island, so
- * an open microphone is always visible somewhere. What was said is not in it, with one
- * exception: an utterance waiting for its undo, for as long as it waits.
+ * an open microphone is always visible somewhere. Only the undo and trial caption carry heard words.
+ * Both are transient and must never be logged.
  */
 export const VoicePresenceSchema = z.strictObject({
+  caption: z.strictObject({ text: z.string().min(1).max(120), final: z.boolean() }).optional(),
   botName: z.string().min(1).max(200),
   state: VoiceConversationStateSchema,
   notice: VoiceConversationNoticeSchema.optional(),
