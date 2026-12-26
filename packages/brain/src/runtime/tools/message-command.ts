@@ -14,9 +14,16 @@ const DRIVES =
 const KEYS =
   /\bkeystroke\b|\bkey\s+code\b|SendKeys|SendInput|keybd_event|CGEventPost|\bx?dotool\b|\bydotool\b|\bwtype\b|\bxte\b|\bcliclick\b|pyautogui|pynput|\brobotjs\b/i;
 const SENDS_ALONE = /Send-MailMessage/i;
-/** Only where a command can stand: "mail" is an ordinary word everywhere else. */
-const SENDS =
-  /(?:^|[|;&(\n`{]|:"|\\n|\b(?:sudo|env|nohup|xargs|exec|time|then|do|else)\s|\s-l?c\s+["'])\s*(?:\w+=\S*\s+)*(?:[\w.~-]*\/)*(?:sendmail|mailx?|mutt|msmtp|swaks|git\s+(?:-[Cc]\s+\S+\s+|-\S+\s+)*send-email)(?=\s|"?$|")/i;
+/**
+ * Only where a command can stand. The program may be written with its folder, in quotes and with
+ * its ending, as on Windows. "mail" is also an ordinary word, so it needs an option or an address.
+ */
+const STARTS =
+  /(?:^|[|;&(\n`{]|:"|\\n|\b(?:sudo|env|nohup|xargs|time|then|do|else)\s|\s-exec\s|\s-l?c\s+(?=["'])|\b(?:powershell|pwsh)\b[^|;&\n]{0,200}\s-c(?:ommand)?\s|\bcmd(?:\.exe)?["']?\s[^|;&\n]{0,200}\/[ck]\s|\bStart-Process\s+(?:-FilePath\s+)?)\s*(?:["']\s*)?(?:&\s*)?(?:(?:call|exec)\s+)?(?:start\s+(?:"[^"\n]*"\s+)?(?:\/\w+\s+)*)?(?:\w+=\S*\s+)*/;
+const FOLDER = /(?:["'](?:(?:[a-z]:|[.~$%\\/])[^"'|;&\n]*[\\/])?|(?:[\w.~:$%{}()-]*[\\/])*)/;
+const PROGRAM =
+  /(?:(?:sendmail|mailx|mutt|msmtp|swaks|blat)(?:\.(?:exe|cmd|bat|ps1|com))?|git(?:\.(?:exe|cmd|bat|com))?["']?\s+(?:-[Cc]\s+(?:"[^"]*"|\S+)\s+|-\S+\s+)*send-email)(?=[\s"'<>|;&)`]|$)|mail(?:\.(?:exe|cmd|bat|ps1|com))?["']?(?=\s+(?:-[a-z]|["']?[$%]|[^\s;&|]*@|[\w.-]+\s*<))/;
+const SENDS = new RegExp(`${STARTS.source}${FOLDER.source}(?:${PROGRAM.source})`, "i");
 /** Mail libraries and message services; naming one is not sending yet. */
 const SERVICE =
   /smtplib|SmtpClient|\bsmtps?:\/\/|nodemailer|api\.telegram\.org|hooks\.slack\.com|api\.(?:resend|sendgrid|twilio|mailgun)\.com|api\.mailgun\.net/i;
@@ -37,7 +44,13 @@ const ASKS_HELP =
 const DEED = /\bsend\w*\b|发送|發送|傳送/i;
 
 /** A command that sends through a chat or mail app or service, as far as its words tell. */
-function sendsMessage(words: string): boolean {
+function sendsMessage(command: string): boolean {
+  // cmd drops a caret and PowerShell a backtick inside a word; a backtick can also open a command.
+  const joined = command.replace(/[\^`](?=[\w.\\/-])/g, "");
+  return saysSend(command) || (joined !== command && saysSend(joined));
+}
+
+function saysSend(words: string): boolean {
   if (ASKS_HELP.test(words)) return false;
   if (ONLY_NAMES.test(words) && !SENDS.test(words)) return false;
   const app = APP.test(words);
