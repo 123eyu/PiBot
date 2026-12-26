@@ -176,7 +176,9 @@ export async function executeBrowser(
   prepared: PreparedToolView,
   input: BrowserToolInput,
   signal: AbortSignal,
-): Promise<ToolResult> {
+  /** Whether the step may have handed something over that must not go out twice. */
+  mayHaveSent = true,
+): Promise<ToolResult & { tab?: string }> {
   const browser = runtime.browser;
   if (!browser) return { text: errors.browser_unavailable as string, isError: true };
   browser.assertRun();
@@ -264,10 +266,16 @@ export async function executeBrowser(
     if (input.tool === "browser_secret") return { text: result.text };
     const notes: string[] = [];
     const blocked = result.page?.blocked ?? result.blocked;
+    // A cancelled download says nothing about what else the click or key did.
+    const download =
+      mayHaveSent && input.tool !== "browser_open" && RETRYABLE.has(input.tool)
+        ? blocked?.find((entry) => entry.kind === "download")
+        : undefined;
+    const uncertain = !!download;
     if (blocked) {
       const asked = await handleBlocked(browser, prepared.call, blocked, writeRoot, signal);
       notes.push(...asked.notes);
-      if (asked.approved) {
+      if (asked.approved && !uncertain) {
         await configure();
         if (
           RETRYABLE.has(input.tool) &&
@@ -279,6 +287,14 @@ export async function executeBrowser(
           if (again?.length) notes.push(...again.map((entry) => blockedNote(entry)));
         } else notes.push("已获允许，可重试刚才的操作 / Allowed; you can retry the last step");
       }
+    }
+    if (download) {
+      const link = /^https?:/i.test(download.url) ? download.url : undefined;
+      notes.push(
+        link
+          ? `文件没有下载：点击已经送达，可能还提交了内容，所以没有自动重做。先看页面结果；只需要这个文件时，用 browser_open 打开 ${link} / The file was not downloaded. The step was delivered and may have submitted something too, so it was not repeated. Look at the page first. For the file alone, open ${link} with browser_open`
+          : "文件没有下载：点击已经送达，可能还提交了内容，所以没有自动重做。先看页面结果；没有提交过东西才再点一次，看不出来就问用户 / The file was not downloaded. The step was delivered and may have submitted something too, so it was not repeated. Look at the page first: click again only if nothing was submitted, and ask the user if you cannot tell",
+      );
     }
     if (result.page?.blockedReason)
       notes.push(blockedReasonNote(result.page.blockedReason, browser.googleCompatibility()));
@@ -302,7 +318,7 @@ export async function executeBrowser(
       const endPost = runtime.timing?.(prepared.call.id)?.enter("post");
       try {
         await step(
-          result.blocked ? "denied" : "done",
+          uncertain ? "error" : result.blocked ? "denied" : "done",
           result.image ?? (await picture(result.page)),
           result.page,
         );
@@ -319,11 +335,16 @@ export async function executeBrowser(
             ? ("handed_over" as const)
             : undefined;
     return {
+      ...(result.page ? { tab: result.page.tab } : {}),
       text: [result.text, ...notes].join("\n"),
       ...(result.image ? { images: [result.image] } : {}),
       ...(browserCheck ? { details: { browserCheck } } : {}),
       // Nothing was opened, so a script must not go on as if it had been.
-      ...(result.blocked ? { isError: true, details: { errorCode: "browser_not_allowed" } } : {}),
+      ...(uncertain
+        ? { isError: true, details: { errorCode: "browser_download_uncertain" } }
+        : result.blocked
+          ? { isError: true, details: { errorCode: "browser_not_allowed" } }
+          : {}),
     };
   } catch (error) {
     if (held) return { text: held, isError: true };

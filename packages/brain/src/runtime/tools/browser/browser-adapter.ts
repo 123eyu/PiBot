@@ -29,12 +29,12 @@ export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
   const service = () => local.browser.forContext(context);
   // A step on a snapshot ref read "点击 e2"; the latest snapshot names the element, as on the
   // browser_run card. Without a name the records page says what kind of element it was.
-  const namedStep = (action: ComputerStepAction): ComputerStepAction => {
+  const namedStep = (action: ComputerStepAction, tab: string): ComputerStepAction => {
     if (!["click", "type", "select"].includes(action.kind) || !action.subject) return action;
     if (!/^e[1-9][0-9]{0,6}$/.test(action.subject)) return action;
     const name = local.deps.redactor
       .redact(
-        local.browserComposer.element(composerKey(local, context), action.subject)?.name ?? "",
+        local.browserComposer.element(composerKey(local, context, tab), action.subject)?.name ?? "",
       )
       .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
       .trim()
@@ -278,7 +278,7 @@ export function createBrowserToolPort(run: LocalRun): BrowserToolPort {
         method: "browser",
         stage: "background",
         target: input.target,
-        action: namedStep(input.action),
+        action: namedStep(input.action, input.page?.tab ?? ""),
         result: input.result,
         ...(input.image ? { image: input.image } : {}),
         ...(input.page

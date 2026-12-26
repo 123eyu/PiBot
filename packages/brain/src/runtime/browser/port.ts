@@ -161,7 +161,7 @@ export interface BrowserPort extends BrowserSessionPort {
     runId?: string,
     url?: string,
   ): Promise<
-    | { status: "live"; url: string }
+    | { status: "live"; url: string; tab: string }
     | { status: "missing"; reason: "sleeping" | "closed_by_user" | "tab_not_found" | "no_tabs" }
     | { status: "unknown" }
   >;

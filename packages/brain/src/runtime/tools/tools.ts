@@ -765,6 +765,7 @@ export function policyRequest(
   environment?: { platform: NodeJS.Platform; env: Readonly<NodeJS.ProcessEnv> },
   /** A page step that publishes (browser-publish.ts): the button or field, "" when unnamed. */
   publishLabel?: string,
+  outwardLabel?: string,
 ): PolicyRequest {
   const localFileRequest = (url: string): PolicyRequest | undefined => {
     if (!/^file:/i.test(url)) return undefined;
@@ -871,6 +872,13 @@ export function policyRequest(
   if (input.tool === "browser_run") throw new Error("Browser script steps are judged one by one");
   if (isBrowserInput(input)) {
     if (!browserUrl) throw new Error("Browser page required");
+    if (outwardLabel !== undefined && /^https?:/i.test(browserUrl))
+      return {
+        category: "web",
+        url: browserUrl,
+        localPorts,
+        browserSensitive: { kind: "action", name: outwardLabel.slice(0, 256) },
+      };
     if (publishLabel !== undefined)
       // Asked every time, YOLO and routines included, with the final text on the card.
       return {

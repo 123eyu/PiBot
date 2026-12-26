@@ -1,4 +1,5 @@
 import type { ComputerInput } from "@pibot/brain/kit";
+import { buttonAction } from "@pibot/computer-use-contract/full";
 import { BROWSERS } from "./instant-step.ts";
 import { looksUp } from "./plan-unsaved.ts";
 
@@ -137,7 +138,7 @@ const spaced = (name: string) =>
     // "Not shared" states, it does not act; neither does going to look at the Trash.
     .replace(/\bnot shared\b|未共享|^(?:go to|前往).*/gi, "");
 const outwardName = (name: string) =>
-  OUTWARD_EN.test(spaced(name)) || OUTWARD_ZH.test(spaced(name));
+  !!buttonAction(name) || OUTWARD_EN.test(spaced(name)) || OUTWARD_ZH.test(spaced(name));
 /** Text the person or a page wrote ("buy milk") is no command unless it is nothing else. */
 const commandOnly = (name: string) => {
   const text = spaced(name).trim();
@@ -254,7 +255,11 @@ export function outward(facts: OutwardFacts, platform?: string): boolean {
     // ("Order number", "I agree"); in a local app a row or cell is named by the person's own files.
     if (CHOICE.test(role) || FIELD.test(role)) return false;
     if (!strict && !BUTTON.test(role)) return false;
-    if (CONTENT.test(role)) return commandOnly(name);
+    if (CONTENT.test(role))
+      return (
+        commandOnly(name) ||
+        (!!facts.others && name.split(/\s+/).length <= 2 && !!buttonAction(name))
+      );
     if (outwardName(name)) return true;
     if (!BUTTON.test(role)) return false;
     if (!name) return true;
@@ -394,6 +399,7 @@ export function deedOf(
   label: string,
 ): "send" | "pay" | "delete" | "discard" | undefined {
   const kinds = kindsOf(spaced(label));
+  if (!kinds.length && !losesWork(facts)) return buttonAction(label);
   if (losesWork(facts)) return kinds.some((kind) => kind !== "delete") ? undefined : "discard";
   const [kind, other] = kinds;
   if (!kind || other || (kind === "send" && HANDS_IN.test(label))) return undefined;

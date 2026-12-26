@@ -174,7 +174,7 @@ export class BrowserService {
     runId?: string,
     url?: string,
   ): Promise<
-    | { status: "live"; url: string }
+    | { status: "live"; url: string; tab: string }
     | { status: "missing"; reason: "sleeping" | "closed_by_user" | "tab_not_found" | "no_tabs" }
     | { status: "unknown" }
   > {
@@ -185,12 +185,17 @@ export class BrowserService {
       sleeping?: boolean;
       closedByUser?: boolean;
     };
-    try {
-      result = await host.call(
+    const read = () =>
+      host.call(
         "host.browser.tabs",
         { botId, runId, liveOnly: true },
         AbortSignal.any([signal, AbortSignal.timeout(5000)]),
       );
+    try {
+      result = await read().catch(() => {
+        signal.throwIfAborted();
+        return read();
+      });
     } catch {
       signal.throwIfAborted();
       // Without an answer from the host, fall back to the normal policy and execution path.
@@ -210,9 +215,12 @@ export class BrowserService {
     }
     const target = tabId
       ? result.tabs.find((tab) => tab.tab === tabId)
-      : (result.tabs.find((tab) => tab.active) ?? result.tabs.at(-1));
-    if (!target) return { status: "missing", reason: "tab_not_found" };
-    return { status: "live", url: target.url };
+      : (result.tabs.find((tab) => tab.active) ??
+        (result.tabs.length === 1 ? result.tabs[0] : undefined));
+    // A long list is cut short and may lack the tab in front: no other one is taken for it.
+    if (!target)
+      return tabId ? { status: "missing", reason: "tab_not_found" } : { status: "unknown" };
+    return { status: "live", url: target.url, tab: target.tab };
   }
 
   observe(botId: string, page: Pick<BrowserPage, "url">) {

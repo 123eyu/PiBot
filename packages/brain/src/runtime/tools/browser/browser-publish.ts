@@ -1,5 +1,5 @@
 import { accountFieldName, browserPublishTarget } from "@pibot/policy";
-import type { ApprovalFact } from "@pibot/protocol-base";
+import { type ApprovalFact, buttonAction } from "@pibot/protocol-base";
 import type { ToolRunContext } from "../../../core/local-types.ts";
 import { runPermissionScope } from "../../../core/run-permissions.ts";
 import type { LocalService } from "../../../local-service.ts";
@@ -17,7 +17,12 @@ export interface ComposerEntry {
   upload?: true;
   /** Login / account identifier typed on this site; shown separately from publish content. */
   account?: true;
+  /** The person already allowed it to go out with this unnamed button, which may have sent it. */
+  offered?: string;
 }
+
+const pressedBy = (args: Args, element: Element | undefined) =>
+  JSON.stringify([args.ref ?? args.target ?? "", element?.role ?? ""]);
 
 /** What a publishing step sends, judged before it runs and bound into its approval. */
 export interface BrowserPublish {
@@ -25,6 +30,8 @@ export interface BrowserPublish {
   /** The publish button or composer field ("" when Pi Bot cannot name it). */
   label: string;
   entries: ComposerEntry[];
+  /** Somebody else's task: what a yes let out through an unnamed control is still kept in mind. */
+  others?: true;
 }
 
 type Element = { role: string; name: string };
@@ -66,8 +73,38 @@ export class BrowserComposer {
     return [...this.state(key).entries];
   }
 
+  /** What waits in any tab of this browser, for a step whose tab could not be found out. */
+  anywhere(browser: string): ComposerEntry[] {
+    return [...this.states].flatMap(([key, state]) =>
+      key.startsWith(browser) && Date.now() - state.at <= COMPOSER_TTL_MS ? state.entries : [],
+    );
+  }
+
+  /** Every tab of this browser is gone. */
+  forget(browser: string) {
+    for (const key of this.states.keys()) if (key.startsWith(browser)) this.states.delete(key);
+  }
+
+  offered(key: string, site: string, by: string) {
+    const state = this.states.get(key);
+    if (state)
+      state.entries = state.entries.map((entry) =>
+        entry.site === site ? { ...entry, offered: by } : entry,
+      );
+  }
+
   element(key: string, ref: string): Element | undefined {
     return this.states.get(key)?.elements.get(ref);
+  }
+
+  /** For a step whose tab was not looked up: the name comes from the browser's latest snapshot. */
+  named(browser: string, tab: string | undefined, ref: string): Element | undefined {
+    if (tab) return this.element(`${browser}${tab}`, ref);
+    let latest: ComposerState | undefined;
+    for (const [key, state] of this.states)
+      if (key.startsWith(browser) && state.elements.size && state.at >= (latest?.at ?? 0))
+        latest = state;
+    return latest?.elements.get(ref);
   }
 
   /** A snapshot renews the refs: the latest one names them. */
@@ -119,9 +156,9 @@ export function withEntry(entries: readonly ComposerEntry[], entry: ComposerEntr
   ].slice(-MAX_ENTRIES);
 }
 
-/** One composer per Bot browser (a group's browser is its own). */
-export function composerKey(local: LocalService, context: ToolRunContext) {
-  return `${runPermissionScope(local, context) ?? ""}:${context.botId}`;
+/** Refs and drafts belong to one tab. The empty tab is only for a projected script page. */
+export function composerKey(local: LocalService, context: ToolRunContext, tab: string) {
+  return `${runPermissionScope(local, context) ?? ""}:${context.botId}:${tab}`;
 }
 
 /** A third-party site the Bot browser is on; the Bot's own loopback server is not one. */
@@ -150,10 +187,70 @@ type Args = {
 
 /** The element a step names, as far as Pi Bot knows it; undefined when it cannot tell. */
 function elementOf(local: LocalService, key: string, args: Args): Element | undefined {
+  if (args.ref)
+    return key.endsWith(":")
+      ? local.browserComposer.named(key, undefined, args.ref)
+      : local.browserComposer.element(key, args.ref);
   if (args.target)
     return { role: args.target.role ?? "", name: args.target.name ?? args.target.text ?? "" };
-  if (args.ref) return local.browserComposer.element(key, args.ref);
   return undefined;
+}
+
+/** A click on a link or a download button, with nothing of the Bot's waiting on that page. */
+export function onlyFetches(
+  local: LocalService,
+  context: ToolRunContext,
+  input: BrowserInput,
+  page: { tab: string; url: string } | undefined,
+) {
+  if (input.tool !== "browser_click") return false;
+  const browser = composerKey(local, context, "");
+  const site = publishSite(page?.url);
+  const waiting = page
+    ? local.browserComposer.entries(`${browser}${page.tab}`)
+    : local.browserComposer.anywhere(browser);
+  if (waiting.some((entry) => !site || entry.site === site)) return false;
+  const { ref } = input.args as Args;
+  const element = ref
+    ? local.browserComposer.named(browser, page?.tab, ref)
+    : elementOf(local, browser, input.args);
+  // "Buy now" may be a link, and "Pay and download" pays.
+  if (buttonAction(element?.name ?? "")) return false;
+  return (
+    element?.role === "link" ||
+    /\b(?:download|export)\b|下载|下載|导出|匯出/i.test(element?.name ?? "")
+  );
+}
+
+/** A step that sends nothing, whatever page it lands on and whatever waits there. */
+export function sendsNothing(input: BrowserInput) {
+  const { target, submit, keys } = input.args as Args;
+  if (input.tool === "browser_type") return !submit;
+  if (input.tool === "browser_keys") return !keys?.some((key) => /^(enter|return)$/i.test(key));
+  if (input.tool === "browser_back") return true;
+  if (input.tool !== "browser_click" || !target) return false;
+  const element = { role: target.role ?? "", name: target.name ?? target.text ?? "" };
+  return (
+    browserPublishTarget({ action: "click", element, targeted: true, content: true }) === undefined
+  );
+}
+
+/** A stored order or message can be acted on without the Bot ever filling a field. */
+export function outwardControl(local: LocalService, key: string, input: BrowserInput) {
+  if (input.tool === "browser_type") return input.args.submit ? "Enter" : undefined;
+  if (input.tool === "browser_keys")
+    return input.args.keys.some((key) => /^(enter|return|space|delete)$/i.test(key))
+      ? input.args.keys.join("+")
+      : undefined;
+  if (input.tool !== "browser_click") return undefined;
+  const element = elementOf(local, key, input.args);
+  if (/^(textbox|searchbox|combobox|spinbutton|textarea)$/i.test(element?.role ?? ""))
+    return undefined;
+  const name = element?.name.trim() ?? "";
+  if (!name || !/[\p{L}\p{N}]/u.test(name)) return "?";
+  return buttonAction(name) || /^(ok|okay|next|确定|確定|下一步|submit|提交)$/i.test(name)
+    ? name
+    : undefined;
 }
 
 /**
@@ -198,16 +295,16 @@ export function composerEntry(
  */
 export function browserPublishFor(
   local: LocalService,
-  context: ToolRunContext,
   input: BrowserInput,
   pageUrl: string | undefined,
+  key: string,
   pending?: readonly ComposerEntry[],
+  others = false,
 ): BrowserPublish | undefined {
   if (!["browser_click", "browser_type", "browser_keys"].includes(input.tool)) return undefined;
   if (input.tool === "browser_type" && !(input.args as Args).submit) return undefined;
   const site = publishSite(pageUrl);
   if (!site) return undefined;
-  const key = composerKey(local, context);
   let entries = (pending ?? local.browserComposer.entries(key)).filter(
     (entry) => entry.site === site && (entry.upload || entry.text.trim()),
   );
@@ -215,6 +312,15 @@ export function browserPublishFor(
   if (own?.text.trim()) entries = withEntry(entries, own);
   const args = input.args as Args;
   const element = elementOf(local, key, args);
+  // A nameless icon may send, or only open a picker. In the person's own task that alone is no
+  // reason to ask. In somebody else's it is, but what was let go out with another such icon is not
+  // asked about again until it changes.
+  if (input.tool === "browser_click" && !/[\p{L}\p{N}]/u.test(element?.name ?? "")) {
+    if (!others && element) return undefined;
+    const by = pressedBy(args, element);
+    if (others)
+      entries = entries.filter((entry) => entry.offered === undefined || entry.offered === by);
+  }
   const label = browserPublishTarget({
     action:
       input.tool === "browser_click"
@@ -229,7 +335,9 @@ export function browserPublishFor(
     content: entries.some((entry) => !entry.account),
     lastField: entries.filter((entry) => !entry.upload && !entry.account).at(-1)?.label,
   });
-  return label === undefined ? undefined : { site, label, entries };
+  return label === undefined
+    ? undefined
+    : { site, label, entries, ...(others ? { others: true as const } : {}) };
 }
 
 /**
@@ -267,19 +375,29 @@ export function recordComposerStep(
   input: BrowserInput,
   site: string | undefined,
   resultText: string,
+  tab: string,
   published: BrowserPublish | undefined,
   uploadNames?: readonly (string | null)[],
 ) {
-  const key = composerKey(local, context);
+  const key = composerKey(local, context, tab);
   const composer = local.browserComposer;
   if (input.tool === "browser_snapshot") composer.snapshot(key, resultText);
-  // A new page load in the same tab discards whatever was typed; a new tab keeps the old one.
   else if (
-    (input.tool === "browser_open" && !(input.args as { newTab?: boolean }).newTab) ||
-    input.tool === "browser_back"
+    input.tool === "browser_open" ||
+    input.tool === "browser_back" ||
+    input.tool === "browser_close"
   )
     composer.clear(key);
-  else if (published) composer.clear(key, published.site);
+  // An unnamed control might only have opened a picker. The next Send still needs the draft.
+  else if (published && (published.label || !published.others)) {
+    composer.clear(key, published.site);
+    composer.clear(composerKey(local, context, ""), published.site);
+  } else if (published)
+    composer.offered(
+      key,
+      published.site,
+      pressedBy(input.args as Args, elementOf(local, key, input.args as Args)),
+    );
   else {
     const entry = composerEntry(local, key, input, site, uploadNames);
     if (entry) composer.add(key, entry);

@@ -152,7 +152,12 @@ export async function executeBrowserRun(
         if (allowedByYolo(current.result)) run.markYolo(step.call, current.result);
         return current;
       }
-      if (current.result.decision === "ask" && browserRunApprovalKey(current) === approved)
+      // Approved before its tab existed: the same step, site and text on the page it opened.
+      const { browserPage: _tab, ...anyTab } = current;
+      if (
+        current.result.decision === "ask" &&
+        [current, anyTab].some((one) => browserRunApprovalKey(one) === approved)
+      )
         return current;
     }
     // Anything the card did not cover is asked (or refused) at this step, as a single tool would be.
@@ -346,7 +351,9 @@ export async function executeBrowserRun(
       `browser_run stopped at step ${failedAt + 1} of ${total} (${label}): ${failure.reason}. Completed steps: ${completed}${completed ? ` (1-${completed})` : ""}; they are done, do not repeat them.`,
       ...(failure.detail ? [failure.detail] : []),
       ...notes,
-      "Continue from this step with single browser_* tools (or a shorter browser_run). Current page:",
+      failure.code === "browser_download_uncertain"
+        ? "The action may already have taken effect. Do not repeat it. Check the result and tell the person. Current page:"
+        : "Continue from this step with single browser_* tools (or a shorter browser_run). Current page:",
       typeof snapshot === "object" && !snapshot.isError
         ? snapshot.text
         : (lastPage ?? "(no page read)"),

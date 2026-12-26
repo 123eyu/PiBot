@@ -434,6 +434,8 @@ export const permissionsZh = {
     "选择「以后允许」会覆盖本话题当前的所有可写文件夹，不适用于其他话题；移除文件夹后不再覆盖。",
   "facts.value.incomplete_analysis": "无法完全确定会做什么，不能记住授权",
   "facts.value.command_home": "命令里的 ~ / $HOME 指 Bot 自己的文件夹",
+  "facts.value.browserAction":
+    "其他人发起的任务要操作「{name}」，可能会发送、付款、删除或发布。仅允许这一步。",
   "facts.value.browserUpload": "要上传到这个网站的文件：{names}",
   "facts.value.browserPublish": "按下「{name}」会把下面的内容公开发到这个网站",
   "facts.value.browserPublishUnknown":
@@ -1297,6 +1299,8 @@ export const permissionsEn: { [K in keyof typeof permissionsZh]: string } = {
   "facts.value.incomplete_analysis":
     "The operation cannot be fully determined; permission cannot be remembered",
   "facts.value.command_home": "~ / $HOME in the command refers to the Bot’s own folder",
+  "facts.value.browserAction":
+    "Another party requested “{name}”. It may send, pay, delete or publish. Allow this step only.",
   "facts.value.browserUpload": "Files to upload to this site: {names}",
   "facts.value.browserPublish": "Pressing “{name}” publishes the text below on this site",
   "facts.value.browserPublishUnknown":

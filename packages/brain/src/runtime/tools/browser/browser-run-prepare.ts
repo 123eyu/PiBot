@@ -3,6 +3,7 @@ import type { LocalToolCall } from "@pibot/agent";
 import { explainPolicyResult, mustAskNow } from "@pibot/policy";
 import type { ApprovalFact } from "@pibot/protocol-base";
 import type { PreparedTool, ToolRunContext } from "../../../core/local-types.ts";
+import { startedByOthers } from "../../../core/person-words.ts";
 import type { LocalService } from "../../../local-service.ts";
 import { type BrowserInput, blockedReason } from "../tools.ts";
 import {
@@ -70,6 +71,10 @@ export function browserRunApprovalKey(prepared: PreparedTool): string {
         prepared.sendPaths ?? null,
         // A publishing step is covered only for the very text the card showed.
         prepared.browserPublish ?? null,
+        // The very tab it showed. A step on a page the script had yet to open has none.
+        prepared.browserPublish || prepared.call.tool === "browser_upload"
+          ? (prepared.browserPage?.tab ?? null)
+          : null,
         prepared.authorization,
       ]),
     )
@@ -187,7 +192,7 @@ export async function prepareBrowserRun(
   prepare: (
     step: LocalToolCall,
     pageUrl: string | undefined,
-    composer: readonly ComposerEntry[],
+    composer: Map<string, ComposerEntry[]>,
   ) => Promise<PreparedTool>,
 ): Promise<PreparedTool> {
   const steps = browserRunSteps(call);
@@ -195,21 +200,22 @@ export async function prepareBrowserRun(
   let pageUrl: string | undefined;
   // What the page will hold when each step runs: a publishing step is judged with the text the
   // script's own earlier steps type, exactly as when it runs (browser-run.ts judges it again).
-  const key = composerKey(local, context);
-  let pending: ComposerEntry[] = local.browserComposer.entries(key);
+  const drafts = new Map<string, ComposerEntry[]>();
   for (const step of steps) {
-    const prepared = await prepare(step.call, step.name === "open" ? undefined : pageUrl, pending);
+    const prepared = await prepare(step.call, step.name === "open" ? undefined : pageUrl, drafts);
+    const key = composerKey(local, context, prepared.browserPage?.tab ?? "");
+    let pending = drafts.get(key) ?? local.browserComposer.entries(key);
     checks.push(prepared);
     if (prepared.result.decision === "deny") break;
     if (step.name === "open") {
       pageUrl = String(step.call.input.url);
-      if (!step.call.input.newTab) pending = [];
+      pending = [];
     } else if (step.name === "back") pending = [];
-    else if (prepared.browserPublish) {
+    else if (prepared.browserPublish?.label) {
       const site = prepared.browserPublish.site;
       pending = pending.filter((entry) => entry.site !== site);
     } else {
-      const site = publishSite(pageUrl ?? local.browser.forContext(context).pageUrl(context.botId));
+      const site = publishSite(prepared.browserPage?.url ?? pageUrl);
       const entry = composerEntry(
         local,
         key,
@@ -219,6 +225,7 @@ export async function prepareBrowserRun(
       );
       if (entry) pending = withEntry(pending, entry);
     }
+    drafts.set(key, pending);
   }
   const base = checks[0] as PreparedTool;
   const shared = {
@@ -248,8 +255,13 @@ export async function prepareBrowserRun(
   }
   // A routine's pre-authorization answers a step the same way it answers the single tool (when
   // the step runs, through approveDerived), so such a step is not put on a card nobody would see.
+  // No batch answer for someone else's outward step.
+  // A null key routes it through approveDerived on the live page.
+  const others = context.externalRequest || startedByOthers(local.deps.db, context.runId);
   const asks = (prepared: PreparedTool) =>
     prepared.result.decision === "ask" &&
+    !(prepared.browserPublish && others) &&
+    !(others && prepared.result.reason === "browser_sensitive_confirmation") &&
     !local.unattendedAuthorization.match(context, prepared, true);
   const asked = checks.flatMap((prepared, index) => (asks(prepared) ? [index] : []));
   const approvals = checks.map((prepared) =>
@@ -306,7 +318,14 @@ export async function prepareBrowserRun(
       step,
       language,
       (checks[index] as PreparedTool).uploadNames,
-      (ref) => (reloaded ? undefined : local.browserComposer.element(key, ref)),
+      (ref) =>
+        reloaded
+          ? undefined
+          : local.browserComposer.named(
+              composerKey(local, context, ""),
+              checks[index]?.browserPage?.tab,
+              ref,
+            ),
     );
     add({
       kind: "warning",

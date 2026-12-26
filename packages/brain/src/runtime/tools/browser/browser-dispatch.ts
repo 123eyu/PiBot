@@ -2,9 +2,10 @@ import { RpcError, RpcErrorCodes } from "@pibot/protocol-base";
 import { executeBrowser } from "@pibot/tools/browser";
 import type { ToolResult } from "@pibot/tools/runtime";
 import type { PreparedTool } from "../../../core/local-types.ts";
+import { forgetLook } from "../local-prepare.ts";
 import type { LocalRun } from "../local-run.ts";
 import type { BrowserInput } from "../tools.ts";
-import { publishSite, recordComposerStep } from "./browser-publish.ts";
+import { onlyFetches, publishSite, recordComposerStep } from "./browser-publish.ts";
 import { consumeBrowserSecrets } from "./secret-handles.ts";
 import { speechStep } from "./speech-step.ts";
 
@@ -81,18 +82,30 @@ export async function dispatchBrowser(
   // Handles, files and the approval of a site take time: asked again now that they are there.
   const late = await run.afterSpeech(prepared, signal);
   if (late) return { text: late, isError: true };
-  // The site typed text lands on; without a browser the step fails below with its own message.
-  const site = run.browser
-    ? publishSite(local.browser.forContext(context).pageUrl(context.botId))
-    : undefined;
-  const result = await executeBrowser(run, uploading, browserInput, signal);
+  // A change of the active tab during an approval must not redirect the approved input.
+  const page = prepared.browserPage;
+  if (page)
+    browserInput = {
+      ...browserInput,
+      args: { ...browserInput.args, tab: page.tab },
+    } as BrowserInput;
+  forgetLook(context);
+  const { tab, ...result } = await executeBrowser(
+    run,
+    uploading,
+    browserInput,
+    signal,
+    !onlyFetches(local, context, input, page),
+  );
+  const acted = (input.tool === "browser_close" ? input.args.tab : tab) ?? page?.tab ?? "";
   if (!result.isError) {
     recordComposerStep(
       local,
       context,
       input,
-      site,
+      publishSite(page?.url ?? local.browser.forContext(context).pageUrl(context.botId)),
       result.text,
+      acted,
       prepared.browserPublish,
       prepared.uploadNames,
     );
@@ -103,7 +116,7 @@ export async function dispatchBrowser(
         botId: context.botId,
         runId: context.runId,
         kind: "exec.finished",
-        summary: "Published on a website / 在网站上发布",
+        summary: "Attempted to publish on a website / 已尝试在网站上发布",
         detail: {
           actor: prepared.confirmedNow ? "user" : "automatic",
           toolName: input.tool,

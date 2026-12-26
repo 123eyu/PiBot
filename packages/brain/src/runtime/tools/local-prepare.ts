@@ -66,6 +66,7 @@ import { externalRequest } from "../../core/external-request.ts";
 import type { PreparedTool, ToolRunContext } from "../../core/local-types.ts";
 import { mainAcpCreationRun, mainDirectRun } from "../../core/main-direct.ts";
 import { groupAttachmentFiles, messengerGroup } from "../../core/messenger-group.ts";
+import { startedByOthers } from "../../core/person-words.ts";
 import {
   explainRunScope,
   runPermissionScope,
@@ -94,7 +95,9 @@ import {
   browserPublishFor,
   type ComposerEntry,
   composerKey,
+  outwardControl,
   publishFacts,
+  sendsNothing,
 } from "./browser/browser-publish.ts";
 import { prepareBrowserRun } from "./browser/browser-run-prepare.ts";
 import { isBrowserTool } from "./browser/browser-tools.ts";
@@ -190,6 +193,7 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
     prepared.patchPaths,
     prepared.patchFingerprints,
     prepared.browserRunApprovals,
+    ...(prepared.browserPage ? [prepared.browserPage.tab] : []),
     prepared.sensitiveReadRoots,
     prepared.login,
     prepared.connector,
@@ -235,6 +239,15 @@ export function toolFingerprint(prepared: PreparedTool, authorization = prepared
     prepared.boundary,
   ]);
 }
+/** A step is judged twice in a row; the second time within this moment takes the same answer. */
+const SAME_LOOK_MS = 500;
+const lastLook = new WeakMap<
+  ToolRunContext,
+  { step: string; at: number; live: { status: "live"; url: string; tab: string } }
+>();
+/** The step went out or a person was asked: the next judgement needs to see the page again. */
+export const forgetLook = (context: ToolRunContext) => lastLook.delete(context);
+
 export interface PrepareOptions {
   submit?: boolean;
   deferBrowserLease?: boolean;
@@ -247,7 +260,7 @@ export interface PrepareOptions {
    * With `pageUrl`: what the script's earlier steps will have typed or chosen, in place of what
    * the page holds now, so a publishing step is judged with the text it will send.
    */
-  composer?: readonly ComposerEntry[];
+  composer?: Map<string, ComposerEntry[]>;
 }
 
 export function prepareTool(
@@ -510,30 +523,75 @@ async function prepareToolCurrent(
       ? (options.pageUrl ??
         (await local.browser.forContext(context).resolvePage(context.botId, signal, context.runId)))
       : undefined;
+  let browserPage: PreparedTool["browserPage"];
   // Publishing (post, comment, reply, message) always asks with the final text on the card.
-  let browserPublish: BrowserPublish | undefined =
-    pageAction && !capabilityTarget && browserUrl && isBrowserInput(input)
-      ? browserPublishFor(local, context, input, browserUrl, options.composer)
-      : undefined;
+  let browserPublish: BrowserPublish | undefined;
+  let outwardLabel: string | undefined;
   let browserTabMissing: "sleeping" | "closed_by_user" | "tab_not_found" | "no_tabs" | undefined;
-  // Verify the target tab is still alive before raising a publish card for an existing page, so
-  // the user is never asked to approve publishing a draft whose tab has already closed or slept.
-  if (browserPublish && !options.pageUrl && isBrowserInput(input)) {
-    const requestedTab =
+  const others =
+    pageAction && !!browserUrl && (guest || startedByOthers(local.deps.db, context.runId));
+  // The tab matters where something can go out: text or files of the Bot's wait, the step submits
+  // them itself, or the task is somebody else's. Every other step goes without asking the host.
+  if (
+    pageAction &&
+    browserUrl &&
+    isBrowserInput(input) &&
+    /^browser_(?:type|keys|click|upload|back)$/.test(input.tool) &&
+    (others ||
+      input.tool === "browser_upload" ||
+      (input.tool === "browser_type" && (!!input.args.submit || !!options.composer)) ||
+      (!sendsNothing(input) &&
+        [...(options.composer?.values() ?? [])].some((entries) => entries.length > 0)) ||
+      (!sendsNothing(input) &&
+        local.browserComposer.anywhere(composerKey(local, context, "")).length > 0))
+  ) {
+    // Another tab can show the same address with the same fields: what is asked about, and where
+    // the step goes, is this one tab.
+    const tab =
       "tab" in input.args && typeof input.args.tab === "string" ? input.args.tab : undefined;
-    const live = await local.browser
-      .forContext(context)
-      .checkLiveTab(context.botId, requestedTab, signal, context.runId, browserUrl);
-    if (live.status === "missing") {
-      browserTabMissing = live.reason;
-      local.browserComposer.clear(composerKey(local, context), browserPublish.site);
-      if (live.reason === "no_tabs" || live.reason === "closed_by_user")
-        local.browser.forContext(context).forgetPage(context.botId);
-    } else if (live.status === "live" && live.url && live.url !== browserUrl) {
-      local.browser.forContext(context).observe(context.botId, { url: live.url });
-      browserUrl = live.url;
-      browserPublish = browserPublishFor(local, context, input, browserUrl, options.composer);
+    const browser = local.browser.forContext(context);
+    // After a question to the person the answer is old, and the tab is looked up again.
+    const last = options.pageUrl ? undefined : lastLook.get(context);
+    // The steps of a script share its call id, so the step itself is part of what is compared.
+    const step = JSON.stringify([call.id, input.tool, input.args]);
+    const live =
+      last?.step === step && performance.now() - last.at < SAME_LOOK_MS
+        ? last.live
+        : !options.pageUrl || tab
+          ? await browser.checkLiveTab(context.botId, tab, signal, context.runId, browserUrl)
+          : undefined;
+    if (live?.status === "live" && live !== last?.live && !options.pageUrl)
+      lastLook.set(context, { step, at: performance.now(), live });
+    if (live?.status === "live") {
+      browserPage = { tab: live.tab, url: live.url || browserUrl };
+      if (live.url && live.url !== browserUrl) {
+        browser.observe(context.botId, { url: live.url });
+        browserUrl = live.url;
+      }
     }
+    const key = composerKey(local, context, browserPage?.tab ?? tab ?? "");
+    // Which tab is not known: anything of the Bot's that waits on this site is asked about.
+    const waiting =
+      options.composer?.get(key) ??
+      (live && !browserPage
+        ? local.browserComposer.anywhere(composerKey(local, context, ""))
+        : // Text whose tab the step did not tell may be waiting in this one.
+          browserPage && [
+            ...local.browserComposer.entries(composerKey(local, context, "")),
+            ...local.browserComposer.entries(key),
+          ]);
+    browserPublish = browserPublishFor(local, input, browserUrl, key, waiting, others);
+    // The person is never asked to publish a draft whose tab has already closed or slept.
+    if (browserPublish && live?.status === "missing") {
+      browserTabMissing = live.reason;
+      for (const each of [key, tab && composerKey(local, context, tab)])
+        if (each) local.browserComposer.clear(each, browserPublish.site);
+      if (live.reason === "no_tabs" || live.reason === "closed_by_user")
+        browser.forgetPage(context.botId);
+      // A closed tab says nothing about what waits in the others.
+      if (live.reason === "no_tabs") local.browserComposer.forget(composerKey(local, context, ""));
+    }
+    if (!browserPublish && others) outwardLabel = outwardControl(local, key, input);
   }
   // Only accounts saved for this page and granted to this Bot are ever offered.
   const login =
@@ -1160,6 +1218,7 @@ async function prepareToolCurrent(
                                     // Installed native converters change whether the call writes a file.
                                     { platform: local.deps.platform, env: local.deps.env },
                                     browserPublish?.label,
+                                    outwardLabel,
                                   ),
                                 )),
                   ),
@@ -1758,6 +1817,7 @@ async function prepareToolCurrent(
       : {}),
     ...(projectChange ? { projectNotesWrite: { expectedHash: projectChange.expectedHash } } : {}),
     ...(browserSecretUses.length ? { browserSecretUses } : {}),
+    ...(browserPage ? { browserPage } : {}),
     ...(browserPublish && finalResult.decision !== "deny" ? { browserPublish } : {}),
     ...(gitConfiguration ? { gitConfiguration } : {}),
     ...(gitHook ? { gitHook } : {}),

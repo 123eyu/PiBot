@@ -99,6 +99,8 @@ export function browserPublishTarget(step: BrowserPublishStep): string | undefin
     // A point or a ref Pi Bot never saw: it cannot tell a publish button from anything else.
     if (!step.element) return "";
     if (TEXT_ENTRY.has(role)) return undefined;
+    // A known ref with no readable name tells us no more than a point.
+    if (!name || !/[\p{L}\p{N}]/u.test(name)) return "";
     return publishControlName(name) ? name : undefined;
   }
   const searchField = role === "searchbox" || SEARCH.test(plain(name));

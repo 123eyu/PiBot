@@ -64,6 +64,7 @@ import {
   approvedUnchanged,
   authorizationSnapshot,
   toolFingerprint as fingerprint,
+  forgetLook,
   REMEMBERED_DIRECT_RUN,
 } from "../local-prepare.ts";
 import type { LocalRunOperations } from "../local-run.ts";
@@ -746,6 +747,8 @@ export async function authorizeStep(
       // has a new LocalRun and still requires explicit approval.
       this.requestedAcpCreations.add(key);
     }
+    // The person takes time to answer; what is approved is judged on the page as it is then.
+    forgetLook(this.context);
     const status = await this.local.approvals.request(
       // Settings recheck the live diff; an interrupted card must be proposed again.
       approvalContext(

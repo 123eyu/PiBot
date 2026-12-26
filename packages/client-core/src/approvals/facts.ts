@@ -240,7 +240,9 @@ export function approvalFactText(fact: ApprovalFact, t: ReturnType<typeof create
     )
       return t("facts.value.command_home");
     // Written by the policy as `<kind>: <detail>` for browser steps that always ask.
-    const sensitive = /^(upload|request|publish): (.+)$/s.exec(fact.value);
+    const sensitive = /^(upload|request|publish|action): (.+)$/s.exec(fact.value);
+    if (sensitive?.[1] === "action")
+      return t("facts.value.browserAction", { name: sensitive[2] ?? "?" });
     if (sensitive?.[1] === "publish")
       return sensitive[2] === "?"
         ? t("facts.value.browserPublishUnknown")

@@ -518,6 +518,8 @@ export interface PreparedTool {
    * (its card is the script's one card); undefined where the step was allowed or not judged.
    */
   browserRunApprovals?: (string | null)[];
+  /** Pin an implicit tab through approval, staging and dispatch. */
+  browserPage?: { tab: string; url: string };
   /** A page step that publishes: what goes out, bound into its approval (browser-publish.ts). */
   browserPublish?: import("../runtime/tools/browser/browser-publish.ts").BrowserPublish;
   call: LocalToolCall;
