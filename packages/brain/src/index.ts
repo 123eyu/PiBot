@@ -99,6 +99,7 @@ import { BrainSleep } from "./runtime/queue/brain-sleep.ts";
 import { createLiveActivity } from "./runtime/queue/live-activity.ts";
 import { reconcileSessionTails, snapshotSessionTails } from "./runtime/queue/session-tail.ts";
 import { registerReceiptRpc } from "./runtime/receipts/run-receipt.ts";
+import { registerWorkflowRecordRpc } from "./runtime/receipts/workflow-record.ts";
 import { registerAgentReviewRpc } from "./runtime/review/agent-review-rpc.ts";
 import { piSettingsRpc, registerBusinessRpc } from "./runtime/startup/business-rpc.ts";
 import { startChatSearchBackfill } from "./runtime/startup/chat-search-backfill.ts";
@@ -126,6 +127,17 @@ import { registerLocalRpc } from "./runtime/tools/local-rpc.ts";
 import { registerWslIsolationRpc } from "./runtime/tools/wsl-isolation.ts";
 import { workspaceResources } from "./runtime/workspaces/gateway.ts";
 import type { ManagedResourcesPort } from "./runtime/workspaces/port.ts";
+
+export const KERNEL_OFFLINE_ALLOWED: readonly string[] = [
+  "settings.get",
+  "settings.set",
+  "languagePacks.list",
+  "languagePacks.import",
+  "languagePacks.remove",
+  "languagePacks.read",
+  "runs.workflowRecord",
+];
+export const KERNEL_BACKGROUND_PREFIXES: readonly string[] = ["runs.workflowRecord"];
 
 export type {
   BrainCapability,
@@ -1018,15 +1030,8 @@ export async function startBrain(opts: {
     let sleep: BrainSleep | undefined;
     const requests = new Set<Promise<unknown>>();
     const interactiveRequests = new Set<Promise<unknown>>();
-    const offlineAllowed = new Set<string>([
-      "settings.get",
-      "settings.set",
-      "languagePacks.list",
-      "languagePacks.import",
-      "languagePacks.remove",
-      "languagePacks.read",
-    ]);
-    const backgroundPrefixes: string[] = [];
+    const offlineAllowed = new Set<string>(KERNEL_OFFLINE_ALLOWED);
+    const backgroundPrefixes: string[] = [...KERNEL_BACKGROUND_PREFIXES];
     function handle<K extends keyof typeof KernelMethods>(
       method: K,
       action: (
@@ -1055,6 +1060,7 @@ export async function startBrain(opts: {
 
     opts.orchestration.registerLocalRpc(handle, capabilities);
     registerReceiptRpc(handle, capabilities);
+    registerWorkflowRecordRpc(handle, db);
     registerAgentReviewRpc(handle, capabilities, capabilities.reviews, capabilities.evidence);
     registerBackgroundRpc(handle, capabilities.background, capabilities.shutdown.signal);
     // Overlay ↔ tools: hand-back and cleared data reach the tools' session, page changes from

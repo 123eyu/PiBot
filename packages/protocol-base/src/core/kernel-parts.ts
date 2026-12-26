@@ -77,6 +77,7 @@ export * from "../execution/runs-retry.ts";
 export * from "../execution/runtime-health.ts";
 export * from "../execution/tasks.ts";
 export * from "../execution/tool-calls.ts";
+export * from "../execution/workflow-record.ts";
 export * from "../groups/dynamic-plan.ts";
 export * from "../groups/execution.ts";
 export * from "../groups/files.ts";

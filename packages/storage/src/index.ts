@@ -104,6 +104,7 @@ export * from "./runs/run-retention.ts";
 export * from "./runs/runs.ts";
 export * from "./runs/tool-calls.ts";
 export * from "./runs/tool-journal.ts";
+export { WORKFLOW_RECORD_QUERIES, WorkflowRecordRepo } from "./runs/workflow-record.ts";
 export * from "./secrets/secret-store.ts";
 export * from "./settings/background-preferences.ts";
 export { NetworkProxyRepo } from "./settings/network-proxy.ts";

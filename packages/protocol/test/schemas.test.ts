@@ -2029,6 +2029,44 @@ const methodCases = {
     badParams: {},
     badResult: { version: 2 },
   },
+  "runs.workflowRecord": {
+    params: { runId: id },
+    result: {
+      schemaVersion: 1,
+      observedAt: "2026-01-01T00:00:00.000Z",
+      queriedRunId: id,
+      kind: "workflow_run",
+      workflowRunId: id,
+      groupId: id,
+      conversationId: id,
+      definition: { kind: "contract", skillId: id, version: 1 },
+      start: { launchRunId: id, sourceMessageId: id, createdAt: "2026-01-01T00:00:00.000Z" },
+      status: "passed",
+      stoppedReason: null,
+      finishedAt: "2026-01-01T00:00:00.000Z",
+      recordUpdatedAt: "2026-01-01T00:00:00.000Z",
+      stepCounts: {
+        total: 2,
+        waiting: 0,
+        ready: 0,
+        running: 0,
+        passed: 2,
+        failed: 0,
+        blocked: 0,
+        skipped: 0,
+      },
+      conclusion: {
+        state: "present",
+        outcome: "completed",
+        messageId: id,
+        recordedAt: "2026-01-01T00:00:00.000Z",
+      },
+      supersession: { replacesWorkflowRunId: null, replacedByWorkflowRunId: null },
+      acceptanceRelaxation: { relaxed: false, counts: { method: 0, check: 0, output: 0 } },
+    },
+    badParams: { runId: "not-a-uuid" },
+    badResult: { schemaVersion: 2, kind: "not_found" },
+  },
   "runs.cleanupEstimate": {
     params: { olderThanDays: 30 },
     result: { runs: 2, files: 3, bytes: 4096, incomplete: false },
@@ -5436,5 +5474,38 @@ describe("shared schemas and boundary cases", () => {
       EventEnvelopeSchema.safeParse({ ...envelope, params: { ...envelope.params, payload: {} } })
         .success,
     ).toBe(false);
+    expect(
+      Methods["runs.workflowRecord"].result.safeParse({
+        schemaVersion: 1,
+        observedAt: "2026-01-01T00:00:00.000Z",
+        queriedRunId: id,
+        kind: "launch_run",
+        launchKind: "saved_plan",
+        definition: { kind: "saved_plan", skillId: id, version: 1 },
+        run: {
+          runId: id,
+          status: "done",
+          groupId: id,
+          conversationId: id,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          startedAt: "2026-01-01T00:00:00.000Z",
+          finishedAt: "2026-01-01T00:00:00.000Z",
+        },
+        linkedWorkflowRuns: [
+          { workflowRunId: id, status: "passed", createdAt: "2026-01-01T00:00:00.000Z" },
+        ],
+        linkedTruncated: false,
+        conclusion: { state: "not_applicable" },
+      }).success,
+    ).toBe(true);
+    expect(
+      Methods["runs.workflowRecord"].result.safeParse({
+        schemaVersion: 1,
+        observedAt: "2026-01-01T00:00:00.000Z",
+        queriedRunId: id,
+        kind: "not_found",
+        reason: "not_a_workflow",
+      }).success,
+    ).toBe(true);
   });
 });
