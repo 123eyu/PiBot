@@ -33,6 +33,7 @@ import {
   outwardId,
   ownOutward,
   searchField,
+  sendsLater,
   staysInside,
   webMessenger,
 } from "./plan-outward.ts";
@@ -398,8 +399,9 @@ function messageFields(view: View, app: ComputerApp, spoken: Spoken, zh: boolean
 
 export function clearEntry(context: object, appId: string) {
   // The app still counts as written in, but a later send must not display the previous message.
-  const map = drafts.get(context);
-  if (map?.has(appId.toLowerCase())) map.set(appId.toLowerCase(), {});
+  // Also when the person had written it: the yes may only have opened the choice of a time.
+  const map = drafts.get(context) ?? new Map<string, Draft>();
+  drafts.set(context, map.set(appId.toLowerCase(), {}));
 }
 
 export interface SpokenCheck {
@@ -505,7 +507,13 @@ async function maySend(
   }
   const name = labelOf(facts).trim();
   // Any other button with a name was judged by it already; the address bar is not part of the page.
-  if (step.kind === "keys" ? addressField(step.name) : name && buttonAction(name) !== "send")
+  if (
+    step.kind === "keys"
+      ? addressField(step.name)
+      : name &&
+        buttonAction(name) !== "send" &&
+        !(step.kind === "press" && sendsLater(step.role, name))
+  )
     return false;
   if (!ownOutward({ ...facts, appId: "messages", wrote: true }, platform)) return false;
   const seen = await view();

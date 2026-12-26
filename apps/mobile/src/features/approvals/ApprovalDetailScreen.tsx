@@ -196,7 +196,8 @@ function Detail({ approval, chooseItems }: { approval: Approval; chooseItems: bo
     approvals = useApprovals(),
     source = useApprovalSource()(approval);
   const [face, setFace] = useState<"once" | "remember" | "consent">();
-  const [showTechnical, setShowTechnical] = useState(false);
+  // Who gets a message, or that it could not be read, is seen before Allow without a tap.
+  const [showTechnical, setShowTechnical] = useState(!!approval.outward);
   const deadline = useApprovalDeadline(approval);
   const online = mobile.status === "online";
   const special = needsSpecialReview(approval);

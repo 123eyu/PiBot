@@ -348,6 +348,16 @@ export const searchField = (role: string, name = "") =>
   /search ?(?:field|box|entry)|^search$/i.test(role) ||
   (!BUTTON.test(role) && SEARCH.test(spaced(name)));
 
+const SCHEDULE = /^schedule\b(?!.*\b(?:meeting|event|call)\b)|^(?:定时|定時|排程|編排|排定)/i;
+const LATER =
+  /\d{1,2}[:.]\d{2}|\d\s?(?:am|pm|点|點|时|時)|\b(?:tonight|tomorrow|later)\b|今晚|明天|明早|明日|稍后|稍後/i;
+const NO_MESSAGE = /remind|snooze|read later|提醒|稍[后後](?:阅读|閱讀)/i;
+/** "Schedule", or a time picked from a menu: the message then goes out without the person. */
+export const sendsLater = (role: string, name: string) =>
+  /menu ?item/i.test(role)
+    ? SCHEDULE.test(name) || (LATER.test(name) && !NO_MESSAGE.test(name))
+    : BUTTON.test(role) && SCHEDULE.test(name);
+
 /** Buttons that send what was written. Opening an editor or a share panel is not that. */
 const SENDS_NOW =
   /\b(?:send|post|publish|tweet)\b(?! (?:to back|backwards?|to desktop|to pdf|feedback|code)\b)|发送(?!到(?:背|后|後|底|桌面)|反馈|验证码)|發送|傳送|送出|寄出|发布|發布|發佈|发表|發表|发帖|發帖/i;
@@ -386,6 +396,7 @@ function sendsElsewhere({ appId, step, wrote, composed }: OutwardFacts): boolean
   };
   const press = (role: string, name: string) => {
     if (FIELD.test(role) || CHOICE.test(role)) return false;
+    if (composed && sendsLater(role, name)) return true;
     if (BUTTON.test(role)) return /[\p{L}\p{N}]/u.test(name) ? sends(name) : !!composed;
     // The picture on a button, or its label with the shortcut behind it.
     if (!name) return !!composed && /image|img/i.test(role);
@@ -422,9 +433,11 @@ export function ownOutward(facts: OutwardFacts, platform?: string): boolean {
       (!/[\p{L}\p{N}]/u.test(name) ||
         AREA.test(role) ||
         (BUTTON.test(role) && !harmlessName(name)))) ||
+    sendsLater(role, name) ||
     (!FIELD.test(role) && sends(name));
   if (step.kind === "press") return press(step.role, step.name?.trim() ?? "");
-  if (step.kind === "menu") return step.path.some(sends);
+  if (step.kind === "menu")
+    return step.path.some((title) => sends(title) || SCHEDULE.test(title.trim()));
   if (step.kind === "drag") return sends(step.toName ?? "");
   const keys = normalizedKeys(step.combo ?? []);
   const role = step.role ?? "";

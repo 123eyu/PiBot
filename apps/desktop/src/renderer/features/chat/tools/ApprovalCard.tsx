@@ -1180,7 +1180,15 @@ function StandardApprovalCard({
           </p>
         )}
         {collapseTechnical ? (
-          <details className={lively.technicalDetails}>
+          // Who gets a message, or that it could not be read, is seen before Allow without a click.
+          <details
+            className={
+              approval.outward
+                ? `${lively.technicalDetails} ${lively.outwardDetails}`
+                : lively.technicalDetails
+            }
+            open={!!approval.outward}
+          >
             <summary>{t("approval.technicalDetails")}</summary>
             <div className={lively.technicalDetailsBody}>{technicalBlock}</div>
           </details>

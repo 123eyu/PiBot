@@ -324,6 +324,11 @@
   display: grid;
   gap: 6px;
 }
+/* A long message scrolls in here; Deny and Allow stay in view. */
+.outwardDetails > .technicalDetailsBody {
+  max-height: min(40vh, 320px);
+  overflow-y: auto;
+}
 
 .preflightList {
   list-style: none;
