@@ -71,10 +71,11 @@ import {
   wrongChoiceText,
 } from "./computer-text.ts";
 import { dropPoint, gripPoint } from "./drop-point.ts";
-import { askOutward, viewOf } from "./outward-ask.ts";
+import { askOutward, asksOwn, viewOf } from "./outward-ask.ts";
 import { dragResult, pictureFrom } from "./picture-places.ts";
 import { closingVerdict, renamedItem } from "./plan-closing.ts";
 import {
+  breaksMailLine,
   isLocalApp,
   isMenuShortcut,
   normalizedKeys,
@@ -1562,6 +1563,10 @@ async function runPlan(
     /** The step is in another window than the plan's: what the person is shown on a card. */
     onCard?: () => Promise<ReturnType<typeof viewOf>>,
   ) => {
+    const { step } = facts;
+    // Only where a person answers for the send that may follow in the same plan.
+    if (asksOwn(run) && step.kind === "keys" && breaksMailLine(appIdOf(app), step, step.role))
+      return;
     if (!outward({ ...facts, appId: appIdOf(app), wrote, others }, local.deps.platform)) return;
     if (wiped.length) {
       const names = wiped.map(({ name }) => shownName(name)).filter(Boolean);

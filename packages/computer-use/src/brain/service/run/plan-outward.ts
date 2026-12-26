@@ -332,6 +332,17 @@ export function opensDraft({ appId, step }: OutwardFacts, platform?: string): bo
   );
 }
 
+/**
+ * A line break in the text of a mail sends nothing; Enter with another key may. Thunderbird has
+ * chats as well, where it does.
+ */
+export const breaksMailLine = (appId: string, step: OutwardFacts["step"], role = "") =>
+  step.kind === "keys" &&
+  mailApp(appId) &&
+  !/thunderbird/i.test(appId) &&
+  MAIL_TEXT.test(role) &&
+  normalizedKeys(step.combo ?? []).every((key) => key === "enter");
+
 /** The id to judge an app by: some platforms only tell a chat app by its name. */
 export const outwardId = (app: { id: string; name: string }) =>
   !messagingApp(app.id) && messagingApp(app.name) ? app.name : app.id;
@@ -446,15 +457,7 @@ export function ownOutward(facts: OutwardFacts, platform?: string): boolean {
   if (unknownShortcut(keys, platform)) return true;
   // Tab can move the next key away from the named field.
   if (!keys.includes("tab") && searchField(role, name)) return false;
-  // A line break in the text of a mail sends nothing; Enter with another key may. Thunderbird has
-  // chats as well, where it does.
-  if (
-    mailApp(facts.appId) &&
-    !/thunderbird/i.test(facts.appId) &&
-    MAIL_TEXT.test(role) &&
-    keys.every((key) => key === "enter")
-  )
-    return false;
+  if (breaksMailLine(facts.appId, step, role)) return false;
   if (keys.includes("enter") || /[\r\n]/.test(step.text ?? "")) return true;
   return (keys.includes("space") || keys.includes("spacebar")) && press(role, name);
 }

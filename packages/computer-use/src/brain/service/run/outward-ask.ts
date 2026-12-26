@@ -16,6 +16,7 @@ import { BROWSERS } from "./instant-step.ts";
 import { onPage, type Picture, pictureOf, thingAt, thingsOf } from "./picture-places.ts";
 import {
   addressField,
+  breaksMailLine,
   composerField,
   deedOf,
   goesBackTo,
@@ -269,6 +270,9 @@ export function noteEntry(context: object, appId: string, input: ComputerInput, 
     const held = drafts.get(context)?.get(key);
     // The next key may land on the button beside the field.
     if (held && keys.includes("tab")) held.left = true;
+    const line =
+      keys.length > 0 && breaksMailLine(appId, { kind: "keys", combo: keys }, field?.role);
+    if (held?.text && line) held.text += "\n";
     if (BROWSERS.test(appId) && opensAddress(keys)) {
       const map = drafts.get(context) ?? new Map<string, Draft>();
       drafts.set(context, map.set(key, { ...(held ?? { search: true }), address: true }));
@@ -290,7 +294,10 @@ export function noteEntry(context: object, appId: string, input: ComputerInput, 
     map.set(key, previous?.target ? previous : { text: previous?.text, search: true });
     return;
   }
-  const prefix = input.tool === "keys" && previous?.field === elementId ? previous?.text : "";
+  // The start of a mail may be typed before its field is named.
+  const goesOn =
+    previous?.field === elementId || (mailApp(appId) && !previous?.target && !previous?.search);
+  const prefix = input.tool === "keys" && goesOn ? previous?.text : "";
   map.set(key, {
     field: elementId,
     target: field,
@@ -442,6 +449,9 @@ const sameSpokenView = (before: View, now: View) => {
 // The first activation can change the target of the next one. Never split or replay it here.
 const SEPARATE =
   "这一步没有执行。先单独填写内容并核对，再一次只按一个键或单击一次 / This step was not run. Fill in and verify the content separately, then use one key press or single click at a time";
+
+const NAME_FIELD =
+  "什么都没有按下。换行可能落在别处：先用 ui_tree 读这个窗口，再用正文的 elementId 做同一步，不需要问用户；如果不是在正文里换行，就用要按的那个元素的 elementId / Nothing was pressed. The line break could land elsewhere: read this window with ui_tree, then do the same step with the elementId of the message text; nobody needs to be asked. If it is not for the message text, give the elementId of the element it is for";
 
 export const PERSON_SENDS =
   "没有发送。这个窗口里读不到会话对象，所以最后一步由用户自己做。告诉用户：内容已经填好（没填好就先填），请他核对收件人后自己按回车或点发送。不要换别的方法发送 / Not sent. This window does not show whose chat it is, so the person does the last step. Tell them the text is filled in (fill it in first if it is not) and ask them to check the recipient and press Enter or Send themselves. Do not send it another way";
@@ -608,6 +618,12 @@ export async function askOutward(
         !(await maySend(run, ownFacts, draft, view, atPlace))
   )
     return undefined;
+  // Nobody is asked about a new line in a mail when the text it belongs in can be named. On Windows
+  // `Text` only shows something.
+  const named = (role: string) => role !== "Text" && breaksMailLine(facts.appId, facts.step, role);
+  if (!others && facts.step.kind === "keys" && !facts.step.role && named("AXTextArea"))
+    if ((await view())?.elements.some((e) => named(e.role) && !searchField(e.role, e.name)))
+      return NAME_FIELD;
   if (!others && check.early) return SEPARATE;
   if (facts.step.kind === "keys") {
     const { combo, text, repeat } = facts.step;
