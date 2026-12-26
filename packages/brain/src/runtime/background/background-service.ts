@@ -873,7 +873,7 @@ export class BackgroundService {
       : Promise.resolve();
     await Promise.all([
       stopping,
-      actor === "user" ? this.continuation.cancel(id) : Promise.resolve(),
+      actor === "user" ? this.continuation.cancel(id, true) : Promise.resolve(),
     ]);
     return this.view(this.repo.get(id) ?? row);
   }
@@ -934,7 +934,7 @@ export class BackgroundService {
   /** Bot archived / group deleted / Bot left a group / app quit: stop matching commands. */
   async stopWhere(match: (row: BackgroundCommandRow) => boolean, reason: BackgroundStopReason) {
     const entries = [...this.live.values()].filter((entry) => match(entry.row));
-    await Promise.allSettled(
+    const results = await Promise.allSettled(
       entries.map(async (entry) => {
         entry.reason ??= reason;
         await entry.job.stop();
@@ -946,6 +946,8 @@ export class BackgroundService {
         .filter((entry) => entry.rows.some(match))
         .map((entry) => entry.settled),
     );
+    const failure = results.find((result) => result.status === "rejected");
+    if (reason === "user" && failure) throw failure.reason;
   }
 
   /** Quit or brain stop: every command ends with the app. */

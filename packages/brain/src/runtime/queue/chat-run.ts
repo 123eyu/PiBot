@@ -748,6 +748,7 @@ export async function generateRun(
         { scope: "uncommitted" },
         run.signal,
       );
+      run.signal.throwIfAborted();
       replies.event({
         type: "delta",
         text:
@@ -2090,6 +2091,7 @@ export async function generateRun(
               )
             : [],
         );
+    run.signal.throwIfAborted();
     toolContext.assistantReply = tools?.reply();
     const modelToolCalls = tools?.modelToolCalls() ?? result.calledTools?.length ?? 0;
     const zeroToolPromise =
@@ -2132,6 +2134,7 @@ export async function generateRun(
         : undefined;
     let updates: Message[] = [];
     const completed = transaction(deps.db, () => {
+      run.signal.throwIfAborted();
       if (zeroToolPromise)
         new RunEventsRepo(deps.db).append({
           runId: run.runId,
@@ -2173,13 +2176,13 @@ export async function generateRun(
         truncated ? "output_limit" : undefined,
         result.stopReason === "stop" || result.stopReason === "toolUse",
       );
-      runSucceeded = !truncated;
       runs.finish(
         run.runId,
         truncated ? "error" : "done",
         deps.redactor.redact(result.stopReason),
         truncated ? "output_limit" : undefined,
       );
+      runSucceeded = !truncated;
       memory?.recordRunReceipt(run.botId, run.messageId);
       return truncated
         ? undefined
@@ -2220,7 +2223,8 @@ export async function generateRun(
     else deps.logger.info(`Chat done ${run.runId}`);
   } catch (error) {
     if (run.parking) return;
-    if (run.approvalPause) {
+    // The person's stop wins over a pause that was still being saved.
+    if (run.approvalPause && runs.get(run.runId)?.stopReason !== "user_stopped") {
       abortRun(run, { code: "approval_paused" });
       replies.flush();
       const updates = transaction(deps.db, () => {
@@ -2342,7 +2346,7 @@ export async function generateRun(
             : "error",
     });
     const actualError = mapAgentError(error);
-    const code =
+    let code =
       !cancelled && actualError === "permission_denied"
         ? "permission_denied"
         : budgetReason === "repeated_operation"
@@ -2364,6 +2368,8 @@ export async function generateRun(
         AbortSignal.timeout(15_000),
       ]),
     );
+    // Stopped while the files were still being delivered: it ends as stopped, not as failed.
+    if (runs.get(run.runId)?.stopReason === "user_stopped") code = "aborted";
     replies.flush();
     const updates = transaction(deps.db, () => {
       const updates = replies.finish(

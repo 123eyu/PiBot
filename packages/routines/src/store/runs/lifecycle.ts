@@ -66,7 +66,7 @@ export class RoutineRunLifecycleRepo {
       if (
         this.db
           .prepare(
-            "UPDATE runs SET status='running',started_at=COALESCE(started_at,?) WHERE id=? AND status IN ('queued','waiting')",
+            "UPDATE runs SET status='running',started_at=COALESCE(started_at,?) WHERE id=? AND status IN ('queued','waiting') AND stop_reason IS NOT 'user_stopped'",
           )
           .run(now, r.runId).changes === 0
       )

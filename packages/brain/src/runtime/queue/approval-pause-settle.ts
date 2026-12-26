@@ -10,12 +10,13 @@ import {
 
 /**
  * Why a paused approval was closed as out of date (audit `reasonCode`): answered after the
- * conversation moved on, closed by a newer run in its conversation, or found stuck at startup.
+ * conversation moved on, closed by a newer run or by the person's stop, or found stuck at startup.
  */
 export type PauseSupersedeReason =
   | "approval_pause_superseded"
   | "approval_pause_superseded_by_new_run"
   | "approval_pause_superseded_on_start"
+  | "approval_pause_superseded_by_stop"
   // The person asked the default Pi to settle it (its health-check repair).
   | "approval_settled_by_pi";
 
@@ -63,6 +64,23 @@ export function supersedePause(
     });
     return settled;
   });
+}
+
+/** A stopped task's open cards: whoever clicks one later, on any device, starts nothing. */
+export function closePausesOf(
+  db: DatabaseSync,
+  audit: AuditRepo,
+  peer: Peer<typeof KernelMethods, typeof KernelEvents>,
+  runIds: readonly string[],
+) {
+  const settled = new ApprovalPausesRepo(db).openOf(runIds).flatMap((id) => {
+    const pause = supersedePause(db, audit, id, {
+      actor: "user",
+      reasonCode: "approval_pause_superseded_by_stop",
+    });
+    return pause ? [pause] : [];
+  });
+  announceSuperseded(db, peer, settled);
 }
 
 /**

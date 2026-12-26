@@ -60,6 +60,18 @@ export class GroupEventsRepo {
     );
   }
 
+  /** A stopped topic: answers and finished tasks that have not woken anybody yet no longer do. */
+  dropWaiting(groupId: string, conversationId: string) {
+    this.db
+      .prepare(`WITH stopped AS (SELECT r.id,r.task_id FROM runs r
+          JOIN conversations c ON c.id=r.conversation_id
+          WHERE r.group_id=? AND (c.id=? OR c.thread_of=?))
+        DELETE FROM group_events WHERE group_id=? AND run_id IS NULL AND (
+          (kind='reply' AND fact_id IN (SELECT id FROM stopped)) OR
+          (kind='completion' AND fact_id IN (SELECT task_id FROM stopped WHERE task_id IS NOT NULL)))`)
+      .run(groupId, conversationId, conversationId, groupId);
+  }
+
   remove(seq: number) {
     this.db.prepare("DELETE FROM group_events WHERE seq=?").run(seq);
   }

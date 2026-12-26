@@ -1114,6 +1114,7 @@ export async function runExternalAgent(
       );
       if (missing) service.rememberCodexModelWarning(run.botId, missing);
     }
+    signal.throwIfAborted();
     turn.finishOpen("done");
     replies.flush();
     // While the turn is still watched: its new deliverables become file cards on the reply.
@@ -1195,6 +1196,7 @@ export async function runExternalAgent(
     });
     let completed: (() => void) | undefined;
     const updates = transaction(deps.db, () => {
+      signal.throwIfAborted();
       const updates = replies.finish("done", usage);
       new RunsRepo(deps.db).finish(run.runId, "done", "stop");
       if (!run.routine && !run.threadId)

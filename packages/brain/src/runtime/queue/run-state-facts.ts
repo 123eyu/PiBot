@@ -36,6 +36,9 @@ export function runStateFacts(local: LocalService, context: ToolRunContext) {
   const commands = context.conversationId
     ? new BackgroundCommandsRepo(local.deps.db).userStops(context.botId, context.conversationId)
     : [];
+  const subTasks = context.conversationId
+    ? runs.stoppedSubTasks(context.botId, context.conversationId)
+    : [];
   return [
     // The model read UTC timestamps (…Z) from tool results as local time ("1:37 PM" at 08:37
     // New York, maintainers 2026-11-16): give it the date, the offset, and say what Z means. No
@@ -79,6 +82,10 @@ export function runStateFacts(local: LocalService, context: ToolRunContext) {
     ...stopped.map(
       (run) =>
         `Historical run / 历史运行 ${run.id}: status=aborted; 已停止（用户） / Stopped by user; createdAt=${run.createdAt}; startedAt=${run.startedAt ?? "not_started"}; finishedAt=${run.finishedAt ?? "unknown"}. ${run.startedAt === null ? "Cancelled before execution / 执行前取消." : "Stopped after execution began / 开始执行后停止."}`,
+    ),
+    ...subTasks.map(
+      (task) =>
+        `Sub-task / 子任务 ${JSON.stringify(local.deps.redactor.redact(task.title))} (run ${task.runId}): 已停止（用户），没有做完 / Stopped by user, not finished; finishedAt=${task.finishedAt ?? "unknown"}. Do not take its work up again unless the user asks for it.`,
     ),
     ...commands.map((row) =>
       row.status === "running"

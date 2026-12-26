@@ -517,9 +517,11 @@ export class GroupWorkflowProgress {
       const planRuns = new Set<string>(runs);
       for (const step of this.repo.steps(record.id))
         if (step.executionRunId) planRuns.add(step.executionRunId);
+      runs.push(...planRuns);
       this.service.deps.local.approvals.cancelRuns(planRuns);
+      const owners = this.service.runs.userStopTree([...planRuns]);
       const stopBackground = this.service.deps.local.background
-        .stopWhere((row) => !!row.runId && planRuns.has(row.runId), "user")
+        .stopWhere((row) => owners.has(row.runId), "user")
         .catch(() => {
           this.service.deps.logger.warn(
             JSON.stringify({
@@ -586,15 +588,21 @@ export class GroupWorkflowProgress {
 
   private drain(runs: string[], workflowRunId: string, cause: RunStopCause) {
     const started: Promise<void>[] = [];
-    for (const id of new Set(runs)) {
-      const drain = this.service.deps.chat.queue.abortTree(id, cause);
+    const queue = this.service.deps.chat.queue;
+    const ids = [...new Set(runs)];
+    // Stop all queued members before releasing any plan member's lock.
+    const drains =
+      cause.code === "user_stopped"
+        ? [{ ids, drain: queue.stopTrees(ids) }]
+        : ids.map((id) => ({ ids: [id], drain: queue.abortTree(id, cause) }));
+    for (const { ids: batch, drain } of drains) {
       started.push(drain);
       this.drains.add(drain);
       void drain.then(
         () => this.drains.delete(drain),
         () => {
           this.drains.delete(drain);
-          this.failedDrains.add(id);
+          for (const id of batch) this.failedDrains.add(id);
           this.service.deps.logger.error(
             JSON.stringify({
               module: "group-workflow",

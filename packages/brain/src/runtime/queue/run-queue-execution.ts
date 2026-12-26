@@ -33,12 +33,14 @@ export function pumpStep(this: RunQueueOperations): void {
       heads.add(key);
       continue;
     }
-    if (
-      this.pausedBots.has(record.botId) ||
-      this.busy.has(key) ||
-      this.repo.get(record.id)?.status !== "queued"
-    )
+    if (this.pausedBots.has(record.botId) || this.busy.has(key)) continue;
+    const current = this.repo.get(record.id);
+    if (current?.status !== "queued") continue;
+    if (!input.routine && current.stopReason === "user_stopped") {
+      abortRun(run, { code: "user_stopped" });
+      this.cancelQueued(entry);
       continue;
+    }
     if (
       input.userInitiated &&
       !input.routine &&

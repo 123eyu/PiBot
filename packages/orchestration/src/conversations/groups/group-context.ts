@@ -445,6 +445,13 @@ export function guardGroupRun(db: DatabaseSync, record: Run) {
     if (group.paused) throw new RpcError(-32602, "group_paused");
     if (cycle.cycleId !== record.cycleId) throw new RpcError(-32602, "group_cycle_stale");
   }
+  if (
+    record.triggerKey?.startsWith("reply:") &&
+    parent &&
+    (parent.stopReason === "user_stopped" ||
+      new RunsRepo(db).stopCause(parent.id)?.code === "user_stopped")
+  )
+    throw new RpcError(-32602, "member_request_source_stopped");
   if (record.parentRunId && !new RunsRepo(db).get(record.parentRunId))
     throw new RpcError(-32602, "member_request_source_stopped");
 }

@@ -102,6 +102,11 @@ export class TaskContinuations {
         this.cancelled.delete(task.rootRunId);
       return;
     }
+    // A sibling can still report its own result, but cannot resume the cancelled plan.
+    if (task.runId && this.queue?.repo.get(task.runId)?.stopReason === "user_stopped") {
+      this.parents.forget(task.rootRunId);
+      return;
+    }
     if (!this.queue?.acceptingContinuations || this.local.shutdown.signal.aborted) return;
     // Queue capacity bounds pending roots and every child belongs to a live tree; never accumulate unbounded retries.
     if (!this.pending.has(task.rootRunId) && this.pending.size >= CONTINUATION_ROOT_CAPACITY) {

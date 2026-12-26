@@ -474,20 +474,39 @@ export class BackgroundContinuation {
 
   canDispatch(run: Run) {
     const facts = new BackgroundContinuationsRepo(this.local.deps.db);
-    return !facts.superseded(run) && facts.jobs(run.id).every((id) => !this.suppressed.has(id));
+    return !facts.superseded(run) && this.commandIds(run).every((id) => !this.suppressed.has(id));
   }
   commandIds(run: Run) {
     const ids = new BackgroundContinuationsRepo(this.local.deps.db).jobs(run.id);
     if (!ids.length && run.triggerKey?.startsWith("background_finished:batch:")) return [];
     return ids.length ? ids : [run.triggerKey?.slice("background_finished:".length) ?? ""];
   }
-  async cancel(id: string) {
+  pendingIds() {
+    return [...this.pending];
+  }
+  suppressPending(runIds: ReadonlySet<string>) {
+    for (const id of this.pending) {
+      const row = this.local.background.repo.get(id);
+      // A result already handed to another request of the person stays with that request.
+      if (row && runIds.has(row.runId) && !this.projected(id)) {
+        this.suppress(id);
+        if (this.evicted.delete(id)) this.forget(id);
+        this.local.background.refreshStatus(id);
+      }
+    }
+  }
+  private suppress(id: string) {
     if (this.eligible.has(id)) this.suppressed.add(id);
     this.pending.delete(id);
     this.capacityRetries.delete(id);
     this.manual.delete(id);
     this.results.delete(id);
+  }
+  async cancel(id: string, user = false) {
+    this.suppress(id);
     const run = new BackgroundContinuationsRepo(this.local.deps.db).resumed(id);
+    if (user && run?.automatic && run.triggerKey?.startsWith("background_finished:"))
+      return this.chat?.queue.abortTree(run.id, { code: "user_stopped" });
     if (
       run?.automatic &&
       run.triggerKey?.startsWith("background_finished:") &&

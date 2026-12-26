@@ -61,6 +61,14 @@ export class ApprovalPausesRepo {
         messageId: String(row.messageId),
       }));
   }
+  /** Open pauses of these runs. */
+  openOf(runIds: readonly string[]): string[] {
+    return this.db
+      .prepare(`SELECT a.id FROM json_each(?) s JOIN approvals a ON a.run_id=s.value
+      JOIN chat_approval_pauses p ON p.approval_id=a.id WHERE ${OPEN}`)
+      .all(JSON.stringify(runIds))
+      .map((row) => String(row.id));
+  }
   /**
    * Open pauses of runs before `runId` in its Bot and conversation: once a later run exists the
    * resume path refuses them for good (`hasRunAfter`). `resumedFrom` is the run a resume

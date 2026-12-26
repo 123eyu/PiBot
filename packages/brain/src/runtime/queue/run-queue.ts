@@ -1,13 +1,16 @@
 // Serializes admitted runs and owns their admission and drain state.
 
+import { closePausesOf } from "./approval-pause-settle.ts";
 import { type OrphanStopResult, stopOrphanStep } from "./run-orphans.ts";
 import {
   abortStep,
   abortTreeStep,
+  activeDescendants,
   cancelQueuedStep,
   cancelStep,
   drainInteractiveStep,
   forceReleaseStep,
+  logStopFailure,
   stopStep,
 } from "./run-queue-cancellation.ts";
 import {
@@ -806,7 +809,61 @@ export class RunQueue {
   ): Promise<void> {
     return abortStep.call(this.operationContext(), id, routineFailureCode, cause);
   }
+  stopFailed(step: string, error: unknown) {
+    logStopFailure(this.operationContext(), step, error);
+  }
+  async stopTrees(roots: readonly string[]): Promise<void> {
+    if (!roots.length) return;
+    const queue = this.operationContext();
+    // Recorded, then aborted, then everything else. Nothing that fails may stand in between.
+    const attempt = <T>(step: string, run: () => T) => {
+      try {
+        return run();
+      } catch (error) {
+        logStopFailure(queue, step, error);
+        return undefined;
+      }
+    };
+    const { background, tasks } = this.deps.local ?? {};
+    const ids = attempt("tree", () => this.repo.userStopTree(roots)) ?? new Set(roots);
+    attempt("tree", () => {
+      for (const id of activeDescendants(queue, [...ids])) ids.add(id);
+    });
+    const jobs = attempt("record", () => {
+      // What a run that had already ended left running is the person's to keep.
+      const open = this.repo.openAmong([...ids]);
+      return transaction(this.deps.db, () => {
+        for (const id of open) this.repo.requestUserStop(id);
+        return background?.repo.requestStops(open) ?? [];
+      });
+    });
+    // Before the abort: cancelling one run can start what waits behind it in the same moment.
+    attempt("follow_ups", () => background?.continuation.suppressPending(ids));
+    // A Bot that got work and has already answered can still have a summary waiting.
+    const chains = attempt("chain", () => this.repo.chainsAmong([...ids])) ?? [];
+    for (const id of new Set([...roots, ...chains]))
+      attempt("chain", () => tasks?.cancelContinuationTree(id));
+    const stopped = this.cancel((run) => ids.has(run.id), "aborted", {
+      cause: { code: "user_stopped" },
+    });
+    attempt("commands", () => background?.stopRequested(jobs ?? []));
+    attempt("cards", () => {
+      const { local, peer } = this.deps;
+      if (local) closePausesOf(this.deps.db, local.approvals.audit, peer, [...ids]);
+    });
+    // A durable launch can still be restoring its input, with no entry to cancel.
+    attempt("launches", () => {
+      for (const id of ids) {
+        if (this.entries.has(id)) continue;
+        const record = this.repo.get(id);
+        if (record?.status === "queued" && record.kind !== "routine")
+          this.abandon(record, { groupId: record.groupId ?? undefined }, "user_stopped");
+      }
+    });
+    await stopped;
+  }
   abortTree(id: string, cause?: RunStopCause): Promise<void> {
+    if (cause?.code === "user_stopped") return this.stopTrees([id]);
     return abortTreeStep.call(this.operationContext(), id, cause);
   }
   cancel(

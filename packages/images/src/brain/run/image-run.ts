@@ -343,6 +343,8 @@ export async function generateImageRun(
       await writeImageStepFiles(local.deps, run.runId, stepFiles, imageResults, signal);
     let updates: Message[] = [];
     const completed = transaction(deps.db, () => {
+      // Success starts what comes next in a group, so a stop during the save must win.
+      signal.throwIfAborted();
       // Content, usage and the done state commit together; no half-delivered message on failure.
       messages.update(run.messageId, { content: finalText, usage });
       replies.content = finalText;

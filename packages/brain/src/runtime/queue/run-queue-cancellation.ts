@@ -232,32 +232,40 @@ async function drainWithin(
   return { undrained: remaining.size, failed, remaining };
 }
 
+/** The roots and every run in the queue that works for one of them. */
+export function activeDescendants(queue: RunQueueOperations, roots: readonly string[]) {
+  // Completed intermediary sessions leave the active map, but their descendants still belong
+  // to this stop. Traverse durable parent links with a bounded shared lookup cache.
+  const parents = new Map<string, string | null>();
+  for (const { record } of queue.entries.values()) parents.set(record.id, record.parentRunId);
+  const targets = new Set(roots);
+  const ids = new Set(roots);
+  for (const entry of queue.entries.values()) {
+    // Group plan members can share a root without being parent/child runs.
+    const budgetRoot = entry.run.budgetRootRunId ?? entry.input.budgetRootRunId;
+    if (budgetRoot && targets.has(budgetRoot)) ids.add(entry.record.id);
+    let current: string | null = entry.record.id;
+    const seen = new Set<string>();
+    for (let depth = 0; current && depth < 64 && !seen.has(current); depth++) {
+      if (targets.has(current)) {
+        ids.add(entry.record.id);
+        break;
+      }
+      seen.add(current);
+      if (!parents.has(current)) parents.set(current, queue.repo.get(current)?.parentRunId ?? null);
+      current = parents.get(current) ?? null;
+    }
+  }
+  return ids;
+}
+
 export async function abortTreeStep(
   this: RunQueueOperations,
   id: string,
   cause?: RunStopCause,
 ): Promise<void> {
   this.deps.local?.tasks.cancelContinuationTree(id);
-  // Completed intermediary sessions leave the active map, but their descendants still belong
-  // to this stop. Traverse durable parent links with a bounded shared lookup cache.
-  const parents = new Map<string, string | null>();
-  for (const entry of this.entries.values()) parents.set(entry.record.id, entry.record.parentRunId);
-  const ids = new Set<string>([id]);
-  for (const entry of this.entries.values()) {
-    // Group plan members can share a root without being parent/child runs.
-    if ((entry.run.budgetRootRunId ?? entry.input.budgetRootRunId) === id) ids.add(entry.record.id);
-    let current: string | null = entry.record.id;
-    const seen = new Set<string>();
-    for (let depth = 0; current && depth < 64 && !seen.has(current); depth++) {
-      if (current === id) {
-        ids.add(entry.record.id);
-        break;
-      }
-      seen.add(current);
-      if (!parents.has(current)) parents.set(current, this.repo.get(current)?.parentRunId ?? null);
-      current = parents.get(current) ?? null;
-    }
-  }
+  const ids = activeDescendants(this, [id]);
   const exhausted = this.deps.local?.budgets.repo.get(id)?.exhaustedReason;
   await this.cancel((record) => ids.has(record.id), "aborted", {
     cause: cause ?? {
@@ -285,7 +293,12 @@ export async function cancelStep(
       const jobs = recordStop(this, entry.record.id, cause);
       abortRun(entry.run, cause);
       this.deps.local?.background.stopRequested(jobs);
-      this.cancelQueued(entry);
+      try {
+        this.cancelQueued(entry);
+      } catch (error) {
+        // What listens to its end can fail; the runs still working have to be stopped all the same.
+        logStopFailure(this, "queued", error);
+      }
     }
   if (entries.length)
     this.deps.logger.info(

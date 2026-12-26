@@ -28,6 +28,7 @@ import {
   ChatAdditionsRepo,
   ConversationsRepo,
   DispatchModelRoutesRepo,
+  GroupEventsRepo,
   GroupTasksRepo,
   GroupTopicsRepo,
   MessagesRepo,
@@ -76,6 +77,8 @@ export class ChatService {
    * that had been stopped before they were said.
    */
   private readonly spokenSends = new WeakMap<AbortController, string | undefined>();
+  /** Group messages still being prepared have no run a stop could name. */
+  stopGroupPreparation?: (groupId: string, conversationId: string) => void;
   readonly queue: RunQueue;
   abortRoutine?: (runId: string) => Promise<boolean>;
   retiring?: (botId: string) => Promise<void>;
@@ -1023,6 +1026,11 @@ export class ChatService {
   // Delegation also calls abort on timeout or shutdown.
   async abort(runId: string, code: "cancelled" | "user_stopped" = "cancelled"): Promise<void> {
     this.local?.computerUse?.appChoices?.close(runId);
+    if (code === "user_stopped") {
+      // Register routine cancellation first. Its drain can time out.
+      await Promise.all([this.abortRoutine?.(runId), this.queue.abortTree(runId, { code })]);
+      return;
+    }
     await this.abortRoutine?.(runId);
     await this.queue.abortTree(runId, { code });
   }
@@ -1070,27 +1078,30 @@ export class ChatService {
       .filter((id) => id !== runId);
   }
   async userStopGroup(groupId: string, conversationId: string): Promise<void> {
-    const belongs = (id: string) =>
-      id === conversationId || this.conversations.get(id)?.threadOf === conversationId;
-    const runIds = new Set(
-      this.queue
-        .resources()
-        .contexts.filter((run) => run.groupId === groupId && belongs(run.conversationId))
-        .map((run) => run.runId),
+    this.stopGroupPreparation?.(groupId, conversationId);
+    const pending = this.local?.background.continuation.pendingIds() ?? [];
+    const roots = new RunsRepo(this.db).groupStopRoots(groupId, conversationId, pending);
+    // Together: a crash in between would leave an event that wakes the coordinator again.
+    this.recordUserStops(roots, () =>
+      new GroupEventsRepo(this.db).dropWaiting(groupId, conversationId),
     );
-    this.recordUserStops([...runIds]);
-    for (const id of runIds) this.local?.tasks.cancelContinuationTree(id);
-    await this.queue.cancel((run) => runIds.has(run.id), "aborted", {
-      cause: { code: "user_stopped" },
-    });
+    await this.queue.stopTrees(roots);
   }
-  private recordUserStops(runIds: string[]): void {
+  private recordUserStops(runIds: string[], also?: () => void): void {
+    try {
+      this.writeUserStops(runIds, also);
+    } catch (error) {
+      // The queue records each run again when it aborts it. The abort must not wait for this.
+      this.queue.stopFailed("record", error);
+    }
+  }
+  private writeUserStops(runIds: string[], also?: () => void): void {
     const local = this.local;
     if (local) {
       const jobs = transaction(this.db, () => {
         const runs = new RunsRepo(this.db);
         const stopped: string[] = [];
-        for (const runId of runIds) {
+        for (const runId of runs.userStopTree(runIds)) {
           const run = runs.get(runId);
           if (run && runs.requestUserStop(runId)) {
             stopped.push(runId);
@@ -1107,6 +1118,7 @@ export class ChatService {
             });
           }
         }
+        also?.();
         return local.background.repo.requestStops(stopped);
       });
       local.background.stopRequested(jobs);

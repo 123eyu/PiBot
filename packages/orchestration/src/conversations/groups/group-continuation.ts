@@ -1,7 +1,7 @@
 import type { QueueInput } from "@pibot/brain/orchestration-kit";
 import { continuationKey } from "@pibot/brain/orchestration-kit";
 import { type Group, interruptedRun, RpcError, type Run } from "@pibot/protocol-base";
-import { BotsRepo, MessagesRepo, transaction } from "@pibot/storage";
+import { BotsRepo, GroupEventsRepo, MessagesRepo, transaction } from "@pibot/storage";
 import { postProgramNotice } from "./group-chat-control.ts";
 import type { GroupService } from "./group-service.ts";
 
@@ -10,6 +10,7 @@ import type { GroupService } from "./group-service.ts";
  * member gave no answer. Those never wake the coordinator; the next request or resume does.
  */
 const NOT_AN_OUTCOME = new Set([
+  "user_stopped",
   "restart",
   "shutdown",
   "park",
@@ -53,6 +54,7 @@ function waitedForReplies(service: GroupService, source: Run) {
  */
 export function recordStoppedReply(service: GroupService, record: Run) {
   if (
+    record.stopReason === "user_stopped" ||
     !failedReply(record) ||
     interruptedRun(record) ||
     !record.groupId ||
@@ -81,6 +83,7 @@ export async function pauseIfGroupStalled(
   group: Group,
   conversationId: string,
   signal: AbortSignal,
+  current: () => boolean = () => true,
 ): Promise<boolean> {
   const judgment = service.deps.local.judgment;
   const cycle = service.cycles.get(group.id);
@@ -121,6 +124,8 @@ export async function pauseIfGroupStalled(
     return false;
   }
   if (!stalled) return false;
+  // Stopped meanwhile: the judgment is about a round that is over.
+  if (!current()) return false;
   const latest = service.groups.get(group.id);
   if (!latest || latest.paused) return true;
   service.chatPausing.add(group.id);
@@ -142,6 +147,8 @@ export async function continueGroup(
   signal: AbortSignal,
 ) {
   if (
+    record.stopReason === "user_stopped" ||
+    stopCode(service, record) === "user_stopped" ||
     (record.status !== "done" && !failedReply(record)) ||
     !record.parentRunId ||
     !record.groupId ||
@@ -160,8 +167,11 @@ export async function continueGroup(
   if (cycle.cycleId !== record.cycleId) return { reason: "stale" };
   if (cycle.limited) return { reason: "limit" };
   if (group.paused) return { reason: "paused" };
-  if (await pauseIfGroupStalled(service, group, source.conversationId, signal))
+  // Group Stop can withdraw this reply while the stall check is awaiting judgment.
+  const current = () => new GroupEventsRepo(service.deps.db).get("reply", record.id)?.seq === seq;
+  if (await pauseIfGroupStalled(service, group, source.conversationId, signal, current))
     return { reason: "paused" };
+  if (!current()) return { reason: "source_stopped" };
   group = service.active(record.groupId);
   cycle = service.cycles.get(group.id);
   if (cycle.cycleId !== record.cycleId) return { reason: "stale" };

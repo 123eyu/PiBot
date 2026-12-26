@@ -24,6 +24,7 @@ import type { GroupService } from "./group-service.ts";
 
 interface SendPreparation {
   groupId: string;
+  topic?: string;
   controller: AbortController;
   tasks: GroupTask[];
 }
@@ -32,7 +33,12 @@ export class GroupSender {
   readonly preparing = new Map<string, AbortController>();
   private readonly requests = new Map<Promise<unknown>, SendPreparation>();
   private readonly shutdown = new AbortController();
-  constructor(private readonly service: GroupService) {}
+  constructor(private readonly service: GroupService) {
+    service.deps.chat.stopGroupPreparation = (groupId, topic) => {
+      for (const request of this.requests.values())
+        if (request.groupId === groupId && request.topic === topic) request.controller.abort();
+    };
+  }
   confirmNotice(
     groupId: string,
     conversationId: string,
@@ -55,7 +61,7 @@ export class GroupSender {
       { ...confirmation, signal },
       controller,
     );
-    this.requests.set(pending, { groupId, controller, tasks: [] });
+    this.requests.set(pending, { groupId, topic: conversationId, controller, tasks: [] });
     void pending
       .finally(() => this.requests.delete(pending))
       .catch(() => {
@@ -71,7 +77,11 @@ export class GroupSender {
     template?: GroupPlanTemplateRun,
     coordinatorOnly = false,
   ) {
-    const preparation = { groupId: params.groupId, controller: new AbortController(), tasks: [] };
+    const preparation: SendPreparation = {
+      groupId: params.groupId,
+      controller: new AbortController(),
+      tasks: [],
+    };
     const pending = this.sendNow(
       params,
       preparation,
@@ -107,6 +117,7 @@ export class GroupSender {
       throw new RpcError(-32602, "workflow_group_target");
     if (this.service.changing(groupId)) throw new RpcError(-32011, "Group changing");
     const group = this.service.active(groupId, undefined, threadId ?? params.topicId);
+    preparation.topic = group.conversationId;
     if (this.preparing.has(groupId)) throw new RpcError(-32011, "Group message preparing");
     // Maintainers 2026-11-20: the user's own typed 「暂停」/「继续」 works the group's pause switch
     // directly; forwards, card answers, workflows and external agents (ACP) are never commands.
@@ -120,6 +131,7 @@ export class GroupSender {
     ) {
       const handled = await chatControl(this.service, params, display);
       if (handled) return handled;
+      preparation.controller.signal.throwIfAborted();
     }
 
     const task = threadId ? this.service.tasks.forThread(threadId) : undefined;
@@ -454,6 +466,8 @@ export class GroupSender {
           { queuedOnly: true },
         );
       for (const e of result.entries) {
+        // Stopped while the previous round was still being cancelled above.
+        if (this.service.runs.get(e.record.id)?.status !== "queued") continue;
         this.service.deps.chat.queue.publish(e.record, e.input);
         if (e.task) this.service.taskChanged(e.task);
       }

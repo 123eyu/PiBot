@@ -8,7 +8,7 @@ export function recoverRoutineRuns(db: DatabaseSync, now = new Date().toISOStrin
     // Retain only certified parked checkpoints. Held gates and unknown side effects fail closed.
     // The certification is the kernel's data contract view (migration 0065), so recovery and the
     // kernel's parked-run queries cannot drift apart.
-    const interrupted = `(status IN ('running','waiting') OR (status='scheduled' AND run_id IS NOT NULL)) AND id NOT IN (SELECT id FROM parked_unattended_runs)`;
+    const interrupted = `(status IN ('running','waiting') OR (status='scheduled' AND run_id IS NOT NULL)) AND (id NOT IN (SELECT id FROM parked_unattended_runs) OR run_id IN (SELECT id FROM runs WHERE stop_reason='user_stopped'))`;
     const affected = db
       .prepare(`SELECT COUNT(*) AS n FROM routine_runs WHERE ${interrupted}`)
       .get();

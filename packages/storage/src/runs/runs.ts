@@ -277,13 +277,94 @@ export class RunsRepo {
     });
     return v;
   }
+  // A new user turn can carry a result as reference or reuse a budget on resume.
+  // An automatic batch, however, belongs to every source even with just one parent. A run that
+  // went on after a pause is the same task as the part before it, with what that part started.
+  // Work handed to another Bot or a group goes with the run that handed it over.
+  userStopTree(roots: readonly string[]) {
+    const rows = this.db
+      .prepare(`WITH RECURSIVE tree(id) AS (
+        SELECT value FROM json_each(?)
+        UNION SELECT x.resumed_from FROM tree t JOIN run_recovery x ON x.run_id=t.id
+          WHERE x.resumed_from IS NOT NULL
+        UNION SELECT p.resumed_run_id FROM tree t JOIN runs r ON r.id=t.id
+          JOIN approvals a ON a.bot_id=r.bot_id AND a.created_at>=r.created_at AND a.run_id=r.id
+          JOIN chat_approval_pauses p ON p.approval_id=a.id WHERE p.resumed_run_id IS NOT NULL
+        UNION SELECT r.id FROM tree t JOIN runs r ON r.parent_run_id=t.id
+          WHERE r.automatic=1
+        UNION SELECT r.id FROM tree t JOIN run_recovery x ON x.root_run_id=t.id
+          JOIN runs r ON r.id=x.run_id WHERE x.resumed_from IS NULL AND r.automatic=1
+        UNION SELECT r.id FROM tree t JOIN background_commands b ON b.run_id=t.id
+          JOIN background_completion_runs c ON c.job_id=b.id JOIN runs r ON r.id=c.run_id
+          WHERE r.automatic=1 AND r.trigger_key GLOB 'background_finished:*'
+        UNION SELECT c.to_run_id FROM tree t JOIN bot_messages c ON c.from_run_id=t.id
+          WHERE c.to_run_id IS NOT NULL
+        UNION SELECT d.target_run_id FROM tree t JOIN pi_dispatches d ON d.pi_run_id=t.id
+          WHERE d.target_run_id IS NOT NULL
+      ) SELECT id FROM tree`)
+      .all(JSON.stringify(roots));
+    return new Set(rows.map((row) => String(row.id)));
+  }
+
+  /** Sub-tasks of a topic that the person stopped, newest first: they no longer report by themselves. */
+  stoppedSubTasks(botId: string, conversationId: string) {
+    return this.db
+      .prepare(`SELECT r.id AS runId,t.title,r.finished_at AS finishedAt FROM task_instances t
+        JOIN runs r ON r.id=t.run_id
+        WHERE t.bot_id=? AND t.source_conversation_id=? AND t.deleted_at IS NULL
+          AND r.status='aborted' AND r.stop_reason='user_stopped'
+        ORDER BY t.created_at DESC,t.id DESC LIMIT 5`)
+      .all(botId, conversationId)
+      .map((row) => ({
+        runId: String(row.runId),
+        title: String(row.title),
+        finishedAt: row.finishedAt === null ? null : String(row.finishedAt),
+      }));
+  }
+
+  /**
+   * What a group's stop reaches: its open runs and sub-tasks, runs paused at an approval that is
+   * still open, and finished runs whose command has ended and is about to wake them (`pending`).
+   * A command still running for a finished run stays.
+   */
+  groupStopRoots(groupId: string, conversationId: string, pending: readonly string[]) {
+    return this.db
+      .prepare(`WITH topics AS (
+        SELECT id FROM conversations WHERE group_id=? AND (id=? OR thread_of=?)
+      )
+      SELECT id FROM runs WHERE group_id=? AND conversation_id IN topics
+        AND status IN ('queued','running','waiting')
+      UNION SELECT run_id FROM task_instances
+        WHERE source_conversation_id IN topics AND run_id IS NOT NULL
+        AND status IN ('queued','running','stopping')
+      UNION SELECT r.id FROM approvals a JOIN chat_approval_pauses p ON p.approval_id=a.id
+        JOIN runs r ON r.id=a.run_id
+        LEFT JOIN task_instances t ON t.internal_conversation_id=r.conversation_id
+        WHERE a.status='pending' AND p.consumed=0 AND p.resumed_run_id IS NULL AND r.group_id=?
+          AND COALESCE(t.source_conversation_id,r.conversation_id) IN topics
+      UNION SELECT b.run_id FROM background_commands b
+        LEFT JOIN task_instances t ON t.internal_conversation_id=b.conversation_id
+        WHERE b.group_id=? AND b.id IN (SELECT value FROM json_each(?))
+          AND COALESCE(t.source_conversation_id,b.conversation_id) IN topics`)
+      .all(
+        groupId,
+        conversationId,
+        conversationId,
+        groupId,
+        groupId,
+        groupId,
+        JSON.stringify(pending),
+      )
+      .map((row) => String(row.id));
+  }
+
   start(id: string): boolean {
     return transaction(this.db, () => {
       const at = new Date().toISOString();
       const changed =
         this.db
           .prepare(
-            "UPDATE runs SET status='running',started_at=COALESCE(started_at,?) WHERE id=? AND status='queued'",
+            "UPDATE runs SET status='running',started_at=COALESCE(started_at,?) WHERE id=? AND status='queued' AND stop_reason IS NOT 'user_stopped'",
           )
           .run(at, id).changes > 0;
       const run = changed ? this.get(id) : undefined;
@@ -319,6 +400,24 @@ export class RunsRepo {
         AND m.role='assistant' AND m.status='streaming')`)
         .run(messageId, id, messageId).changes > 0
     );
+  }
+  /** Those not ended yet, read without parsing: one damaged row must not keep a stop from the rest. */
+  openAmong(ids: readonly string[]) {
+    return this.db
+      .prepare(
+        "SELECT id FROM runs WHERE id IN (SELECT value FROM json_each(?)) AND finished_at IS NULL",
+      )
+      .all(JSON.stringify(ids))
+      .map((row) => String(row.id));
+  }
+  /** Those that began a chain of their own, whose summary may still be waiting for its turn. */
+  chainsAmong(ids: readonly string[]) {
+    return this.db
+      .prepare(
+        "SELECT id FROM runs WHERE id IN (SELECT value FROM json_each(?)) AND parent_run_id IS NULL",
+      )
+      .all(JSON.stringify(ids))
+      .map((row) => String(row.id));
   }
   /** Only the explicit user RPC records intent; shutdown/budget cancellation stays distinct. */
   requestUserStop(id: string): boolean {
@@ -451,6 +550,18 @@ export class RunsRepo {
    */
   recover(): { id: string; botId: string; conversationId: string }[] {
     return transaction(this.db, () => {
+      // Stop may have committed just before the previous process ended. Such a run is over: it
+      // neither starts nor is offered to be continued as if something had interrupted it.
+      for (const row of this.db
+        .prepare(
+          "SELECT id,status FROM runs WHERE status IN ('queued','running','waiting') AND kind<>'routine' AND stop_reason='user_stopped'",
+        )
+        .all()) {
+        const id = String(row.id);
+        this.recordStop(id, { code: "user_stopped" });
+        if (row.status === "queued") this.abandonQueued(id, "user_stopped");
+        else this.finish(id, "aborted", "user_stopped", "aborted");
+      }
       const now = new Date().toISOString();
       const started = "status IN ('running','waiting') AND kind<>'routine'";
       const queued = `status='queued' AND kind<>'routine'
@@ -537,7 +648,7 @@ export class RunsRepo {
     return transaction(this.db, () => {
       const marked: { id: string; botId: string; conversationId: string }[] = [];
       const select = this.db.prepare(
-        "SELECT id,bot_id AS botId,conversation_id AS conversationId,message_id AS messageId FROM runs WHERE id=? AND status='aborted' AND kind<>'routine'",
+        "SELECT id,bot_id AS botId,conversation_id AS conversationId,message_id AS messageId FROM runs WHERE id=? AND status='aborted' AND stop_reason IS NOT 'user_stopped' AND kind<>'routine'",
       );
       const run = this.db.prepare(`UPDATE runs SET stop_reason='${RUN_INTERRUPTED}' WHERE id=?`);
       const message = this.db.prepare(
