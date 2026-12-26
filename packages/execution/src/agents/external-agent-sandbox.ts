@@ -21,10 +21,14 @@ import { type AliasFileSystem, ExecError } from "../core/types.ts";
 import { gitDefaultWriteDenies, gitMetadataWriteDenies } from "../git/git-init-sandbox.ts";
 import { linuxGitWriteDenies } from "../git/git-protected-paths.ts";
 import { bundledNodePath, childNodeRuntime, unpackedPath } from "../runtime/child-node.ts";
-import { createSandboxDependencies, SAFE_SYSTEM_SERVICES } from "../sandbox/sandbox-config.ts";
+import {
+  createSandboxDependencies,
+  literalWriteDenies,
+  SAFE_SYSTEM_SERVICES,
+} from "../sandbox/sandbox-config.ts";
 import { sensitiveReadBoundary } from "../sandbox/sensitive-paths.ts";
 import { commandTempBoundary } from "../sandbox/temp-boundary.ts";
-import { verifyCommandAliases } from "../sandbox/workspace.ts";
+import { directoryIdentity, verifyCommandAliases, verifyWorkspace } from "../sandbox/workspace.ts";
 import { hookDenies, keyringModuleRoots } from "./external-agent-denies.ts";
 
 /**
@@ -322,11 +326,15 @@ export async function externalAgentSandboxConfig(
   const roots = await Promise.all(input.writeRoots.map((root) => checkedRoot(resolve(root))));
   if (!roots.length) throw new ExecError("outside_workplace");
   const deniedRoots = await Promise.all(
-    (input.denyWriteRoots ?? []).map((root) => checkedRoot(resolve(root))),
+    (input.denyWriteRoots ?? []).map(async (root) => {
+      const identity = await directoryIdentity(root);
+      if (!samePathSpelling(identity.canonicalPath, root))
+        throw new ExecError("outside_workplace", "workspace_root_alias");
+      if ([...roots, ...writable].some((write) => within(root, write)))
+        throw new ExecError("outside_workplace", "profile_write_root");
+      return identity;
+    }),
   );
-  for (const denied of deniedRoots)
-    if (roots.some((root) => within(denied, root)))
-      throw new ExecError("outside_workplace", "profile_write_root");
   if (input.botId !== undefined && !BOT_ID.test(input.botId)) throw new ExecError("invalid_input");
   if (input.groupId !== undefined && !BOT_ID.test(input.groupId))
     throw new ExecError("invalid_input");
@@ -383,9 +391,9 @@ export async function externalAgentSandboxConfig(
       ? [dirname(bundledNodePath(input.resourcesDir, input.platform))]
       : []),
   ]);
-  const nestedDenyWriteRoots = deniedRoots.filter((denied) =>
-    [...roots, ...writable].some((root) => within(root, denied)),
-  );
+  const nestedDenyWriteRoots = deniedRoots
+    .map((root) => root.canonicalPath)
+    .filter((denied) => [...roots, ...writable].some((root) => within(root, denied)));
   const writeDenies = [
     ...nestedDenyWriteRoots,
     ...adapterRoots,
@@ -418,6 +426,20 @@ export async function externalAgentSandboxConfig(
       )),
     );
   }
+  // A file in a read-only folder that has a second name could be written through that name,
+  // wherever it lies. Hard links elsewhere don't matter here.
+  if (nestedDenyWriteRoots.length) {
+    const shared = await verifyCommandAliases(
+      nestedDenyWriteRoots,
+      [],
+      input.signal,
+      input.aliasFileSystem,
+      true,
+    );
+    if (shared.length) throw new ExecError("outside_workplace", "write_path_hardlink");
+  }
+  // The scans can take seconds. A replaced directory must not redefine the approved deny.
+  if (deniedRoots.length) await verifyWorkspace(deniedRoots, input.signal);
   input.signal.throwIfAborted();
 
   // Drop exactly the opened roots (and protected roots inside them) from the deny list; a parent
@@ -460,7 +482,7 @@ export async function externalAgentSandboxConfig(
         ...siblings,
       ],
       denyWrite: [
-        ...[...new Set(writeDenies)].map((path) => ({ path, literal: true })),
+        ...literalWriteDenies(writeDenies),
         // A hook or config written by the agent would run later outside any sandbox (macOS
         // globs; Linux gets the literal names above).
         ...gitMetadataWriteDenies(input.platform, false),

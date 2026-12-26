@@ -47,6 +47,11 @@ export const SAFE_SYSTEM_SERVICES = [
 /** Sandbox host sockets live under the exec temp dir: short enough for 104-byte socket paths. */
 export const SANDBOX_HOST_DIR = "pibot-srt";
 
+/** SRT pins the ancestors of literal denies against rename without blocking sibling writes. */
+export function literalWriteDenies(paths: readonly string[]) {
+  return [...new Set(paths)].map((path) => ({ path, literal: true as const }));
+}
+
 async function isExecutable(path: string) {
   const real = await realpath(path).catch(() => undefined);
   if (!real) return undefined;
@@ -368,7 +373,7 @@ export function createSandboxConfig(options: ExecOptions) {
           literal: true as const,
         }))
       : [
-          ...[...new Set(writeDenies)].map((path) => ({ path, literal: true })),
+          ...literalWriteDenies(writeDenies),
           // These must remain glob entries: marking them literal would protect a nonexistent name.
           // Their '/' anchor adds no target/.git ancestor pin before the trusted mkdir phase.
           ...gitMetadataWriteDenies(options.platform, gitConfig),

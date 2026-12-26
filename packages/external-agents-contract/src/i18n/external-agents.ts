@@ -315,7 +315,7 @@ export const externalAgentsZh = {
   "errors.agent_group_task_required":
     "这轮群聊没有分配任务。请在群聊中 @ 这个外部 Agent，或让统筹在计划里给它分配一个步骤。",
   "errors.agent_folder_required":
-    "先给这个话题选一个工作文件夹；如果只读参考与可写文件夹重叠，请将它们分开后重试。",
+    "请选择可用的工作文件夹。只读参考不能与可写文件夹相同或包含它。只有在 macOS 的沙箱中，只读参考才可以放在可写文件夹内。",
   "errors.agent_wsl_path_unsupported":
     "WSL 里的外部 Agent 只能访问本机本地盘符上的文件夹，不支持网络共享或映射盘。请改选本地盘符上的工作文件夹。",
   "errors.agent_login_required":
@@ -701,7 +701,7 @@ export const externalAgentsEn: { [K in keyof typeof externalAgentsZh]: string } 
   "errors.agent_group_task_required":
     "This group turn had no assigned task. Mention the external agent in the group or have the coordinator assign it a plan step.",
   "errors.agent_folder_required":
-    "Choose a working folder for this topic first. If a read-only reference overlaps a writable folder, separate them and try again.",
+    "Choose a usable working folder. A read-only reference cannot equal or contain a writable folder. It can sit inside one only in Pi Bot’s sandbox on macOS.",
   "errors.agent_wsl_path_unsupported":
     "External agents in WSL can only work in folders on a local Windows drive, not network shares or mapped drives. Choose a folder on a local drive.",
   "errors.agent_login_required":

@@ -40,7 +40,7 @@ import {
 } from "../acp/codex-model-failure.ts";
 import { maskAccount } from "../privacy/account-mask.ts";
 import type { ExternalAgentsService } from "../service.ts";
-import { agentContext, agentDenyWriteRoots, agentWorkplaceSupported } from "./agent-context.ts";
+import { agentContext, agentDenyWriteRoots } from "./agent-context.ts";
 import { agentFileChanges } from "./agent-file-changes.ts";
 import { attachCreatedFiles } from "./agent-outputs.ts";
 import { runAgentReview } from "./agent-review.ts";
@@ -300,7 +300,7 @@ export class AgentRunError extends Error {
   }
 }
 
-function errorCode(error: unknown, aborted: boolean): AgentErrorCode {
+export function errorCode(error: unknown, aborted: boolean): AgentErrorCode {
   if (aborted) return "aborted";
   if (error instanceof AgentRunError || error instanceof AgentStartError) return error.code;
   if (error instanceof WslError && error.reason === "wsl_path_unsupported")
@@ -309,19 +309,20 @@ function errorCode(error: unknown, aborted: boolean): AgentErrorCode {
   if (error instanceof AgentError) return error.code;
   if (error instanceof AcpClosedError) return "agent_failed";
   if (error instanceof AcpRemoteError) return classifyRemoteError(error);
-  const reason =
-    error && typeof error === "object" && "message" in error ? String(error.message) : "";
-  if (/workplace|topic_workplace|Unknown topic/.test(reason)) return "workplace_unavailable";
   if (error && typeof error === "object" && "code" in error) {
     const code = String((error as { code: unknown }).code);
     if (code === "outside_workplace") return "agent_folder_required";
     if (
+      code === "isolation_scan_limit" ||
       code === "isolation_unavailable" ||
       code === "invalid_input" ||
       code === "connector_server_unavailable"
     )
       return "agent_unavailable";
   }
+  const reason =
+    error && typeof error === "object" && "message" in error ? String(error.message) : "";
+  if (/workplace|topic_workplace|Unknown topic/.test(reason)) return "workplace_unavailable";
   return "agent_failed";
 }
 
@@ -574,13 +575,13 @@ export async function runExternalAgent(
     if (place.boundary.location && place.boundary.location.target !== "local")
       throw new AgentRunError("agent_unavailable");
     const writeRoots = place.boundary.writeRoots;
-    if (!writeRoots.length || !agentWorkplaceSupported(local, place.boundary))
-      throw new AgentRunError("agent_folder_required");
-    const denyWriteRoots = agentDenyWriteRoots(local, place.boundary);
+    if (!writeRoots.length) throw new AgentRunError("agent_folder_required");
     if (record.wslDistro) await service.refreshWslSandboxDistro(signal);
     const isolation = service.isolation(record);
     if (isolation === "unconfirmed") throw new AgentRunError("agent_unconfirmed");
     if (isolation === "unavailable") throw new AgentRunError("agent_unavailable");
+    const denyWriteRoots = agentDenyWriteRoots(local, place.boundary, isolation, record.wslDistro);
+    if (!denyWriteRoots) throw new AgentRunError("agent_folder_required");
     // S4: the launch itself is a policy decision (Bot levels), audited either way.
     const launch = agentLaunchPolicy(runPermissions(local, context));
     const launchSteps = launch.explanation.map((step) => step.code);

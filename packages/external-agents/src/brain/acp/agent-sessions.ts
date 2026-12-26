@@ -3,6 +3,7 @@
 // signature may share one, each with its own ACP session. Sharing spares a group's later steps a
 // cold start (Codex took 28 s per step, owner's Mac 2026-11-15). A process outlives its turns for
 // a while and stops when all its sessions have been idle, on retire and on shutdown.
+import { lstatSync } from "node:fs";
 import {
   ACP_CLIENT_PROTOCOL_VERSION,
   initializeResult,
@@ -106,7 +107,12 @@ function launchSignature(input: OpenInput) {
     launch.target,
     launch.env ?? {},
     launch.writeRoots,
-    launch.denyWriteRoots ?? [],
+    // A read-only folder that was replaced since the start needs a new sandbox: the old one still
+    // protects the folder that was there before.
+    (launch.denyWriteRoots ?? []).map((path) => {
+      const info = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+      return [path, String(info?.dev), String(info?.ino)];
+    }),
     launch.cwd,
     launch.isolation,
     launch.botId ?? null,

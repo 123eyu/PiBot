@@ -104,38 +104,22 @@ export async function agentContext(
     .join("\n");
 }
 
-/**
- * Read-only roots strictly inside a writable root (such as a routine's previous period folder
- * inside the primary folder). Enforced as nested `denyWrite` roots by the agent's outer sandbox.
- */
+/** Undefined refuses the workplace. Only the macOS sandbox is proven to enforce a nested read-only root. */
 export function agentDenyWriteRoots(
   local: LocalService,
   boundary: NonNullable<ToolRunContext["runWorkplace"]>["boundary"],
-) {
+  isolation: "sandbox" | "unisolated",
+  wslDistro?: string,
+): string[] | undefined {
   const platform = local.deps.platform;
-  return [
-    ...new Set(
-      boundary.denyWriteRoots.filter((readonlyRoot) =>
-        boundary.writeRoots.some(
-          (root) =>
-            containsPath(root, readonlyRoot, platform) &&
-            !containsPath(readonlyRoot, root, platform),
-        ),
-      ),
-    ),
-  ].sort();
-}
-
-/**
- * Never start an outer sandbox when a read-only reference covers or equals a writable root.
- * Read-only directories strictly inside a writable root stay allowed and are passed to the outer
- * sandbox as `denyWriteRoots`.
- */
-export function agentWorkplaceSupported(
-  local: LocalService,
-  boundary: NonNullable<ToolRunContext["runWorkplace"]>["boundary"],
-) {
-  return !boundary.denyWriteRoots.some((readonlyRoot) =>
-    boundary.writeRoots.some((root) => containsPath(readonlyRoot, root, local.deps.platform)),
-  );
+  const nested = new Set<string>();
+  for (const denied of boundary.denyWriteRoots) {
+    for (const root of boundary.writeRoots) {
+      if (containsPath(denied, root, platform)) return undefined;
+      if (!containsPath(root, denied, platform)) continue;
+      if (isolation !== "sandbox" || wslDistro || platform !== "darwin") return undefined;
+      nested.add(denied);
+    }
+  }
+  return [...nested].sort();
 }

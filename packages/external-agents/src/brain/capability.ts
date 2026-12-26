@@ -29,7 +29,7 @@ import { createExternalAgentReplayPort } from "./acp/session-replay.ts";
 import { AdapterInstallError, isAdapterAgent } from "./adapters/adapter-install.ts";
 import { delegationTools } from "./delegation/delegate-tool.ts";
 import { findWslAgentInstallations } from "./detect/wsl-detect.ts";
-import { agentDenyWriteRoots, agentWorkplaceSupported } from "./run/agent-context.ts";
+import { agentDenyWriteRoots } from "./run/agent-context.ts";
 import { AgentRunError, runExternalAgent } from "./run/agent-run.ts";
 import { ExternalAgentsService } from "./service.ts";
 
@@ -231,13 +231,19 @@ export function externalAgentsCapability(): BrainCapability {
         const place = await resolveRunWorkplace(local, context, signal).catch(() => undefined);
         if (
           !place?.boundary.writeRoots.length ||
-          !agentWorkplaceSupported(local, place.boundary) ||
           (place.boundary.location && place.boundary.location.target !== "local")
         )
           return { started: false };
         if (record.wslDistro) await service.refreshWslSandboxDistro(signal);
         const isolation = service.isolation(record);
         if (isolation === "unconfirmed" || isolation === "unavailable") return { started: false };
+        const denyWriteRoots = agentDenyWriteRoots(
+          local,
+          place.boundary,
+          isolation,
+          record.wslDistro,
+        );
+        if (!denyWriteRoots) return { started: false };
         const policy = agentLaunchPolicy(runPermissions(local, context));
         // Prewarm starts the agent process ahead of the turn, so only an outright allow may do it.
         if (policy.decision !== "allow") {
@@ -255,7 +261,7 @@ export function externalAgentsCapability(): BrainCapability {
             conversationId,
             cwd: place.cwd,
             writeRoots: place.boundary.writeRoots,
-            denyWriteRoots: agentDenyWriteRoots(local, place.boundary),
+            denyWriteRoots,
             isolation,
             signal,
           });

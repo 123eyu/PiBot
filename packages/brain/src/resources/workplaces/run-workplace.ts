@@ -1,6 +1,6 @@
 import { lstat } from "node:fs/promises";
 import { AgentError, type AgentErrorCode } from "@pibot/agent";
-import { directoryIdentity, ExecError } from "@pibot/execution";
+import { directoryIdentity, ExecError, within } from "@pibot/execution";
 import {
   type ResolvedWorkplace,
   RpcError,
@@ -106,14 +106,21 @@ export async function resolveRunWorkplace(
     const extra = await Promise.all(
       extraRoots
         .filter((r) => !workplace.boundary.readRoots.includes(r.path))
-        .map(async (root) =>
-          (await lstat(root.path).then(
-            (info) => info.isDirectory(),
-            () => false,
+        .map(async (root) => {
+          // Only a folder inside the writable one needs protection: replaced by a link or not
+          // readable, it stops the run. Any other is left out, as before.
+          const nested = workplace.boundary.writeRoots.some((w) => within(w, root.path));
+          return (await lstat(root.path).then(
+            // Pass links to workspaceBoundary so it rejects a replaced reference.
+            (info) => info.isDirectory() || (nested && info.isSymbolicLink()),
+            (error: NodeJS.ErrnoException) => {
+              if (!nested || error.code === "ENOENT" || error.code === "ENOTDIR") return false;
+              throw error;
+            },
           ))
             ? [{ ...root, role: "readonly" as const }]
-            : [],
-        ),
+            : [];
+        }),
     ).then((groups) => groups.flat());
     if (extra.length) {
       workplace.boundary = await workspaceBoundary(

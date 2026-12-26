@@ -50,6 +50,12 @@ export async function startExternalAgent(
   options: ExternalAgentLaunch,
 ): Promise<ConnectorServerStream> {
   options.signal.throwIfAborted();
+  if (
+    options.sandbox.denyWriteRoots?.length &&
+    // Only proven with the macOS sandbox so far.
+    (options.isolation !== "sandbox" || options.wsl || options.platform !== "darwin")
+  )
+    throw new ExecError("outside_workplace", "profile_write_root");
   if (options.wsl) {
     return startWslExternalAgent({ ...options, wsl: options.wsl });
   }
