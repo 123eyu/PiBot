@@ -1,4 +1,5 @@
 import { hostPlatform } from "@pibot/renderer-kit";
+import { isShortcutKey } from "@pibot/ui";
 import { useCallback, useEffect, useState } from "react";
 
 export type SidePaneTab = "changes" | "tasks" | "browser" | "preview";
@@ -51,12 +52,12 @@ export function useSidePane(active: boolean) {
           ? event.metaKey && !event.ctrlKey
           : event.ctrlKey && !event.metaKey;
       if (!command || document.querySelector("dialog[open]")) return;
-      if (!event.shiftKey && event.code === "KeyI") {
+      if (!event.shiftKey && isShortcutKey(event, "i")) {
         event.preventDefault();
         toggle("tasks");
         return;
       }
-      if (state.open && !state.full && event.shiftKey && event.code === "KeyE") {
+      if (state.open && !state.full && event.shiftKey && isShortcutKey(event, "e")) {
         event.preventDefault();
         toggleWide();
       }

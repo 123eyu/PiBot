@@ -17,6 +17,7 @@ import {
   Icon,
   IconButton,
   IconTile,
+  isShortcutKey,
   OneLineText,
   SegmentedControl,
   shortcutAriaKeys,
@@ -142,14 +143,14 @@ export function Sidebar() {
         return;
       if (document.querySelector("dialog[open]")) return;
       if (
-        event.code === "KeyK" &&
+        isShortcutKey(event, "k") &&
         searchTrigger.current &&
         !searchTrigger.current.closest("[inert]")
       ) {
         event.preventDefault();
         setSearchOpen(true);
       } else if (
-        event.code === "KeyN" &&
+        isShortcutKey(event, "n") &&
         newButton.current &&
         !newButton.current.closest("[inert]")
       ) {

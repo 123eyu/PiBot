@@ -63,5 +63,6 @@ export {
   usePresence,
 } from "./components/use-presence.ts";
 export { formatShortcut, type Shortcut, shortcutAriaKeys } from "./shortcuts/format.ts";
+export { isShortcutKey, isSlashShortcut } from "./shortcuts/match.ts";
 export { ThemeProvider, type ThemeProviderProps, useTheme } from "./theme/ThemeProvider.tsx";
 export { resolveTheme, type Theme, type ThemeSetting } from "./theme/theme.ts";

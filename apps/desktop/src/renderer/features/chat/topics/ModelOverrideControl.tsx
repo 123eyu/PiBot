@@ -18,7 +18,7 @@ import {
   useComboboxText,
   useT,
 } from "@pibot/renderer-kit";
-import { Combobox } from "@pibot/ui";
+import { Combobox, isShortcutKey } from "@pibot/ui";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import styles from "../chat.module.css";
 import { ComposerChoice } from "../composer/ComposerChoice.tsx";
@@ -266,7 +266,7 @@ export function ModelOverrideControl({
       event.defaultPrevented ||
       event.isComposing ||
       event.repeat ||
-      event.code !== "KeyT" ||
+      !isShortcutKey(event, "t") ||
       !event.shiftKey ||
       event.altKey ||
       (hostPlatform() === "darwin"

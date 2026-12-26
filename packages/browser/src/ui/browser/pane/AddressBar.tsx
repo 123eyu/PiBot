@@ -1,5 +1,5 @@
 import { hostPlatform, useT } from "@pibot/renderer-kit";
-import { formatShortcut, shortcutAriaKeys } from "@pibot/ui";
+import { formatShortcut, isShortcutKey, shortcutAriaKeys } from "@pibot/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "./bot-browser.module.css";
 import { BrowserIcon } from "./icons.tsx";
@@ -41,7 +41,7 @@ export function AddressBar({
         event.altKey ||
         event.shiftKey ||
         !(hostPlatform() === "darwin" ? event.metaKey : event.ctrlKey) ||
-        event.code !== "KeyR" ||
+        !isShortcutKey(event, "r") ||
         !toolbar.current?.closest("section")?.contains(document.activeElement)
       )
         return;
