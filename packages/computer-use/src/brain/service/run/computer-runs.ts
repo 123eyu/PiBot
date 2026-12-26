@@ -869,31 +869,44 @@ export class ComputerRuns {
         fromDesktop = false,
         skipFutureAsk = false,
       ) => {
-        if (allow && skipFutureAsk && canSkipFutureAsk && actor === "user") {
-          run.skipAskApps.add(app.id.toLowerCase());
+        const remember = allow && skipFutureAsk && canSkipFutureAsk && actor === "user";
+        let recorded = true;
+        // Recorded while the card is still open: an answer that ends in an error can be given again.
+        try {
+          this.local.approvals.audit.append({
+            botId: run.botId,
+            runId: run.runId,
+            kind: "approval.resolved",
+            summary: remember
+              ? "Foreground step allowed, app not asked about again in this task / 前台步骤已允许，本次任务中这个应用不再询问"
+              : `Foreground step ${allow ? "allowed" : "skipped"} / 前台步骤${allow ? "已允许" : "已跳过"}`,
+            detail: {
+              category: "computer",
+              decision: allow ? "allow" : "deny",
+              actor,
+              reasonCode:
+                actor === "automatic" && allow && this.local.isYolo(run.context)
+                  ? "yolo"
+                  : (run.foreground?.visibilityReason ?? "computer_foreground"),
+              ...(run.foreground?.visibilityReason
+                ? { target: auditText(run.foreground.app.id, this.local.deps.redactor) }
+                : {}),
+              source: run.context.routineSource ?? "chat",
+            },
+          });
+        } catch (error) {
+          if (allow && actor === "user") throw error;
+          // A no, the end of the wait and a stop must get through; an unrecorded yes becomes a no.
+          recorded = false;
+          this.local.deps.logger.warn(`computer foreground answer not recorded run=${run.runId}`);
         }
+        if (remember) run.skipAskApps.add(app.id.toLowerCase());
         cleanup();
-        this.local.approvals.audit.append({
-          botId: run.botId,
-          runId: run.runId,
-          kind: "approval.resolved",
-          summary: `Foreground step ${allow ? "allowed" : "skipped"} / 前台步骤${allow ? "已允许" : "已跳过"}`,
-          detail: {
-            category: "computer",
-            decision: allow ? "allow" : "deny",
-            actor,
-            reasonCode:
-              actor === "automatic" && allow && this.local.isYolo(run.context)
-                ? "yolo"
-                : (run.foreground?.visibilityReason ?? "computer_foreground"),
-            ...(allow && skipFutureAsk && canSkipFutureAsk ? { remembered: true } : {}),
-            ...(run.foreground?.visibilityReason
-              ? { target: auditText(run.foreground.app.id, this.local.deps.redactor) }
-              : {}),
-            source: run.context.routineSource ?? "chat",
-          },
+        resolve({
+          allow: allow && recorded,
+          fromDesktop,
+          timedOut: !allow && actor === "automatic",
         });
-        resolve({ allow, fromDesktop, timedOut: !allow && actor === "automatic" });
       };
       const abort = () => {
         cleanup();

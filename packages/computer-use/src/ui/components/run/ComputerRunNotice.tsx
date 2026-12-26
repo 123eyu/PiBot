@@ -38,7 +38,8 @@ export function ComputerRunNotice({
   const { navigate } = useNavigation();
   const state = useComputerStates().get(botId);
   const [busy, setBusy] = useState(false);
-  const [skipApp, setSkipApp] = useState(false);
+  /** The card whose box is ticked: the next card, maybe for another app, starts without a tick. */
+  const [skipFor, setSkipFor] = useState<string>();
   const [error, setError] = useState<ReturnType<typeof computerErrorKey>>();
   const [now, setNow] = useState(Date.now);
   const locked = useRef(false);
@@ -57,6 +58,7 @@ export function ComputerRunNotice({
   const foreground = state.foreground;
   if (showActive && foreground?.status === "asking") {
     const countdown = formatTimer(foreground.expiresAt, now);
+    const skipApp = skipFor === foreground.requestId;
     const answer = async (allow: boolean) => {
       if (!peer || locked.current) return;
       locked.current = true;
@@ -101,7 +103,9 @@ export function ComputerRunNotice({
               type="checkbox"
               checked={skipApp}
               disabled={busy || !peer}
-              onChange={(event) => setSkipApp(event.currentTarget.checked)}
+              onChange={(event) =>
+                setSkipFor(event.currentTarget.checked ? foreground.requestId : undefined)
+              }
             />
             <span>{t("computerUse.foreground.skipApp", { app: foreground.app.name })}</span>
           </label>

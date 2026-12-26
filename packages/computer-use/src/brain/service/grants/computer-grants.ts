@@ -666,15 +666,19 @@ export class ComputerGrantService implements ComputerGrantGate {
     const runId = run.runId;
     this.runs.close(run);
     if (!run.hadGrant) return;
-    const revoked = new ComputerGrantsRepo(this.local.deps.db).revokeRun(runId);
-    if (revoked)
-      this.local.approvals.audit.append({
-        botId: run.botId,
-        runId,
-        kind: "grant.revoked",
-        summary: "Computer operation grant ended / 操作电脑的授权已结束",
-        detail: { category: "computer", actor: "system", reasonCode: "run_finished" },
-      });
+    // What cannot be written down must not keep the host from taking the computer back below.
+    try {
+      if (new ComputerGrantsRepo(this.local.deps.db).revokeRun(runId))
+        this.local.approvals.audit.append({
+          botId: run.botId,
+          runId,
+          kind: "grant.revoked",
+          summary: "Computer operation grant ended / 操作电脑的授权已结束",
+          detail: { category: "computer", actor: "system", reasonCode: "run_finished" },
+        });
+    } catch {
+      this.local.deps.logger.error(`computer grant end not recorded run=${runId}`);
+    }
     try {
       const host = this.local.computerHost(run.context);
       if (!host) throw new Error("computer_cleanup_failed");
@@ -888,17 +892,22 @@ export class ComputerGrantService implements ComputerGrantGate {
     void this.withdrawSpoken?.(runId).catch(() => {
       // The computer is taken back all the same; what waits can be stopped in the chat.
     });
-    this.local.approvals.audit.append({
-      botId: run.botId,
-      runId,
-      kind: "grant.revoked",
-      summary: "Computer operation stopped by the user / 用户停止了操作电脑",
-      detail: {
-        category: "computer",
-        actor: "user",
-        reasonCode: actor === "shortcut" ? "computer_stop_shortcut" : "computer_stop",
-      },
-    });
+    try {
+      this.local.approvals.audit.append({
+        botId: run.botId,
+        runId,
+        kind: "grant.revoked",
+        summary: "Computer operation stopped by the user / 用户停止了操作电脑",
+        detail: {
+          category: "computer",
+          actor: "user",
+          reasonCode: actor === "shortcut" ? "computer_stop_shortcut" : "computer_stop",
+        },
+      });
+    } catch {
+      // A stop that cannot be written down still has to take the computer back.
+      this.local.deps.logger.error(`computer stop not recorded run=${runId}`);
+    }
     // A card still asking for more apps, or to come and help, would otherwise hold the run for
     // its whole wait.
     this.local.computerHandoff.cancelRun(runId);
