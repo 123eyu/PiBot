@@ -2659,8 +2659,9 @@ async function sendKeys(
   type Step = Parameters<typeof ctx.driver.keys>[1];
   const send = (
     step: Pick<Step, "elementToken" | "at" | "atCaret" | "text" | "combo" | "repeat" | "pressable">,
-  ) =>
-    ctx.driver.keys(
+  ) => {
+    call.signal.throwIfAborted();
+    return ctx.driver.keys(
       window,
       {
         ...step,
@@ -2681,6 +2682,7 @@ async function sendKeys(
       },
       call.signal,
     );
+  };
   /**
    * Keys meant for one place in a page's field. Even with its window in front the page may not tell
    * its caret before that moves, and a text put in through accessibility would still go to the end;

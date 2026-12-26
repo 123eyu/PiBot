@@ -109,7 +109,9 @@ export function startBrainProcess(
       durationMs: cache.durationMs,
     }),
   );
-  const hostPeer = createPeer(utilityPort(hostPort), { methods: HostMethods, events: {} });
+  const hostChannel = utilityPort(hostPort);
+  hostChannel.cancelRequest = (id) => hostPort.postMessage({ $pibot: "rpc.cancel", id });
+  const hostPeer = createPeer(hostChannel, { methods: HostMethods, events: {} });
   const rtcBridge = createDesktopRtcBridge(linkBridgePort);
   let failControl = () => {};
   const controls = createControlSource<ReturnType<typeof RoutineControlSchema.parse>>(

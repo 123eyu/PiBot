@@ -464,10 +464,14 @@ export function startBrainHost(options: BrainHostOptions) {
         if (options.gui) await options.gui.call("gui.updates.proxy", { url });
         else await options.updateProxy?.(url);
       },
-      openExternal: async (url, browser) => {
+      openExternal: async (url, browser, signal) => {
         if (options.gui)
-          await options.gui.call("gui.openExternal", { url, ...(browser ? { browser } : {}) });
-        else if (browser) await browserExtensionPlatform().open(browser, url);
+          await options.gui.call(
+            "gui.openExternal",
+            { url, ...(browser ? { browser } : {}) },
+            { signal },
+          );
+        else if (browser) await browserExtensionPlatform().open(browser, url, signal);
         else await shell.openExternal(url);
       },
       levels: levels.levels,

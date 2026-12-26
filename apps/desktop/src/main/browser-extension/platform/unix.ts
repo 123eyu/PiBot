@@ -67,7 +67,8 @@ export function unixBrowserExtensionPlatform(): BrowserExtensionPlatform {
       } as const;
       return run(commands[browser], [], signal);
     },
-    async open(browser, url) {
+    async open(browser, url, signal) {
+      signal?.throwIfAborted();
       if (process.platform === "darwin") {
         // `open -b` fails when no app has this id, and never falls back to another one.
         await new Promise<void>((resolve, reject) => {
@@ -79,6 +80,7 @@ export function unixBrowserExtensionPlatform(): BrowserExtensionPlatform {
       }
       const program = await linuxProgram(browser);
       if (!program) throw browserNotStarted();
+      signal?.throwIfAborted();
       await startBrowserWith(program, url);
     },
     async createLauncher({ dataDir, executable, entry, args: extraArgs }) {

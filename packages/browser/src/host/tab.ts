@@ -17,7 +17,7 @@ import {
   sendIdentityStep,
   wireStep,
 } from "./tab/tab-lifecycle.ts";
-import { delay, type TabEvents, tabWindowOptions } from "./tab/tab-shared.ts";
+import { type TabEvents, tabWindowOptions } from "./tab/tab-shared.ts";
 
 /** How long a ready document may keep loading subresources before browser_open returns. */
 const LOAD_GRACE_MS = 3000;
@@ -26,6 +26,7 @@ export type { TabEvents } from "./tab/tab-shared.ts";
 export type BotTabOperations = ReturnType<BotTab["operationContext"]>;
 
 import { randomUUID } from "node:crypto";
+import { setTimeout as pause } from "node:timers/promises";
 import { type HostBrowserInputEvent, RpcError, RpcErrorCodes } from "@pibot/browser-contract/full";
 import type { Cdp } from "./cdp.ts";
 import type { createBrowserDiagnostics } from "./debug/debug-diagnostics.ts";
@@ -268,6 +269,7 @@ export class BotTab {
   async navigate(url: string, timeoutMs = 20_000, mark?: Mark) {
     this.lastError = undefined;
     const deadline = Date.now() + timeoutMs;
+    const ended = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let grace: ReturnType<typeof setTimeout> | undefined;
     let readyAt: number | undefined;
@@ -281,6 +283,10 @@ export class BotTab {
       mark?.("dom_ready");
       grace = setTimeout(usable, LOAD_GRACE_MS);
     });
+    const stop = this.events.stopped?.();
+    const cut = new Promise<void>((resolve) => {
+      stop?.addEventListener("abort", () => resolve(), { once: true, signal: ended.signal });
+    });
     // loadURL settles early when a previous load is superseded (ERR_ABORTED) or a request is
     // refused; failures surface through did-fail-load and blocked entries, so only wait here.
     try {
@@ -290,8 +296,10 @@ export class BotTab {
           timer = setTimeout(resolve, timeoutMs);
         }),
         ready,
+        cut,
       ]);
     } finally {
+      ended.abort();
       clearTimeout(timer);
       clearTimeout(grace);
       offDom?.();
@@ -326,10 +334,19 @@ export class BotTab {
   }
 
   async settle(startMs = 400, timeoutMs = 10_000) {
-    // A click may start navigation a moment later; give it a short chance before measuring.
-    if (startMs) await delay(startMs);
-    const deadline = Date.now() + timeoutMs;
-    while (this.loading && Date.now() < deadline) await delay(100);
+    const signal = this.events.stopped?.();
+    try {
+      signal?.throwIfAborted();
+      // A click may start navigation a moment later; give it a short chance before measuring.
+      if (startMs) await pause(startMs, undefined, { signal });
+      const deadline = Date.now() + timeoutMs;
+      while (this.loading && Date.now() < deadline) await pause(100, undefined, { signal });
+    } catch (error) {
+      if (!signal?.aborted) throw error;
+      // The task was stopped: nobody waits for this page any more.
+      if (!this.contents.isDestroyed()) this.contents.stop();
+      throw signal.reason;
+    }
   }
 
   /** Allow form submission in the main frame's guard world until the next document. */

@@ -7,6 +7,7 @@ import {
   type BackgroundWire,
   IndependentBackgroundMethods,
   IndependentBackgroundStateSchema,
+  PortCancelMessageSchema,
   PROVIDER_IMPORT_RESOLVE,
   ProviderImportDecisionSchema,
   ProviderImportResultSchema,
@@ -220,6 +221,7 @@ async function runGuiClient(
   let language = resolveLanguage("system", systemLocale);
   let business: ReturnType<typeof createGuiBusiness> | undefined;
   let status: "starting" | "ready" | "restarting" | "failed" | "stopped" = "starting";
+  let cancelGui: ((id: string) => void) | undefined;
   const guiListeners = new Set<(message: unknown) => void>();
   // The bounds, close hint and login cache keep using the early window's saved state.
   const adoptWindow = () =>
@@ -370,9 +372,12 @@ async function runGuiClient(
   const ownerWake = createStartupWake();
   const receive = (message: BackgroundWire) => {
     switch (message.kind) {
-      case "gui":
-        for (const listener of guiListeners) listener(message.message);
+      case "gui": {
+        const cancel = PortCancelMessageSchema.safeParse(message.message);
+        if (cancel.success) cancelGui?.(cancel.data.id);
+        else for (const listener of guiListeners) listener(message.message);
         break;
+      }
       case "business":
         business?.receive(message.message);
         break;
@@ -629,6 +634,12 @@ async function runGuiClient(
     window,
     {
       post: (message) => connection.send({ kind: "gui", message }),
+      onRequestCancel(listener) {
+        cancelGui = listener;
+        return () => {
+          cancelGui = undefined;
+        };
+      },
       onMessage: (listener) => {
         guiListeners.add(listener);
         return () => guiListeners.delete(listener);

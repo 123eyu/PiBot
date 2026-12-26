@@ -80,9 +80,12 @@ export async function trashFile(
   runtime.assertDispatch(prepared);
   signal.throwIfAborted();
   try {
-    // Not cancelled once sent: the OS finishes the move anyway, and the audit must record it.
-    await moveToTrash({ path: inspected.path, allowedRoots }, AbortSignal.timeout(25_000));
+    await moveToTrash(
+      { path: inspected.path, allowedRoots },
+      AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
+    );
   } catch (error) {
+    signal.throwIfAborted();
     const code = error instanceof RpcError ? error.code : undefined;
     if (code === undefined || code === RpcErrorCodes.internal)
       runtime.log("warn", {

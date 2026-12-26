@@ -66,8 +66,9 @@ function notePointerAt(
   });
 }
 
-async function poll(deadline: number, check: () => Promise<boolean>) {
+async function poll(deadline: number, check: () => Promise<boolean>, signal?: AbortSignal) {
   while (Date.now() < deadline) {
+    signal?.throwIfAborted();
     if (await check()) return true;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
@@ -87,7 +88,7 @@ export function registerBrowserHost(
     | undefined,
   logger: Logger,
 ) {
-  const requestScope = new AsyncLocalStorage<string | undefined>();
+  const requestScope = new AsyncLocalStorage<{ groupId?: string; signal?: AbortSignal }>();
   const route = host?.userBrowser
     ? createExtensionRoute(host.userBrowser, host.guard, logger)
     : undefined;
@@ -95,7 +96,7 @@ export function registerBrowserHost(
     register(method, (params, signal) => {
       const groupId =
         "groupId" in (params ?? {}) ? (params as { groupId?: string }).groupId : undefined;
-      return requestScope.run(groupId, async () => {
+      return requestScope.run({ groupId, signal }, async () => {
         if (route && host && params && typeof params === "object" && "botId" in params) {
           const input = params as Record<string, unknown>;
           // The run's rules (pushed by brain with configure) say whether the user prefers their
@@ -111,9 +112,9 @@ export function registerBrowserHost(
     if (!host) throw new RpcError(RpcErrorCodes.unsupported, "browser_unavailable");
     return {
       ...host.browsers,
-      get: (botId: string) => host.browsers.get(botId, requestScope.getStore()),
-      find: (botId: string) => host.browsers.find(botId, requestScope.getStore()),
-      peek: (botId: string) => host.browsers.peek(botId, requestScope.getStore()),
+      get: (botId: string) => host.browsers.get(botId, requestScope.getStore()?.groupId),
+      find: (botId: string) => host.browsers.find(botId, requestScope.getStore()?.groupId),
+      peek: (botId: string) => host.browsers.peek(botId, requestScope.getStore()?.groupId),
     };
   };
   const act = <T>(
@@ -121,8 +122,10 @@ export function registerBrowserHost(
     runId: string | undefined,
     action: (browser: BotBrowser) => Promise<T>,
   ) => {
+    const signal = requestScope.getStore()?.signal;
+    signal?.throwIfAborted();
     const browser = need().get(botId);
-    return browser.run(() => action(browser), runId);
+    return browser.run(() => action(browser), runId, signal);
   };
   handle(
     "host.browser.extensionStatus",
@@ -162,10 +165,10 @@ export function registerBrowserHost(
     need().peek(botId)?.cancelTemporary(runId, operationId);
     return null;
   });
-  handle("host.browser.open", ({ botId, runId, url, newTab }) =>
+  handle("host.browser.open", ({ botId, runId, url, newTab }, signal) =>
     act(botId, runId, async (browser) => {
       const timing = actionPhases();
-      const tab = await browser.openUrl(url, newTab === true, timing.mark);
+      const tab = await browser.openUrl(url, newTab === true, timing.mark, signal);
       timing.report(logger, "open", { loading: tab.loading });
       const parsed = new URL(url);
       const local = localWorkplaceFileInfo(browser.rules, parsed);
@@ -216,7 +219,7 @@ export function registerBrowserHost(
         target.clickCapture.clear();
         browser.notePointer(
           target.id,
-          await clickRef(target.control, target.refs, input.ref),
+          await clickRef(target.control, target.refs, input.ref, signal),
           "click",
         );
       } else {
@@ -230,7 +233,7 @@ export function registerBrowserHost(
           signal,
         );
         signal?.throwIfAborted();
-        await clickPoint(target.control, point);
+        await clickPoint(target.control, point, signal);
         browser.notePointer(target.id, point, "click");
       }
       await target.settle();
@@ -249,46 +252,48 @@ export function registerBrowserHost(
         ref,
         text,
         process.platform === "darwin",
+        signal,
       );
       notePointerAt(browser, target, ref, "type");
       if (submit) {
         // Typing takes a moment; a task stopped meanwhile does not send it.
         signal?.throwIfAborted();
-        await pressKeys(target.control, target.refs, undefined, ["enter"], false);
+        await pressKeys(target.control, target.refs, undefined, ["enter"], false, signal);
         await target.settle();
       }
       return { ...browser.page(target), ...typed };
     }),
   );
-  handle("host.browser.select", ({ botId, runId, tab, ref, value }) =>
+  handle("host.browser.select", ({ botId, runId, tab, ref, value }, signal) =>
     act(botId, runId, async (browser) => {
       const target = browser.tab(tab);
       target.clickCapture.clear();
       await browser.armSubmit(target);
-      await selectRef(target.control, target.refs, ref, value);
+      await selectRef(target.control, target.refs, ref, value, signal);
       notePointerAt(browser, target, ref, "click");
       await target.settle(200);
       return browser.page(target);
     }),
   );
-  handle("host.browser.upload", ({ botId, runId, tab, ref, paths }) =>
+  handle("host.browser.upload", ({ botId, runId, tab, ref, paths }, signal) =>
     act(botId, runId, async (browser) => {
       const rules = browser.rules as BrowserRules;
       const files = await uploadPaths(paths, rules);
       if (!host?.guard.upload(botId, { paths: files }, rules))
         throw new RpcError(RpcErrorCodes.invalidParams, "browser_upload_denied");
       const target = browser.tab(tab);
-      await uploadRef(target.control, target.refs, ref, files);
+      await uploadRef(target.control, target.refs, ref, files, signal);
       target.clickCapture.clear();
       logger.info(`audit browser.upload botId=${botId} files=${files.length}`);
       return browser.page(target);
     }),
   );
-  handle("host.browser.scroll", ({ botId, runId, tab, direction, amount }) =>
+  handle("host.browser.scroll", ({ botId, runId, tab, direction, amount }, signal) =>
     act(botId, runId, async (browser) => {
       const target = browser.tab(tab);
       target.clickCapture.clear();
-      browser.notePointer(target.id, await scrollPage(target.control, direction, amount), "scroll");
+      const point = await scrollPage(target.control, direction, amount, signal);
+      browser.notePointer(target.id, point, "scroll");
       return browser.page(target);
     }),
   );
@@ -401,13 +406,14 @@ export function registerBrowserHost(
       return { ...shot, ...(screenshotId ? { screenshotId } : {}) };
     }),
   );
-  handle("host.browser.keys", ({ botId, runId, tab, ref, keys }) =>
+  handle("host.browser.keys", ({ botId, runId, tab, ref, keys }, signal) =>
     act(botId, runId, async (browser) => {
       const target = browser.tab(tab);
       target.clickCapture.clear();
       // Enter in a form submits it: the same submit approval as typing with submit.
       await browser.armSubmit(target);
-      await pressKeys(target.control, target.refs, ref, keys, process.platform === "darwin");
+      const mac = process.platform === "darwin";
+      await pressKeys(target.control, target.refs, ref, keys, mac, signal);
       if (ref) notePointerAt(browser, target, ref, "type");
       await target.settle(200);
       return browser.page(target);
@@ -428,11 +434,15 @@ export function registerBrowserHost(
         );
         return { page: browser.page(target), ...seen };
       }
-      const matched = await poll(deadline, async () => {
-        if (kind === "load") return !target.loading;
-        if (kind === "text") return pageHasText(target.control, value as string);
-        return refVisible(target.control, target.refs, value as string);
-      });
+      const matched = await poll(
+        deadline,
+        async () => {
+          if (kind === "load") return !target.loading;
+          if (kind === "text") return pageHasText(target.control, value as string);
+          return refVisible(target.control, target.refs, value as string);
+        },
+        signal,
+      );
       return { page: browser.page(target), matched };
     }),
   );

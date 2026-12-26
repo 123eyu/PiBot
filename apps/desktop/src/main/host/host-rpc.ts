@@ -46,7 +46,7 @@ export function registerHostRpc(
     redactor: Redactor;
     logger: Logger;
     updateProxy?(url: string | null | undefined): Promise<void>;
-    openExternal(url: string, browser?: PersonBrowser): Promise<void>;
+    openExternal(url: string, browser?: PersonBrowser, signal?: AbortSignal): Promise<void>;
     levels?(
       params: HostParams["host.levels"],
       signal: AbortSignal,
@@ -363,17 +363,30 @@ export function registerHostRpc(
     await capabilities().openPath(params);
     return null;
   });
-  handle("host.revealPath", async (params) => {
-    await capabilities().revealPath(params);
+  handle("host.revealPath", async (params, signal) => {
+    await capabilities().revealPath(params, signal);
     return null;
   });
   handle("host.levels", async (params, signal) =>
     options.levels ? options.levels(params, signal) : { failed: "unsupported" },
   );
-  handle("host.trashPath", (params, signal) => {
+  const trashRequests = new Map<string, AbortController>();
+  handle("host.cancelTrash", async ({ requestId }) => {
+    trashRequests.get(requestId)?.abort();
+    return null;
+  });
+  handle("host.trashPath", async (params, signal) => {
     const trash = options.trashPath;
     if (!trash) throw new RpcError(RpcErrorCodes.unsupported, "trash_unavailable");
-    return trash(params, signal);
+    const { requestId } = params;
+    if (!requestId) return trash(params, signal);
+    const stop = new AbortController();
+    trashRequests.set(requestId, stop);
+    try {
+      return await trash(params, AbortSignal.any([signal, stop.signal]));
+    } finally {
+      trashRequests.delete(requestId);
+    }
   });
   handle("host.attachments.image", async (params) => {
     if (!options.attachments)
@@ -462,10 +475,10 @@ export function registerHostRpc(
     return null;
   });
   handle("host.env.read", async ({ name }) => options.env.read(name) ?? null);
-  handle("host.openExternal", async ({ url, browser }) => {
+  handle("host.openExternal", async ({ url, browser }, signal) => {
     await openExternalUrl(
       url,
-      browser ? (href) => options.openExternal(href, browser) : options.openExternal,
+      browser ? (href) => options.openExternal(href, browser, signal) : options.openExternal,
       options.logger,
     );
     return null;

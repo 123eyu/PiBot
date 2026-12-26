@@ -68,6 +68,9 @@ import {
 import { type TemporaryRead, temporaryReadStep } from "./bot-browser/temporary-read.ts";
 import type { Mark } from "./page/phases.ts";
 
+/** How long a stopped action may still take to end by itself. */
+const STOP_GRACE_MS = 500;
+
 export type { BrowserPool } from "./bot-browser/bot-browser-shared.ts";
 export { fitDisplay } from "./bot-browser/bot-browser-shared.ts";
 export type BotBrowserOperations = ReturnType<BotBrowser["operationContext"]>;
@@ -157,6 +160,7 @@ export class BotBrowser {
   private allClosedByUser = false;
   /** Tabs the running Bot action resolved (actions are serial, so one set at a time). */
   private acting: Set<string> | undefined;
+  private stopSignal: AbortSignal | undefined;
   /** The tabs to reopen after the pages were closed to save memory. */
   private sleep: Sleep | undefined;
   /**
@@ -262,7 +266,7 @@ export class BotBrowser {
   }
 
   /** Serialized Bot action; refused during user takeover (the Bot waits for hand-back). */
-  run<T>(action: () => Promise<T>, runId?: string): Promise<T> {
+  run<T>(action: () => Promise<T>, runId?: string, signal?: AbortSignal): Promise<T> {
     this.assertRun(runId);
     if (this.disposed) return Promise.reject(new RpcError(RpcErrorCodes.closed, "browser_closed"));
     if (this.takeover) return Promise.reject(busy("browser_takeover"));
@@ -271,12 +275,47 @@ export class BotBrowser {
     // A Bot action on sleeping pages reopens them first and carries on, instead of
     // asking the model to open its pages again. Not into a recording: teaching starts from the
     // address the user typed, and the old pages would become its first steps.
-    return this.serial(async () => {
+    const steps = async () => {
       this.assertRun(runId);
-      if (this.sleeping && !this.recording.active) await this.restore();
+      signal?.throwIfAborted();
+      if (this.sleeping && !this.recording.active) await this.restore(false, signal);
       this.assertRun(runId);
+      signal?.throwIfAborted();
       return action();
-    });
+    };
+    return this.serial(() => (signal ? this.stoppable(steps, signal) : steps()));
+  }
+
+  /**
+   * A stopped action gives this browser free at once. A page that hangs can keep one of its reads
+   * open; that read may end by itself, since every press and key looks at the signal first.
+   */
+  private async stoppable<T>(steps: () => Promise<T>, signal: AbortSignal): Promise<T> {
+    const ended = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    this.stopSignal = signal;
+    const work = steps();
+    try {
+      return await Promise.race([
+        work,
+        new Promise<never>((_, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => {
+              timer = setTimeout(() => reject(signal.reason), STOP_GRACE_MS);
+            },
+            { once: true, signal: ended.signal },
+          );
+        }),
+      ]);
+    } finally {
+      ended.abort();
+      clearTimeout(timer);
+      this.stopSignal = undefined;
+      work.catch(() => {
+        // Told already, or cut short above.
+      });
+    }
   }
 
   readTemporary(input: { runId: string; operationId: string; url: string; maxChars: number }) {
@@ -303,8 +342,8 @@ export class BotBrowser {
    * show the notice page. Only an explicit user wake consents to restoring the remembered sites;
    * an agent's first action in a new run must use that run's site approvals.
    */
-  private restore(userInitiated = false) {
-    return restoreStep.call(this.operationContext(), userInitiated);
+  private restore(userInitiated = false, signal?: AbortSignal) {
+    return restoreStep.call(this.operationContext(), userInitiated, signal);
   }
 
   userDebug<T>(action: () => Promise<T>, options: { readOnly?: boolean } = {}) {
@@ -402,8 +441,8 @@ export class BotBrowser {
     return tabEventsStep.call(this.operationContext(), id, tab);
   }
 
-  openUrl(url: string, newTab: boolean, mark?: Mark): Promise<BotTab> {
-    return openUrlStep.call(this.operationContext(), url, newTab, mark);
+  openUrl(url: string, newTab: boolean, mark?: Mark, signal?: AbortSignal): Promise<BotTab> {
+    return openUrlStep.call(this.operationContext(), url, newTab, mark, signal);
   }
 
   userOpen(url: string): Promise<BrowserPage> {
@@ -618,6 +657,9 @@ export class BotBrowser {
       temporaryReads: owner.temporaryReads,
       get acting() {
         return owner.acting;
+      },
+      get stopSignal() {
+        return owner.stopSignal;
       },
       set acting(value: BotBrowser["acting"]) {
         owner.acting = value;

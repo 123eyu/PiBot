@@ -231,6 +231,7 @@ export function createComputerService(options: ComputerServiceOptions) {
   async function run<K extends GrantedMethod>(
     method: K,
     params: HostComputerParams[K],
+    request: AbortSignal | undefined,
     action: (call: Call) => Promise<HostComputerResults[K]>,
     target?: string,
   ): Promise<HostComputerResults[K]> {
@@ -246,9 +247,10 @@ export function createComputerService(options: ComputerServiceOptions) {
       const current = scope;
       const key = grantKeyOf(params.token);
       const operation = Promise.resolve().then(() => {
-        current.signal.throwIfAborted();
+        const signal = request ? AbortSignal.any([current.signal, request]) : current.signal;
+        signal.throwIfAborted();
         assertAwaited(params);
-        activeCall = { scope: current, grantKey: key, signal: current.signal, treeTiming };
+        activeCall = { scope: current, grantKey: key, signal, treeTiming };
         const aimed = activeCall;
         if (!AIMED.has(method)) return action(aimed);
         const named = params as unknown as Partial<Parameters<typeof aimProcess>[2]>;
@@ -257,6 +259,7 @@ export function createComputerService(options: ComputerServiceOptions) {
         if (app === undefined) return action(aimed);
         const acts = !LOOKS.has(method) && method !== "host.computer.bringToFront";
         return aimProcess(ctx, aimed, { ...named, app }, acts).then(() => {
+          signal.throwIfAborted();
           assertAwaited(params);
           return action(aimed);
         });
@@ -333,6 +336,7 @@ export function createComputerService(options: ComputerServiceOptions) {
     return serial(
       resolved.pid,
       () => {
+        call.signal.throwIfAborted();
         assertAwaited(p);
         return action();
       },
@@ -468,32 +472,36 @@ export function createComputerService(options: ComputerServiceOptions) {
       }
     },
     listApps: (p: HostComputerParams["host.computer.listApps"]) =>
-      run("host.computer.listApps", p, async (call) => ({
+      run("host.computer.listApps", p, undefined, async (call) => ({
         ok: true,
         apps: (await ctx.driver.listApps(call.signal))
           .slice(0, 500)
           .map((a) => describeApp(ctx, a)),
       })),
     frontmostApp: (p: HostComputerParams["host.computer.frontmostApp"]) =>
-      run("host.computer.frontmostApp", p, async (call) => {
+      run("host.computer.frontmostApp", p, undefined, async (call) => {
         const app = await ctx.driver.frontmostApp(call.signal);
         return { ok: true, app: app && describeApp(ctx, app) };
       }),
     screenshot: (p: HostComputerParams["host.computer.screenshot"]) =>
-      run("host.computer.screenshot", p, (call) => screenshot(ctx, call, p)),
+      run("host.computer.screenshot", p, undefined, (call) => screenshot(ctx, call, p)),
     bringToFront: (p: HostComputerParams["host.computer.bringToFront"], signal?: AbortSignal) =>
       run(
         "host.computer.bringToFront",
         p,
+        signal,
         (call) => onApp(call, p, () => bringToFront(ctx, call, p, signal)),
         p.reason,
       ),
     uiTree: (p: HostComputerParams["host.computer.uiTree"]) =>
-      run("host.computer.uiTree", p, (call) => onApp(call, p, () => uiTree(ctx, call, p))),
-    uiAction: (p: HostComputerParams["host.computer.uiAction"]) =>
+      run("host.computer.uiTree", p, undefined, (call) =>
+        onApp(call, p, () => uiTree(ctx, call, p)),
+      ),
+    uiAction: (p: HostComputerParams["host.computer.uiAction"], signal?: AbortSignal) =>
       run(
         "host.computer.uiAction",
         p,
+        signal,
         (call) =>
           onApp(call, p, () =>
             p.action === "batch"
@@ -509,8 +517,8 @@ export function createComputerService(options: ComputerServiceOptions) {
           ),
         p.action === "menu" ? `menu ${p.path.join(" › ")}` : p.action,
       ),
-    pointer: (p: HostComputerParams["host.computer.pointer"]) =>
-      run("host.computer.pointer", p, (call) =>
+    pointer: (p: HostComputerParams["host.computer.pointer"], signal?: AbortSignal) =>
+      run("host.computer.pointer", p, signal, (call) =>
         tracksField(
           ctx,
           call,
@@ -518,10 +526,10 @@ export function createComputerService(options: ComputerServiceOptions) {
           clearsRefusedText(ctx, call, p.kind, pointer(ctx, call, p)),
         ),
       ),
-    keys: (p: HostComputerParams["host.computer.keys"]) =>
-      run("host.computer.keys", p, (call) => onApp(call, p, () => keys(ctx, call, p))),
-    open: (p: HostComputerParams["host.computer.open"]) =>
-      run("host.computer.open", p, async (call) => {
+    keys: (p: HostComputerParams["host.computer.keys"], signal?: AbortSignal) =>
+      run("host.computer.keys", p, signal, (call) => onApp(call, p, () => keys(ctx, call, p))),
+    open: (p: HostComputerParams["host.computer.open"], signal?: AbortSignal) =>
+      run("host.computer.open", p, signal, async (call) => {
         ctx.lastField = undefined;
         ctx.secureScans?.clear();
         ctx.secureKnown?.clear();
@@ -531,6 +539,7 @@ export function createComputerService(options: ComputerServiceOptions) {
           ctx.driver.platform === "win32" && app !== undefined
             ? await ctx.driver.launchPath?.(app, call.signal)
             : undefined;
+        call.signal.throwIfAborted();
         await runLaunch(launchCommand(ctx.driver.platform, target, exe), call.signal);
         // The lists read before the launch cannot show the app or the windows it just created.
         forgetRunningApps(ctx);
@@ -573,7 +582,7 @@ export function createComputerService(options: ComputerServiceOptions) {
       return { closed: await closeLists(p) };
     },
     userActivity: (p: HostComputerParams["host.computer.userActivity"]) =>
-      run("host.computer.userActivity", p, async (call) => {
+      run("host.computer.userActivity", p, undefined, async (call) => {
         const state = await ctx.driver.session(call.signal);
         return {
           ok: true,

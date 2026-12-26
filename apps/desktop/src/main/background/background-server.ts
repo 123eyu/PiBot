@@ -123,6 +123,8 @@ export async function createBackgroundServer(options: {
           const gui = createPeer(
             {
               post: (message) => wire.send({ kind: "gui", message }),
+              cancelRequest: (id) =>
+                wire.send({ kind: "gui", message: { $pibot: "rpc.cancel", id } }),
               onMessage: (listener) => {
                 guiListeners.add(listener);
                 return () => guiListeners.delete(listener);
@@ -222,6 +224,8 @@ export async function createBackgroundServer(options: {
               client.gui = createPeer(
                 {
                   post: (message) => wire.send({ kind: "gui", message }),
+                  cancelRequest: (id) =>
+                    wire.send({ kind: "gui", message: { $pibot: "rpc.cancel", id } }),
                   onMessage: (listener) => {
                     client.guiListeners.add(listener);
                     return () => client.guiListeners.delete(listener);

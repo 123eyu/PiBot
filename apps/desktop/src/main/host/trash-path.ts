@@ -106,6 +106,7 @@ export async function trashHostPath(
   // Resolving the roots took a while: still the same file or folder.
   if (!(await sameEntry(canonical, info)))
     throw new RpcError(RpcErrorCodes.invalidParams, "path_not_allowed");
+  signal.throwIfAborted();
   try {
     await moveToTrash(canonical).catch(async (error: unknown) => {
       if (!fallback) throw error;
@@ -113,6 +114,7 @@ export async function trashHostPath(
       // Re-verify the exact file/directory identity before attempting the Linux freedesktop fallback.
       if (!(await sameEntry(canonical, info)))
         throw new RpcError(RpcErrorCodes.invalidParams, "path_not_allowed");
+      signal.throwIfAborted();
       await fallback(canonical);
     });
   } catch (error) {

@@ -110,16 +110,17 @@ export function createGuiHost(
       busy = false;
     }
   });
-  peer.handle("gui.revealPath", async ({ path }) => {
-    await revealFile(path, check, AbortSignal.any([lifetime.signal, AbortSignal.timeout(10_000)]));
+  peer.handle("gui.revealPath", async ({ path }, { signal }) => {
+    const active = AbortSignal.any([lifetime.signal, signal, AbortSignal.timeout(10_000)]);
+    await revealFile(path, check, active);
     return null;
   });
-  peer.handle("gui.openExternal", async ({ url, browser }) => {
+  peer.handle("gui.openExternal", async ({ url, browser }, { signal }) => {
     check();
     const parsed = new URL(url);
     if (parsed.username || parsed.password)
       throw new RpcError(RpcErrorCodes.invalidParams, "url_credentials");
-    if (browser) await browserExtensionPlatform().open(browser, parsed.href);
+    if (browser) await browserExtensionPlatform().open(browser, parsed.href, signal);
     else await shell.openExternal(url);
     return null;
   });

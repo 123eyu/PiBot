@@ -725,8 +725,13 @@ export const HostMethods = {
     }),
     result: z.null(),
   },
+  "host.cancelTrash": {
+    params: z.strictObject({ requestId: z.uuid() }),
+    result: z.null(),
+  },
   "host.trashPath": {
     params: z.strictObject({
+      requestId: z.uuid().optional(),
       path: name.max(32768),
       allowedRoots: z.array(name.max(32768)).min(1).max(202),
     }),

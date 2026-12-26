@@ -360,8 +360,12 @@ export function createHostCapabilities(options: {
       if (error) throw new RpcError(RpcErrorCodes.internal, "path_open_failed");
       options.logger.info(JSON.stringify({ module: "host", event: "path.opened", audit: true }));
     },
-    async revealPath(params: HostParams["host.revealPath"]): Promise<void> {
-      const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(10_000)]);
+    async revealPath(params: HostParams["host.revealPath"], request?: AbortSignal): Promise<void> {
+      const signal = AbortSignal.any([
+        shutdown.signal,
+        AbortSignal.timeout(10_000),
+        ...(request ? [request] : []),
+      ]);
       check();
       const path = await untilAborted(
         allowedFile(params.path, params.allowedRoots, { folders: true }),
@@ -371,7 +375,7 @@ export function createHostCapabilities(options: {
       signal.throwIfAborted();
       if (!options.window) {
         if (!options.gui) throw new RpcError(RpcErrorCodes.unsupported, "gui_offline");
-        await untilAborted(options.gui.call("gui.revealPath", { path }), signal);
+        await untilAborted(options.gui.call("gui.revealPath", { path }, { signal }), signal);
       } else await untilAborted(revealFile(path, check, signal), signal);
       check();
       signal.throwIfAborted();

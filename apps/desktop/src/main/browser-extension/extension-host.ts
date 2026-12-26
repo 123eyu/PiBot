@@ -138,6 +138,7 @@ export class ExtensionHost {
         settle();
         reject(new RpcError(RpcErrorCodes.cancelled, "browser_extension_cancelled"));
       };
+      if (signal?.aborted) return abort();
       signal?.addEventListener("abort", abort, { once: true });
       this.pending.set(id, {
         resolve: (value) => {

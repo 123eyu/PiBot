@@ -117,15 +117,29 @@ export async function configureRulesStep(this: BotBrowserOperations, rules: Brow
  * load under the current rules like any page: private / unlisted addresses stay refused and
  * show the notice page. Only an explicit user wake consents to restoring the remembered sites;
  * an agent's first action in a new run must use that run's site approvals.
+ * Stopped before any page has loaded: the tabs go away again and the list stays for later.
  */
-export async function restoreStep(this: BotBrowserOperations, userInitiated = false) {
+export async function restoreStep(
+  this: BotBrowserOperations,
+  userInitiated = false,
+  signal?: AbortSignal,
+) {
   const sleep = this.sleep;
   if (!sleep || this.tabs.size) return;
   const opened: { tab: BotTab; url: string }[] = [];
   let active: string | undefined;
   // Only the latest reopening's ids are mapped; older ones name tabs that are gone.
   this.reopened.clear();
+  const check = () => {
+    if (!signal?.aborted) return;
+    for (const { tab } of opened) this.closeTab(tab.id);
+    this.reopened.clear();
+    this.sleep = sleep;
+    writeSleep(this.dir, sleep);
+    signal.throwIfAborted();
+  };
   for (const entry of sleep.tabs) {
+    check();
     const domain = domainOf(entry.url);
     if (userInitiated && domain) this.opened.add(domain);
     // The first page may be refused (page limit): the list then stays for later.
@@ -138,6 +152,7 @@ export async function restoreStep(this: BotBrowserOperations, userInitiated = fa
     opened.push({ tab, url: entry.url });
     if (entry.id === sleep.active) active = tab.id;
   }
+  check();
   if (active && this.tabs.has(active)) {
     this.active = active;
     this.viewed = undefined;
@@ -152,6 +167,7 @@ export async function openUrlStep(
   url: string,
   newTab: boolean,
   mark?: Mark,
+  signal?: AbortSignal,
 ) {
   const domain = domainOf(url);
   let parsed: URL;
@@ -168,6 +184,7 @@ export async function openUrlStep(
   this.activeClosedByUser = false;
   this.allClosedByUser = false;
   const tab = newTab || !this.active ? await this.newTab() : this.tab();
+  signal?.throwIfAborted();
   mark?.("tab");
   this.acting?.add(tab.id);
   if (this.active !== tab.id) {

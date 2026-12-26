@@ -490,6 +490,7 @@ export async function pressOnce<T>(
       noteOnce(ctx, call, none ? { ...as, byClick: true } : as, id);
     }
   };
+  call.signal.throwIfAborted();
   try {
     const done = await press();
     note();

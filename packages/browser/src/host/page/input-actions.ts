@@ -1,11 +1,7 @@
-import {
-  keyComboEvents,
-  keyComboTypes,
-  RpcError,
-  RpcErrorCodes,
-} from "@pibot/browser-contract/full";
+import { keyComboTypes, RpcError, RpcErrorCodes } from "@pibot/browser-contract/full";
 import type { Cdp } from "../cdp.ts";
 import { SECRET_FIELD } from "./actions.ts";
+import { press } from "./editor-input.ts";
 import type { RefTable } from "./snapshot.ts";
 
 const fail = (message: string) => new RpcError(RpcErrorCodes.invalidParams, message);
@@ -39,12 +35,15 @@ export async function pressKeys(
   ref: string | undefined,
   keys: readonly string[],
   mac: boolean,
+  signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
   const typing = keyComboTypes(keys, mac);
   if (ref) {
     const { backendNodeId, objectId } = await objectOfRef(cdp, refs, ref);
     if (typing && (await callOn<boolean>(cdp, objectId, SECRET_FIELD)))
       throw fail("browser_secret_field");
+    signal?.throwIfAborted();
     await cdp.send("DOM.focus", { backendNodeId }).catch(() => {
       throw fail("browser_ref_not_editable");
     });
@@ -57,11 +56,11 @@ export async function pressKeys(
   }
   // A page whose window is not focused (the Bot browser works out of the user's way) never
   // receives key events; focus emulation makes it behave as focused for this tab only.
+  signal?.throwIfAborted();
   await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {
     // Older engines without the command still deliver keys to a focused window.
   });
-  for (const event of keyComboEvents(keys, mac))
-    await cdp.send("Input.dispatchKeyEvent", { ...event });
+  await press(cdp, keys, mac, signal);
 }
 
 /**

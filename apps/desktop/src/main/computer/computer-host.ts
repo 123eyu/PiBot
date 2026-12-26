@@ -517,11 +517,13 @@ export function createComputerHost(options: {
           : s.screenshot(p),
       "host.computer.bringToFront": () => s.bringToFront(p, signal),
       "host.computer.uiTree": () => s.uiTree(p),
-      "host.computer.uiAction": () => s.uiAction(p),
-      "host.computer.pointer": () => s.pointer(p),
+      "host.computer.uiAction": () => s.uiAction(p, signal),
+      "host.computer.pointer": () => s.pointer(p, signal),
       "host.computer.keys": () =>
-        options.withEscapeReleased ? options.withEscapeReleased(() => s.keys(p)) : s.keys(p),
-      "host.computer.open": () => s.open(p),
+        options.withEscapeReleased
+          ? options.withEscapeReleased(() => s.keys(p, signal))
+          : s.keys(p, signal),
+      "host.computer.open": () => s.open(p, signal),
       "host.computer.userActivity": () => s.userActivity(p),
     };
     return table[method]() as Promise<HostComputerResults[K]>;

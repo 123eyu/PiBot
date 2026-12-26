@@ -190,21 +190,27 @@ export async function createUserBrowser(options: {
   // a while instead of each waiting out the 15 s.
   // Kept apart for each browser asked for, so one that fails does not hold up another.
   type Wanted = Parameters<NonNullable<UserBrowser["ensureConnected"]>>[1];
-  const starting = new Map<Wanted, Promise<boolean>>();
+  // `undefined`: the caller that started it was stopped, which says nothing about the browser.
+  const starting = new Map<Wanted, Promise<boolean | undefined>>();
   const failedAt = new Map<Wanted, number>();
   const ensureConnected = (signal?: AbortSignal, wanted?: Wanted): Promise<boolean> => {
     if (wanted ? server?.find(wanted) : server?.host) return Promise.resolve(true);
     if (Date.now() - (failedAt.get(wanted) ?? 0) < 5 * 60_000) return Promise.resolve(false);
     const running = starting.get(wanted);
-    if (running) return running;
+    if (running)
+      return running.then(
+        (ok) => ok ?? (signal?.aborted ? false : ensureConnected(signal, wanted)),
+      );
     const start = (wanted ? startWanted(wanted, signal) : startBrowser(signal))
       .then(
         (ok) => {
+          if (!ok && signal?.aborted) return undefined;
           if (!ok) failedAt.set(wanted, Date.now());
           if (!wanted) startFailed = !ok;
           return ok;
         },
         () => {
+          if (signal?.aborted) return undefined;
           failedAt.set(wanted, Date.now());
           if (!wanted) startFailed = true;
           return false;
@@ -214,7 +220,7 @@ export async function createUserBrowser(options: {
         starting.delete(wanted);
       });
     starting.set(wanted, start);
-    return start;
+    return start.then((ok) => ok ?? false);
   };
   const connects = async (there: () => boolean, signal?: AbortSignal, withinMs = 15_000) => {
     const deadline = Date.now() + withinMs;
@@ -258,6 +264,7 @@ export async function createUserBrowser(options: {
    * two seconds after a disconnect. With `start`, a browser that does not come back is started.
    */
   const reconnect = async (signal?: AbortSignal, options: { start?: boolean } = {}) => {
+    signal?.throwIfAborted();
     const before = server?.host;
     if (before) server?.drop();
     const deadline = Date.now() + 8_000;

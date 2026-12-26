@@ -55,6 +55,7 @@ export interface WebContents {
   getURL(): string;
   getTitle(): string;
   isLoading(): boolean;
+  stop(): void;
   getUserAgent(): string;
   setUserAgent(value: string): void;
   reload(): void;

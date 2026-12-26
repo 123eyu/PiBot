@@ -58,9 +58,9 @@ async function center(cdp: Cdp, backendNodeId: number) {
   return { x: xs.reduce((a, b) => a + b) / 4, y: ys.reduce((a, b) => a + b) / 4 };
 }
 
-export async function clickRef(cdp: Cdp, refs: RefTable, ref: string) {
+export async function clickRef(cdp: Cdp, refs: RefTable, ref: string, signal?: AbortSignal) {
   const { x, y } = await center(cdp, nodeOf(refs, ref));
-  await clickPoint(cdp, { x, y });
+  await clickPoint(cdp, { x, y }, signal);
   return { x, y };
 }
 
@@ -81,8 +81,14 @@ export async function refPoint(cdp: Cdp, refs: RefTable, ref: string) {
   return { x: xs.reduce((a, b) => a + b) / 4, y: ys.reduce((a, b) => a + b) / 4 };
 }
 
-export async function clickPoint(cdp: Cdp, { x, y }: { x: number; y: number }) {
+export async function clickPoint(
+  cdp: Cdp,
+  { x, y }: { x: number; y: number },
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
   await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  signal?.throwIfAborted();
   for (const type of ["mousePressed", "mouseReleased"])
     await cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
 }
@@ -92,8 +98,16 @@ export const SECRET_FIELD = `function () {
     (this.type === "password" || /(password|one-time-code|cc-number|cc-csc|cc-exp)/i.test(this.autocomplete || ""));
 }`;
 
-export async function selectRef(cdp: Cdp, refs: RefTable, ref: string, value: string) {
+export async function selectRef(
+  cdp: Cdp,
+  refs: RefTable,
+  ref: string,
+  value: string,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
   const objectId = await objectOf(cdp, nodeOf(refs, ref));
+  signal?.throwIfAborted();
   const chosen = await callOn<string | null>(
     cdp,
     objectId,
@@ -134,7 +148,14 @@ const FILE_INPUT_FOR = `function () {
   return all.length === 1 ? all[0] : null;
 }`;
 
-export async function uploadRef(cdp: Cdp, refs: RefTable, ref: string, files: string[]) {
+export async function uploadRef(
+  cdp: Cdp,
+  refs: RefTable,
+  ref: string,
+  files: string[],
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
   const objectId = await objectOf(cdp, nodeOf(refs, ref));
   const { result, exceptionDetails } = await cdp.send<{
     result: { objectId?: string; subtype?: string };
@@ -142,16 +163,18 @@ export async function uploadRef(cdp: Cdp, refs: RefTable, ref: string, files: st
   }>("Runtime.callFunctionOn", { objectId, functionDeclaration: FILE_INPUT_FOR });
   if (exceptionDetails) throw fail("browser_action_failed", RpcErrorCodes.unsupported);
   if (!result.objectId || result.subtype === "null") throw fail("browser_not_file_input");
+  signal?.throwIfAborted();
   await cdp.send("DOM.setFileInputFiles", { files, objectId: result.objectId });
 }
 
-export async function scrollPage(cdp: Cdp, direction: string, amount = 600) {
+export async function scrollPage(cdp: Cdp, direction: string, amount = 600, signal?: AbortSignal) {
   const { cssLayoutViewport: view } = await cdp.send<{
     cssLayoutViewport: { clientWidth: number; clientHeight: number };
   }>("Page.getLayoutMetrics");
   const deltaX = direction === "left" ? -amount : direction === "right" ? amount : 0;
   const deltaY = direction === "up" ? -amount : direction === "down" ? amount : 0;
   const at = { x: view.clientWidth / 2, y: view.clientHeight / 2 };
+  signal?.throwIfAborted();
   await cdp.send("Input.dispatchMouseEvent", {
     type: "mouseWheel",
     ...at,

@@ -200,10 +200,7 @@ export function createBrainHost(
       await peer.call("host.updates.proxy", { url });
     },
     openExternal: async (url, signal, browser) => {
-      await cancellable(
-        () => peer.call("host.openExternal", { url, ...(browser ? { browser } : {}) }),
-        signal,
-      );
+      await peer.call("host.openExternal", { url, ...(browser ? { browser } : {}) }, { signal });
     },
     pickFolder: (signal, options) =>
       cancellable(
@@ -261,12 +258,25 @@ export function createBrainHost(
       await cancellable(() => peer.call("host.openPath", params), signal);
     },
     revealPath: async (params, signal) => {
-      await cancellable(() => peer.call("host.revealPath", params), signal);
+      await peer.call("host.revealPath", params, { signal });
     },
-    levels: (params, signal) =>
-      cancellable(() => peer.call("host.levels", params, { timeoutMs: 25_000 }), signal),
-    trashPath: (params, signal) =>
-      cancellable(() => peer.call("host.trashPath", params, { timeoutMs: 25_000 }), signal),
+    levels: (params, signal) => peer.call("host.levels", params, { signal, timeoutMs: 25_000 }),
+    async trashPath(params, signal) {
+      signal?.throwIfAborted();
+      // Keep the receipt for the audit if the OS already took the file.
+      const requestId = globalThis.crypto.randomUUID();
+      const cancel = () => {
+        void peer
+          .call("host.cancelTrash", { requestId })
+          .catch(() => logger.warn("Trash cancellation unavailable"));
+      };
+      signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        return await peer.call("host.trashPath", { ...params, requestId }, { timeoutMs: 25_000 });
+      } finally {
+        signal?.removeEventListener("abort", cancel);
+      }
+    },
     attachments: {
       image: (params, signal) => {
         signal.throwIfAborted();
@@ -298,8 +308,7 @@ export function createBrainHost(
     },
     // Overlay controls; frames go to the window directly, never through brain.
     browserView: browserView(),
-    // The background process owns the driver and the Bot browsers. Results carry
-    // refusals as values; a stopped run only stops waiting, the host bounds its own work.
+    // The background process owns the driver and the Bot browsers.
     office: {
       render: (params, signal) =>
         peer.call("host.office.render", params, { signal, timeoutMs: 35_000 }),
@@ -312,8 +321,7 @@ export function createBrainHost(
       call: (method, params, signal) =>
         peer.call(
           method,
-          // This channel carries no cancel: without the time, a step we reported as failed could
-          // still go out later, on top of what was done instead.
+          // The deadline also covers a cancellation still on its way to the host.
           APP_CALLS.has(method)
             ? ({
                 ...params,

@@ -161,6 +161,7 @@ export function tabEventsStep(
   tab: () => BotTab,
 ): TabEvents {
   return {
+    stopped: () => this.stopSignal,
     windowOpen: (url, opener) =>
       this.temporaryTabs.has(id) ? false : this.windowOpen(url, opener),
     popupCreated: (window, url) => this.adoptPopup(window, id, url),

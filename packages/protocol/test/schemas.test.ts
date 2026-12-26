@@ -4569,8 +4569,14 @@ const hostCases = {
     badParams: { path: "/folder/file.txt", allowedRoots: [] },
     badResult: { ok: true },
   },
+  "host.cancelTrash": {
+    params: { requestId: id },
+    result: null,
+    badParams: { requestId: "" },
+    badResult: false,
+  },
   "host.trashPath": {
-    params: { path: "/folder/file.txt", allowedRoots: ["/folder"] },
+    params: { path: "/folder/file.txt", allowedRoots: ["/folder"], requestId: id },
     result: { trashed: true },
     badParams: { path: "/folder/file.txt", allowedRoots: [] },
     badResult: { trashed: false },

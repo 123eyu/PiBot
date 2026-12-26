@@ -74,7 +74,9 @@ export function windowsBrowserExtensionPlatform(): BrowserExtensionPlatform {
     async launch(browser, signal) {
       // Not detected on Windows yet, so never the browser to start there.
       if (browser === "ego") throw new Error("browser_unsupported");
+      signal?.throwIfAborted();
       const exe = await windowsProgram(browser, signal);
+      signal?.throwIfAborted();
       if (!exe) throw new Error("browser_executable_missing");
       await new Promise<void>((resolve, reject) => {
         const child = spawn(exe, [], { detached: true, stdio: "ignore", windowsHide: true });
@@ -85,9 +87,11 @@ export function windowsBrowserExtensionPlatform(): BrowserExtensionPlatform {
         });
       });
     },
-    async open(browser, url) {
-      const program = await windowsProgram(browser);
+    async open(browser, url, signal) {
+      signal?.throwIfAborted();
+      const program = await windowsProgram(browser, signal);
       if (!program) throw browserNotStarted();
+      signal?.throwIfAborted();
       await startBrowserWith(program, url);
     },
     async createLauncher({ dataDir, executable, entry, args: extraArgs }) {

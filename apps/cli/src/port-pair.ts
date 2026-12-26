@@ -6,6 +6,7 @@ import type { Port } from "@pibot/protocol";
  */
 export function portPair(): [Port, Port] {
   const listeners: Array<Set<(value: unknown) => void>> = [new Set(), new Set()];
+  const cancels: Array<((id: string) => void) | undefined> = [];
   return [0, 1].map((side): Port => {
     return {
       post(value) {
@@ -13,6 +14,15 @@ export function portPair(): [Port, Port] {
         queueMicrotask(() => {
           for (const listener of listeners[1 - side] ?? []) listener(copy);
         });
+      },
+      cancelRequest(id) {
+        queueMicrotask(() => cancels[1 - side]?.(id));
+      },
+      onRequestCancel(listener) {
+        cancels[side] = listener;
+        return () => {
+          cancels[side] = undefined;
+        };
       },
       onMessage(listener) {
         listeners[side]?.add(listener);

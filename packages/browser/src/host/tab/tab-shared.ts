@@ -4,6 +4,8 @@ import type { BrowserWindow, BrowserWindowConstructorOptions, Session } from "..
 export const MOUSE = { move: "mouseMoved", down: "mousePressed", up: "mouseReleased" } as const;
 
 export interface TabEvents {
+  /** Ends the waiting of the Bot's present action when its task is stopped. */
+  stopped?(): AbortSignal | undefined;
   /**
    * The page asks for a new window. True lets Electron create it as a real popup with this page
    * as its `window.opener` (then handed over through popupCreated); false refuses it.

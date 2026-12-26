@@ -84,9 +84,16 @@ async function editRoot(cdp: Cdp, objectId: string) {
   return result.objectId ?? objectId;
 }
 
-async function press(cdp: Cdp, keys: string[], mac: boolean) {
-  for (const event of keyComboEvents(keys, mac))
+export async function press(cdp: Cdp, keys: readonly string[], mac: boolean, signal?: AbortSignal) {
+  // Release only keys already down. A later key in the same chord can be Enter.
+  const down = new Set<string>();
+  for (const event of keyComboEvents(keys, mac)) {
+    if (signal?.aborted && (event.type !== "keyUp" || !down.has(event.key))) continue;
     await cdp.send("Input.dispatchKeyEvent", { ...event });
+    if (event.type === "keyUp") down.delete(event.key);
+    else down.add(event.key);
+  }
+  signal?.throwIfAborted();
 }
 
 function outcome(read: string | null | undefined, text: string): TypeOutcome {
@@ -102,17 +109,25 @@ function outcome(read: string | null | undefined, text: string): TypeOutcome {
  * paste; when the editor ignores that or keeps something else, it is cleared again and the text
  * goes in line by line with Shift+Enter between lines (never Enter, which sends in chat boxes).
  */
-async function typeRich(cdp: Cdp, root: string, text: string, mac: boolean): Promise<TypeOutcome> {
+async function typeRich(
+  cdp: Cdp,
+  root: string,
+  text: string,
+  mac: boolean,
+  signal?: AbortSignal,
+): Promise<TypeOutcome> {
   const read = async () => (await call<string | null>(cdp, root, FIELD_VALUE)) ?? "";
   const clear = async () => {
+    signal?.throwIfAborted();
     await call(cdp, root, SELECT_FIELD);
-    await press(cdp, ["cmd", "a"], mac);
-    await press(cdp, ["backspace"], mac);
+    await press(cdp, ["cmd", "a"], mac, signal);
+    await press(cdp, ["backspace"], mac, signal);
     await pause(80);
     return !(await read()).trim();
   };
   if (!(await clear()) && !(await clear())) return { verified: false, mismatch: "not_cleared" };
   if (!text) return { verified: true };
+  signal?.throwIfAborted();
   const handled = await call<boolean>(cdp, root, PASTE, [text]);
   await pause(200);
   const pasted = await read();
@@ -120,8 +135,9 @@ async function typeRich(cdp: Cdp, root: string, text: string, mac: boolean): Pro
   if ((handled || pasted.trim()) && !(await clear())) return outcome(pasted, text);
   const lines = typedLines(text);
   for (const [index, line] of lines.entries()) {
+    signal?.throwIfAborted();
     if (line) await cdp.send("Input.insertText", { text: line });
-    if (index < lines.length - 1) await press(cdp, ["shift", "enter"], mac);
+    if (index < lines.length - 1) await press(cdp, ["shift", "enter"], mac, signal);
   }
   await pause(200);
   return outcome(await read(), text);
@@ -137,7 +153,9 @@ export async function typeRef(
   ref: string,
   text: string,
   mac: boolean,
+  signal?: AbortSignal,
 ): Promise<TypeOutcome> {
+  signal?.throwIfAborted();
   const backendNodeId = refs.node(ref);
   if (backendNodeId === undefined) throw fail("browser_ref_not_found");
   const { object } = await cdp
@@ -146,18 +164,23 @@ export async function typeRef(
   if (!object.objectId) throw fail("browser_ref_not_found");
   // Logins happen only by user takeover; secret fields never receive Bot input.
   if (await call<boolean>(cdp, object.objectId, SECRET_FIELD)) throw fail("browser_secret_field");
+  signal?.throwIfAborted();
   await cdp.send("DOM.focus", { backendNodeId }).catch(() => {
     throw fail("browser_ref_not_editable");
   });
   const root = await editRoot(cdp, object.objectId);
   // A window that is not focused (the Bot browser works out of the user's way) drops key events.
+  signal?.throwIfAborted();
   await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true }).catch(() => {
     // Older engines without the command still deliver keys to a focused window.
   });
-  if ((await call<string>(cdp, root, EDIT_KIND)) === "rich") return typeRich(cdp, root, text, mac);
+  if ((await call<string>(cdp, root, EDIT_KIND)) === "rich")
+    return typeRich(cdp, root, text, mac, signal);
+  signal?.throwIfAborted();
   await call(cdp, root, SELECT_FIELD);
+  signal?.throwIfAborted();
   if (text) await cdp.send("Input.insertText", { text });
-  else await press(cdp, ["delete"], mac);
+  else await press(cdp, ["delete"], mac, signal);
   try {
     return outcome(await call<string | null>(cdp, root, FIELD_VALUE), text);
   } catch {
