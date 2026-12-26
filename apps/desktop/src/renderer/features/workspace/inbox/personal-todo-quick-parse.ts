@@ -67,6 +67,66 @@ function pad2(n: number): string {
   return String(n).padStart(2, "0");
 }
 
+// The words a to-do goes on with right behind the time ("下午3:00开会"). A list of what
+// counts, not of what doesn't: "3点的会", "3点建议", "半价" and "半岛" stay in the title.
+const ZH_TODO_VERB =
+  "(?:开会|开始|见面|见客户|出发|出门|集合|面试|上课|上班|下班|看(?![法到见])|去|交(?![通易])|吃|跑步|读|爬山|打(?!折)|接(?!到)|送(?!到)|睡觉|回(?![放顾忆])|参加|约见|发(?![现生])|做(?!法)|写|练|听|喝|买|取(?!消)|抢|聚餐|体检|复盘|前往|拜访|提交|完成|提醒|汇报|彩排|值班|签|付|支付|还款|寄|拿|带|陪|订|预约|联系|给|叫|登机|起飞|起床)";
+const ZH_TIME_END = `(?=[\\s，,。；;]|$|${ZH_TODO_VERB})`;
+/** A part of the day with a time at the start of the line ("明天下午3:00开会", "今晚 8 点半"). */
+const ZH_DAYPART_TIME = new RegExp(
+  "^(?:(?:(今天|明天|后天)|(下)?(?:周|星期)([日天一二三四五六]))?\\s*" +
+    "(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)|(今|明|后)(早|晚))\\s*(\\d{1,2})" +
+    "(?:[:：](\\d{2})|\\s*[点时](?:钟|(半)|(\\d{1,2})分|(\\d{2}))?)" +
+    `${ZH_TIME_END}`,
+  "u",
+);
+// Any number, day, "before", "after", change or 的 behind it: the line is read as before.
+const ZH_MORE_BEHIND =
+  /^\s*分|[\p{Nd}零〇一二三四五六七八九十两半前后的改]|今[天早晚]|明[天早晚]|昨天|周[日天]|星期|延|推迟|提前|提醒|左右|还是|或|^[\s，,。；;]*[到至\-~～—–]|\b(?:today|tomorrow|mon|tue|wed|thu|fri|sat|sun)|(?:^|[^a-z])(?:am|pm)\b/iu;
+
+function hourOfDaypart(part: string, hour: number): number | null {
+  if (part === "凌晨") return hour <= 5 ? hour : null;
+  if (part === "早上" || part === "早晨" || part === "早" || part === "上午")
+    return hour >= 1 && hour <= 11 ? hour : null;
+  if (part === "中午")
+    return hour === 11 || hour === 12 ? hour : hour <= 2 && hour ? hour + 12 : null;
+  if (part === "下午")
+    return hour >= 12 && hour <= 18 ? hour : hour && hour <= 7 ? hour + 12 : null;
+  if (part === "傍晚")
+    return hour >= 16 && hour <= 19 ? hour : hour >= 4 && hour <= 7 ? hour + 12 : null;
+  return hour >= 17 && hour <= 23 ? hour : hour >= 5 && hour <= 11 ? hour + 12 : null;
+}
+
+/** The clear cases only. Anything doubtful returns null and is read as before. */
+function parseZhDaypartTime(original: string, today: Date, now: Date): ParsedQuickTodo | null {
+  const m = original.match(ZH_DAYPART_TIME);
+  if (!m) return null;
+  const after = original.slice(m[0].length);
+  if (ZH_MORE_BEHIND.test(after)) return null;
+  const hour = hourOfDaypart(m[4] ?? m[6] ?? "", Number(m[7]));
+  const minute = m[9] ? 30 : Number(m[8] ?? m[10] ?? m[11] ?? 0);
+  if (hour === null || minute > 59) return null;
+  const weekday = m[3] === undefined ? undefined : ZH_WEEKDAYS[m[3]];
+  // On a Thursday, "周四" may be today or next week.
+  if (weekday === today.getDay() && !m[2]) return null;
+  // No day named and the time is over: which day is meant isn't clear.
+  if (!m[1] && !m[3] && !m[5] && hour * 60 + minute < now.getHours() * 60 + now.getMinutes())
+    return null;
+  const near = m[1] ?? (m[5] ? `${m[5]}天` : "今天");
+  const day =
+    weekday === undefined
+      ? shiftDay(today, near === "今天" ? 0 : near === "明天" ? 1 : 2)
+      : nextWeekdayDate(today, weekday, Boolean(m[2]));
+  const title = after
+    .replace(/^[\s，,。；;]+/u, "")
+    .replace(/\s+/gu, " ")
+    .trim();
+  return {
+    title: title || original,
+    dueAt: localDeadline(dayKey(day), `${pad2(hour)}:${pad2(minute)}`),
+  };
+}
+
 /**
  * Parses a quick-add to-do line for common Chinese/English date and time phrases ("明天 10 点",
  * "周五前", "tomorrow 3pm", "next Monday") without stripping the entire title if no extra words
@@ -150,6 +210,12 @@ export function parseQuickTodo(raw: string, now = new Date()): ParsedQuickTodo {
     }
   }
 
+  // A time was read: with its day and part of the day it may be another one ("明天下午 3 点" is not
+  // 3:00 today). Lines without a time read stay as they are.
+  if (timeStr) {
+    const clear = parseZhDaypartTime(original, today, now);
+    if (clear) return clear;
+  }
   if (!dateStr && timeStr) dateStr = dayKey(today);
   const cleaned = rest.replace(/\s+/gu, " ").trim();
   const title = cleaned || original;
