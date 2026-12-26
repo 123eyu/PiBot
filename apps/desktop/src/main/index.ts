@@ -70,6 +70,8 @@ if (macTestPackage && !entryEnv.PIBOT_DATA_DIR)
 delete entryEnv.PIBOT_RELEASED_DATA_DIR;
 if (macTestPackage && testPackageName(homedir(), entryEnv.PIBOT_DATA_DIR ?? "") !== "Pi Bot")
   entryEnv.PIBOT_RELEASED_DATA_DIR = releasedDataDir(homedir());
+// Still a trial: a plan that is refused and sent again could do its first step twice.
+if (app.isPackaged) delete entryEnv.PIBOT_COMPUTER_STREAM;
 const originalEnv = Object.freeze(entryEnv);
 const dev = !app.isPackaged;
 const background = process.argv.includes("--pibot-background");
