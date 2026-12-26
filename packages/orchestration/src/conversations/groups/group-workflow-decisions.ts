@@ -566,6 +566,8 @@ export class GroupWorkflowDecisions {
       }
     }
     const changed = transaction(service.deps.db, () => {
+      // Preparing a step can outlast its plan: a refusal then must not bring the plan back.
+      if (!["running", "waiting"].includes(repo.get(record.id)?.status ?? "")) return false;
       const current = repo.steps(record.id).find((step) => step.stepId === definition.id);
       if (!current || !["ready", "running"].includes(current.status)) return false;
       repo.updateStep(record.id, definition.id, { status: "blocked" });

@@ -78,8 +78,14 @@ export class AcpConnection {
   /**
    * Sends one request. Aborting `signal` ends the local wait only (an earlier SDK lesson: a
    * remote cancellation is a separate notification and never settles a request by itself).
+   * A queued prompt can still be withdrawn while an already written one must keep its waiter.
    */
-  request(method: string, params: unknown, signal: AbortSignal): Promise<unknown> {
+  request(
+    method: string,
+    params: unknown,
+    signal: AbortSignal,
+    writeSignal = signal,
+  ): Promise<unknown> {
     if (this.closed) return Promise.reject(new AcpClosedError());
     const id = this.nextId++;
     return new Promise<unknown>((resolve, reject) => {
@@ -100,7 +106,7 @@ export class AcpConnection {
         },
       };
       this.pending.set(id, settle);
-      this.send({ jsonrpc: "2.0", id, method, params }, signal).catch((error: unknown) => {
+      this.send({ jsonrpc: "2.0", id, method, params }, writeSignal).catch((error: unknown) => {
         this.pending.delete(id);
         settle.reject(error);
       });

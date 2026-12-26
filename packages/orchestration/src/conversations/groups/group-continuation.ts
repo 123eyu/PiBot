@@ -211,6 +211,7 @@ export async function continueGroup(
       originBotId: record.botId,
       ...(memberName ? { originLabel: memberName } : {}),
     },
+    startedBy: [record.id],
     parentRunId: record.id,
     triggerKey: key,
     ancestry: source.ancestry,

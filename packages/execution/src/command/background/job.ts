@@ -228,6 +228,8 @@ export function createBackgroundStarter(deps: JobDependencies) {
                 : new ExecError("command_failed", "cleanup_failed"),
               job.id,
             );
+            // The command may still be running: the next Stop has to try again.
+            stopping = undefined;
             throw error;
           });
         return stopping;

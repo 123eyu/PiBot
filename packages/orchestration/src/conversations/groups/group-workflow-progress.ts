@@ -450,11 +450,25 @@ export class GroupWorkflowProgress {
     const runs: string[] = [];
     const stopped = transaction(this.service.deps.db, () => {
       const latest = this.repo.get(record.id);
-      if (!latest || !["running", "waiting"].includes(latest.status)) return;
+      if (!latest) return;
+      const progress = progressOf(latest);
+      if (progress.replanRunId) runs.push(progress.replanRunId);
+      if (actor === "user") {
+        if (latest.budgetRootRunId) runs.push(latest.budgetRootRunId);
+        for (const step of this.repo.steps(record.id))
+          if (step.executionRunId) runs.push(step.executionRunId);
+        // Retry cleanup without repeating the stop message or audit entry.
+        if (
+          latest.status === "failed" &&
+          reason === "user_stopped" &&
+          progress.stoppedReason === reason
+        )
+          return true;
+      }
+      if (!["running", "waiting"].includes(latest.status)) return;
       this.repo.updateRun(record.id, "failed");
       // A pending replan ends with the plan: its run is drained below, and a replacement it may
       // still submit is refused (`replacement()` requires the replaced plan to be waiting).
-      const progress = progressOf(latest);
       this.save(latest, {
         ...progress,
         requested: false,
@@ -463,7 +477,7 @@ export class GroupWorkflowProgress {
         stoppedReason: reason,
       });
       for (const step of this.repo.steps(record.id)) {
-        if (step.executionRunId && ["running", "blocked"].includes(step.status))
+        if (actor !== "user" && step.executionRunId && ["running", "blocked"].includes(step.status))
           runs.push(step.executionRunId);
         if (step.status !== "running") continue;
         if (step.taskId) this.service.cycles.claimWake(step.taskId);
@@ -501,25 +515,49 @@ export class GroupWorkflowProgress {
       return true;
     });
     if (!stopped) return;
-    const source = new MessagesRepo(this.service.deps.db).get(record.sourceMessageId);
-    if (source) this.service.deps.local.memoryExtraction?.boundary(source.conversationId);
-    settlePlanWebConsent(this.service, record);
-    // Maintainers 2026-11-14: unmerged step workspaces and Pi Bot's folder repository go with the plan.
-    this.service.workflows.merges.ended(record);
-    const replan = progressOf(this.repo.get(record.id) ?? record).replanRunId;
-    if (replan) runs.push(replan);
-    // The user's stop also ends the plan's source run (its budget root), as its stop button does.
-    if (actor === "user" && record.budgetRootRunId) runs.push(record.budgetRootRunId);
+    // Signal all members first. One failed cleanup must not prevent the others.
+    const exhausted =
+      actor !== "user" && record.budgetRootRunId
+        ? this.service.deps.local.budgets.repo.get(record.budgetRootRunId)?.exhaustedReason
+        : undefined;
+    const drained = this.drain(runs, record.id, {
+      code:
+        actor === "user"
+          ? "user_stopped"
+          : reason === "cycle_replaced"
+            ? "superseded"
+            : exhausted === "repeated_operation"
+              ? "repeated_operation"
+              : exhausted
+                ? "budget_exhausted"
+                : "workflow_stopped",
+    });
+    const cleanup = (step: string, action: () => void) => {
+      try {
+        action();
+      } catch {
+        this.service.deps.logger.warn(
+          JSON.stringify({
+            module: "group-workflow",
+            event: "stop_cleanup_failed",
+            workflowRunId: record.id,
+            step,
+          }),
+        );
+      }
+    };
     if (actor === "user") {
-      // Approvals and background commands left by this plan's runs kept the group reporting
-      // `group_topic_busy` after the user stopped it. Only this plan's runs: other topics in the
-      // group keep their own approvals and commands.
-      const planRuns = new Set<string>(runs);
-      for (const step of this.repo.steps(record.id))
-        if (step.executionRunId) planRuns.add(step.executionRunId);
-      runs.push(...planRuns);
-      this.service.deps.local.approvals.cancelRuns(planRuns);
-      const owners = this.service.runs.userStopTree([...planRuns]);
+      cleanup("merge", () => this.service.workflows.merges.cancel(record.id));
+      cleanup("approvals", () => this.service.deps.local.approvals.cancelRuns(new Set(runs)));
+    }
+    cleanup("memory", () => {
+      const source = new MessagesRepo(this.service.deps.db).get(record.sourceMessageId);
+      if (source) this.service.deps.local.memoryExtraction?.boundary(source.conversationId);
+    });
+    cleanup("consent", () => settlePlanWebConsent(this.service, record));
+    cleanup("workspaces", () => this.service.workflows.merges.ended(record));
+    const background = () => {
+      const owners = this.service.runs.userStopTree(runs);
       const stopBackground = this.service.deps.local.background
         .stopWhere((row) => owners.has(row.runId), "user")
         .catch(() => {
@@ -533,22 +571,8 @@ export class GroupWorkflowProgress {
         });
       this.drains.add(stopBackground);
       void stopBackground.finally(() => this.drains.delete(stopBackground));
-    }
-    const exhausted = record.budgetRootRunId
-      ? this.service.deps.local.budgets.repo.get(record.budgetRootRunId)?.exhaustedReason
-      : undefined;
-    const drained = this.drain(runs, record.id, {
-      code:
-        actor === "user"
-          ? "user_stopped"
-          : reason === "cycle_replaced"
-            ? "superseded"
-            : exhausted === "repeated_operation"
-              ? "repeated_operation"
-              : exhausted
-                ? "budget_exhausted"
-                : "workflow_stopped",
-    });
+    };
+    if (actor === "user") cleanup("background", background);
     // Unfinished steps' tasks close once their runs are gone, so none stays open after the plan.
     // A cost stop keeps them: raising the budget resumes the stopped step on its own task.
     void Promise.allSettled(drained)

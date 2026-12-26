@@ -1,5 +1,9 @@
 import type { QueueInput } from "@pibot/brain/orchestration-kit";
-import { collaborationAuditFields, continuationKey } from "@pibot/brain/orchestration-kit";
+import {
+  collaborationAuditFields,
+  continuationKey,
+  StartStopped,
+} from "@pibot/brain/orchestration-kit";
 import { type Group, interruptedRun, RpcError, type Run } from "@pibot/protocol-base";
 import {
   BotsRepo,
@@ -146,6 +150,11 @@ export class GroupWakes {
       try {
         await this.consume(event);
       } catch (error) {
+        if (error instanceof StartStopped) {
+          const current = this.events.get(event.kind, event.factId);
+          if (current?.seq === event.seq && !current.runId) this.events.remove(event.seq);
+          continue;
+        }
         if (!this.closed && !this.service.signal.aborted) {
           this.blocked.add(event.groupId);
           if (!(error instanceof RpcError && [-32001, -32011].includes(error.code)))
@@ -314,6 +323,7 @@ export class GroupWakes {
         originBotId: task.assigneeBotId,
         ...(name ? { originLabel: name } : {}),
       },
+      startedBy: [origin.finishedRunId],
       parentRunId: origin.finishedRunId,
       triggerKey: key,
       // The coordinator's sign-off run continues its workflow (body, folder, delivery check).

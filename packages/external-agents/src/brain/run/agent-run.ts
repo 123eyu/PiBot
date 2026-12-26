@@ -948,6 +948,10 @@ export async function runExternalAgent(
     )
       .filter(Boolean)
       .join("\n\n");
+    signal.throwIfAborted();
+    const cancelled = new Promise<"cancelled">((resolve) => {
+      signal.addEventListener("abort", () => resolve("cancelled"), { once: true });
+    });
     const prompt = process.connection.request(
       "session/prompt",
       {
@@ -966,11 +970,8 @@ export async function runExternalAgent(
       },
       // The prompt's own wait ends only through cancel below or the agent's answer.
       local.shutdown.signal,
+      signal,
     );
-    const cancelled = new Promise<"cancelled">((resolve) => {
-      if (signal.aborted) resolve("cancelled");
-      else signal.addEventListener("abort", () => resolve("cancelled"), { once: true });
-    });
     // Project rule: every long operation has a deadline. The turn may run as long as the topic's
     // execution limit; then it is cancelled like a stop and reported as the limit. A routine's
     // limit is its own clock (maximum duration, paused while an approval waits), which stops the
@@ -1083,6 +1084,7 @@ export async function runExternalAgent(
               : [{ type: "text" as const, text: deps.redactor.redact(note ?? "") }],
           },
           local.shutdown.signal,
+          signal,
         ),
       );
     }

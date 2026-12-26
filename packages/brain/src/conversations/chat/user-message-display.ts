@@ -38,6 +38,8 @@ export interface UserMessageDisplay {
   };
   /** Trusted owner of work handed to an external agent in a separate topic. */
   delegatedBy?: string;
+  /** Both kinds of handoff can be stopped before the caller receives the new run id. */
+  delegationSignal?: AbortSignal;
   forward?: MessageForward;
   /** The default Pi sent this message on the person's request (display label only). */
   dispatch?: MessageDispatch;

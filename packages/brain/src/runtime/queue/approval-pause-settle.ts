@@ -66,12 +66,16 @@ export function supersedePause(
   });
 }
 
-/** A stopped task's open cards: whoever clicks one later, on any device, starts nothing. */
+/**
+ * A stopped task's open cards: whoever clicks one later, on any device, starts nothing. `ended`
+ * gets the runs that were waiting on them, before anything that can fail on the way to a window.
+ */
 export function closePausesOf(
   db: DatabaseSync,
   audit: AuditRepo,
   peer: Peer<typeof KernelMethods, typeof KernelEvents>,
   runIds: readonly string[],
+  ended: (runIds: string[]) => void,
 ) {
   const settled = new ApprovalPausesRepo(db).openOf(runIds).flatMap((id) => {
     const pause = supersedePause(db, audit, id, {
@@ -80,6 +84,7 @@ export function closePausesOf(
     });
     return pause ? [pause] : [];
   });
+  ended(settled.map((pause) => pause.runId));
   announceSuperseded(db, peer, settled);
 }
 

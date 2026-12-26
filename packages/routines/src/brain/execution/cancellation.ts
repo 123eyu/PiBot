@@ -24,7 +24,12 @@ export async function cancelRoutineExecution(
     : undefined;
   const cause = deps.cause ?? { code: "user_stopped" };
   // A run parked at an approval has left the queue, but its commands may still run.
-  if (record.runId && cause.code === "user_stopped") deps.local.background.stopRuns([record.runId]);
+  if (record.runId && cause.code === "user_stopped")
+    try {
+      deps.local.background.stopRuns([record.runId]);
+    } catch (error) {
+      deps.queue.stopFailed("routine_background", error);
+    }
   if (record.runId) await deps.queue.abort(record.runId, undefined, cause);
   const cancelled = transaction(deps.db, () => {
     deps.finish();

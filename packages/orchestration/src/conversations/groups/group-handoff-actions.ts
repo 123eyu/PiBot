@@ -102,6 +102,7 @@ export function sendBack(
             originBotId: group.coordinatorBotId,
             ...(coordinatorName ? { originLabel: coordinatorName } : {}),
           },
+          startedBy: [origin.finishedRunId],
           parentRunId: origin.finishedRunId,
           ancestry: [...(sourceRun?.ancestry ?? []), group.coordinatorBotId],
           triggerKey: `handoff-return:${task.id}`,

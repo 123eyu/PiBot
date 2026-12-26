@@ -156,7 +156,14 @@ function admit(
 }
 
 /** Opens the agent's new topic with the work in it; the queue runs it like any message. */
-function handOver(ctx: CapabilityContext, context: ToolRunContext, handoff: Handoff, args: Args) {
+function handOver(
+  ctx: CapabilityContext,
+  context: ToolRunContext,
+  handoff: Handoff,
+  args: Args,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
   const { from, agent } = handoff;
   const lead = say(
     context.language,
@@ -177,6 +184,7 @@ function handOver(ctx: CapabilityContext, context: ToolRunContext, handoff: Hand
     undefined,
     {
       delegatedBy: context.runId,
+      delegationSignal: signal,
       // The agent's topic shows who handed the work over, not a message the user never wrote.
       forward: {
         messageCount: 1,
@@ -224,7 +232,8 @@ async function delegate(
   try {
     let sent: Awaited<ReturnType<typeof handOver>>;
     try {
-      sent = await handOver(ctx, context, handoff, args);
+      const stopped = AbortSignal.any([signal, context.signal]);
+      sent = await handOver(ctx, context, handoff, args, stopped);
     } catch (error) {
       if (!(error instanceof RpcError)) throw error;
       return refusal(

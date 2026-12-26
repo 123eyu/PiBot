@@ -1,5 +1,14 @@
 import type { DatabaseSync } from "node:sqlite";
 
+/** A follow-up nobody asked for, withdrawn before it began, leaves its record but no empty reply. */
+export function hideUnstartedReply(db: DatabaseSync, runId: string) {
+  db.prepare(`UPDATE messages SET usage=json_set(COALESCE(usage,'{}'),'$.silentWake',json('true'))
+    WHERE run_id=? AND role='assistant' AND status='aborted' AND trim(content)=''
+    AND EXISTS(SELECT 1 FROM runs r WHERE r.id=messages.run_id AND r.started_at IS NULL)`).run(
+    runId,
+  );
+}
+
 /** Preserve every execution record; only a completely empty cancelled group wake is silent. */
 export function markEmptyCancelledWake(db: DatabaseSync, runId: string) {
   return Number(

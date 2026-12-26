@@ -12,6 +12,7 @@ import {
 } from "@pibot/storage";
 import type { ChatService } from "../../conversations/chat/chat.ts";
 import type { LocalService } from "../../local-service.ts";
+import { StartStopped, startStopped } from "../queue/run-queue-shared.ts";
 import {
   backgroundTrigger,
   type CompletionBatch,
@@ -380,7 +381,9 @@ export class BackgroundContinuation {
       if (
         !row ||
         !this.valid(row, this.manual.has(id), true) ||
-        new BackgroundContinuationsRepo(this.local.deps.db).resumed(id)
+        new BackgroundContinuationsRepo(this.local.deps.db).resumed(id) ||
+        // In a mixed batch only the results of stopped work drop out.
+        (!this.manual.has(id) && startStopped(this.local.deps, { startedBy: [row.runId] }))
       ) {
         this.pending.delete(id);
         this.results.delete(id);
@@ -399,15 +402,18 @@ export class BackgroundContinuation {
         continue;
       // New user input owns the next goal; retain its results for claim-time reference delivery.
       if (!this.valid(row, this.manual.has(id))) continue;
-      const key = completionScope(row);
+      // What the person asked to go on with is theirs, and a stop of other work leaves it alone:
+      // it never shares a turn with results nobody asked for.
+      const key = `${this.manual.has(id) ? "asked" : "own"}:${completionScope(row)}`;
       const rows = groups.get(key) ?? [];
       rows.push(row);
       groups.set(key, rows);
     }
-    for (const [key, candidates] of groups) {
-      if ((this.windows.get(key) ?? 0) > Date.now()) continue;
+    for (const candidates of groups.values()) {
       const [first, ...rest] = candidates.slice(0, 32);
       if (!first?.conversationId) continue;
+      const key = completionScope(first);
+      if ((this.windows.get(key) ?? 0) > Date.now()) continue;
       const rows: CompletionBatch = [first, ...rest];
       if (
         !this.chat?.queue.canContinue(first.botId, first.conversationId) ||
@@ -427,9 +433,10 @@ export class BackgroundContinuation {
           this.capacityRetries.set(first.id, attempt);
           continue;
         }
-        this.local.deps.logger.warn(
-          JSON.stringify({ module: "background", event: "continue_failed", jobId: first.id }),
-        );
+        if (!(error instanceof StartStopped))
+          this.local.deps.logger.warn(
+            JSON.stringify({ module: "background", event: "continue_failed", jobId: first.id }),
+          );
       }
       for (const row of rows) {
         this.pending.delete(row.id);
@@ -469,7 +476,14 @@ export class BackgroundContinuation {
       )
     )
       return;
-    enqueueCompletion(this.local, chat, rows, state, this.results, this.manual.has(row.id));
+    enqueueCompletion(
+      this.local,
+      chat,
+      rows,
+      state,
+      this.results,
+      rows.some((item) => this.manual.has(item.id)),
+    );
   }
 
   canDispatch(run: Run) {
@@ -487,8 +501,9 @@ export class BackgroundContinuation {
   suppressPending(runIds: ReadonlySet<string>) {
     for (const id of this.pending) {
       const row = this.local.background.repo.get(id);
-      // A result already handed to another request of the person stays with that request.
-      if (row && runIds.has(row.runId) && !this.projected(id)) {
+      // A result already handed to another request of the person stays with that request, and one
+      // the person asked to go on with is their own request.
+      if (row && runIds.has(row.runId) && !this.manual.has(id) && !this.projected(id)) {
         this.suppress(id);
         if (this.evicted.delete(id)) this.forget(id);
         this.local.background.refreshStatus(id);

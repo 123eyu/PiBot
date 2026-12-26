@@ -79,13 +79,18 @@ export async function messageBot(
       undefined,
       undefined,
       {
+        delegationSignal: stopped,
         botContact: { from: fromName, fromBotId: from.id, contactId: id },
         runOrigin: { origin: "bot", originBotId: from.id, originLabel: fromName },
       },
     );
   } catch (error) {
-    repo.finish(id, "failed", "", { costUsd: null, unknownCostRequests: 0 });
+    repo.finish(id, stopped.aborted ? "stopped" : "failed", "", {
+      costUsd: null,
+      unknownCostRequests: 0,
+    });
     changed();
+    stopped.throwIfAborted();
     if (!(error instanceof RpcError)) throw error;
     return refusal(
       say(

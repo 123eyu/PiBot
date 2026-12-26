@@ -234,14 +234,18 @@ export async function planProgressForRpc(
 /**
  * The user's stop: the existing hard stop with a fixed reason and the user as actor. It fails
  * the plan, aborts running step runs, the pending replan and the source run, and keeps passed
- * deliverables and cost. An already ended plan is left as it is, so repeats are harmless.
+ * deliverables and cost. Repeating a user stop retries any unfinished cleanup.
  */
 export function stopPlan(
   service: GroupService,
   params: KernelMethodParams["groups.plan.stop"],
 ): GroupPlanProgress {
   const record = current(service, params.groupId, params.workflowRunId);
-  if (record.status === "running" || record.status === "waiting")
+  if (
+    record.status === "running" ||
+    record.status === "waiting" ||
+    (record.status === "failed" && progressOf(record).stoppedReason === "user_stopped")
+  )
     service.workflows.progress.stop(record, "user_stopped", "user");
   return facts(service, service.workflows.repo.get(record.id) ?? record);
 }

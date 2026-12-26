@@ -79,6 +79,7 @@ export class ChatService {
   private readonly spokenSends = new WeakMap<AbortController, string | undefined>();
   /** Group messages still being prepared have no run a stop could name. */
   stopGroupPreparation?: (groupId: string, conversationId: string) => void;
+  stopGroupPlans?: (groupId: string, conversationId: string) => void;
   readonly queue: RunQueue;
   abortRoutine?: (runId: string) => Promise<boolean>;
   retiring?: (botId: string) => Promise<void>;
@@ -762,6 +763,7 @@ export class ChatService {
       controller.signal,
       ...(confirmation ? [confirmation.signal] : []),
       ...(dispatchTopic ? [dispatchTopic.signal] : []),
+      ...(display?.delegationSignal ? [display.delegationSignal] : []),
       this.shutdown.signal,
       AbortSignal.timeout(25_000),
     ]);
@@ -1085,6 +1087,12 @@ export class ChatService {
     this.recordUserStops(roots, () =>
       new GroupEventsRepo(this.db).dropWaiting(groupId, conversationId),
     );
+    // Its plan would start the next ready step as soon as these runs are gone.
+    try {
+      this.stopGroupPlans?.(groupId, conversationId);
+    } catch (error) {
+      this.queue.stopFailed("plans", error);
+    }
     await this.queue.stopTrees(roots);
   }
   private recordUserStops(runIds: string[], also?: () => void): void {
@@ -1101,7 +1109,10 @@ export class ChatService {
       const jobs = transaction(this.db, () => {
         const runs = new RunsRepo(this.db);
         const stopped: string[] = [];
-        for (const runId of runs.userStopTree(runIds)) {
+        const tree = runs.userStopTree(runIds);
+        // The stop of a whole group (`also`) takes what was begun since as well.
+        if (!also) for (const id of this.queue.begunSince(runIds, tree)) tree.delete(id);
+        for (const runId of tree) {
           const run = runs.get(runId);
           if (run && runs.requestUserStop(runId)) {
             stopped.push(runId);

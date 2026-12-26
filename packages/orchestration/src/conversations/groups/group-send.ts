@@ -15,7 +15,7 @@ import {
 } from "@pibot/brain/orchestration-kit";
 import type { GroupPlanTemplateRun, GroupTask, KernelMethodParams } from "@pibot/protocol-base";
 import { RpcError } from "@pibot/protocol-base";
-import { BotsRepo, MessagesRepo, transaction } from "@pibot/storage";
+import { BotsRepo, ConversationsRepo, MessagesRepo, transaction } from "@pibot/storage";
 import { chatControl } from "./group-chat-control.ts";
 import { confirmGroupNotice } from "./group-confirmation.ts";
 import { mentions } from "./group-context.ts";
@@ -37,6 +37,15 @@ export class GroupSender {
     service.deps.chat.stopGroupPreparation = (groupId, topic) => {
       for (const request of this.requests.values())
         if (request.groupId === groupId && request.topic === topic) request.controller.abort();
+    };
+    service.deps.chat.stopGroupPlans = (groupId, topic) => {
+      const { repo, progress } = service.workflows;
+      for (const plan of repo.activeForGroup(groupId, 100)) {
+        const source = new MessagesRepo(service.deps.db).get(plan.sourceMessageId);
+        const place = source && new ConversationsRepo(service.deps.db).get(source.conversationId);
+        if (place && (place.id === topic || place.threadOf === topic))
+          progress.stop(plan, "user_stopped", "user");
+      }
     };
   }
   confirmNotice(

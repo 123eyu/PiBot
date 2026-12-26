@@ -7,6 +7,7 @@ import {
 } from "@pibot/protocol-base";
 import {
   AuditRepo,
+  hideUnstartedReply,
   MessagesRepo,
   RunEventsRepo,
   ToolJournalRepo,
@@ -71,6 +72,7 @@ export function cancelQueuedStep(this: RunQueueOperations, entry: Entry): void {
   transaction(this.deps.db, () => {
     // One repository write ends the run and its still-streaming bubble.
     this.repo.finish(entry.record.id, "aborted", cause.code, "aborted");
+    if (entry.unasked) hideUnstartedReply(this.deps.db, entry.record.id);
   });
   const current = this.repo.get(entry.record.id);
   const message = new MessagesRepo(this.deps.db).get(entry.record.messageId);
@@ -232,27 +234,71 @@ async function drainWithin(
   return { undrained: remaining.size, failed, remaining };
 }
 
-/** The roots and every run in the queue that works for one of them. */
-export function activeDescendants(queue: RunQueueOperations, roots: readonly string[]) {
+/** The person asked for this one again after the task had failed: a late stop of that task ends
+ * where they began anew, although the retry keeps its links. */
+const retriedByPerson = (key: string | null | undefined) =>
+  !!key && /^(?:chat-model-recovery|group-task-retry):/.test(key);
+
+/**
+ * The roots and every run in the queue that works for one of them. `handedOver` adds the work a
+ * run gave to another Bot or an external agent: only the person's stop reaches that far.
+ */
+export function activeDescendants(
+  queue: RunQueueOperations,
+  roots: readonly string[],
+  handedOver = false,
+) {
   // Completed intermediary sessions leave the active map, but their descendants still belong
   // to this stop. Traverse durable parent links with a bounded shared lookup cache.
   const parents = new Map<string, string | null>();
-  for (const { record } of queue.entries.values()) parents.set(record.id, record.parentRunId);
+  // A handoff owns a separate task tree. A resume can reuse the message under a new run id.
+  const handoffs = new Set<string>();
+  const caller = queue.deps.db.prepare(
+    `SELECT coalesce(c.from_run_id,json_extract(m.usage,'$.delegatedBy')) AS owner
+     FROM messages m
+     LEFT JOIN bot_messages c ON c.id=json_extract(m.usage,'$.botContact.contactId')
+     WHERE m.id=? AND m.run_id=? AND m.role='user' AND json_valid(m.usage)`,
+  );
+  // Two columns, not the parsed row: a damaged one must not keep the stop from the others.
+  const links = queue.deps.db.prepare(
+    "SELECT parent_run_id AS parentRunId,user_message_id AS userMessageId,trigger_key AS triggerKey FROM runs WHERE id=?",
+  );
+  const text = (value: unknown) => (typeof value === "string" ? value : null);
+  const parentOf = (id: string) => {
+    const row = queue.entries.get(id)?.record ?? links.get(id);
+    const run = row && {
+      parentRunId: text(row.parentRunId),
+      userMessageId: text(row.userMessageId),
+    };
+    if (handedOver && row && retriedByPerson(text(row.triggerKey))) return null;
+    if (!handedOver || run?.parentRunId || !run?.userMessageId) return run?.parentRunId ?? null;
+    const owner = caller.get(run.userMessageId, id)?.owner;
+    if (typeof owner !== "string") return null;
+    handoffs.add(id);
+    return owner;
+  };
   const targets = new Set(roots);
   const ids = new Set(roots);
   for (const entry of queue.entries.values()) {
     // Group plan members can share a root without being parent/child runs.
     const budgetRoot = entry.run.budgetRootRunId ?? entry.input.budgetRootRunId;
-    if (budgetRoot && targets.has(budgetRoot)) ids.add(entry.record.id);
+    if (
+      budgetRoot &&
+      targets.has(budgetRoot) &&
+      !(handedOver && retriedByPerson(entry.record.triggerKey))
+    )
+      ids.add(entry.record.id);
     let current: string | null = entry.record.id;
     const seen = new Set<string>();
     for (let depth = 0; current && depth < 64 && !seen.has(current); depth++) {
       if (targets.has(current)) {
         ids.add(entry.record.id);
+        for (const child of seen)
+          if (handoffs.delete(child)) queue.deps.local?.tasks.cancelContinuationTree(child);
         break;
       }
       seen.add(current);
-      if (!parents.has(current)) parents.set(current, queue.repo.get(current)?.parentRunId ?? null);
+      if (!parents.has(current)) parents.set(current, parentOf(current));
       current = parents.get(current) ?? null;
     }
   }

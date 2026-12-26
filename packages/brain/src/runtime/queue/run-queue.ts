@@ -20,7 +20,7 @@ import {
   settleRoutineStep,
 } from "./run-queue-execution.ts";
 import type { CancelReason, DrainedRun, Entry, QueueInput } from "./run-queue-shared.ts";
-import { abortRun } from "./run-queue-shared.ts";
+import { abortRun, StartStopped, startStopped } from "./run-queue-shared.ts";
 
 export type { CancelReason, DrainedRun, QueueInput } from "./run-queue-shared.ts";
 export type RunQueueOperations = ReturnType<RunQueue["operationContext"]>;
@@ -396,6 +396,7 @@ export class RunQueue {
         throw new RpcError(-32602, "Wrong duplicate run identity");
       return existing;
     }
+    if (startStopped(this.deps, input)) throw new StartStopped();
     this.capacity([input.bot.id]);
     const id = input.runId ?? randomUUID();
     const message = new MessagesRepo(this.deps.db).create({
@@ -812,7 +813,20 @@ export class RunQueue {
   stopFailed(step: string, error: unknown) {
     logStopFailure(this.operationContext(), step, error);
   }
-  async stopTrees(roots: readonly string[]): Promise<void> {
+  /**
+   * A late stop of runs that are over: what of `ids` the person began since, which has its own
+   * button.
+   */
+  begunSince(roots: readonly string[], ids: Iterable<string>): string[] {
+    const over = roots.filter((id) => this.repo.get(id)?.finishedAt);
+    if (!over.length) return [];
+    const asked = [...this.entries.values()]
+      .filter(({ input }) => input.backgroundCommandId && !input.startedBy)
+      .map(({ record }) => record.id);
+    return over.flatMap((id) => this.repo.begunAfter(id, [...ids], asked));
+  }
+  /** `named`: the person stopped exactly this run, not a group or a plan it belongs to. */
+  async stopTrees(roots: readonly string[], named = false): Promise<void> {
     if (!roots.length) return;
     const queue = this.operationContext();
     // Recorded, then aborted, then everything else. Nothing that fails may stand in between.
@@ -827,29 +841,56 @@ export class RunQueue {
     const { background, tasks } = this.deps.local ?? {};
     const ids = attempt("tree", () => this.repo.userStopTree(roots)) ?? new Set(roots);
     attempt("tree", () => {
-      for (const id of activeDescendants(queue, [...ids])) ids.add(id);
+      for (const id of activeDescendants(queue, [...ids], true)) ids.add(id);
     });
+    if (named)
+      attempt("tree", () => {
+        for (const id of this.begunSince(roots, ids)) ids.delete(id);
+      });
+    let ended = false;
     const jobs = attempt("record", () => {
       // What a run that had already ended left running is the person's to keep.
       const open = this.repo.openAmong([...ids]);
+      // Unless it ended while the person was pressing stop. Its own record stays as it ended.
+      const late = named ? roots.filter((id) => this.repo.justEnded(id)) : [];
+      ended = named && !open.length && !late.length;
       return transaction(this.deps.db, () => {
         for (const id of open) this.repo.requestUserStop(id);
-        return background?.repo.requestStops(open) ?? [];
+        return background?.repo.requestStops([...open, ...late]) ?? [];
       });
     });
     // Before the abort: cancelling one run can start what waits behind it in the same moment.
-    attempt("follow_ups", () => background?.continuation.suppressPending(ids));
+    // A command that outlives a run long over still reports back.
+    if (!ended) attempt("follow_ups", () => background?.continuation.suppressPending(ids));
     // A Bot that got work and has already answered can still have a summary waiting.
     const chains = attempt("chain", () => this.repo.chainsAmong([...ids])) ?? [];
+    const chainOf = (id: string) => {
+      const run = this.repo.get(id);
+      return run && tasks?.budgetRoot(run);
+    };
+    // A run that goes on with this one shares its chain; other Bots' chains still end.
+    const shared =
+      (named &&
+        attempt("chain", () => roots.filter((id) => this.repo.continued(id)).map(chainOf))) ||
+      [];
     for (const id of new Set([...roots, ...chains]))
-      attempt("chain", () => tasks?.cancelContinuationTree(id));
+      attempt("chain", () => {
+        if (!shared.length || !shared.includes(chainOf(id))) tasks?.cancelContinuationTree(id);
+      });
     const stopped = this.cancel((run) => ids.has(run.id), "aborted", {
       cause: { code: "user_stopped" },
     });
     attempt("commands", () => background?.stopRequested(jobs ?? []));
     attempt("cards", () => {
       const { local, peer } = this.deps;
-      if (local) closePausesOf(this.deps.db, local.approvals.audit, peer, [...ids]);
+      // A task waiting on a card has no run left to cancel; what it had started ends here.
+      if (local)
+        closePausesOf(this.deps.db, local.approvals.audit, peer, [...ids], (paused) => {
+          // Its run has ended, but the task has not: its commands are not the person's to keep.
+          attempt("follow_ups", () => background?.continuation.suppressPending(new Set(paused)));
+          attempt("commands", () => background?.stopRuns(paused));
+          local.endStartedWork(paused);
+        });
     });
     // A durable launch can still be restoring its input, with no entry to cancel.
     attempt("launches", () => {
@@ -863,7 +904,7 @@ export class RunQueue {
     await stopped;
   }
   abortTree(id: string, cause?: RunStopCause): Promise<void> {
-    if (cause?.code === "user_stopped") return this.stopTrees([id]);
+    if (cause?.code === "user_stopped") return this.stopTrees([id], true);
     return abortTreeStep.call(this.operationContext(), id, cause);
   }
   cancel(

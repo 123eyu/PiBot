@@ -143,6 +143,10 @@ export async function republishGroupEvent(
     cycleId: event.cycleId,
     taskId: run.taskId ?? undefined,
     userMessageId: run.userMessageId ?? undefined,
+    // An answer or a finished task goes on by itself; a message, a decision or a choice does not.
+    ...(run.parentRunId && ("replyRunId" in launch.source || "completionTaskId" in launch.source)
+      ? { startedBy: [run.parentRunId] }
+      : {}),
     parentRunId: run.parentRunId ?? undefined,
     afterRunId: run.afterRunId ?? undefined,
     kind: run.kind,

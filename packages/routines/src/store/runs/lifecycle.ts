@@ -171,7 +171,7 @@ export class RoutineRunLifecycleRepo {
       if (r.runId)
         this.db
           .prepare(
-            "UPDATE runs SET status=?,stop_reason=?,error_code=?,finished_at=? WHERE id=? AND status IN ('queued','running','waiting')",
+            "UPDATE runs SET status=CASE WHEN stop_reason='user_stopped' THEN 'aborted' ELSE ? END,stop_reason=CASE WHEN stop_reason='user_stopped' THEN stop_reason ELSE ? END,error_code=?,finished_at=? WHERE id=? AND status IN ('queued','running','waiting')",
           )
           .run(
             status === "done" ? "done" : status === "cancelled" ? "aborted" : "error",

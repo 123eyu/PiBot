@@ -99,10 +99,11 @@ async function exit(code: number, signal?: NodeJS.Signals) {
   if (reportViolations) reportProxyViolations();
   await network?.close();
   SandboxManager.cleanupAfterCommand();
-  // A stuck reset must not keep the job alive: the proxy dies with the process anyway.
+  // A stuck reset must not keep the job alive: the proxy dies with the process anyway. Someone
+  // waits for a stop, so that gets less time.
   await Promise.race([
     SandboxManager.reset().catch(() => undefined),
-    new Promise((resolve) => setTimeout(resolve, 2000)),
+    new Promise((resolve) => setTimeout(resolve, stopAsked ? 500 : 2000)),
   ]);
   if (signal) {
     // Same end as an unhosted job: a signalled command reports exit code null, not 128+n.
@@ -113,6 +114,8 @@ async function exit(code: number, signal?: NodeJS.Signals) {
 }
 
 let stopping = false;
+let stopAsked = false;
+let drainNow: (() => void) | undefined;
 const lifetime = new AbortController();
 /** Parent gone or stop requested: stop the whole group, the host last. */
 function stopGroup() {
@@ -227,7 +230,16 @@ const WINDOWS_ENV_PRELUDE = [
 async function main() {
   // A group SIGTERM (exec stopping the job) reaches the command directly; the host stays until
   // the command is gone so its exit status is reported. SRT's own handler releases the proxy.
-  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) process.on(signal, () => {});
+  // Before there is a command nothing is left to wait for: staying would hold the stop until the
+  // SIGKILL seconds later, and could still start the command.
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const)
+    process.on(signal, () => {
+      stopAsked = true;
+      if (activeChild) return drainNow?.();
+      stopping = true;
+      lifetime.abort();
+      void exit(125);
+    });
   const input = createInterface({ input: process.stdin, crlfDelay: Number.POSITIVE_INFINITY });
   let inputBytes = 0;
   const countPayload = (chunk: Buffer) => {
@@ -458,10 +470,13 @@ async function main() {
     )
       stopGroup();
     // Commands that left processes behind (`server &`) still need this host's proxy.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const drain = () => {
+      clearTimeout(timer);
       if (groupMembers() === 0) void exit(code ?? 1, signal ?? undefined);
-      else setTimeout(drain, 2000);
+      else timer = setTimeout(drain, stopAsked ? 150 : 2000);
     };
+    drainNow = drain;
     drain();
   }
 }

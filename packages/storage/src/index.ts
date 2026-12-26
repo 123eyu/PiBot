@@ -92,6 +92,7 @@ export * from "./runs/background-commands.ts";
 export * from "./runs/background-continuations.ts";
 export { BackgroundTaskHealthRepo } from "./runs/background-health.ts";
 export { BrainWakeRepo } from "./runs/brain-wake.ts";
+export { hideUnstartedReply } from "./runs/empty-wake.ts";
 export { LiveActivityRepo } from "./runs/live-activity.ts";
 export * from "./runs/messenger-group.ts";
 export * from "./runs/own-chats.ts";

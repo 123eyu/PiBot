@@ -14,6 +14,7 @@ import {
   noteContinuationStopped,
   resultPrompt,
   runPermissions,
+  StartStopped,
   TASK_CONTINUATION_KIND,
   TASK_TREE_MAX,
   TASK_TREE_PAGE,
@@ -447,6 +448,10 @@ export class TaskContinuations {
       text: this.local.deps.redactor.redact(resultPrompt(parent ? tree : items, !!parent)),
       automatic: true,
       origin: { origin: "system" },
+      // Confirmed after a restart, it is the person's own request.
+      ...(restoring
+        ? {}
+        : { startedBy: items.flatMap((item) => (item.runId ? [item.runId] : [])) }),
       parentRunId: task.rootRunId,
       afterRunId: parent?.afterRunId ?? task.rootRunId,
       budgetRootRunId: task.rootRunId,
@@ -502,6 +507,10 @@ export class TaskContinuations {
         return created;
       });
     } catch (error) {
+      if (error instanceof StartStopped) {
+        this.consumeSummaries(task.rootRunId, batch);
+        return undefined;
+      }
       if (!(error instanceof RoundRefused)) throw error;
       // A preview passed but the stored counters changed; nothing was queued or spent.
       this.limited(task, error.reason);

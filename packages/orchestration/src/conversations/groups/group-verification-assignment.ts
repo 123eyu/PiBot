@@ -36,6 +36,7 @@ export async function requestVerificationAssignee(
     cycleId: source.cycleId,
     userMessageId: source.userMessageId ?? undefined,
     budgetRootRunId: service.deps.local.tasks.budgetRoot(source),
+    startedBy: [source.id],
     parentRunId: source.id,
     kind: "wake" as const,
     automatic: true,

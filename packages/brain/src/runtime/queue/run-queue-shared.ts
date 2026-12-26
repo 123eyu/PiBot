@@ -1,3 +1,5 @@
+import type { DatabaseSync } from "node:sqlite";
+import type { Logger } from "@pibot/observability";
 import type {
   Bot,
   ImageContent,
@@ -8,11 +10,17 @@ import type {
   RunStopCause,
   SpokenInput,
 } from "@pibot/protocol-base";
-import type { TaskAuthority } from "@pibot/storage";
+import { BackgroundCommandsRepo, type TaskAuthority } from "@pibot/storage";
 import type { ToolRunContext } from "../../core/local-types.ts";
 import type { ChatRun } from "./chat-run.ts";
 
 export interface QueueInput {
+  /**
+   * Only for work that goes on by itself: the runs it came from. Once the person has stopped all
+   * of them it neither queues nor starts. Whatever a person asked for (a message, Retry, Continue,
+   * a choice) names none, even where it inherits an old parent or budget.
+   */
+  startedBy?: string[];
   backgroundCommandId?: string;
   /** Redacted output data; only agent's untrusted reference path may present it. */
   backgroundResults?: string;
@@ -67,7 +75,30 @@ export interface QueueInput {
   origin?: RunOriginRecord;
 }
 
+/** The work this would have continued was stopped by the person: a quiet end, not an error. */
+export class StartStopped extends Error {}
+
+export function startStopped(
+  deps: { db: DatabaseSync; logger: Logger },
+  { startedBy }: Pick<QueueInput, "startedBy">,
+) {
+  if (!startedBy?.length) return false;
+  try {
+    const known = deps.db.prepare("SELECT 1 FROM runs WHERE id=?");
+    if (startedBy.every((id) => known.get(id))) {
+      const owners = new BackgroundCommandsRepo(deps.db);
+      return startedBy.every((id) => owners.ownerStopped(id));
+    }
+  } catch {
+    // Not knowing is no stop.
+  }
+  deps.logger.warn(JSON.stringify({ module: "runs", event: "start_origin_unknown" }));
+  return false;
+}
+
 export interface Entry {
+  /** Went on by itself and was withdrawn before it began: its empty reply is not shown. */
+  unasked?: boolean;
   record: Run;
   run: ChatRun;
   input: QueueInput;

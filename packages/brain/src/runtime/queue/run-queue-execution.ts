@@ -18,7 +18,13 @@ import { memoryRecallQuery } from "../memory/query.ts";
 import { restrictRunMemory } from "../memory/run-privacy.ts";
 import { generateRun } from "./chat-run.ts";
 import type { RunQueueOperations } from "./run-queue.ts";
-import { abortRun, type DrainedRun, type Entry } from "./run-queue-shared.ts";
+import {
+  abortRun,
+  type DrainedRun,
+  type Entry,
+  StartStopped,
+  startStopped,
+} from "./run-queue-shared.ts";
 
 export function pumpStep(this: RunQueueOperations): void {
   if (this.stopping) return;
@@ -97,15 +103,23 @@ export function pumpStep(this: RunQueueOperations): void {
       continue;
     }
     try {
-      const claim = () => (input.routine ? input.routine.claim(run) : !!this.repo.start(record.id));
+      const claim = () => {
+        if (input.routine) return input.routine.claim(run);
+        return transaction(this.deps.db, () => {
+          if (startStopped(this.deps, input)) throw new StartStopped();
+          return !!this.repo.start(record.id);
+        });
+      };
       if (!(this.deps.local ? this.deps.local.tasks.claim(record.id, claim) : claim())) {
         // A paused/sleeping routine stays queued but must not hold the Bot's place in line.
         if (input.routine) heads.delete(key);
         continue;
       }
-    } catch {
-      this.deps.logger.warn(`Run claim failed run=${record.id}`);
-      abortRun(run, { code: "queue_admission_failed" });
+    } catch (error) {
+      const stopped = error instanceof StartStopped;
+      entry.unasked = stopped;
+      if (!stopped) this.deps.logger.warn(`Run claim failed run=${record.id}`);
+      abortRun(run, { code: stopped ? "user_stopped" : "queue_admission_failed" });
       this.cancelQueued(entry);
       heads.delete(key);
       continue;

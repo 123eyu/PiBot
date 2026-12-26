@@ -40,6 +40,7 @@ export function enqueueCompletion(
     triggerKey,
     automatic: true,
     origin: { origin: "system" },
+    ...(explicit ? {} : { startedBy: rows.map((item) => item.runId) }),
     parentRunId: source.id,
     ancestry: source.ancestry,
     ...(source.groupId

@@ -25,6 +25,7 @@ const MERGE_REASONS = new Set(["merge_conflict", "merge_timeout", "merge_failed"
 export class GroupPlanMerges {
   private readonly chains = new Map<string, Promise<void>>();
   private readonly queued = new Set<string>();
+  private readonly merging = new Map<string, AbortController>();
   private readonly retries = new Map<string, ReturnType<typeof setTimeout>>();
   /** One automatic retry per step task when a merge times out on a busy machine. */
   private readonly timeoutRetried = new Set<string>();
@@ -88,12 +89,17 @@ export class GroupPlanMerges {
     const state = this.engine.repo.steps(record.id).find((item) => item.stepId === stepId);
     const taskId = state ? stepTaskId(this.service, state) : undefined;
     if (state?.status !== "passed" || !taskId || stepMerged(this.service, state)) return;
+    const ended = new AbortController();
     const signal = AbortSignal.any([
       this.service.signal,
       this.engine.shutdownSignal,
+      ended.signal,
       AbortSignal.timeout(MERGE_MS),
     ]);
-    const result = await this.service.memberWorktrees.mergeStep(taskId, signal);
+    this.merging.set(record.id, ended);
+    const result = await this.service.memberWorktrees
+      .mergeStep(taskId, signal)
+      .finally(() => this.merging.delete(record.id));
     if (this.stopped || signal.aborted) return;
     this.service.deps.logger.info(
       JSON.stringify({
@@ -320,6 +326,11 @@ export class GroupPlanMerges {
       },
     });
     this.service.changed(record.groupId, "updated");
+  }
+
+  /** The person stopped the plan: a merge still waiting for its folder must not go ahead. */
+  cancel(workflowRunId: string) {
+    this.merging.get(workflowRunId)?.abort();
   }
 
   /** A plan ended: its leftover workspaces and Pi Bot's folder repository go. */

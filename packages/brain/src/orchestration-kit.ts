@@ -112,6 +112,7 @@ export { resumeRun } from "./runtime/queue/resume-service.ts";
 export { retryRun } from "./runtime/queue/retry-service.ts";
 export { RunCleanup } from "./runtime/queue/run-cleanup.ts";
 export type { QueueInput, RunQueue } from "./runtime/queue/run-queue.ts";
+export { StartStopped, startStopped } from "./runtime/queue/run-queue-shared.ts";
 export { groupPlanStartFailure } from "./runtime/tools/group-plan-failure.ts";
 export { groupAuthorization } from "./runtime/tools/local-prepare.ts";
 export { flattenInputIssues, inputIssueFacts } from "./runtime/tools/tool-input-issues.ts";

@@ -410,6 +410,50 @@ export class RunsRepo {
       .all(JSON.stringify(ids))
       .map((row) => String(row.id));
   }
+  /**
+   * Ended within the last moments and not gone on with since: a stop naming it was meant for work
+   * the person still saw going.
+   */
+  justEnded(id: string, withinMs = 2000) {
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM runs WHERE id=? AND finished_at>=?
+          AND NOT EXISTS (SELECT 1 FROM run_recovery WHERE resumed_from=runs.id)`,
+      )
+      .get(id, new Date(Date.now() - withinMs).toISOString());
+  }
+  /**
+   * Of `ids`, those that belong to what the person began after `root` had ended: a run that goes
+   * on with it, or one of `asked`, and whatever these started. An answered card is still the
+   * same task.
+   */
+  begunAfter(root: string, ids: readonly string[], asked: readonly string[] = []) {
+    return this.db
+      .prepare(
+        `WITH RECURSIVE same(id) AS (
+          SELECT ? UNION SELECT x.resumed_from FROM same s JOIN run_recovery x ON x.run_id=s.id
+            WHERE x.resumed_from IS NOT NULL
+        ), up(id,at) AS (
+          SELECT value,value FROM json_each(?)
+          UNION SELECT up.id,r.parent_run_id FROM up JOIN runs r ON r.id=up.at
+            WHERE r.parent_run_id IS NOT NULL AND up.at NOT IN (SELECT id FROM same)
+        ) SELECT DISTINCT up.id FROM up LEFT JOIN run_recovery x ON x.run_id=up.at
+          WHERE up.at NOT IN (SELECT id FROM same) AND (up.at IN (SELECT value FROM json_each(?))
+            OR (x.resumed_from IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM chat_approval_pauses WHERE resumed_run_id=up.at)))`,
+      )
+      .all(root, JSON.stringify(ids), JSON.stringify(asked))
+      .map((row) => String(row.id));
+  }
+  /** The person went on with it after it had ended. */
+  continued(id: string) {
+    return !!this.db
+      .prepare(
+        `SELECT 1 FROM run_recovery WHERE resumed_from=?
+          AND NOT EXISTS (SELECT 1 FROM chat_approval_pauses WHERE resumed_run_id=run_id)`,
+      )
+      .get(id);
+  }
   /** Those that began a chain of their own, whose summary may still be waiting for its turn. */
   chainsAmong(ids: readonly string[]) {
     return this.db
@@ -458,12 +502,12 @@ export class RunsRepo {
     errorCode: string | null = null,
   ) {
     transaction(this.db, () => {
-      if (
-        status === "aborted" &&
-        stopReason === "aborted" &&
-        this.get(id)?.stopReason === "user_stopped"
-      )
+      // Whatever a stopped run still runs into, it ended because the person stopped it.
+      if (this.get(id)?.stopReason === "user_stopped") {
+        status = "aborted";
         stopReason = "user_stopped";
+        errorCode = "aborted";
+      }
       const at = new Date().toISOString();
       const changed = this.db
         .prepare(

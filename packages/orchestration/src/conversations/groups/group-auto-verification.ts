@@ -1,4 +1,5 @@
 // Verification follows durable code contributions so completed plans can resume after a crash.
+import { StartStopped, startStopped } from "@pibot/brain/orchestration-kit";
 import { type GroupVerification, RpcError, type Run } from "@pibot/protocol-base";
 import {
   ChatNoticesRepo,
@@ -210,6 +211,7 @@ export class GroupAutoVerification {
     if (!facts) return;
     const source = this.service.runs.get(facts.sourceRunId);
     if (!source) throw new RpcError(-32602, "verification_source_unavailable");
+    if (startStopped(this.service.deps, { startedBy: [source.id] })) return;
     const existing = this.service.plans.repo.forVerification(
       group.conversationId,
       run.cycleId,
@@ -281,6 +283,7 @@ export class GroupAutoVerification {
   }
 
   private failed(run: VerificationOrigin, error: unknown) {
+    if (error instanceof StartStopped) return;
     if (this.shutdown.signal.aborted || this.service.signal.aborted || !this.service.interactive)
       return;
     const code =
