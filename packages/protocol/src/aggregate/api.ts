@@ -492,7 +492,7 @@ const AppMethods = {
   },
   /** The folder of the files a reply left out at the per-reply limit (from the brain's record). */
   "chat.revealOverflow": { params: z.strictObject({ messageId: IdSchema }), result: ok },
-  "chat.abort": { params: z.strictObject({ runId: IdSchema }), result: ok },
+  "chat.abort": KernelMethods["chat.abort"],
   "events.resume": {
     params: z.strictObject({ afterSeq: SequenceSchema }),
     result: z.array(EventEnvelopeSchema),

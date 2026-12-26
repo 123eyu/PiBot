@@ -99,14 +99,23 @@ export async function send(
     // Speech the run could not take because it was stopped does not start another one.
     if (this.disposed || (spoken && stops !== this.state.stops)) return false;
   }
-  const known = new Set(this.state.messages.map(({ id }) => id));
+  const pendingSend = {
+    clientMessageId: crypto.randomUUID(),
+    acceptBefore: Date.now() + (spoken ? SPOKEN_ACCEPT_MS : 30_000),
+  };
   this.earlyEvents = [];
   this.earlySize = 0;
   // An older history request can return a checkpoint of the newly accepted send.
   this.historyVersion++;
   this.sendingBehind = spoken && !ending ? currentRun : undefined;
   this.sendingAfter = spoken && ending ? currentRun : undefined;
-  this.patch({ pending: true, requestError: undefined, retryText: undefined, stopError: false });
+  this.patch({
+    pending: true,
+    pendingSend,
+    requestError: undefined,
+    retryText: undefined,
+    stopError: false,
+  });
   try {
     const isNewDraft = !!this.target.draftId && !this.state.conversationId;
     const normalizedDraftOptions = isNewDraft ? compactDraftOptions(draftOptions) : undefined;
@@ -118,7 +127,8 @@ export async function send(
       ...(replyToMessageId ? { replyToMessageId } : {}),
       ...(attachments.length ? { attachments } : {}),
       ...(attachmentIds.length ? { attachmentIds } : {}),
-      ...(spoken ? { spoken, acceptBefore: Date.now() + SPOKEN_ACCEPT_MS } : {}),
+      ...pendingSend,
+      ...(spoken ? { spoken } : {}),
       ...(this.sendingAfter ? { afterStop: this.sendingAfter } : {}),
     });
     const now = new Date().toISOString();
@@ -164,15 +174,11 @@ export async function send(
     for (const event of this.earlyEvents) this.applyEvent(event);
     this.earlyEvents = [];
     this.earlySize = 0;
-    this.patch({ pending: false });
     if (this.sendingBehind && base.runId) this.spokenBehind.set(base.runId, this.sendingBehind);
     if (this.sendingAfter && base.runId) this.spokenAfter.set(base.runId, this.sendingAfter);
     this.sendingBehind = undefined;
     this.sendingAfter = undefined;
-    if (this.stopNext) {
-      this.stopNext = false;
-      if (base.runId) void this.abort(base.runId);
-    }
+    this.patch({ pending: false, pendingSend: undefined });
     void this.flushHistoryRefresh();
     return true;
   } catch (error) {
@@ -240,17 +246,10 @@ export async function send(
     // Discard them during recovery; a missing tail is restored by the terminal history refresh.
     this.earlyEvents = [];
     this.earlySize = 0;
-    this.patch({ pending: false });
     if (ended) this.historyRefreshPending = true;
-    // Stopped before anyone knew whether it had arrived: it had, so it is stopped now.
-    // Another window may have started a task meanwhile: that one is not meant.
-    const arrived = this.state.messages.findLast(
-      (message) => message.role === "user" && message.content === text && !known.has(message.id),
-    )?.runId;
-    if (this.stopNext && arrived && arrived !== currentRun) void this.abort(arrived);
-    this.stopNext = false;
     this.sendingBehind = undefined;
     this.sendingAfter = undefined;
+    this.patch({ pending: false, pendingSend: undefined });
     await this.flushHistoryRefresh();
     return false;
   }
@@ -269,20 +268,34 @@ export function withStop(state: ChatState, runId?: string, counts = true) {
   };
 }
 
+type PendingSend = NonNullable<ChatState["pendingSend"]>;
+
+async function stopSend(session: ChatSession, send: PendingSend) {
+  try {
+    const { runId } = await session.peer.call("chat.abort", send);
+    if (runId) session.patch(withStop(session.state, runId, false));
+  } catch {
+    // The voice owner retries this exact stop on reconnect, even if the receipt was lost.
+    session.patch({ stopError: true });
+    return send;
+  }
+}
+
 /**
  * Stops the task that runs, or `meant`: the one that ran when the stop was said, with what was
  * said to it before. A task sent after the stop, or after that one had ended, is never meant.
  */
-export async function abort(this: ChatSession, meant?: string) {
+export async function abort(
+  this: ChatSession,
+  meant?: string,
+  send?: PendingSend,
+): Promise<PendingSend | undefined> {
   const active = activeRun(this.state) ?? undefined;
-  const runId = meant ?? active;
+  const runId = meant ?? (send ? undefined : active);
   if (!runId) {
-    // Sent, but not taken yet: it is stopped as soon as it has a name.
-    if (this.state.pending && !this.stopNext) {
-      this.stopNext = true;
-      this.patch(withStop(this.state));
-    }
-    return;
+    const target = send ?? this.state.pendingSend;
+    if (target || this.state.pending) this.patch(withStop(this.state));
+    return target && stopSend(this, target);
   }
   // Said to that task, but a run of its own by now: it may have begun when the other ended.
   for (const [run, behind] of this.spokenBehind)
@@ -290,22 +303,27 @@ export async function abort(this: ChatSession, meant?: string) {
       this.spokenBehind.delete(run);
       void this.abort(run);
     }
-  if (this.sendingBehind === runId) this.stopNext = true;
   // Whoever stops the same task again waits for the same stop.
   const underWay = this.aborts.get(runId);
+  const pending = this.state.pendingSend;
+  const stopping =
+    pending && (this.sendingBehind === runId || (underWay && this.sendingAfter === runId))
+      ? stopSend(this, pending)
+      : undefined;
   if (underWay) {
     // Said once more after a new message, it means that one.
-    if (this.sendingAfter === runId) this.stopNext = true;
     for (const [run, stopped] of this.spokenAfter)
       if (stopped === runId) {
         this.spokenAfter.delete(run);
         void this.abort(run);
       }
-    return underWay;
+    await underWay;
+    return stopping;
   }
   const stop = stopRun.call(this, runId, active);
   this.aborts.set(runId, stop);
-  return stop.finally(() => this.aborts.delete(runId));
+  await stop.finally(() => this.aborts.delete(runId));
+  return stopping;
 }
 
 /**

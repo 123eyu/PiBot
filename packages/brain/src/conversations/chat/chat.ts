@@ -71,6 +71,12 @@ import { type UserMessageDisplay, userMessageUsage } from "./user-message-displa
 
 type BusinessPeer = Peer<typeof KernelMethods, typeof KernelEvents>;
 
+export interface SendTicket {
+  deadline: number;
+  controller: AbortController;
+  runId?: string;
+}
+
 export class ChatService {
   /**
    * Sends from conversation mode still being accepted (their entry in `preparing`), with the run
@@ -531,6 +537,7 @@ export class ChatService {
     spoken?: SpokenInput,
     acceptBefore?: number,
     afterStop?: string,
+    ticket?: SendTicket,
   ) {
     const pending = this.prepare(
       botId,
@@ -551,6 +558,7 @@ export class ChatService {
       spoken,
       acceptBefore,
       afterStop,
+      ticket,
     );
     this.preflights.set(pending, botId);
     void pending.finally(() => this.preflights.delete(pending)).catch(() => {});
@@ -712,6 +720,7 @@ export class ChatService {
     spoken?: SpokenInput,
     acceptBefore?: number,
     afterStop?: string,
+    ticket?: SendTicket,
   ) {
     if (dispatchTopic && (!newTopic || !this.local))
       throw new RpcError(-32602, "dispatch_topic_unavailable");
@@ -761,6 +770,7 @@ export class ChatService {
     }
     const signal = AbortSignal.any([
       controller.signal,
+      ...(ticket ? [ticket.controller.signal] : []),
       ...(confirmation ? [confirmation.signal] : []),
       ...(dispatchTopic ? [dispatchTopic.signal] : []),
       ...(display?.delegationSignal ? [display.delegationSignal] : []),
@@ -873,6 +883,8 @@ export class ChatService {
         );
         if (joined) {
           const { record, message } = joined;
+          // A joined send owns the waiting run, never the unused candidate id.
+          if (ticket) ticket.runId = record.id;
           this.peer.emit("chat.message", {
             botId,
             conversationId: selected.id,
@@ -978,6 +990,7 @@ export class ChatService {
       });
       accepted = true;
       // Bind only after commit, before publishing can start or cancel the new run.
+      if (ticket) ticket.runId = record.id;
       confirmation?.accepted?.(runId);
       if (yoloCommitted?.updatedSettings)
         this.peer.emit("settings.changed", yoloCommitted.updatedSettings);
@@ -1023,6 +1036,14 @@ export class ChatService {
       if (error instanceof TypeError) throw new RpcError(-32602, error.message);
       throw error;
     }
+  }
+
+  async stopSend(runId: string): Promise<void> {
+    // An exact send must not withdraw another window's speech via spokenWith().
+    // It is always a chat, so signal the queue before yielding to any routine lookup.
+    this.recordUserStops([runId]);
+    this.local?.computerUse?.appChoices?.close(runId);
+    await this.queue.abortTree(runId, { code: "user_stopped" });
   }
 
   // Delegation also calls abort on timeout or shutdown.

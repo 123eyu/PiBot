@@ -156,7 +156,9 @@ function fixture(history: Message[] = []) {
     return { runId, userMessageId: user.id, assistantMessageId: assistant.id };
   });
   brain.handle("chat.send", sendCall);
-  const abortCall = vi.fn(async ({ runId }: { runId: string }) => {
+  const abortCall = vi.fn(async (target: { runId: string } | { clientMessageId: string }) => {
+    if (!("runId" in target)) throw new Error("Unexpected pending stop");
+    const { runId } = target;
     const assistant = data.history.find(
       (item) => item.runId === runId && item.role === "assistant",
     );

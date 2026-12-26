@@ -1,4 +1,4 @@
-import { activeRun, type ChatTarget, chatController } from "@pibot/client-core";
+import { activeRun, type ChatState, type ChatTarget, chatController } from "@pibot/client-core";
 import { useComputerStates } from "@pibot/computer-use/ui";
 import {
   type Approval,
@@ -222,7 +222,10 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
     const all = owed.current;
     owed.current = [];
     void (async () => {
-      for (const { stop } of all) if (stop) await peer.call("chat.abort", { runId: stop });
+      for (const { stop, send } of all) {
+        if (stop) await peer.call("chat.abort", { runId: stop });
+        if (send && Date.now() <= send.acceptBefore + 90_000) await peer.call("chat.abort", send);
+      }
       // Whatever they said did not reach the task, so its steps wait for the person.
       for (const botId of new Set(all.map((one) => one.botId)))
         await peer.call("computer.resume", { botId, by: "voice", said: true });
@@ -236,6 +239,13 @@ export function ConversationProvider({ children }: { children: ReactNode }) {
   settleNow.current = settleOwed;
   // The new connection may be there before the old one's failure is known.
   const owe = useCallback((what: Owed) => {
+    // A lost stop must not retain a send identity beyond the brain's retry window.
+    if (what.send) {
+      const remaining = Math.max(0, what.send.acceptBefore + 90_000 - Date.now());
+      AbortSignal.timeout(remaining).addEventListener("abort", () => delete what.send, {
+        once: true,
+      });
+    }
     owed.current.push(what);
     settleNow.current();
   }, []);
@@ -442,6 +452,7 @@ interface Owed {
   botId: string;
   /** The task a "stop" was said to. */
   stop?: string;
+  send?: ChatState["pendingSend"];
 }
 
 function ConversationEngine({
@@ -990,9 +1001,13 @@ function ConversationEngine({
   const listens = !!peer && !!bound && !ended && !strayed;
   /** A stop has not arrived: what it was meant for must not go on because the talking is over. */
   const unstopped = useRef(false);
-  const halt = async (meant?: string) => {
-    const run = meant ?? runId ?? undefined;
-    await controller?.abort(run);
+  const halt = async (meant?: string, send?: ChatState["pendingSend"]) => {
+    const run = send ? undefined : (meant ?? runId ?? undefined);
+    const failed = await controller?.abort(run, send);
+    if (botId && failed) {
+      unstopped.current = true;
+      owe({ botId, send: failed });
+    }
     if (!botId || !run || controller?.getSnapshot().stoppedRuns?.includes(run)) return;
     unstopped.current = true;
     owe({ botId, stop: run });
@@ -1023,12 +1038,13 @@ function ConversationEngine({
     keep(text) {
       if (bound) spokenDraft.keep(draftKey(bound), text);
     },
-    async left(text, run, sending) {
+    async left(text, run, sending, send) {
       if (spokenCommand(text, botName) !== "stop") {
         if (bound) spokenDraft.keep(draftKey(bound), text);
         return;
       }
       halted.current++;
+      if (send) return halt(undefined, send);
       const open = cardFor(controller?.getSnapshot().messages);
       if (open?.kind === "appChoice") void closeAppChoice(open.messageId);
       if (!controller) return;
@@ -1040,7 +1056,8 @@ function ConversationEngine({
     stops: () => controller?.getSnapshot().stops ?? 0,
     tookOver: (run) => tookOver.current.has(run),
     sending: () => !!controller?.getSnapshot().pending || !!handing.current,
-    async command(command: SpokenCommand, run?: string) {
+    pendingSend: () => controller?.getSnapshot().pendingSend,
+    async command(command: SpokenCommand, run?: string, send?: ChatState["pendingSend"]) {
       const now = live.current;
       if (command === "goodbye") {
         leaveTaking();
@@ -1081,6 +1098,11 @@ function ConversationEngine({
         return "done";
       }
       if (command === "stop") halted.current++;
+      const target = send ?? (!run && !runId ? controller?.getSnapshot().pendingSend : undefined);
+      if (command === "stop" && target) {
+        await halt(undefined, target);
+        return "done";
+      }
       const open = command === "stop" ? cardFor(controller?.getSnapshot().messages) : undefined;
       // The task ended on a choice of app and would go on with a click.
       if (open?.kind === "appChoice" && (await closeAppChoice(open.messageId)) === "failed")

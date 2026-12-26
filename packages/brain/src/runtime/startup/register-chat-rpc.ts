@@ -1,7 +1,7 @@
 import { RpcError, RpcErrorCodes, slashHelpRequest } from "@pibot/protocol-base";
 import { revealAttachment } from "../../conversations/attachments/attachment-reveal.ts";
 import { revealOverflow } from "../../conversations/attachments/overflow-reveal.ts";
-import type { ChatService } from "../../conversations/chat/chat.ts";
+import type { ChatService, SendTicket } from "../../conversations/chat/chat.ts";
 import { abortable } from "../../core/abort.ts";
 import type { KernelRegisterRpc } from "../../core/business-rpc.ts";
 import type { GroupOrchestrationPort } from "../../core/orchestration.ts";
@@ -14,6 +14,31 @@ interface StartupContext {
   local: LocalService | undefined;
 }
 export function registerChatRpc(ctx: StartupContext) {
+  // Stop can overtake a send in the GUI queue or while the keyring is locked.
+  const sends = new Map<string, SendTicket>();
+  let fullUntil = 0;
+  function reserve(id: string, deadline: number, stopping: boolean): SendTicket {
+    const now = Date.now();
+    if (deadline > now + 30_000) throw new RpcError(-32602, "Invalid send deadline");
+    const existing = sends.get(id);
+    if (existing) {
+      if (!stopping || existing.deadline !== deadline)
+        throw new RpcError(RpcErrorCodes.busy, "send_unavailable");
+      return existing;
+    }
+    if (deadline < now) throw new RpcError(RpcErrorCodes.timeout, "send_expired");
+    // Never evict a live stop. If even a stop cannot fit, refuse new admissions until
+    // the overtaken send can no longer commit. Already reserved sends keep their slots.
+    if (sends.size >= 2048 || (!stopping && deadline <= fullUntil)) {
+      if (stopping) fullUntil = Math.max(fullUntil, deadline);
+      throw new RpcError(RpcErrorCodes.busy, "send_capacity");
+    }
+    const ticket = { deadline, controller: new AbortController() };
+    sends.set(id, ticket);
+    // Cover the RPC timeout, history recovery and late recognition without keeping chat data.
+    setTimeout(() => sends.delete(id), 120_000).unref();
+    return ticket;
+  }
   ctx.handle("chat.topicModel.set", ({ conversationId, override }, { signal }) =>
     ctx.chat.setTopicModel(conversationId, override, signal),
   );
@@ -70,6 +95,10 @@ export function registerChatRpc(ctx: StartupContext) {
       acceptBefore,
       afterStop,
     } = params;
+    const ticket =
+      botId && params.clientMessageId && acceptBefore && !phone && source !== "acp"
+        ? reserve(params.clientMessageId, acceptBefore, false)
+        : undefined;
     const display = {
       inputOrigin: source === "acp" ? "acp" : phone ? "phone" : "user",
       phoneDeviceId,
@@ -77,7 +106,12 @@ export function registerChatRpc(ctx: StartupContext) {
     } as const;
     const help = source === "acp" ? undefined : slashHelpRequest(text);
     if (help) {
-      const reply = await ctx.chat.sendSlashHelp(params, help, display, signal);
+      const reply = await ctx.chat.sendSlashHelp(
+        params,
+        help,
+        display,
+        ticket ? AbortSignal.any([signal, ticket.controller.signal]) : signal,
+      );
       if (reply) return reply;
     }
     if (groupId)
@@ -114,6 +148,7 @@ export function registerChatRpc(ctx: StartupContext) {
       source !== "acp" && !phone ? spoken : undefined,
       acceptBefore,
       afterStop,
+      ticket,
     );
   });
   ctx.handle("groups.runs.stop", async ({ groupId, conversationId }) => {
@@ -128,8 +163,18 @@ export function registerChatRpc(ctx: StartupContext) {
     await ctx.chat.userStopGroup(groupId, conversationId);
     return { ok: true };
   });
-  ctx.handle("chat.abort", async ({ runId }) => {
-    await ctx.chat.userStop(runId);
+  ctx.handle("chat.abort", async (params, { source, phone }) => {
+    if ("clientMessageId" in params) {
+      if (phone || source === "acp") throw new RpcError(-32602, "Invalid stop target");
+      const ticket = reserve(params.clientMessageId, params.acceptBefore, true);
+      ticket.controller.abort(new RpcError(RpcErrorCodes.busy, "send_stopped"));
+      if (ticket.runId) {
+        await ctx.chat.stopSend(ticket.runId);
+        return { ok: true, runId: ticket.runId };
+      }
+      return { ok: true };
+    }
+    await ctx.chat.userStop(params.runId);
     return { ok: true };
   });
   ctx.handle("chat.append", async ({ spoken, ...params }, { source, phone }) =>

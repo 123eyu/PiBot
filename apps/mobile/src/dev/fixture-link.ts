@@ -135,7 +135,9 @@ export function createDevLink(gate?: PhoneGate, register?: (server: ServerPeer) 
         });
         return { ok: true };
       });
-      server.handle("chat.abort", async ({ runId }) => {
+      server.handle("chat.abort", async (target) => {
+        if (!("runId" in target)) throw new Error("Unexpected pending stop");
+        const { runId } = target;
         for (const message of history) if (message.runId === runId) message.status = "aborted";
         return { ok: true };
       });

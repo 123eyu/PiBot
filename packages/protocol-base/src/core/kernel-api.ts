@@ -494,7 +494,13 @@ export const KernelMethods = {
   },
   /** The folder of the files a reply left out at the per-reply limit (from the brain's record). */
   "chat.revealOverflow": { params: z.strictObject({ messageId: IdSchema }), result: ok },
-  "chat.abort": { params: z.strictObject({ runId: IdSchema }), result: ok },
+  "chat.abort": {
+    params: z.union([
+      z.strictObject({ runId: IdSchema }),
+      z.strictObject({ clientMessageId: IdSchema, acceptBefore: z.number().int().positive() }),
+    ]),
+    result: ok.extend({ runId: IdSchema.optional() }),
+  },
   "events.resume": {
     params: z.strictObject({ afterSeq: SequenceSchema }),
     result: z.array(KernelEventEnvelopeSchema),

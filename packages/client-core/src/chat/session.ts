@@ -50,8 +50,6 @@ export class ChatSession {
   readonly spokenAfter = new Map<string, string>();
   /** The same for speech that has not been taken yet. */
   sendingAfter: string | undefined;
-  /** A stop came before the brain had taken the message. */
-  stopNext = false;
   /** Speech sent while a task ran, by the run it became; a stop of that task means it too. */
   readonly spokenBehind = new Map<string, string>();
   /** The same for speech that has not been taken yet. */

@@ -59,6 +59,7 @@ export interface ChatState {
   loadingMore: boolean;
   hasMore: boolean;
   pending: boolean;
+  pendingSend?: { clientMessageId: string; acceptBefore: number };
   stopping: boolean;
   /** Counts the stops asked for here, so that speech on its way is not sent after one. */
   stops?: number;

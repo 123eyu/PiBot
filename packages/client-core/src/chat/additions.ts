@@ -96,7 +96,6 @@ export async function append(
     return false;
   } finally {
     this.submittingAppend = undefined;
-    this.stopNext = false;
     this.earlyEvents = [];
     this.earlySize = 0;
     this.patch({ pending: false });
@@ -155,7 +154,6 @@ export async function confirmAppend(this: ChatSession) {
     this.patch({ requestError: "uncertain" });
   } finally {
     for (const event of this.earlyEvents) this.applyEvent(event);
-    this.stopNext = false;
     this.earlyEvents = [];
     this.earlySize = 0;
     this.patch({ pending: false });
