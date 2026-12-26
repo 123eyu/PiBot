@@ -23,6 +23,7 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: blink calc(var(--dur-pulse) * 5) var(--blink-delay) infinite;
+  animation-play-state: var(--avatar-blink, running);
 }
 @keyframes bob {
   0%,
