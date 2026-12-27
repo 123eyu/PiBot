@@ -84,7 +84,7 @@ export class CacheDiagnostics {
   }
 
   /** Called with the final payload (after every extension hook), before it is sent. */
-  request(payload: unknown, api: string, transport: string | undefined) {
+  request(payload: unknown, api: string, transport: string | undefined, afterCompaction?: boolean) {
     if (!isRecord(payload)) return;
     const responses = Array.isArray(payload.input);
     const items: unknown[] = (responses ? payload.input : payload.messages) as unknown[];
@@ -123,6 +123,12 @@ export class CacheDiagnostics {
       transport: transport ?? "auto",
       ...(typeof payload.prompt_cache_key === "string"
         ? { cacheKey: short(payload.prompt_cache_key) }
+        : {}),
+      ...(afterCompaction !== undefined
+        ? {
+            wireToolCount: Array.isArray(payload.tools) ? payload.tools.length : 0,
+            afterCompaction,
+          }
         : {}),
       items: items.length,
       tail: items.slice(-3).map(kind),

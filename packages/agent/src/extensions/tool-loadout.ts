@@ -191,17 +191,19 @@ export class ToolLoadout {
     };
   }
   project(request: TranscriptContext): TranscriptContext {
+    return { ...request, messages: this.projectMessages(request.messages) };
+  }
+  projectMessages<M extends { role: string }>(history: M[]) {
     const definitions = this.currentDefinitions();
     const visible = this.synchronizeCatalog(definitions);
     const current = new Map(definitions.map((tool) => [tool.name, tool]));
     // tool_discover's description carries the connected-app index; the current one is what the
     // model may rely on.
-    const messages = projectToolHistory(request.messages, visible, (tool) =>
+    return projectToolHistory(history, visible, (tool) =>
       tool.name === "tool_discover"
         ? { ...tool, description: current.get(tool.name)?.description ?? tool.description }
         : tool,
     );
-    return { ...request, messages };
   }
 }
 

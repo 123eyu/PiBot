@@ -165,6 +165,8 @@ export interface CacheDiagnostic {
   sincePreviousRun?: boolean;
   /** Instructions or tool declarations differ from the previous request. */
   headerChanged?: boolean;
+  wireToolCount?: number;
+  afterCompaction?: boolean;
   /** Same header, and the previous request's items are an exact prefix of this one's. */
   extendsPrevious?: boolean;
   /** `index:type` of the first item that differs from the previous request. */

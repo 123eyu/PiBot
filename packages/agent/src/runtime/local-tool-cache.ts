@@ -1,6 +1,10 @@
 import type { Message, Tool } from "@earendil-works/pi-ai";
-import { declarationsEqual, getCurrentSystemMessage } from "@earendil-works/pi-ai/utils/transcript";
-import type { ContextEvent } from "@earendil-works/pi-coding-agent";
+import {
+  declarationsEqual,
+  getCurrentSystemMessage,
+  toToolDeclaration,
+} from "@earendil-works/pi-ai/utils/transcript";
+import type { ContextEvent, SessionEntry, SessionManager } from "@earendil-works/pi-coding-agent";
 import type { LocalToolDefinition } from "../core/types.ts";
 import { isLoopbackHost } from "../network/network.ts";
 
@@ -24,6 +28,49 @@ const wrapper: Tool = {
 type History = ContextEvent["messages"][number];
 type Declaring = Extract<History, { role: "system" }>;
 
+/** Checkpoints flatten the tools. Only raw declarations on this branch remember their order. */
+export function localToolLayout(manager: SessionManager) {
+  let leaf: SessionEntry | undefined;
+  let names: string[] | undefined;
+  let compacted = false;
+  let afterCompaction = false;
+  return (sent = false) => {
+    // Walk only the append since the last estimate/request. A different branch may
+    // not include our previous leaf, in which case rebuild from its own root.
+    const current = manager.getLeafEntry();
+    const entries: SessionEntry[] = leaf ? [] : manager.getBranch();
+    if (leaf) {
+      let cursor = current;
+      while (cursor && cursor !== leaf) {
+        entries.push(cursor);
+        cursor = cursor.parentId ? manager.getEntry(cursor.parentId) : undefined;
+      }
+      entries.reverse();
+      if (!cursor) {
+        names = undefined;
+        compacted = false;
+        afterCompaction = false;
+      }
+    }
+    for (const entry of entries) {
+      if (entry.type === "compaction") {
+        compacted = true;
+        afterCompaction = true;
+      }
+      if (entry.type !== "message") continue;
+      const message = entry.message;
+      if (message.role === "assistant") afterCompaction = false;
+      // A delta after an orphan checkpoint isn't the original declaration.
+      if (!compacted && !names && message.role === "system" && message.toolsAdded?.length)
+        names = message.toolsAdded.map((tool) => tool.name);
+    }
+    leaf = current;
+    const layout = { initialToolNames: compacted ? names : undefined, afterCompaction };
+    if (sent) afterCompaction = false;
+    return layout;
+  };
+}
+
 /**
  * The original deltas locate loads and drops, even when the loadout projection has
  * filtered them out. Only the projected declarations decide what can run.
@@ -33,6 +80,7 @@ export function localToolRequest<M extends History>(
   projected: M[],
   definitions: readonly LocalToolDefinition[],
   grouped: boolean,
+  initialToolNames?: readonly string[],
 ) {
   // Turns handed over from elsewhere can stand before Pi's first declaration.
   const initial = history.find(
@@ -43,7 +91,7 @@ export function localToolRequest<M extends History>(
   // case leave the entire exchange native, including calls to the real tool_call.
   if (!prompt?.toolsAdded?.length || definitions.some((tool) => tool.name === wrapper.name)) return;
   const active = new Map(prompt.toolsAdded.map((tool) => [tool.name, tool]));
-  const first = new Set(initial?.toolsAdded?.map((tool) => tool.name));
+  const first = new Set(initialToolNames ?? initial?.toolsAdded?.map((tool) => tool.name));
   const header = [...first].flatMap((name) => active.get(name) ?? []);
   let hasLater = false;
   for (const message of history) {
@@ -73,18 +121,17 @@ export function localToolRequest<M extends History>(
   };
   for (const message of history) {
     if (message.role === "system") {
-      if (message === initial) continue;
       const removed = message.toolsRemoved?.filter((tool) => declared.delete(tool.name)) ?? [];
       const added: Tool[] = [];
       for (const tool of message.toolsAdded ?? []) {
-        if (first.has(tool.name)) continue;
+        if (first.has(tool.name) || declared.has(tool.name)) continue;
         // Loading a name must not rewrite a failed call made before it was declared.
         later.add(tool.name);
         // Keep an unloaded group's previous text only while its exact definition
         // remains in the permitted catalog. Never replay a revoked schema.
         const current = active.get(tool.name) ?? catalog.get(tool.name);
         if (current && declarationsEqual(tool, current)) {
-          added.push(tool);
+          added.push(toToolDeclaration(current));
           declared.add(tool.name);
         } else removed.push({ name: tool.name });
       }

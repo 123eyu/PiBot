@@ -1,6 +1,7 @@
 // Open and configure a managed pi session for a Bot run.
 import { join } from "node:path";
 import { setTimeout as nextTimerTurn, setImmediate as yieldToLoop } from "node:timers/promises";
+import type { ContextEvent } from "@earendil-works/pi-coding-agent";
 import { sanitizeBrainEnv } from "../../core/env.ts";
 import { AgentError, mapAgentError } from "../../core/errors.ts";
 import type { AgentRuntime } from "../../core/types.ts";
@@ -9,7 +10,6 @@ import { compactBeforePrompt } from "../../extensions/compaction-preflight.ts";
 import { appendMissingTurns, seedImportedHistory } from "../../extensions/imported-history.ts";
 import type { PromptState } from "../../extensions/prompt-context.ts";
 import { fitRequest } from "../../extensions/request-budget.ts";
-import { projectToolHistory } from "../../extensions/tool-loadout.ts";
 import { collapseRecentToolResults } from "../../extensions/tool-result-trim.ts";
 import { showsGroupReference } from "../../extensions/transcript-entries.ts";
 import { NETWORK_RETRY_SETTINGS } from "../../network/network-reconnect.ts";
@@ -21,7 +21,7 @@ import { CacheDiagnostics } from "../cache-diagnostic.ts";
 import { contextBudget, responseMaxTokens, UNKNOWN_WINDOW_FOR_SUMMARY } from "../context-budget.ts";
 import { historyTokens, referenceTokens, textTokens } from "../context-estimate.ts";
 import { modelInUse, reportNormalRoute } from "../fast-route.ts";
-import { localCompletions, localToolRequest } from "../local-tool-cache.ts";
+import { localCompletions, localToolLayout, localToolRequest } from "../local-tool-cache.ts";
 import { localToolResponse } from "../local-tool-response.ts";
 import { openRouterAffinity } from "../provider-affinity.ts";
 import { providerDetail } from "../provider-diagnostic.ts";
@@ -322,19 +322,26 @@ export function createSessionOperations({
               ? { permissions: opts.localTools.permissionsSnapshot() }
               : {}),
           });
+        const layout = localToolLayout(manager);
+        const localRequest = <M extends ContextEvent["messages"][number]>(
+          history: M[],
+          projected: M[],
+        ) =>
+          opts.localTools &&
+          localToolRequest(
+            history,
+            projected,
+            opts.localTools.definitions,
+            extensions.loadout?.mode === "grouped",
+            layout().initialToolNames,
+          );
         if (compaction)
           compaction.estimateHistory = (messages) => {
-            const visible = extensions.loadout?.synchronize();
-            if (visible && opts.localTools && localCompletions(model)) {
-              const wire = localToolRequest(
-                messages,
-                projectToolHistory(messages, visible),
-                opts.localTools.definitions,
-                extensions.loadout?.mode === "grouped",
-              );
-              if (wire) return historyTokens(wire.messages);
+            if (extensions.loadout && localCompletions(model)) {
+              const projected = extensions.loadout.projectMessages(messages);
+              return historyTokens(localRequest(messages, projected)?.messages ?? projected);
             }
-            return historyTokens(messages, visible);
+            return historyTokens(messages, extensions.loadout?.synchronize());
           };
         phase("create");
         const { session } = await pi.createAgentSession({
@@ -392,13 +399,8 @@ export function createSessionOperations({
           const forced =
             options && "toolChoice" in options && typeof options.toolChoice === "object";
           const wire =
-            opts.localTools && localCompletions(model) && !forced
-              ? localToolRequest(
-                  request.messages,
-                  projected.messages,
-                  opts.localTools.definitions,
-                  extensions.loadout?.mode === "grouped",
-                )
+            localCompletions(model) && !forced
+              ? localRequest(request.messages, projected.messages)
               : undefined;
           let fitted: ReturnType<typeof fitRequest>;
           try {
@@ -468,7 +470,12 @@ export function createSessionOperations({
                       onPayload: async (payload: unknown, payloadModel: typeof model) => {
                         const next = await onPayload?.(payload, payloadModel);
                         try {
-                          cacheDiagnostics.request(next ?? payload, model.api, options?.transport);
+                          cacheDiagnostics.request(
+                            next ?? payload,
+                            model.api,
+                            options?.transport,
+                            localCompletions(model) ? layout(true).afterCompaction : undefined,
+                          );
                         } catch {
                           // A diagnostic must never fail the request it describes; the line is
                           // simply missing for this request.
