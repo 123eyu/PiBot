@@ -56,6 +56,7 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 2. 安装命令隔离依赖（Bot 跑命令时用）：
    - Debian / Ubuntu：`sudo apt install bubblewrap socat`
    - Fedora：`sudo dnf install bubblewrap socat`
+   - Ubuntu 24.04 上，AppImage 还需要 `libfuse2t64`：`sudo apt install libfuse2t64`。这里建议用 `.deb`。
 3. 用普通用户运行，不要用 `sudo` 或 root，也不要加 `--no-sandbox`。
 
 如果 AppImage 因为用户命名空间限制无法安全启动，会显示一个说明页：建议改用 `.deb`，也给出可以手动添加的 AppArmor 配置；照其中一种做完再打开即可。

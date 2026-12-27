@@ -76,7 +76,13 @@ One API key, every model.
 - **More control over files.** Pi Bot asks before listing or searching your whole home folder or a
   drive’s top folder, even in YOLO. It can also ask before reading files you didn’t mention in
   Desktop, Documents or Downloads. Existing permissions and your own routines can affect these checks.
-- **More models.** Claude Opus 5.6, Sonnet 5.6 and oMLX for local models on Apple silicon Macs.
+- **Queue messages for external agents.** While an external agent such as Claude Code, Codex or
+  Antigravity is busy, you can keep typing or talking. Your messages wait and run in order after its turn.
+- **More models.** Claude Opus 5.6, Sonnet 5.6 and oMLX for local models on Apple silicon Macs. With
+  a model on your own computer, loading more tools during a task no longer makes it read everything
+  again, and it keeps its tool list when a long chat is compacted.
+- **Messages from your phone.** If the phone goes offline while adding a message for a busy Bot, the
+  message no longer runs twice after it reconnects.
 
 **Known limits**
 - Conversation mode can’t tell people apart. It may take another person’s words or video dialogue
@@ -92,6 +98,10 @@ One API key, every model.
 - The send card can’t always name the recipient, and a send hidden in a script may be missed. Line
   breaks typed into a Thunderbird mail are refused.
 - After you connect WeChat in 0.4.0, you can’t go back to 0.3.0.
+- If Pi Bot on the computer restarts while your phone is offline, a message added for a busy Bot can
+  still run twice.
+- On Linux, local command connectors need ripgrep (`sudo apt install ripgrep`), then restart Pi Bot.
+  On Ubuntu 24.04 the AppImage needs `libfuse2t64`. We recommend the `.deb`.
 - Linux computer use requires X11. Wayland isn’t supported. Windows and Linux on ARM haven’t been
   tested on physical devices.
 

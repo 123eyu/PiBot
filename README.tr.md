@@ -70,8 +70,15 @@ One API key, every model.
   listelemeden ya da aramadan önce YOLO açıkken bile izin ister. Masaüstü, Belgeler veya
   İndirilenler'de belirtmediğiniz dosyaları okumadan önce de sorabilir. Önceden verdiğiniz
   izinler ve kendi rutinleriniz hangi durumlarda sorulacağını etkileyebilir.
+- **Harici ajanlar için sıraya alma.** Claude Code, Codex veya Antigravity gibi bir harici ajan
+  meşgulken yazmaya veya konuşmaya devam edebilirsiniz. Mesajlarınız bekler ve o anki turu bitince
+  sırayla işlenir.
 - **Yeni modeller.** Claude Opus 5.6 ve Sonnet 5.6 desteği eklendi. Apple silicon işlemcili
-  Mac'lerde yerel modeller için oMLX kullanabilirsiniz.
+  Mac'lerde yerel modeller için oMLX kullanabilirsiniz. Kendi bilgisayarınızdaki bir modelle, görev
+  sırasında yeni araçlar yüklendiğinde artık her şey baştan okunmaz.
+  Uzun bir sohbet özetlendiğinde araç listesi de yeniden okunmaz.
+- **Telefondan eklenen mesajlar.** Meşgul bir Bota mesaj eklerken telefonun bağlantısı kesilirse mesaj
+  yeniden bağlanınca artık iki kez çalıştırılmaz.
 
 **Bilinen sınırlamalar**
 - Konuşma modu kimin konuştuğunu ayırt edemez. Başkalarının sözlerini veya bir videodaki
@@ -90,6 +97,11 @@ One API key, every model.
 - Onay kartı alıcıyı her zaman gösteremez ve bir betiğin içindeki gönderim fark edilmeyebilir.
   Thunderbird'de e-postaya satır sonu yazılması reddedilir.
 - 0.4.0 sürümünde WeChat'i bağladıktan sonra 0.3.0 sürümüne dönemezsiniz.
+- Telefon çevrimdışıyken bilgisayardaki Pi Bot yeniden başlarsa meşgul bir Bota eklenen mesaj yine
+  iki kez çalışabilir.
+- Linux'ta yerel komutla çalışan bağlayıcılar için ripgrep gerekir (`sudo apt install ripgrep`),
+  ardından Pi Bot'u yeniden başlatın. Ubuntu 24.04'te AppImage için `libfuse2t64` gerekir. `.deb`
+  paketini öneririz.
 - Linux'ta bilgisayar kullanımı için X11 gerekir. Wayland henüz desteklenmiyor. ARM üzerinde
   çalışan Windows ve Linux sürümleri fiziksel cihazlarda test edilmedi.
 
