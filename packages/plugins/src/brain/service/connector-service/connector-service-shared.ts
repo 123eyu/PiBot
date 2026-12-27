@@ -191,6 +191,7 @@ export interface ConnectorServiceDeps {
   proxy?(): { url: string } | undefined;
   home: string;
   dataDir?: string;
+  resourcesDir?: string;
   tempDir: string;
   actorBotId: string;
 }

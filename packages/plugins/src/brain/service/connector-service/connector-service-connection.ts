@@ -340,6 +340,7 @@ export function buildTargetStep(
           ...(this.deps.pathEntries ? { pathEntries: this.deps.pathEntries() } : {}),
           home: this.deps.home,
           dataDir: this.deps.dataDir,
+          resourcesDir: this.deps.resourcesDir,
           ...(importedRoots ? { importedRoots } : {}),
           tempDir: this.deps.tempDir,
           platform: (this.deps.platform ?? process.platform) as NodeJS.Platform,

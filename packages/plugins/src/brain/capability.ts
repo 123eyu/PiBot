@@ -275,6 +275,7 @@ export function pluginsCapability(
         pathEntries: () => local.permissions.repo.get().pathEntries ?? [],
         home: local.deps.userHome,
         dataDir: ctx.dataDir,
+        resourcesDir: local.deps.resourcesDir,
         tempDir: local.deps.tempDir,
         actorBotId: mainBot.id,
       });

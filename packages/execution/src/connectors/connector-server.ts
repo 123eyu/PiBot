@@ -10,7 +10,7 @@ import { canonicalPath, checkedRoot, within } from "../core/paths.ts";
 import type { ExecRedactor } from "../core/types.ts";
 import { ExecError } from "../core/types.ts";
 import type { ConnectorNetworkFilter } from "../sandbox/connector-network.ts";
-import { SAFE_SYSTEM_SERVICES } from "../sandbox/sandbox-config.ts";
+import { createSandboxDependencies, SAFE_SYSTEM_SERVICES } from "../sandbox/sandbox-config.ts";
 import { sensitiveReadBoundary } from "../sandbox/sensitive-paths.ts";
 import type { NetworkProxy } from "../web/network-proxy.ts";
 import {
@@ -29,6 +29,7 @@ export async function connectorSandboxConfig(
     systemHome: string;
     env: Readonly<NodeJS.ProcessEnv>;
     dataDir?: string;
+    resourcesDir?: string;
     readOnlyRoots?: readonly string[];
     readWriteRoots?: readonly string[];
     allowMachLookup?: readonly string[];
@@ -75,6 +76,15 @@ export async function connectorSandboxConfig(
     config.network.allowMachLookup = [
       ...new Set([...SAFE_SYSTEM_SERVICES, ...(context.allowMachLookup ?? [])]),
     ];
+  if (context.platform === "linux") {
+    const { rg, helper } = await createSandboxDependencies({
+      platform: context.platform,
+      resourcesDir: context.resourcesDir,
+    }).dependencies();
+    if (!helper) throw new ExecError("isolation_unavailable", "seccomp_helper_unavailable");
+    config.ripgrep = { command: rg };
+    config.seccomp = { applyPath: helper };
+  }
   return config;
 }
 
@@ -106,6 +116,7 @@ export interface SandboxedServerOptions {
   tempDir: string;
   systemHome: string;
   dataDir?: string;
+  resourcesDir?: string;
   /** Brain-derived installation roots only; a connector manifest cannot populate these. */
   readOnlyRoots?: readonly string[];
   readWriteRoots?: readonly string[];
@@ -134,6 +145,7 @@ export async function startSandboxedServer(
       systemHome: options.systemHome,
       env: { ...options.env, ...options.boundaryEnv },
       dataDir: options.dataDir,
+      resourcesDir: options.resourcesDir,
       readOnlyRoots: options.readOnlyRoots,
       readWriteRoots: options.readWriteRoots,
       allowMachLookup: options.allowMachLookup,

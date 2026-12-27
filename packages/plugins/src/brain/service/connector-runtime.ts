@@ -207,6 +207,7 @@ export interface ConnectorTargetOptions {
   proxy?(): { url: string } | undefined;
   home: string;
   dataDir?: string;
+  resourcesDir?: string;
   /** Exact roots derived by brain from a directory installation id, never from its manifest. */
   importedRoots?: { install: string; data: string };
   tempDir: string;
@@ -347,6 +348,7 @@ export async function openConnectorConnection(
       networkFilter,
       home: options.home,
       ...(options.dataDir ? { dataDir: options.dataDir } : {}),
+      resourcesDir: options.resourcesDir,
       tempDir: options.tempDir,
       ...(options.importedRoots ? { importedRoots: options.importedRoots } : {}),
       ...(options.trustedStdio ? { trustedStdio: options.trustedStdio } : {}),

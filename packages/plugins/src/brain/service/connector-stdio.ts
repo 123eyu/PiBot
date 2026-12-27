@@ -35,6 +35,7 @@ export interface StdioStartOptions {
   networkFilter?: ConnectorNetworkFilter;
   home: string;
   dataDir?: string;
+  resourcesDir?: string;
   tempDir: string;
   importedRoots?: { install: string; data: string };
   trustedStdio?: { machLookup?: readonly string[]; hostScriptPath?: string };
@@ -118,6 +119,7 @@ export async function startStdioStream(options: StdioStartOptions): Promise<Conn
       tempDir: options.tempDir,
       systemHome: options.home,
       dataDir: options.dataDir,
+      resourcesDir: options.resourcesDir,
       allowMachLookup: options.trustedStdio?.machLookup,
       hostScriptPath: options.trustedStdio?.hostScriptPath,
     });
