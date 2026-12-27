@@ -181,6 +181,9 @@ deb:
   afterRemove: build/linux/after-remove.tpl
   appArmorProfile: build/linux/apparmor-profile.tpl
 
+# The static AppImage runtime does not require libfuse.so.2.
+toolsets:
+  appimage: "1.0.3"
 # An empty list overrides builder's unsafe AppImage --no-sandbox default.
 appImage:
   executableArgs: []
