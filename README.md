@@ -100,8 +100,6 @@ One API key, every model.
 - After you connect WeChat in 0.4.0, you can’t go back to 0.3.0.
 - If Pi Bot on the computer restarts while your phone is offline, a message added for a busy Bot can
   still run twice.
-- On Linux, local command connectors need ripgrep (`sudo apt install ripgrep`), then restart Pi Bot.
-  On Ubuntu 24.04 the AppImage needs `libfuse2t64`. We recommend the `.deb`.
 - Linux computer use requires X11. Wayland isn’t supported. Windows and Linux on ARM haven’t been
   tested on physical devices.
 

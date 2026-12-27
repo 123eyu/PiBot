@@ -61,7 +61,6 @@ One API key, every model.
 - 送信の確認カードに宛先を表示できないことがあります。スクリプト内に隠れた送信は認識できない場合があります。Thunderbird のメールへの改行の入力は拒否されます。
 - 0.4.0 で WeChat を接続すると、0.3.0 には戻せません。
 - スマートフォンの接続が切れている間にパソコンの Pi Bot が再起動すると、作業中の Bot に追加したメッセージが 2 回実行されることがあります。
-- Linux では、ローカルのコマンド型コネクターに ripgrep が必要です (`sudo apt install ripgrep` のあと Pi Bot を再起動)。Ubuntu 24.04 の AppImage には `libfuse2t64` が必要です。`.deb` をおすすめします。
 - Linux のコンピューター操作には X11 が必要です。Wayland には未対応です。ARM 版の Windows と Linux は実機でテストしていません。
 
 以前のバージョン: [Web サイトのリリースノート (英語)](https://pibot.space/en/releases/) ·

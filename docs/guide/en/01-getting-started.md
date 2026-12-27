@@ -52,11 +52,10 @@ The package installs to `/opt/Pi Bot` and adds an AppArmor profile, `/etc/apparm
 
 **AppImage (other distributions)**
 
-1. Make the AppImage executable: `chmod +x PiBot-*.AppImage`, then run it.
+1. Make the AppImage executable: `chmod +x PiBot-*.AppImage`, then run it. It needs the usual FUSE support of the desktop (`fusermount3`).
 2. Install the command isolation tools (used when Bots run commands):
    - Debian / Ubuntu: `sudo apt install bubblewrap socat`
    - Fedora: `sudo dnf install bubblewrap socat`
-   - On Ubuntu 24.04 the AppImage also needs `libfuse2t64`: `sudo apt install libfuse2t64`. We recommend the `.deb` there.
 3. Run it as a regular user: not with `sudo` or as root, and without `--no-sandbox`.
 
 If the AppImage can't start safely because of the user namespace restriction, it shows a page that points to the `.deb` and gives the AppArmor profile to add by hand; follow one of them, then open Pi Bot again.

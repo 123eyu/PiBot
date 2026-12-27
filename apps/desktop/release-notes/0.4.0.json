@@ -19,7 +19,7 @@
     "已知限制（停止）：要结束任务，请点「停止」。只移动鼠标或打字，任务可能继续。已经发出的点击或粘贴仍可能生效。标着「排在后面」的消息，停止后仍会开始。在你自己的浏览器里，等 Pi Bot 扩展 0.0.4.7 上架后请更新：停止会更及时，也能避免少数情况下点击或上传被发送两次。",
     "已知限制（发送和退回旧版）：发送卡不一定能写出收件人，请先在窗口里核对。藏在脚本里的发送可能认不出。在 Thunderbird 邮件里输入换行会被拒绝。用 0.4.0 连接微信后，就不能再退回 0.3.0。",
     "已知限制（命令）：如果 Bot 运行的命令列出了已安装的程序，程序名称可能传给模型。任务结束超过 2 秒后再停止，它留下的后台命令会继续运行，需要分别点「停止」。",
-    "已知限制（系统）：Linux 操作电脑需要 X11，暂不支持 Wayland。Linux 上，本机命令行连接器需要先装 ripgrep（sudo apt install ripgrep），再重启 Pi Bot。Ubuntu 24.04 的 AppImage 需要 libfuse2t64，建议用 deb。多个账户共用 Linux 电脑时，可能只有第一个运行命令的账户能运行命令。Windows 和 Linux 的 ARM 版本没有在真机上测试。"
+    "已知限制（系统）：Linux 操作电脑需要 X11，暂不支持 Wayland。多个账户共用 Linux 电脑时，可能只有第一个运行命令的账户能运行命令。Windows 和 Linux 的 ARM 版本没有在真机上测试。"
   ],
   "en": [
     "On macOS, Windows and Linux with X11, Bots can work in the background while you use another window. The Bot’s small avatar shows at its pointer. If a Bot needs your mouse or keyboard, it normally asks first and tries to return you to your window afterward.",
@@ -41,6 +41,6 @@
     "Known Stop limits. Use Stop to end the task. Moving the mouse or typing may not. A click or paste already sent may still land. A message marked “Up next” still starts. In your own browser, update Pi Bot’s extension once 0.0.4.7 is out. It makes Stop faster and prevents rare double clicks or uploads.",
     "Known limits for sending and going back. The send card can’t always name the recipient, so check the window first. A send hidden in a script may be missed. Line breaks typed into a Thunderbird mail are refused. After you connect WeChat in 0.4.0, you can’t go back to 0.3.0.",
     "Known command limits. If a Bot runs a command that lists installed programs, their names can reach the model. A stop more than 2 seconds after a task ends leaves its background commands running. Use Stop next to each one.",
-    "Known platform limits. On Linux, computer use needs X11, local command connectors need ripgrep (sudo apt install ripgrep, then restart Pi Bot), and shared computers may run commands for one account only. On Ubuntu 24.04 the AppImage needs libfuse2t64. Use the .deb. ARM is untested on real devices."
+    "Known platform limits. Linux computer use requires X11. Wayland isn’t supported. On shared Linux systems, only the first account to run a command may be able to do so. We haven’t tested Windows or Linux on physical ARM devices."
   ]
 }

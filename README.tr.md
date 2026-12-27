@@ -99,9 +99,6 @@ One API key, every model.
 - 0.4.0 sürümünde WeChat'i bağladıktan sonra 0.3.0 sürümüne dönemezsiniz.
 - Telefon çevrimdışıyken bilgisayardaki Pi Bot yeniden başlarsa meşgul bir Bota eklenen mesaj yine
   iki kez çalışabilir.
-- Linux'ta yerel komutla çalışan bağlayıcılar için ripgrep gerekir (`sudo apt install ripgrep`),
-  ardından Pi Bot'u yeniden başlatın. Ubuntu 24.04'te AppImage için `libfuse2t64` gerekir. `.deb`
-  paketini öneririz.
 - Linux'ta bilgisayar kullanımı için X11 gerekir. Wayland henüz desteklenmiyor. ARM üzerinde
   çalışan Windows ve Linux sürümleri fiziksel cihazlarda test edilmedi.
 

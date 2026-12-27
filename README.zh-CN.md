@@ -64,7 +64,6 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 - 发送卡不一定能写出收件人，藏在脚本里的发送可能认不出。在 Thunderbird 邮件里输入换行会被拒绝。
 - 用 0.4.0 连接微信后，就不能再退回 0.3.0。
 - 手机断网时，如果电脑上的 Pi Bot 恰好重启，补发给正在忙的 Bot 的消息仍可能执行两次。
-- Linux 上，本机命令行连接器需要先装 ripgrep（`sudo apt install ripgrep`），再重启 Pi Bot。Ubuntu 24.04 的 AppImage 需要 `libfuse2t64`，建议用 deb。
 - Linux 操作电脑需要 X11，暂不支持 Wayland。Windows 和 Linux 的 ARM 版本没有在真机上测试。
 
 历史版本：[官网更新说明](https://pibot.space/cn/releases/) · [GitHub 全部版本](https://github.com/pibotspace/PiBot/releases)
