@@ -5,7 +5,6 @@ import {
   type BufferedEvent,
   carriesApprovals,
   createPeer,
-  type EventBuffer,
   Events,
   IdSchema,
   type MethodParams,
@@ -28,6 +27,7 @@ import {
   phoneMethods,
   restrictPhoneParams,
 } from "./allowlist.ts";
+import type { PhoneAddition, PhoneEventBuffer } from "./event-buffer.ts";
 import { groupEvidence } from "./group-evidence.ts";
 import { projectLegacyMemoryResult } from "./memory-compat.ts";
 import { projectLegacyOriginResult } from "./origin-compat.ts";
@@ -78,7 +78,7 @@ interface GatewayOptions {
   deviceId: string;
   port: Port;
   kernel: RemoteKernelPort;
-  buffer: EventBuffer<typeof Events>;
+  buffer: PhoneEventBuffer;
   receipts: RemoteReceiptsRepo;
   signal: AbortSignal;
   active(): void;
@@ -137,6 +137,12 @@ export function phoneGateway(options: GatewayOptions) {
     resume: (seq: number) => options.buffer.resume(seq).map(forPhone),
   };
   const pending = new Map<string, string>();
+  const link = {};
+  const additions = options.buffer.additions;
+  const forget = (item: PhoneAddition) => {
+    const at = additions.indexOf(item);
+    if (at >= 0) additions.splice(at, 1);
+  };
   const tasks = new Set<Promise<unknown>>();
   const previews = previewChunks((method, params, signal) =>
     options.kernel.dispatch(method, params, { deviceId: options.deviceId, signal }),
@@ -213,6 +219,12 @@ export function phoneGateway(options: GatewayOptions) {
             "remote_response_too_large",
           );
         options.port.post(raw);
+        const addition = additions.find((item) => item.link === link && item.call === key);
+        if (addition && message.error === undefined && !options.signal.aborted) {
+          catchUp();
+          peer.emit("sidebar.changed", { conversationKey: `dm:${addition.botId}` });
+          addition.marker = options.buffer.seq;
+        }
       },
       onMessage(listener) {
         return options.port.onMessage((raw) => {
@@ -266,7 +278,22 @@ export function phoneGateway(options: GatewayOptions) {
             pending.set(key, method);
             if (method === "events.resume") {
               const after = (request.params as { afterSeq?: unknown } | undefined)?.afterSeq;
-              if (typeof after === "number") resumeAfter.set(key, after);
+              if (typeof after === "number") {
+                resumeAfter.set(key, after);
+                // A lost one stays lost: this resume replays its marker, not the answer.
+                for (const item of additions.filter((item) => !item.lost && item.link !== link))
+                  if (item.marker !== undefined && after >= item.marker) forget(item);
+                  else item.lost = true;
+              }
+            }
+            if (method === "chat.append") {
+              const { botId, topicId, runId, requestId, text } =
+                request.params as MethodParams["chat.append"];
+              additions.push({
+                ...{ link, call: key, botId, topicId, runId, requestId, text },
+                lost: false,
+              });
+              if (additions.length > 32) additions.shift();
             }
             listener(raw);
           } catch (error) {
@@ -280,7 +307,12 @@ export function phoneGateway(options: GatewayOptions) {
         });
       },
       cancelRequest: (id) => options.port.cancelRequest?.(id),
-      onRequestCancel: (listener) => options.port.onRequestCancel?.(listener) ?? (() => {}),
+      onRequestCancel: (listener) =>
+        options.port.onRequestCancel?.((id) => {
+          const item = additions.find((item) => item.link === link && item.call === messageKey(id));
+          if (item) item.lost = true;
+          listener(id);
+        }) ?? (() => {}),
     },
     {
       methods,
@@ -402,6 +434,25 @@ export function phoneGateway(options: GatewayOptions) {
         now,
       );
     }
+    if (method === "chat.append") {
+      const { requestId } = params as MethodParams["chat.append"];
+      const item = additions.find((item) => item.link === link && item.requestId === requestId);
+      // As a send, it finishes without the link: only its outcome tells whether the phone's copy
+      // is a second one.
+      const result = options.kernel.dispatch(method, params, {
+        deviceId: options.deviceId,
+        signal: AbortSignal.timeout(SEND_SETTLE_MS),
+      });
+      if (item)
+        item.accepted = Promise.resolve(result).then(
+          () => true,
+          () => {
+            forget(item);
+            return false;
+          },
+        );
+      return result;
+    }
     if (method !== "chat.send")
       return options.kernel.dispatch(method, params, {
         deviceId: options.deviceId,
@@ -424,6 +475,26 @@ export function phoneGateway(options: GatewayOptions) {
     if (!receipt.fresh) {
       uploads.release(ids);
       return receipt.result;
+    }
+    const copy = shared.length
+      ? undefined
+      : additions.find(
+          (item) =>
+            item.lost &&
+            item.botId === payload.botId &&
+            item.topicId === payload.topicId &&
+            item.text === payload.text,
+        );
+    if (copy) forget(copy);
+    if (copy && (await copy.accepted)) {
+      const result = {
+        conversationId: copy.topicId,
+        userMessageId: copy.requestId,
+        assistantMessageId: copy.requestId,
+        runId: copy.runId,
+      };
+      options.receipts.complete(options.deviceId, clientId, result);
+      return result;
     }
     if (shared.length) {
       delete payload.attachmentIds;

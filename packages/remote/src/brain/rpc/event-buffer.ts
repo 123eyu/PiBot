@@ -1,5 +1,25 @@
 import { randomBytes } from "node:crypto";
 import { type BufferedEvent, EventBuffer, Events, RpcError, RpcErrorCodes } from "@pibot/protocol";
+/**
+ * A phone whose link drops before the answer to `chat.append` puts the same words in its outbox
+ * under a new ID, and they would run twice.
+ */
+export interface PhoneAddition {
+  /** The connection it came on, and its request there. */
+  link: object;
+  call: string;
+  botId: string;
+  topicId: string;
+  runId: string;
+  requestId: string;
+  text: string;
+  /** Whether the running reply took it; set once the call is under way. */
+  accepted?: Promise<boolean>;
+  /** An event sent right behind the answer: a cursor that has it has the answer too. */
+  marker?: number;
+  /** The phone did not get the answer, so its next send of these words is that copy. */
+  lost: boolean;
+}
 /** The kernel buffer limits count only; a remote device must also have a byte budget. */
 export class PhoneEventBuffer extends EventBuffer<typeof Events> {
   /**
@@ -8,6 +28,8 @@ export class PhoneEventBuffer extends EventBuffer<typeof Events> {
    * resumed against it even when the numbers happen to fit.
    */
   readonly id = randomBytes(18).toString("base64url");
+  /** Additions to a running reply whose answer this phone has not been shown to have (gateway). */
+  readonly additions: PhoneAddition[] = [];
   private current = 0;
   private total = 0;
   private entries: { event: BufferedEvent; bytes: number }[] = [];
