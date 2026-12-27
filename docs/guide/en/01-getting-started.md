@@ -58,7 +58,7 @@ The package installs to `/opt/Pi Bot` and adds an AppArmor profile, `/etc/apparm
    - Fedora: `sudo dnf install bubblewrap socat`
 3. Run it as a regular user: not with `sudo` or as root, and without `--no-sandbox`.
 
-If the AppImage can't start safely because of the user namespace restriction, it shows a page that points to the `.deb` and gives the AppArmor profile to add by hand; follow one of them, then open Pi Bot again.
+If the AppImage can't start safely because of the user namespace restriction, it shows a page that points to the `.deb` and gives the AppArmor profile to add by hand; follow one of them, then open Pi Bot again. If an in-app update changes the AppImage's file name, set up the profile again as the page shows. Rename the file to `PiBot.AppImage` before you set it up, and later updates won't need this again.
 
 ![The explanation shown when the AppImage can't start safely](../images/en/linux-start-refused.png)
 

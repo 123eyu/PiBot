@@ -58,7 +58,7 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
    - Fedora：`sudo dnf install bubblewrap socat`
 3. 用普通用户运行，不要用 `sudo` 或 root，也不要加 `--no-sandbox`。
 
-如果 AppImage 因为用户命名空间限制无法安全启动，会显示一个说明页：建议改用 `.deb`，也给出可以手动添加的 AppArmor 配置；照其中一种做完再打开即可。
+如果 AppImage 因为用户命名空间限制无法安全启动，会显示一个说明页：建议改用 `.deb`，也给出可以手动添加的 AppArmor 配置；照其中一种做完再打开即可。应用内更新后，如果 AppImage 的文件名变了，这个配置要按说明页再设置一次。先把文件改名为 `PiBot.AppImage` 再设置，以后更新就不用重来。
 
 ![AppImage 无法安全启动时的说明](../images/zh/linux-start-refused.png)
 
