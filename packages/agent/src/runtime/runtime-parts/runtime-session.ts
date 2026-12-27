@@ -1,6 +1,7 @@
 // Open and configure a managed pi session for a Bot run.
 import { join } from "node:path";
 import { setTimeout as nextTimerTurn, setImmediate as yieldToLoop } from "node:timers/promises";
+import { getCurrentTools, getToolStateChanges } from "@earendil-works/pi-ai/utils/transcript";
 import type { ContextEvent } from "@earendil-works/pi-coding-agent";
 import { sanitizeBrainEnv } from "../../core/env.ts";
 import { AgentError, mapAgentError } from "../../core/errors.ts";
@@ -394,25 +395,58 @@ export function createSessionOperations({
           if (compaction?.failure) throw new AgentError(compaction.failure);
           if (promptState.failure) throw new AgentError(promptState.failure);
           if (accounting.blocked) throw new AgentError(accounting.blocked);
-          const projected = extensions.loadout?.project(request) ?? request;
           // A forced function must remain a first-class declaration on this request.
           const forced =
             options && "toolChoice" in options && typeof options.toolChoice === "object";
-          const wire =
-            localCompletions(model) && !forced
-              ? localRequest(request.messages, projected.messages)
-              : undefined;
-          let fitted: ReturnType<typeof fitRequest>;
-          try {
-            fitted = fitRequest(
+          const local = localCompletions(model);
+          const project = (messages: typeof request.messages) => {
+            const context = { ...request, messages };
+            const projected = extensions.loadout?.project(context) ?? context;
+            const wire = local && !forced ? localRequest(messages, projected.messages) : undefined;
+            return { projected, wire };
+          };
+          let { projected, wire } = project(request.messages);
+          const fit = () =>
+            fitRequest(
               wire?.messages ?? projected.messages,
               model.contextWindow,
               compaction?.estimateScale,
             );
+          let fitted: ReturnType<typeof fitRequest>;
+          try {
+            fitted = fit();
           } catch (error) {
-            if (error instanceof AgentError && error.code === "context_too_large")
+            if (!(error instanceof AgentError && error.code === "context_too_large")) throw error;
+            if (!local || !compaction) {
               promptState.failure = "context_too_large";
-            throw error;
+              throw error;
+            }
+            // Recover before pi observes an error assistant. Rebuild from the checkpoint,
+            // never re-enter prompt() or replay a completed tool batch.
+            if (
+              !claimOverflowRecovery(compaction) ||
+              !(await compactBeforePrompt(session, compaction, "admission", "overflow"))
+            ) {
+              compaction.failure = "context_too_large";
+              throw error;
+            }
+            const history = session.messages;
+            const transformed = await session.agent.transformContext?.(history, options?.signal);
+            const messages = await session.agent.convertToLlm(transformed ?? history);
+            compaction.operationSignal?.throwIfAborted();
+            opts.signal?.throwIfAborted();
+            options?.signal?.throwIfAborted();
+            assertModelRecipient(model.provider);
+            if (promptState.failure) throw new AgentError(promptState.failure);
+            if (accounting.blocked) throw new AgentError(accounting.blocked);
+            ({ projected, wire } = project(messages));
+            try {
+              fitted = fit();
+            } catch (failure) {
+              if (failure instanceof AgentError && failure.code === "context_too_large")
+                compaction.failure = failure.code;
+              throw failure;
+            }
           }
           const scopedRequest = { ...projected, messages: fitted.messages };
           const requestSignal =
@@ -631,15 +665,30 @@ export function createSessionOperations({
             if (compaction)
               compaction.estimateScale =
                 checkpointCache.scale(compaction.identity?.() ?? "") ?? compaction.estimateScale;
-            const nextTokens = () => {
+            const nextTokens = async () => {
               // A collapsed request copy has to count as collapsed here too, or the loop below
               // would judge a reduction it already made as no progress.
-              const historyMessages = compaction?.collapseRecent
+              let historyMessages = compaction?.collapseRecent
                 ? (collapseRecentToolResults(session.messages) ?? session.messages)
                 : session.messages;
+              const localLoadout = localCompletions(model) && extensions.loadout;
+              if (localLoadout) {
+                // pi declares the restored loadout only when prompt() starts. Preview
+                // the same delta without appending anything to the transcript.
+                localLoadout.synchronize();
+                const changes = getToolStateChanges(
+                  getCurrentTools(historyMessages),
+                  session.agent.state.tools,
+                );
+                const preview = historyMessages.slice();
+                if (changes.toolsAdded.length || changes.toolsRemoved.length)
+                  preview.push({ role: "system", content: "", timestamp: 0, ...changes });
+                preview.push({ role: "user", content: text, timestamp: 0 });
+                historyMessages = await session.agent.convertToLlm(preview);
+              }
               return (
                 (compaction?.estimateHistory?.(historyMessages) ?? historyTokens(historyMessages)) +
-                textTokens(text) +
+                (localLoadout ? 0 : textTokens(text)) +
                 (images?.length ?? 0) * 1200 +
                 referenceTokens(
                   promptState.current,
@@ -655,14 +704,14 @@ export function createSessionOperations({
               compaction &&
               Number.isFinite(budget.triggerTokens) &&
               session.messages.some((message) => message.role === "assistant") &&
-              nextTokens() * (compaction.estimateScale ?? 1) >= budget.triggerTokens
+              (await nextTokens()) * (compaction.estimateScale ?? 1) >= budget.triggerTokens
             ) {
               compaction.operationSignal?.throwIfAborted();
-              let previous = nextTokens();
+              let previous = await nextTokens();
               for (let pass = 0; pass < 64; pass++) {
                 await compactBeforePrompt(session, compaction);
                 if (compaction.failure) throw new AgentError(compaction.failure);
-                const remaining = nextTokens();
+                const remaining = await nextTokens();
                 if (remaining * (compaction.estimateScale ?? 1) < budget.triggerTokens) break;
                 if (remaining >= previous) {
                   // A checkpoint never rewrites the raw tail it keeps verbatim, so a few whole-file
@@ -675,7 +724,10 @@ export function createSessionOperations({
                     // No request has been sent yet. Compact the retained tail once and retry
                     // admission of the same prompt without appending or replaying it.
                     await compactBeforePrompt(session, compaction, true, "overflow");
-                    if (nextTokens() * (compaction.estimateScale ?? 1) >= budget.triggerTokens)
+                    if (
+                      (await nextTokens()) * (compaction.estimateScale ?? 1) >=
+                      budget.triggerTokens
+                    )
                       throw new AgentError("context_overflow");
                     break;
                   }

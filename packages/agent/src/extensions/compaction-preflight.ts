@@ -14,7 +14,7 @@ import { type CompactionState, finishCompaction } from "./compaction.ts";
 export async function compactBeforePrompt(
   session: AgentSession,
   state: CompactionState,
-  all = false,
+  extent: boolean | "admission" = false,
   reason: "threshold" | "overflow" = "threshold",
 ) {
   state.operationSignal?.throwIfAborted();
@@ -23,14 +23,17 @@ export async function compactBeforePrompt(
   state.operationSignal?.throwIfAborted();
   state.signal?.throwIfAborted();
   const model = session.model;
-  if (!model || session.isStreaming) throw new AgentError("compaction_failed");
+  // At final admission pi is awaiting streamFunction. No provider stream or tool
+  // is running. Commit a single checkpoint after all chunks have settled.
+  const admission = extent === "admission";
+  if (!model || (session.isStreaming && !admission)) throw new AgentError("compaction_failed");
   const plan = makeCheckpointPlan(
     session.sessionManager.getBranch(),
     model.contextWindow,
     state.redact,
-    all,
+    extent,
   );
-  if (!plan) return;
+  if (!plan) return false;
   const scope = state.scopeVersion?.();
   const assertCurrent = () => {
     state.operationSignal?.throwIfAborted();
@@ -62,14 +65,14 @@ export async function compactBeforePrompt(
   };
   try {
     state.activity?.({ phase: "start", reason, entryCount: plan.messages.length });
-    const candidate = all
+    const candidate = extent
       ? undefined
       : await state.background?.take?.(session.sessionManager.getBranch());
     const result =
       (candidate && redactCheckpoint(candidate.result, state.redact)) ??
       (await summarizeCheckpoint(plan, new ModelRegistry(session.modelRuntime), model, {
         ...state,
-        progress,
+        progress: admission ? undefined : progress,
       }));
     if (candidate) {
       // The candidate may have chosen an older prefix while tools were running.
@@ -86,6 +89,7 @@ export async function compactBeforePrompt(
       session.refreshContext();
     } else if (saved !== result.consumedMessages) await progress(result);
     finishCompaction(state, "done");
+    return true;
   } catch (error) {
     state.failure =
       state.operationSignal?.aborted || state.signal?.aborted ? "aborted" : mapAgentError(error);

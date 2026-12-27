@@ -114,6 +114,9 @@ export function localToolRequest<M extends History>(
   const notes: string[] = [];
   const later = new Set<string>();
   const declared = new Set<string>();
+  // Only full declarations emitted in this projection survive a drop. A checkpoint
+  // that removed their text must start with an empty map again.
+  const seen = new Map<string, Tool>();
   const flush = () => {
     if (!notes.length) return;
     messages.push({ role: "user", content: notes.join("\n"), timestamp: 0 });
@@ -123,6 +126,7 @@ export function localToolRequest<M extends History>(
     if (message.role === "system") {
       const removed = message.toolsRemoved?.filter((tool) => declared.delete(tool.name)) ?? [];
       const added: Tool[] = [];
+      const reloaded: string[] = [];
       for (const tool of message.toolsAdded ?? []) {
         if (first.has(tool.name) || declared.has(tool.name)) continue;
         // Loading a name must not rewrite a failed call made before it was declared.
@@ -131,7 +135,13 @@ export function localToolRequest<M extends History>(
         // remains in the permitted catalog. Never replay a revoked schema.
         const current = active.get(tool.name) ?? catalog.get(tool.name);
         if (current && declarationsEqual(tool, current)) {
-          added.push(toToolDeclaration(current));
+          const previous = seen.get(tool.name);
+          if (previous && declarationsEqual(previous, current)) reloaded.push(tool.name);
+          else {
+            const definition = toToolDeclaration(current);
+            added.push(definition);
+            seen.set(tool.name, definition);
+          }
           declared.add(tool.name);
         } else removed.push({ name: tool.name });
       }
@@ -141,6 +151,8 @@ export function localToolRequest<M extends History>(
         notes.push(
           `Loaded tools. Call via tool_call with {"name":"<tool name>","arguments":{...}}:\n${JSON.stringify(added)}`,
         );
+      if (reloaded.length)
+        notes.push(`Tools available again via tool_call: ${JSON.stringify(reloaded)}`);
       continue;
     }
     // A declaration between results must not split the assistant's call batch.

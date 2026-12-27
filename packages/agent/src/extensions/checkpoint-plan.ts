@@ -110,7 +110,7 @@ export function makeCheckpointPlan(
   branch: SessionEntry[],
   window: number,
   redact: (text: string) => string,
-  all = false,
+  extent: boolean | "admission" = false,
 ): CheckpointPlan | undefined {
   const projection = buildSessionProjection(branch);
   const entries = projection.entries;
@@ -149,7 +149,18 @@ export function makeCheckpointPlan(
       Math.min(contextBudget(window).inputLimit * 0.6, contextBudget(window).triggerTokens * 0.4)
   )
     cut = entries.length;
-  if (all) cut = entries.length;
+  if (extent) cut = entries.length;
+  if (extent === "admission") {
+    // Keep the pending input and its tool results verbatim when there is older
+    // work to summarize. On a first turn the completed batch itself may be too
+    // large, in which case checkpoint it with the usual retained user text.
+    const user = entries.findLastIndex((entry) => entry.messages.some((m) => m.role === "user"));
+    if (
+      user > 0 &&
+      entries.slice(0, user).some((entry) => entry.messages.some((m) => m.role === "assistant"))
+    )
+      cut = user;
+  }
   const prefix = entries.slice(0, cut);
   const messages = prefix.flatMap((e) => e.messages).filter((m) => m.role !== "compactionSummary");
   if (!messages.some((m) => m.role === "assistant" || m.role === "toolResult")) return;
@@ -183,7 +194,7 @@ export function makeCheckpointPlan(
     previousWrites: parsed?.success ? parsed.data.writes : undefined,
     previousWorkingSet: parsed?.success ? parsed.data.workingSet : undefined,
     previousCommands: parsed?.success ? parsed.data.commands : undefined,
-    users: retainedUsers(entries, window, redact),
+    users: retainedUsers(extent === "admission" ? prefix : entries, window, redact),
     tokensBefore: historyTokens(projection.messages),
   };
 }
