@@ -7,6 +7,7 @@ import {
   type AgentErrorCode,
   type AttachmentInput,
   type Bot,
+  type ChatAdditionMode,
   type DraftTopicOptions,
   type ExecutionMode,
   type FolderSelection,
@@ -574,10 +575,13 @@ export class ChatService {
   append(params: KernelMethodParams["chat.append"] & { fromPhone?: true }) {
     if (this.bots.get(params.botId)?.category === "image")
       throw new RpcError(-32602, "image_steer_unsupported");
-    // ACP has no "add to the running turn"; the user sends after the agent's turn ends.
-    if (this.bots.get(params.botId)?.kind === "agent" && params.mode === "steer")
-      throw new RpcError(-32602, "agent_steer_unsupported");
-    return this.additions.append(params);
+    return this.additions.append(this.afterAgentTurn(params));
+  }
+  /** ACP has no "add to the running turn": what the phone or a group adds waits for its end. */
+  private afterAgentTurn<T extends { botId: string; mode: ChatAdditionMode }>(params: T): T {
+    return params.mode === "steer" && this.bots.get(params.botId)?.kind === "agent"
+      ? { ...params, mode: "followUp" }
+      : params;
   }
   appendStatus(params: KernelMethodParams["chat.appendStatus"]) {
     return this.additions.appendStatus(params);
@@ -608,9 +612,7 @@ export class ChatService {
     if (this.bots.get(params.botId)?.category === "image")
       throw new RpcError(-32602, "image_steer_unsupported");
     const { conversationId, ...input } = params;
-    if (this.bots.get(params.botId)?.kind === "agent" && input.mode === "steer")
-      throw new RpcError(-32602, "agent_steer_unsupported");
-    return this.additions.append({ ...input, topicId: conversationId });
+    return this.additions.append(this.afterAgentTurn({ ...input, topicId: conversationId }));
   }
   appendGroupStatus(params: KernelMethodParams["groups.appendStatus"]) {
     const { conversationId, ...input } = params;

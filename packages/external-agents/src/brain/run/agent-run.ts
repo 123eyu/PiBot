@@ -388,6 +388,9 @@ export async function runExternalAgent(
   const local = deps.local;
   const followUps = new AgentFollowUps();
   run.session = followUps.session as BotSession;
+  // The reply of a group task or a routine is handed on as its result: what the person adds gets
+  // a turn of its own.
+  if (run.taskId || run.routine) followUps.close();
   run.stopLimitMs = STOP_GRACE_MS + KILL_WAIT_MS + 1_000;
   const route = {
     botId: run.botId,
@@ -459,7 +462,8 @@ export async function runExternalAgent(
   // The changes pane's review request, and Pi Bot's summary once that review ended, are
   // Pi Bot's own work; neither reaches the agent.
   const reviewRequest = local?.reviews.takeRequest(bot.id);
-  if (local && record && (reviewRequest || local.tasks.isContinuation(run.runId)))
+  if (local && record && (reviewRequest || local.tasks.isContinuation(run.runId))) {
+    followUps.close();
     return runAgentReview({
       local,
       deps,
@@ -470,6 +474,7 @@ export async function runExternalAgent(
       route,
       ...(reviewRequest ? { review: reviewRequest } : {}),
     });
+  }
   const agentName = bot.name;
   const startedAt = Date.now();
   // Where a run's time went (maintainers 2026-11-15: agents felt slow in groups and the log had no
@@ -1087,10 +1092,14 @@ export async function runExternalAgent(
       await reruns?.settle();
       if (signal.aborted) throw signal.reason ?? new AgentRunError("aborted");
       const note = agentNotes.shift();
-      const next = note === undefined ? followUps.take() : undefined;
+      // After a turn that did not end well nothing more is sent; what waits is marked as unsent.
+      const next =
+        note === undefined && result.stopReason === "end_turn" ? followUps.take() : undefined;
       if (note === undefined && !next) break;
       if (next) replies.event({ type: "addition", id: next.id });
       replies.event({ type: "replyStart" });
+      if (next?.images?.length && !process.info.agentCapabilities?.promptCapabilities?.image)
+        throw new AgentRunError("image_unsupported");
       result = await settle(
         process.connection.request(
           "session/prompt",

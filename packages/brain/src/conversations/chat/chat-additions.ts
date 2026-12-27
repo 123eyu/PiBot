@@ -23,6 +23,7 @@ import {
 import { abortable } from "../../core/abort.ts";
 import type { BrainRedactor } from "../../core/privacy.ts";
 import type { LocalService } from "../../local-service.ts";
+import { attachmentModelForBot } from "../../runtime/media/image-preflight.ts";
 import type { RunQueue } from "../../runtime/queue/run-queue.ts";
 import type { AttachmentService, PreparedAttachments } from "../attachments/attachments.ts";
 
@@ -286,9 +287,13 @@ export class ChatAdditionService {
       const provider =
         run.session?.model?.provider ?? run.selectedModel?.provider ?? bot.modelProvider;
       const id = run.session?.model?.id ?? run.selectedModel?.id ?? bot.modelId;
-      const model = (
-        await abortable(this.deps.agent.listModels({ availableOnly: true }), signal)
-      ).find((value) => value.provider === provider && value.id === id);
+      // An external agent has no model of Pi Bot's to look up.
+      const model =
+        bot.kind === "agent"
+          ? await attachmentModelForBot(this.deps.agent, bot, signal)
+          : (await abortable(this.deps.agent.listModels({ availableOnly: true }), signal)).find(
+              (value) => value.provider === provider && value.id === id,
+            );
       if (!model) throw new RpcError(-32010, "no_model");
       prepared = await this.deps.attachments.prepare(
         botId,
