@@ -72,6 +72,7 @@ One API key, every model.
 - **ダイレクトチャットとグループチャット。** グループにはコーディネーターがいて、計画を立て、メンバーに手順を割り当て、結果を取りまとめます。計画は実行前にあなたが確認します。
 - **作業フォルダーと変更。** Bot はあなたが選んだフォルダーの中で作業します。すべての変更が一覧表示されてレビューでき、macOS では自動チェックポイントから復元できます。
 - **承認と権限。** すべてのツール呼び出しは 1 つのポリシーエンジンを通ります。コマンドはサンドボックス ([`@anthropic-ai/sandbox-runtime`](https://github.com/anthropics/sandbox-runtime)) で実行され、承認、コマンド、外部に送信されるものはすべて監査ログに記録されます。
+- **コンピューター操作。** あなたの許可を得て、Bot がデスクトップ上のアプリを操作します。可能な場合はバックグラウンドで作業します。Bot があなたのマウスやキーボードを使っている間に操作すると、通常は Bot の入力が止まります。リアルタイム部分には、自社のオープンソースエンジン [PiBot Skydive](https://github.com/pibotspace/pibot-skydive) を使用しています。
 - **ルーティンと ToDo。** スケジュール、フォルダー、接続をトリガーとするタスク。
 - **接続。** アプリ、MCP サーバー、スキル、ナレッジベース。
 - **モデル。** Ollama によるローカルモデル、OpenRouter、ご自身の API キー、対応しているサブスクリプションでのサインイン。
@@ -127,7 +128,7 @@ pnpm dev        # start the desktop app in development
 | `docs/guide`, `docs/privacy` | ユーザーガイドと外部接続に関する説明 |
 | `tests`, `tools` | エンドツーエンドのテストスイート、フェイクモデル、開発ツール |
 
-エージェントカーネルは [pi](https://github.com/earendil-works/pi) で、npm の依存関係としてバージョンを固定し、`packages/agent` でのみ使用しています。頭脳は Electron に依存しないため、同じコードがヘッドレスでも動作します。
+エージェントカーネルは [pi](https://github.com/earendil-works/pi) で、npm の依存関係としてバージョンを固定し、`packages/agent` でのみ使用しています。頭脳は Electron に依存しないため、同じコードがヘッドレスでも動作します。コンピューター操作用のネイティブエンジンは、別のリポジトリ [pibot-skydive](https://github.com/pibotspace/pibot-skydive) (Rust) にあり、リリース版にはバージョンを固定したものが含まれます。
 
 ## コミュニティ
 

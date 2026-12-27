@@ -75,6 +75,7 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 - **工作文件夹与改动**：Bot 在你选的文件夹里工作，每处改动都列出来、可以审查；macOS 上还能从自动检查点恢复。
 - **审批与权限**：每次工具调用都经过同一个策略引擎；命令在沙箱里运行
   （[`@anthropic-ai/sandbox-runtime`](https://github.com/anthropics/sandbox-runtime)），审批、命令和对外发送都写进审计日志。
+- **操作电脑**：经你允许，Bot 可以操作桌面上的应用，能在后台做的就在后台做。Bot 正在用你的鼠标或键盘时，你一接手，它通常会停下输入。实时部分用的是我们自己的开源引擎 [PiBot Skydive](https://github.com/pibotspace/pibot-skydive)。
 - **例行任务与待办**：定时、文件夹触发、连接事件触发的任务。
 - **连接**：应用、MCP 服务、技能和知识库。
 - **模型**：Ollama 本地模型、OpenRouter、自带 API Key，以及支持的订阅登录。
@@ -131,7 +132,8 @@ pnpm dev        # 开发模式启动桌面应用
 | `tests`、`tools` | 端到端验收、假模型和开发工具 |
 
 agent 内核是 [pi](https://github.com/earendil-works/pi)，作为锁定版本的 npm 依赖，只在 `packages/agent`
-里使用。大脑不依赖 Electron，同一份代码也能无界面运行。
+里使用。大脑不依赖 Electron，同一份代码也能无界面运行。操作电脑用的原生引擎在单独的仓库
+[pibot-skydive](https://github.com/pibotspace/pibot-skydive)（Rust），正式安装包里带的是锁定的版本。
 
 ## 交流群
 

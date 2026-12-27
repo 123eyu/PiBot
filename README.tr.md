@@ -111,6 +111,7 @@ One API key, every model.
 - **Doğrudan ve grup sohbetleri.** Bir grupta planlama yapan, adımları üyelere devreden ve sonuçları toplayan bir koordinatör bulunur; plan çalıştırılmadan önce onaylarsınız.
 - **Çalışma klasörleri ve değişiklikler.** Botlar seçtiğiniz klasörler içinde çalışır. Her değişiklik listelenir, gözden geçirilebilir ve macOS'ta otomatik kontrol noktalarından geri yüklenebilir.
 - **Onaylar ve izinler.** Her araç çağrısı tek bir politika motorundan geçer. Komutlar bir korumalı alanda ([`@anthropic-ai/sandbox-runtime`](https://github.com/anthropics/sandbox-runtime)) çalıştırılır ve onaylar, komutlar ile dışarıya gönderilen her şey bir denetim günlüğüne yazılır.
+- **Bilgisayar kullanımı.** İzninizle Botlar masaüstünüzdeki uygulamalarda çalışır, mümkün olduğunda arka planda. Bot farenizi veya klavyenizi kullanırken siz araya girerseniz girdisi normalde durur. Gerçek zamanlı kısım, kendi açık kaynaklı motorumuz [PiBot Skydive](https://github.com/pibotspace/pibot-skydive) ile çalışır.
 - **Rutinler ve yapılacaklar.** Zamanlanmış, klasör tarafından tetiklenen ve bağlantı tarafından tetiklenen görevler.
 - **Bağlantılar.** Uygulamalar, MCP sunucuları, beceriler ve bilgi tabanları.
 - **Modeller.** Ollama aracılığıyla yerel modeller, OpenRouter, kendi API anahtarlarınız ve desteklenen abonelik oturum açmaları.
@@ -166,7 +167,7 @@ Geliştirme verilerini kurulu bir Pi Bot'tan ayrı tutmak için `PIBOT_DATA_DIR`
 | `docs/guide`, `docs/privacy` | Kullanıcı kılavuzu ve giden bağlantı notları |
 | `tests`, `tools` | Uçtan uca test paketleri, sahte model ve geliştirme araçları |
 
-Ajan çekirdeği [pi](https://github.com/earendil-works/pi)'dir, npm bağımlılığı olarak sabitlenmiştir ve yalnızca `packages/agent` içinde kullanılır. Beyin Electron'a bağımlı değildir, bu nedenle aynı kod başsız olarak da çalışır.
+Ajan çekirdeği [pi](https://github.com/earendil-works/pi)'dir, npm bağımlılığı olarak sabitlenmiştir ve yalnızca `packages/agent` içinde kullanılır. Beyin Electron'a bağımlı değildir, bu nedenle aynı kod başsız olarak da çalışır. Bilgisayar kullanımı için yerel motor ayrı bir depoda, [pibot-skydive](https://github.com/pibotspace/pibot-skydive) (Rust) içindedir; sürüm paketleri onun sabitlenmiş bir sürümünü içerir.
 
 ## Topluluk
 

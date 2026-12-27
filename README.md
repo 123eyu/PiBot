@@ -117,6 +117,9 @@ Earlier versions: [release notes on the website](https://pibot.space/en/releases
 - **Approvals and permissions.** Every tool call goes through one policy engine. Commands run in
   a sandbox ([`@anthropic-ai/sandbox-runtime`](https://github.com/anthropics/sandbox-runtime)),
   and approvals, commands and anything sent outward are written to an audit log.
+- **Computer use.** With your permission, Bots work in the apps on your desktop, in the background
+  where possible. If you step in while a Bot is using your mouse or keyboard, its input normally stops.
+  The real-time part is our own open-source engine, [PiBot Skydive](https://github.com/pibotspace/pibot-skydive).
 - **Routines and to-dos.** Scheduled, folder-triggered and connection-triggered tasks.
 - **Connections.** Apps, MCP servers, skills and knowledge bases.
 - **Models.** Local models through Ollama, OpenRouter, your own API keys, and supported
@@ -189,7 +192,8 @@ Set `PIBOT_DATA_DIR` to keep development data apart from an installed Pi Bot. Ot
 
 The agent kernel is [pi](https://github.com/earendil-works/pi), pinned as an npm dependency and
 used only in `packages/agent`. The brain does not depend on Electron, so the same code runs
-headless.
+headless. The native engine for computer use lives in its own repository,
+[pibot-skydive](https://github.com/pibotspace/pibot-skydive) (Rust); release builds include a pinned version of it.
 
 ## Community
 
