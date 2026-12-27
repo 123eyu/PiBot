@@ -1,5 +1,6 @@
 import { getCurrentSystemMessage } from "@earendil-works/pi-ai/utils/transcript";
 import type { PromptContext } from "../core/types.ts";
+import { localCompletions } from "../runtime/local-tool-cache.ts";
 
 /** Opening of the trusted state message; the system prompt names it so look-alikes elsewhere stay data. */
 export const STATE_MARKER = "[Pi Bot runtime state";
@@ -288,6 +289,7 @@ type SystemLike = {
  *   message keeps the session's initial tools, later loads stay in place, and pi renders them as
  *   in-place additions (`additional_tools`) when the model supports that and the history is
  *   additive (`ToolLoadout.project` keeps it so), else the current list at the top, as before.
+ * - Local completions also need the original tool deltas for their wire projection.
  * - Elsewhere: everything merged into the leading message with the current tools, exactly what
  *   pi did before, so those requests are unchanged.
  */
@@ -296,7 +298,7 @@ export function placeSystemMessages<M extends { role: string }>(
   model: { api?: string; compat?: unknown } | undefined,
 ): M[] {
   const replay = getCurrentSystemMessage(messages as never) as (SystemLike & M) | undefined;
-  if (!appendsState(model)) {
+  if (!appendsState(model) && !localCompletions(model)) {
     const rest = messages.filter((m) => m.role !== "system");
     return replay ? [replay, ...rest] : rest;
   }

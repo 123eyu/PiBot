@@ -11,6 +11,7 @@ import { AgentError, agentHttpStatus, mapAgentError } from "../core/errors.ts";
 import type { AgentErrorCode, BotSession } from "../core/types.ts";
 import { type CompactionState, finishCompaction } from "../extensions/compaction.ts";
 import { enableNetworkRetry, NETWORK_RETRY_SETTINGS } from "../network/network-reconnect.ts";
+import { localCompletions } from "../runtime/local-tool-cache.ts";
 import { knownRate } from "../runtime/memory-draft.ts";
 import { toolVersion } from "../runtime/tool-identity.ts";
 import { LeakedStateEchoFilter } from "./leaked-state-echo.ts";
@@ -45,7 +46,7 @@ export type ChatSession = Pick<
   AgentSession,
   "subscribe" | "prompt" | "abort" | "dispose" | "messages" | "waitForIdle"
 > &
-  Partial<Pick<AgentSession, "steer" | "followUp" | "isStreaming" | "clearQueue">>;
+  Partial<Pick<AgentSession, "steer" | "followUp" | "isStreaming" | "clearQueue" | "model">>;
 
 /**
  * How long a message sent during compaction or an automatic retry waits for the run to accept input
@@ -191,6 +192,8 @@ export function wrapSession(
       }
     },
     async prompt(text, onEvent, images) {
+      // Local calls can still fail JSON validation at the last delta. Never act on a preview.
+      const streamPlans = STREAM_PLANS && !localCompletions(session.model);
       if (disposed || running) throw new AgentError("internal");
       running = true;
       aborted = false;
@@ -281,7 +284,7 @@ export function wrapSession(
         unsubscribe = session.subscribe((event: AgentSessionEvent) => {
           if (event.type === "tool_execution_start" && !toolRetryCut)
             activeToolCalls.set(event.toolCallId, toolVersion([event.toolName, event.args]));
-          if (STREAM_PLANS && event.type === "tool_execution_end" && event.toolName === "ui_action")
+          if (streamPlans && event.type === "tool_execution_end" && event.toolName === "ui_action")
             emit({ type: "toolArguments", id: event.toolCallId, end: true });
           if (event.type === "tool_execution_end" && !toolRetryCut) {
             const key = activeToolCalls.get(event.toolCallId);
@@ -325,7 +328,7 @@ export function wrapSession(
             additions.holding = true;
             additions.accepting = false;
           }
-          if (STREAM_PLANS && event.type === "message_start" && event.message.role === "assistant")
+          if (streamPlans && event.type === "message_start" && event.message.role === "assistant")
             emit({ type: "toolArguments", id: "", turn: true });
           if (event.type === "message_start" && event.message.role === "assistant") {
             markup = new LeakedToolMarkupFilter();
@@ -397,7 +400,7 @@ export function wrapSession(
               const first = !update.partial.content
                 .slice(0, update.contentIndex)
                 .some((part) => part.type === "toolCall");
-              if (STREAM_PLANS && toolCall?.name === "ui_action" && toolCall.id)
+              if (streamPlans && toolCall?.name === "ui_action" && toolCall.id)
                 emit({
                   type: "toolArguments",
                   id: toolCall.id,
@@ -409,7 +412,7 @@ export function wrapSession(
                   ...preparing,
                 });
             } else if (update.type === "toolcall_delta") {
-              if (STREAM_PLANS && toolCall?.name === "ui_action" && toolCall.id)
+              if (streamPlans && toolCall?.name === "ui_action" && toolCall.id)
                 emit({ type: "toolArguments", id: toolCall.id, delta: update.delta });
               const previous = preparingTools.get(update.contentIndex);
               const preparing = {

@@ -9,6 +9,7 @@ import { compactBeforePrompt } from "../../extensions/compaction-preflight.ts";
 import { appendMissingTurns, seedImportedHistory } from "../../extensions/imported-history.ts";
 import type { PromptState } from "../../extensions/prompt-context.ts";
 import { fitRequest } from "../../extensions/request-budget.ts";
+import { projectToolHistory } from "../../extensions/tool-loadout.ts";
 import { collapseRecentToolResults } from "../../extensions/tool-result-trim.ts";
 import { showsGroupReference } from "../../extensions/transcript-entries.ts";
 import { NETWORK_RETRY_SETTINGS } from "../../network/network-reconnect.ts";
@@ -20,6 +21,8 @@ import { CacheDiagnostics } from "../cache-diagnostic.ts";
 import { contextBudget, responseMaxTokens, UNKNOWN_WINDOW_FOR_SUMMARY } from "../context-budget.ts";
 import { historyTokens, referenceTokens, textTokens } from "../context-estimate.ts";
 import { modelInUse, reportNormalRoute } from "../fast-route.ts";
+import { localCompletions, localToolRequest } from "../local-tool-cache.ts";
+import { localToolResponse } from "../local-tool-response.ts";
 import { openRouterAffinity } from "../provider-affinity.ts";
 import { providerDetail } from "../provider-diagnostic.ts";
 import { RequestAccounting } from "../request-observer.ts";
@@ -320,8 +323,19 @@ export function createSessionOperations({
               : {}),
           });
         if (compaction)
-          compaction.estimateHistory = (messages) =>
-            historyTokens(messages, extensions.loadout?.synchronize());
+          compaction.estimateHistory = (messages) => {
+            const visible = extensions.loadout?.synchronize();
+            if (visible && opts.localTools && localCompletions(model)) {
+              const wire = localToolRequest(
+                messages,
+                projectToolHistory(messages, visible),
+                opts.localTools.definitions,
+                extensions.loadout?.mode === "grouped",
+              );
+              if (wire) return historyTokens(wire.messages);
+            }
+            return historyTokens(messages, visible);
+          };
         phase("create");
         const { session } = await pi.createAgentSession({
           cwd: opts.homeDir,
@@ -374,9 +388,25 @@ export function createSessionOperations({
           if (promptState.failure) throw new AgentError(promptState.failure);
           if (accounting.blocked) throw new AgentError(accounting.blocked);
           const projected = extensions.loadout?.project(request) ?? request;
+          // A forced function must remain a first-class declaration on this request.
+          const forced =
+            options && "toolChoice" in options && typeof options.toolChoice === "object";
+          const wire =
+            opts.localTools && localCompletions(model) && !forced
+              ? localToolRequest(
+                  request.messages,
+                  projected.messages,
+                  opts.localTools.definitions,
+                  extensions.loadout?.mode === "grouped",
+                )
+              : undefined;
           let fitted: ReturnType<typeof fitRequest>;
           try {
-            fitted = fitRequest(projected.messages, model.contextWindow, compaction?.estimateScale);
+            fitted = fitRequest(
+              wire?.messages ?? projected.messages,
+              model.contextWindow,
+              compaction?.estimateScale,
+            );
           } catch (error) {
             if (error instanceof AgentError && error.code === "context_too_large")
               promptState.failure = "context_too_large";
@@ -398,7 +428,7 @@ export function createSessionOperations({
               error instanceof AgentError || !opts.redactProviderDetail
                 ? undefined
                 : providerDetail(error, opts.redactProviderDetail),
-            toolSet: extensions.loadout?.snapshot(scopedRequest),
+            toolSet: extensions.loadout?.snapshot(projected),
             answerLimit: answerLimit(model, deps.fastRoute?.() === true, () => !normalRoute),
             callBroken: async (id) => opts.localTools?.callBroken?.(id),
             open: async (recovery) => {
@@ -509,7 +539,7 @@ export function createSessionOperations({
                     /* The SDK and request accounting own this failure. */
                   },
                 );
-              return stream;
+              return wire ? localToolResponse(stream, wire.active) : stream;
             },
             onLimit: (limit) => {
               providerMaxTokens = Math.min(providerMaxTokens, limit.maxTokens);
