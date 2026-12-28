@@ -145,7 +145,9 @@ export async function selectRef(
  * button or drop area (inside it, its label's control, or the only one in a nearby container).
  * Sites hide the real input, so the snapshot usually names only the button.
  */
+// CDP can still resolve a detached node. Never let its old ref select a replacement input.
 const FILE_INPUT_FOR = `function () {
+  if (!this.isConnected || this.ownerDocument !== document) return undefined;
   const isFile = (e) => e instanceof HTMLInputElement && e.type === "file";
   if (isFile(this)) return this;
   const inside = this.querySelectorAll('input[type="file"]');
@@ -172,10 +174,11 @@ export async function uploadRef(
   signal?.throwIfAborted();
   const objectId = await objectOf(cdp, nodeOf(refs, ref));
   const { result, exceptionDetails } = await cdp.send<{
-    result: { objectId?: string; subtype?: string };
+    result: { objectId?: string; subtype?: string; type: string };
     exceptionDetails?: unknown;
   }>("Runtime.callFunctionOn", { objectId, functionDeclaration: FILE_INPUT_FOR });
   if (exceptionDetails) throw fail("browser_action_failed", RpcErrorCodes.unsupported);
+  if (result.type === "undefined") throw fail("browser_ref_not_found");
   if (!result.objectId || result.subtype === "null") throw fail("browser_not_file_input");
   signal?.throwIfAborted();
   await cdp.send("DOM.setFileInputFiles", { files, objectId: result.objectId });
