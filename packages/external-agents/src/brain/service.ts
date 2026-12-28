@@ -444,6 +444,7 @@ export class ExternalAgentsService {
   private readonly versions: VersionCache;
   private lastDetection?: AgentDetection;
   private detecting?: Promise<AgentDetection>;
+  private detectionWrite?: Promise<void>;
 
   /**
    * The last result at once (memory, else the copy kept in Pi Bot's data) and a background
@@ -464,12 +465,14 @@ export class ExternalAgentsService {
     this.detecting ??= (async () => {
       try {
         const before = this.lastDetection ?? (await this.storedDetection());
-        const signal = AbortSignal.timeout(60_000);
+        const signal = AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(60_000)]);
+        signal.throwIfAborted();
         const consented = this.wslScanConsented();
         const [agents, wsl] = await Promise.all([
           this.detect(signal),
           detectWslAgents(this.deps, consented, signal).catch(() => undefined),
         ]);
+        signal.throwIfAborted();
         if (wsl) this.wslSandboxDistro = wsl.sandboxDistro;
         const wslAgents: WslDetectedAgent[] | undefined =
           wsl && consented
@@ -514,10 +517,12 @@ export class ExternalAgentsService {
             : {}),
           ...(wslAgents ? { wslAgents } : {}),
         };
+        signal.throwIfAborted();
         this.lastDetection = result;
         if (JSON.stringify(before) !== JSON.stringify(result)) {
-          await this.storeDetection(result).catch(() => undefined);
-          onChange(result);
+          this.detectionWrite = this.storeDetection(result).catch(() => undefined);
+          await this.detectionWrite;
+          if (!this.lifetime.signal.aborted) onChange(result);
         }
         return result;
       } finally {
@@ -584,6 +589,7 @@ export class ExternalAgentsService {
           installed: await this.adapters.installed(id),
         }
       : null;
+    signal.throwIfAborted();
     return {
       agentId: id,
       installed: !!active,
@@ -1428,7 +1434,12 @@ export class ExternalAgentsService {
   }
   async dispose() {
     this.lifetime.abort();
-    await Promise.allSettled(this.optionRefreshes.values());
+    // Flush only disk writes. A slow external program must not delay shutdown.
+    await Promise.allSettled([
+      this.versions.close(),
+      this.detectionWrite,
+      ...this.optionRefreshes.values(),
+    ]);
     await this.sessions.dispose();
     await this.bridge.dispose();
   }

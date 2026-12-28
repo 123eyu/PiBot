@@ -265,6 +265,14 @@ export function versionFromPath(agentId: KnownAgentId, program: string) {
 export class VersionCache {
   private entries?: Promise<Map<string, string | null>>;
   private writes = Promise.resolve();
+  private closed = false;
+
+  /** Drain accepted writes. A probe that outlives its owner must not recreate the cache. */
+  close() {
+    this.closed = true;
+    return this.writes;
+  }
+
   constructor(private readonly file: string) {}
   private load() {
     this.entries ??= readFile(this.file, "utf8")
@@ -291,6 +299,7 @@ export class VersionCache {
     return entries.has(key) ? { version: entries.get(key) ?? null } : undefined;
   }
   async set(key: string, version: string | null) {
+    if (this.closed) return;
     const write = this.writes.then(async () => {
       const entries = await this.load();
       entries.set(key, version);
