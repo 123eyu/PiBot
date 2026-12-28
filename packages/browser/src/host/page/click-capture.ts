@@ -87,19 +87,42 @@ export class ClickCapture {
     point: { screenshotId: string; x: number; y: number },
     signal?: AbortSignal,
   ) {
+    const [start] = await this.consumePoints(
+      cdp,
+      identity,
+      runId,
+      point.screenshotId,
+      [point],
+      signal,
+    );
+    if (!start) throw stale();
+    return start;
+  }
+
+  async consumePoints(
+    cdp: Cdp,
+    identity: () => Identity,
+    runId: string | undefined,
+    screenshotId: string,
+    points: readonly { x: number; y: number }[],
+    signal?: AbortSignal,
+  ) {
     const capture = this.current;
     this.clear();
     if (
       !capture ||
-      capture.id !== point.screenshotId ||
+      capture.id !== screenshotId ||
       capture.runId !== runId ||
       Date.now() - capture.at > 30_000 ||
-      !Number.isFinite(point.x) ||
-      !Number.isFinite(point.y) ||
-      point.x < 0 ||
-      point.y < 0 ||
-      point.x >= capture.width ||
-      point.y >= capture.height
+      points.some(
+        (point) =>
+          !Number.isFinite(point.x) ||
+          !Number.isFinite(point.y) ||
+          point.x < 0 ||
+          point.y < 0 ||
+          point.x >= capture.width ||
+          point.y >= capture.height,
+      )
     )
       throw stale();
     const view = await clickViewport(cdp, signal);
@@ -111,9 +134,9 @@ export class ClickCapture {
       Date.now() - capture.at > 30_000
     )
       throw stale();
-    return {
+    return points.map((point) => ({
       x: (point.x * view.clientWidth) / capture.width,
       y: (point.y * view.clientHeight) / capture.height,
-    };
+    }));
   }
 }

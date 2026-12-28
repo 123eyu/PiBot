@@ -98,6 +98,20 @@ export const SECRET_FIELD = `function () {
     (this.type === "password" || /(password|one-time-code|cc-number|cc-csc|cc-exp)/i.test(this.autocomplete || ""));
 }`;
 
+/** Check the hit-tested element without reading any field value. */
+export async function refuseSecretPoint(cdp: Cdp, x: number, y: number) {
+  const { backendNodeId } = await cdp.send<{ backendNodeId: number }>("DOM.getNodeForLocation", {
+    x: Math.floor(x),
+    y: Math.floor(y),
+  });
+  const objectId = await objectOf(cdp, backendNodeId);
+  try {
+    if (await callOn<boolean>(cdp, objectId, SECRET_FIELD)) throw fail("browser_secret_field");
+  } finally {
+    await cdp.send("Runtime.releaseObject", { objectId }).catch(() => undefined);
+  }
+}
+
 export async function selectRef(
   cdp: Cdp,
   refs: RefTable,

@@ -83,6 +83,18 @@ export const BrowserClickSchema = z
   )
   .refine((value) => clickTarget.safeParse(value).success, "Choose ref, target or screenshotId/x/y")
   .transform((value) => clickTarget.parse(value));
+// Both ends belong to a single, non-emulated viewport capture.
+const dragPoint = clickPoint.pick({ x: true, y: true });
+const drag = {
+  screenshotId: IdSchema,
+  tab: HostBrowserTabIdSchema.optional(),
+  from: dragPoint,
+  to: dragPoint,
+  steps: z.number().int().min(2).max(60).optional(),
+};
+export const BrowserDragSchema = z.strictObject(drag);
+export type BrowserDrag = z.infer<typeof BrowserDragSchema>;
+
 const SitesSchema = z.union([z.literal("all"), z.array(DomainSchema).max(1000)]);
 
 /** Decisions brain has already made through policy; the host enforces, never asks. */
@@ -451,6 +463,10 @@ export const BrowserHostMethods = {
   },
   "host.browser.click": {
     params: z.union([clickRef.extend(bot), clickPoint.extend(bot)]),
+    result: page,
+  },
+  "host.browser.drag": {
+    params: z.strictObject({ ...bot, ...drag, runId: IdSchema }),
     result: page,
   },
   "host.browser.type": {

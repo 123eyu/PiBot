@@ -125,6 +125,7 @@ const ROUTED = new Set([
   "open",
   "snapshot",
   "click",
+  "drag",
   "type",
   "select",
   "scroll",
@@ -394,6 +395,8 @@ export function createExtensionRoute(user: UserBrowser, guard: BrowserGuard, log
         laneBrowsers.set(lane, { run, browser: known.browser });
       }
     }
+    // Extension screenshots carry no coordinate authority. Never replay a Bot gesture there.
+    if (name === "drag") throw new RpcError(RpcErrorCodes.unsupported, "browser_drag_bot_only");
     const step = extensionStep(name, params, connection());
     if ("refuse" in step) {
       if (step.refuse === "update_required")
