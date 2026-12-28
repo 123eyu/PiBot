@@ -104,7 +104,7 @@ export const VoiceWorkerReplySchema = z.discriminatedUnion("type", [
     /** The `from` of its own onset. */
     from: z.number().int().nonnegative(),
     text: z.string().max(100_000),
-    /** What a second, louder try made of a mere "um"; it may have been a quiet "stop". */
+    /** Alternate reading of noise or an implausibly long transcript, for stopping only. */
     again: z.string().max(100_000).optional(),
     speechMs: z.number().nonnegative(),
     decodeMs: z.number().nonnegative(),

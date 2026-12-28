@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { assert, expect, it, onTestFinished, vi } from "vitest";
 import type { VoiceConversationEvent } from "../../../shared/voice.ts";
+import { implausibleShortTranscript } from "../../../shared/voice-fillers.ts";
 import { approvalReply } from "./approval-answer.ts";
 import { type OpenQuestion, questionReply } from "./conversation-question.ts";
 import { misheardHush, spokenCommand } from "./conversation-text.ts";
@@ -170,8 +171,16 @@ async function setup(
     cursor += 100;
     const from = cursor;
     emit({ type: "onset", session, from });
-    return (text: string) =>
-      emit({ type: "heard", session, from, text, speechMs: 100, decodeMs: 10 });
+    return (text: string, again?: string) =>
+      emit({
+        type: "heard",
+        session,
+        from,
+        text,
+        ...(again ? { again } : {}),
+        speechMs: 100,
+        decodeMs: 10,
+      });
   };
   const speak = (text: string, session = sessions.at(-1)) => begin(session)(text);
   return {
@@ -650,4 +659,22 @@ it("sends an isolated first item once after the list grace period", async () => 
   await act(async () => mic.speak("第一项是准备材料。"));
   await act(async () => vi.advanceTimersByTimeAsync(2600));
   expect(mic.handlers.say.mock.calls.map(([said]) => said)).toEqual(["第一项是准备材料。"]);
+});
+
+it("flags only excessive Han syllables on very short turns", () => {
+  expect(implausibleShortTranscript("今天下午一起去公园散步。", 530)).toBe(true);
+  expect(implausibleShortTranscript("今天下午一起去公园散步。", 1600)).toBe(false);
+  expect(implausibleShortTranscript("不要，先等一下！", 530)).toBe(false);
+  expect(implausibleShortTranscript("OK, use QA-2026-12.", 500)).toBe(false);
+});
+it("uses a retry after a discarded transcript only to stop, never to authorize or send", async () => {
+  const mic = await questionMic();
+  mic.openApproval();
+  await act(async () => mic.begin()("", "同意，继续吧。"));
+  await act(async () => mic.begin()("", "帮我发消息。"));
+  expect(mic.handlers.answerApproval).not.toHaveBeenCalled();
+  expect(mic.handlers.say).not.toHaveBeenCalled();
+  expect(mic.stopAll).not.toHaveBeenCalled();
+  await act(async () => mic.begin()("", "停。"));
+  expect(mic.stopAll).toHaveBeenCalledOnce();
 });
