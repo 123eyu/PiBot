@@ -2,10 +2,10 @@
   "commit": "4fe5bd573ad6b1c0a1fb6cb81ad7c5b80a909d69",
   "targets": {
     "darwin-arm64": {
-      "commit": "5a2e703c650f5a21acdf80d946be679b473f5fbf",
+      "commit": "f60ddaf2010494a0b8f606e29ebdea726607a75e",
       "module": {
-        "size": 1549720,
-        "sha256": "63ce4aa44cb93c93e1d23d9ed8e8f6d97091e04900eddd5de5d95d3dd78b7b53"
+        "size": 1566488,
+        "sha256": "9768cdbd9ba85f92af277680d94a8247cd6f1406372cacf8008a8a9f8d869241"
       },
       "notices": {
         "size": 357880,

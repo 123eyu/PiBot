@@ -12,6 +12,7 @@ import {
   type LevelsRequest,
 } from "@pibot/protocol-base";
 import { guardConsoleStreams } from "../../shared/console-guard.ts";
+import { CAPTURE_FPS, capturePacing } from "./capture-pacing.ts";
 import {
   NativeCaptureImageSchema,
   type NativeInputGuardReply,
@@ -55,6 +56,7 @@ interface Region {
   height: number;
 }
 interface CaptureSession {
+  requestFrameRate?(fps: number): void;
   waitForSettle?(): Promise<boolean>;
   readonly displayId: number;
   readonly missingPids: number[];
@@ -123,9 +125,6 @@ interface GuardModule {
 const SCAN_MAX_NODES = 6000;
 const SCAN_BUDGET_MS = 2500;
 
-// Ten frames a second: a fresh frame is at most 100 ms away, at about 10% of one core while the
-// screen changes and next to nothing while it is still.
-const CAPTURE_FPS = 10;
 // A fresh frame normally arrives within one interval; past this the driver uses Cua instead.
 const CAPTURE_WAIT_MS = 600;
 // Stop streaming after a quiet minute: Screen Recording stays in use only while the Bot works,
@@ -300,6 +299,7 @@ async function handleScan(request: Extract<NativeInputGuardRequest, { type: "sca
 }
 
 interface LiveCapture {
+  pacing: ReturnType<typeof capturePacing>;
   windowId: number;
   session: CaptureSession;
   pid: number;
@@ -318,6 +318,7 @@ function stopCapture() {
   const current = live;
   live = undefined;
   try {
+    current?.pacing.reset();
     current?.session.stop();
   } catch {
     // Already stopped.
@@ -356,17 +357,24 @@ async function captureFor(
       excludeWindows: others,
       ...(displayId === undefined ? {} : { displayId }),
     });
-    live = { session, pid, windowId, displayId: session.displayId, excluded };
+    live = {
+      session,
+      pacing: capturePacing(session),
+      pid,
+      windowId,
+      displayId: session.displayId,
+      excluded,
+    };
     fresh = true;
     if (session.missingPids.includes(pid)) {
       stopCapture();
       throw new Error("missing");
     }
   } else if (live.pid !== pid || live.windowId !== windowId || live.excluded !== excluded) {
+    live.pacing.reset();
     const missing = live.session.update([pid], others);
-    live.pid = pid;
-    live.windowId = windowId;
-    live.excluded = excluded;
+    // Invalidate outstanding hints even if the target changes away and back.
+    live = { ...live, pid, windowId, excluded };
     fresh = true;
     if (missing.includes(pid)) {
       stopCapture();
@@ -539,7 +547,7 @@ async function handle(request: NativeInputGuardRequest) {
       if (current?.pid === request.pid && current.windowId === request.windowId) {
         try {
           stable =
-            (await current.session.waitForSettle?.()) === true &&
+            (await current.pacing.wait()) === true &&
             current === live &&
             current.pid === request.pid &&
             current.windowId === request.windowId;
