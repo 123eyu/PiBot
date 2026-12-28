@@ -7,13 +7,23 @@
     "pi-extension",
     "pibot",
     "desktop",
-    "multi-agent"
+    "multi-agent",
+    "claude-code",
+    "codex",
+    "mcp",
+    "ai-agent",
+    "coding-agent",
+    "computer-use",
+    "local-first",
+    "ollama",
+    "sandbox"
   ],
   "license": "Apache-2.0",
   "homepage": "https://pibot.space",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pibotspace/PiBot.git"
+    "url": "git+https://github.com/pibotspace/PiBot.git",
+    "directory": "apps/pi-package"
   },
   "bugs": "https://github.com/pibotspace/PiBot/issues",
   "type": "module",
