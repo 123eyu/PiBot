@@ -492,3 +492,37 @@ it("reads labelled whole and fractional amounts without splitting the number at 
   expect(spokenFigures("总计：9.00 元，平均每天：4.50 元")).toBe("总计9元，平均每天4点五零元");
   expect(spokenFigures("版本 1.0，日均：3 至 5 元")).toBe("版本 1.0，日均：3 至 5 元");
 });
+
+it("binds a spoken edit to its resume without relying on ASR punctuation", () => {
+  for (const text of ["让小营继续只写摘要。", "第二项继续，只写摘要", "继续第二项改成一段"]) {
+    expect(dispatchIntent(text, "Pi", tasks)).toEqual({
+      action: "resume",
+      ids: ["b"],
+      revision: text.includes("改成") ? "改成一段" : "只写摘要",
+    });
+  }
+  for (const text of [
+    "第二项继续只写摘要不要继续",
+    "让小营继续，只写摘要，停止第一项",
+    "让小营继续只写摘要再停掉第一项",
+    "让小营继续，只写摘要别发",
+    "让小营继续只写摘要不要发布",
+  ]) {
+    expect(dispatchIntent(text, "Pi", tasks), text).toEqual({ action: "clarify" });
+  }
+});
+
+it("requires corroboration from the other branch before accepting a shortened title", () => {
+  const reports = [first, receipt("b", "整理季度报表", "小林")];
+  const command = "停止整理报表，反馈继续查";
+  expect(dispatchIntent(command, "Pi", reports)).toEqual({ action: "stop", ids: ["b"] });
+  expect(dispatchIntent("停止整理报表", "Pi", reports)).toEqual({ action: "clarify" });
+  expect(dispatchIntent(command, "Pi", [...reports, receipt("c", "整理年度报表", "小吴")])).toEqual(
+    { action: "clarify" },
+  );
+  expect(
+    dispatchIntent(command, "Pi", [first, receipt("b", "不要整理季度报表", "小林")])?.action,
+  ).not.toBe("stop");
+  expect(dispatchIntent("听那个。", "Pi", tasks)).toEqual({ action: "clarify" });
+  expect(dispatchIntent("听那个。", "Pi", [])).toBeUndefined();
+});

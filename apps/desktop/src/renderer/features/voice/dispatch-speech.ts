@@ -131,6 +131,7 @@ export function dispatchIntent(
   )
     return { action: "clarify" };
   if (/^(?:如果|假如|翻译|写下|假设|要是|if\b)/iu.test(phrase)) return;
+  if (tasks.length && /^听[那这](?:个|项)$/u.test(words)) return { action: "clarify" };
   const query = progress(words, tasks);
   if (query) return query;
   if (/(?:如果|假如|假设|要是|除非|\bif\b)/iu.test(phrase)) return;
@@ -197,7 +198,12 @@ export function dispatchIntent(
   }
   // Keep the corrected text verbatim. Never turn an arbitrary sentence into a resume.
   const change = /^([^，,、；;。]+?)[,，、。\s]*(只写|改成|改为)(.+)$/u.exec(phrase);
-  if (change && !directed(bare(change[1] ?? ""), tasks)) {
+  const lead = change && directed(bare(change[1] ?? ""), tasks);
+  if (change && lead) {
+    if (lead.action !== "resume") return { action: "clarify" };
+    return revise(lead, (change[2] ?? "") + (change[3] ?? "").trim());
+  }
+  if (change) {
     const key = bare(change[1] ?? "").replace(/^(?:让|把|叫)/u, "");
     const matches = select(key, tasks);
     if (matches.length !== 1) {
@@ -214,7 +220,7 @@ export function dispatchIntent(
       /[,，、；;。]|(?:不要|不用|别|不必|不|停止|暂停|取消|不能|无需|再|说|才|后|等)$/u.test(body)
     )
       return { action: "clarify" };
-    return { action: "resume", ids, revision: (change[2] ?? "") + body };
+    return revise({ action: "resume", ids }, (change[2] ?? "") + body);
   }
   const parts = phrase.split(/[,，、；;。]+/u);
   // ASR can insert a pause after the target. Only join a standalone verb to it.
@@ -224,16 +230,55 @@ export function dispatchIntent(
     if (suffix.exec(joined)?.[2] === verb) parts.splice(0, 2, joined);
   }
   const intent = directed(bare(parts[0] ?? ""), tasks);
-  if (!intent || parts.length === 1) return intent;
   const other = parts[1]?.trim() ?? "";
+  const keep =
+    parts.length === 2
+      ? directed(bare(other).replace(/继续(?:查|写|做|跑|工作)$/u, "继续"), tasks)
+      : undefined;
+  // Only infer a missing title qualifier when the user also names the other
+  // branch. Never infer a control from a partial name or a bare noun.
+  const stop = /^(?:停止|停掉|暂停)(整理|分析|编写|撰写|写|查)(\p{Script=Han}{2,12})$/u.exec(
+    bare(parts[0] ?? ""),
+  );
+  if (stop) {
+    const possible = tasks.filter(({ title }) => {
+      const name = bare(title);
+      return (
+        name.startsWith(stop[1] ?? "") &&
+        name.endsWith(stop[2] ?? "") &&
+        /^\p{Script=Han}{1,6}$/u.test(name.slice(stop[1]?.length, -(stop[2]?.length ?? 0)))
+      );
+    });
+    if (possible.length) {
+      const match = possible[0];
+      if (!intent && match && tasks.length === 2 && possible.length === 1 && parts.length === 2) {
+        if (keep?.action === "resume" && keep.ids[0] !== match.id)
+          return { action: stop[0].startsWith("暂停") ? "pause" : "stop", ids: [match.id] };
+      }
+      return { action: "clarify" };
+    }
+  }
+  if (!intent || parts.length === 1) return intent;
   if (parts.length === 2 && intent.action === "resume" && /^(?:只写|改成|改为).+/u.test(other))
-    return { ...intent, revision: other };
+    return revise(intent, other);
   if (parts.length === 2 && (intent.action === "pause" || intent.action === "stop")) {
-    const keep = directed(bare(other).replace(/继续(?:查|写|做|跑|工作)$/u, "继续"), tasks);
     // "Stop X, let Y keep going" never releases a hold on Y.
     if (keep?.action === "resume" && keep.ids[0] !== intent.ids[0]) return intent;
   }
   return { action: "clarify" };
+}
+
+function revise(
+  intent: Extract<DispatchIntent, { action: Action }>,
+  revision: string,
+): DispatchIntent {
+  if (
+    /[,，、；;。！？!?]|不要|不用|不能|别|停止|停掉|暂停|取消|继续|等一下|第.+[项件条]/u.test(
+      revision,
+    )
+  )
+    return { action: "clarify" };
+  return { ...intent, revision };
 }
 
 type Peer = NonNullable<ReturnType<typeof useRpc>["peer"]>;
