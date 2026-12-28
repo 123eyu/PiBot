@@ -113,9 +113,10 @@ const kernelGroups: Record<KernelGroup, { description: string; tools: readonly s
   // this group themselves (`loadsGroups`), so a web task costs no discovery turn.
   web: {
     description:
-      "网页操作：点击、输入、滚动、等待、后退、标签页、关闭和批量步骤；browser_open 或 browser_snapshot 成功后自动可用 / Page actions: click, type, scroll, wait, back, tabs, close and scripted steps; loaded automatically once browser_open or browser_snapshot succeeds",
+      "网页操作：点击、拖拽、输入、滚动、等待、后退、标签页、关闭和批量步骤；browser_open 或 browser_snapshot 成功后自动可用 / Page actions: click, drag, type, scroll, wait, back, tabs, close and scripted steps; loaded automatically once browser_open or browser_snapshot succeeds",
     tools: [
       "browser_run",
+      "browser_drag",
       "browser_click",
       "browser_type",
       "browser_wait",

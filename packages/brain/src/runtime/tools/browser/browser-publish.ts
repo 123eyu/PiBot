@@ -334,6 +334,19 @@ export function browserPublishFor(
   others = false,
   ownTask = false,
 ): BrowserPublish | undefined {
+  // A drop can publish pending content. Give it the same scrutiny as a coordinate click.
+  if (input.tool === "browser_drag") {
+    const { tab, screenshotId, to } = input.args;
+    return browserPublishFor(
+      local,
+      { tool: "browser_click", args: { tab, screenshotId, ...to } },
+      pageUrl,
+      key,
+      pending,
+      others,
+      ownTask,
+    );
+  }
   if (!["browser_click", "browser_type", "browser_keys"].includes(input.tool)) return undefined;
   if (input.tool === "browser_type" && !(input.args as Args).submit) return undefined;
   const site = publishSite(pageUrl);

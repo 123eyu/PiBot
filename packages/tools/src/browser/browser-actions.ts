@@ -9,6 +9,11 @@ export function describe(
       const subject = safeHost(input.args.url);
       return { target: `open ${subject}`, action: { kind: "open", subject } };
     }
+    case "browser_drag": {
+      const { from, to } = input.args;
+      const subject = `(${from.x}, ${from.y}) → (${to.x}, ${to.y})`;
+      return { target: `drag ${subject}`, action: { kind: "drag", subject } };
+    }
     case "browser_click": {
       const subject =
         "ref" in input.args
@@ -55,6 +60,7 @@ export function describe(
 export const PICTURED_ACTIONS: ReadonlySet<BrowserToolInput["tool"]> = new Set([
   "browser_open",
   "browser_click",
+  "browser_drag",
   "browser_type",
   "browser_select",
   "browser_scroll",

@@ -49,6 +49,7 @@ export const KERNEL_TOOL_ATTRIBUTES = {
   background_command: {},
   browser_back: { permission: "web" },
   // Ref and host-bound screenshot clicks share the web gate, never computer privileges.
+  browser_drag: { permission: "web", output: "image" },
   browser_click: { permission: "web" },
   browser_close: { permission: "web" },
   browser_network: { permission: "web" },

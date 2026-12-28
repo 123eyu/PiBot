@@ -81,6 +81,7 @@ export const CAPABILITIES = [
       "browser_inspect",
       "browser_open",
       "browser_snapshot",
+      "browser_drag",
       "browser_click", // Both ref and screenshot-point forms stay in this capability.
       "browser_type",
       "browser_select",
