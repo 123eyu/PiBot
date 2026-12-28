@@ -21,7 +21,7 @@ import {
 } from "./conversation-text.ts";
 import { resample } from "./microphone.ts";
 import { SpeechQueue } from "./speech-queue.ts";
-import { joinSpeech, unfinished } from "./unfinished-speech.ts";
+import { joinSpeech, openTaskList, unfinished } from "./unfinished-speech.ts";
 import type { DispatchSpeech } from "./use-dispatch-speech.ts";
 import { CONVERSATION_END } from "./use-voice-status.ts";
 import workletUrl from "./voice-capture.worklet.ts?worker&url";
@@ -741,7 +741,7 @@ export function useConversation(
     ) => {
       if (waiting.current) clearTimeout(waiting.current.timer);
       const ms =
-        !card && dispatch?.(text)?.fragment
+        !card && (dispatch?.(text)?.fragment || openTaskList(text))
           ? UNFINISHED_MS
           : !own
             ? HEARD_WAIT_MS
@@ -1502,7 +1502,7 @@ export function useConversation(
           } else if (
             talking() ||
             scope?.(all)?.resumes ||
-            (!card && (scope?.(all)?.fragment || unfinished(all)))
+            (!card && (scope?.(all)?.fragment || unfinished(all) || openTaskList(all)))
           ) {
             // More is being said, or this cannot be all of it: a correction must not come too late.
             wait(all, undefined, from, true, stops, start.run, undefined, scope);

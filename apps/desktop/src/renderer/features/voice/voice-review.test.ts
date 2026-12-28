@@ -105,3 +105,35 @@ it("previews only the unique recipient and accepts a standalone answer to that r
     expect(nameSuggestion(other, names)).toBeUndefined();
   expect(nameSuggestion(line, [...names, "阿兰"])).toBeUndefined();
 });
+
+it("leaves role-based delegation intact but still checks named or ambiguous slots", () => {
+  const request =
+    "第一件是整理采访笔记。第二件是写展览介绍，分别交给合适的助手。只在对话中回答，不发布。";
+  for (const text of [
+    request,
+    request.replace("交给合适的助手", "派给最合适的 Bot"),
+    "请分给更匹配的同事处理。",
+  ]) {
+    expect(voiceDelegation(text)).toBe(true);
+    expect(needsVoiceReview(text, names)).toBe(false);
+  }
+  for (const text of [
+    request.replace("合适的助手", "合适的助手小王"),
+    request.replace("整理", "交给阿蓝整理"),
+    request.replace("整理", "交给星河整理"),
+    request.replace("合适的助手", "小树"),
+  ])
+    expect(needsVoiceReview(text, names)).toBe(true);
+});
+it("distinguishes sending an unchanged proposal from a revision or an objection", () => {
+  for (const text of ["不用改，直接发。", "不改了直接发送吧", "直接派发！"])
+    expect(voiceYes(text)).toBe(true);
+  for (const text of [
+    "不用改",
+    "不用改，别直接发",
+    "直接发给小鹿",
+    "不用改，直接发吗？",
+    "直接发，不要问",
+  ])
+    expect(voiceYes(text)).toBe(false);
+});

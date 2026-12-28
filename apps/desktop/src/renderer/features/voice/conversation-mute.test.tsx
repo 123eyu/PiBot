@@ -626,3 +626,28 @@ it("never resumes a branch from speech overlapping the Bot's own output", async 
     said.mockRestore();
   }
 });
+
+it("keeps a spoken task list together through pauses before the routing instruction", async () => {
+  const original = receipts();
+  const mic = await setup({ dispatch: original.dispatch, cards: { asked: () => undefined } });
+  const parts = [
+    "第一件事：整理三条虚构的用户反馈。",
+    "第二件事，写一份活动介绍。",
+    "分别交给合适的助手。只在对话中回答，不发布。",
+  ];
+  for (const part of parts) {
+    expect(mic.handlers.say).not.toHaveBeenCalled();
+    await act(async () => mic.port.onmessage?.({ data: { chunk: new Float32Array(800) } }));
+    await act(async () => mic.speak(part));
+    await act(async () => vi.advanceTimersByTimeAsync(1800));
+  }
+  await act(async () => vi.advanceTimersByTimeAsync(3000));
+  expect(original.ran).toEqual([]);
+  expect(mic.handlers.say.mock.calls.map(([said]) => said)).toEqual([parts.join("")]);
+});
+it("sends an isolated first item once after the list grace period", async () => {
+  const mic = await setup({ cards: { asked: () => undefined } });
+  await act(async () => mic.speak("第一项是准备材料。"));
+  await act(async () => vi.advanceTimersByTimeAsync(2600));
+  expect(mic.handlers.say.mock.calls.map(([said]) => said)).toEqual(["第一项是准备材料。"]);
+});

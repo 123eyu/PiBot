@@ -57,9 +57,14 @@ export function voiceDelegation(s: string) {
     explicit.test(s) || ((s.match(verb)?.length ?? 0) >= 2 && /第[一二三123]|分别|同时/u.test(s))
   );
 }
+// A role request leaves selection to Pi. Only exempt whole, generic slots, never
+// a named or mixed batch, or a role followed by a possibly misheard name.
+const genericRole =
+  /^(?:最|比较|更)?(?:合适|适合|匹配|擅长这类工作)的(?:助手|助理|同事|成员|智能体|bots?|agents?)(?:去做|来做|处理|完成)?(?=$|[，,。.!！；;、])/iu;
 export function needsVoiceReview(s: string, names: string[]) {
   if (!voiceDelegation(s)) return false;
   const list = targets(s, names);
+  if (list.length && list.every(({ name, rest }) => !name && genericRole.test(rest))) return false;
   return (
     list.length >= 2 ||
     (list.length > 0 && /第[二三23](?:件|项|个)|分别/u.test(s)) ||
@@ -69,7 +74,7 @@ export function needsVoiceReview(s: string, names: string[]) {
 
 export const voiceYes = (text: string) =>
   confirmName(text) ||
-  /^(?:对|对的|是的|没错|确认|确认发送|可以派发|发吧|对[，, ]*(?:发吧|发送|派发)|确认派发|按这个派发|就按这个派发|按这个安排派发)[。！!\s]*$/u.test(
+  /^(?:对|对的|是的|没错|确认|确认发送|(?:不用改了?|不改了?|无需修改)[，,、 ]*直接(?:发(?:送)?|派发)(?:吧)?|直接(?:发(?:送)?|派发)(?:吧)?|可以派发|发吧|对[，, ]*(?:发吧|发送|派发)|确认派发|按这个派发|就按这个派发|按这个安排派发)[。！!\s]*$/u.test(
     text.trim(),
   );
 export const voiceNo = (text: string) =>
