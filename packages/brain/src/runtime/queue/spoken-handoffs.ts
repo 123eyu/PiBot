@@ -67,3 +67,50 @@ export function numberedHandoffs(text: string, roster: readonly { id: string; na
   }
   return parts.map((part) => ({ ...part, task: shared ? `${part.task}\n${shared}` : part.task }));
 }
+
+// A role is not a recipient ID. Leave selection to Pi with the live directory and
+// the usual approval gates. Never turn a quoted or conditional example into a send.
+export function roleHandoff(text: string) {
+  const body = text.replace(/\s+/gu, "");
+  if (
+    /[?？“”"‘’「」]|复述|引用|翻译|举例|转述|示范|如果|假如|假设|能否|是否|可以吗|进度|怎么样|做到哪|不要派|不派发|先不|不要执行|不执行|不用派|不是让|没说|等我|确认后|之后再|暂缓|只讨论|模拟派发|先别|发消息|发送消息/u.test(
+      body,
+    )
+  )
+    return;
+  const slots = [...body.matchAll(/(?:交给|派给|分给|委托给?|安排给)/gu)];
+  const slot = slots[0];
+  if (
+    slots.length !== 1 ||
+    !slot ||
+    /(?:不|(?<!分)别|勿|不要|不用|禁止|不许|不要再|不必|暂不|不能|没有|没)(?:请|再|分别|都|各自|直接)*$/u.test(
+      body.slice(0, slot.index),
+    )
+  )
+    return;
+  const role =
+    /^(?:最|比较|更)?(?:合适|适合|匹配|擅长这类工作)的(?:助手|助理|同事|成员|智能体|bots?|agents?)(?:去做|来做|处理|完成)?(?=$|[，,。.!！；;、])/iu.exec(
+      body.slice(slot.index + slot[0].length),
+    );
+  if (!role) return;
+  // Keep spaces in delivery constraints, including file names and English phrases.
+  const offset = Array.from(body.slice(0, slot.index + slot[0].length + role[0].length)).length;
+  const tail = text
+    .slice([...text.matchAll(/\S/gu)][offset]?.index ?? text.length)
+    .replace(/^[，,。.!！；;、\s]+/u, "")
+    .trim();
+  const shared =
+    /^(?:全部|都|均|两件事|两项|三项)?(?:仅|只|不要|不许|禁止|不得|不发布|不外发|别)/u.test(tail)
+      ? tail
+      : "";
+  const ordinals = [...body.matchAll(/第([一二三四五六七八九十0-9]+)(?:件事?|项|个任务)/gu)];
+  const last = ordinals.at(-1)?.[1];
+  const count =
+    last ??
+    body.match(
+      /([两二三23])(?:件事|项任务|个任务)(?:请|都|分别|各自)*(?:交给|派给|分给|委托|安排给)/u,
+    )?.[1];
+  const limit =
+    count && /^[三3]$/u.test(count) ? 3 : count && /^[两二2]$/u.test(count) ? 2 : undefined;
+  return { limit, shared };
+}

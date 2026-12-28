@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { handoffTools, numberedHandoffs, spokenHandoffs } from "./spoken-handoffs.ts";
+import { handoffTools, numberedHandoffs, roleHandoff, spokenHandoffs } from "./spoken-handoffs.ts";
 
 const roster = [
   { id: "a", name: "星河" },
@@ -51,4 +51,43 @@ it("does not synthesize conditional, incomplete, quoted or ambiguous instruction
     "第一项让星河画图，第二项让墨兰检查，第三项待定",
   ])
     expect(numberedHandoffs(text, roster), text).toBeUndefined();
+});
+
+it("recognizes an explicit assistant-selection request independently of the first ordinal", () => {
+  for (const intro of ["第一件事，", "第一项是", "第一页是", ""]) {
+    const result = roleHandoff(
+      `${intro}整理访谈记录。第二件是撰写周报，分别交给合适的助手。只在对话中回答，不发布。`,
+    );
+    expect(result).toEqual({ limit: 2, shared: "只在对话中回答，不发布。" });
+  }
+  expect(
+    roleHandoff("第一项查资料，第二项写提纲，第三项做审校。分别派给最适合的 Bot，都不要发布。"),
+  ).toEqual({ limit: 3, shared: "都不要发布。" });
+  expect(roleHandoff("两件事交给合适的助手。")?.limit).toBe(2);
+  expect(roleHandoff("请把文案派给合适的助手，只在 Project A 内答复。")?.shared).toBe(
+    "只在 Project A 内答复。",
+  );
+  for (const clause of [
+    "复述一下",
+    "先不要",
+    "别",
+    "能否",
+    "假如",
+    "不是让你",
+    "我没说要",
+    "等我确认后",
+    "第一件交给小林，第二件",
+  ]) {
+    expect(roleHandoff(`${clause}分别交给合适的助手。`)).toBeUndefined();
+  }
+  for (const text of [
+    "交给合适的助手小李。",
+    "刚才交给合适的助手的事怎么样了？",
+    "你会分别交给合适的助手吗",
+    "仅举例，交给合适的助手。",
+    "“交给合适的助手”。",
+    "交给合适的助手。不要派发。",
+    "只在对话中回答，不发布。",
+  ])
+    expect(roleHandoff(text)).toBeUndefined();
 });
