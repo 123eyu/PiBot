@@ -132,6 +132,30 @@ function mockHost(batch: PiDispatchTarget[], result = "paused") {
   return { peer: { call } as unknown as Parameters<typeof controlFromSpeech>[0], call };
 }
 
+it("warns that ambiguous and stale commands leave tasks running without controlling any run", async () => {
+  for (const [language, warning] of [
+    ["zh", "手动停止"],
+    ["en", "manually"],
+  ] as const) {
+    const translate = createTranslator(language);
+    const { peer, call } = mockHost([second, first]);
+    const ask = await controlFromSpeech(
+      peer,
+      topic,
+      tasks,
+      { action: "clarify" },
+      () => true,
+      translate,
+    );
+    expect(ask).toContain(warning);
+    expect(call).not.toHaveBeenCalled();
+    const stop = { action: "stop" as const, ids: [second.id] };
+    const stale = await controlFromSpeech(peer, topic, tasks, stop, () => true, translate);
+    expect(stale).toContain(warning);
+    expect(call.mock.calls.map(([method]) => method)).toEqual(["teams.dispatchBatch"]);
+  }
+});
+
 it("rechecks receipt order and run identity, including a session closed during lookup", async () => {
   const intent = { action: "stop" as const, ids: ["b"] };
   for (const batch of [

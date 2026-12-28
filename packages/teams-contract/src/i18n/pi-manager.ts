@@ -3,8 +3,9 @@ export const piManagerZh = {
   "dispatch.voice.item": "第 {number} 项，{name}，{state}",
   "dispatch.voice.background": "，另有 {count} 条后台命令尚未确认退出，请在原话题核实并单独停止。",
   "dispatch.voice.unknown": "还没核实，请打开任务回执查看",
-  "dispatch.voice.clarify": "没听清任务或指令，未做更改。请按回执说完整指令，例如“停止第二项”。",
-  "dispatch.voice.stale": "任务有变化，请查看最新回执再说一次",
+  "dispatch.voice.clarify":
+    "没听清要操作哪一项，任务可能还在运行。请说任务编号和操作，紧急时请打开原话题手动停止。",
+  "dispatch.voice.stale": "任务有变化，这次未执行。请核对最新回执，紧急时请打开原话题手动停止。",
   "dispatch.voice.unsupported": "请打开原话题核实并操作",
   "dispatch.voice.paused": "输出和后续操作已暂停",
   "dispatch.voice.resumed": "已恢复后续操作",
@@ -104,8 +105,10 @@ export const piManagerEn = {
   "dispatch.voice.background":
     ". Background commands with unconfirmed exit: {count}. Check and stop them in the original topic.",
   "dispatch.voice.unknown": "Unconfirmed. Open the task receipt to check.",
-  "dispatch.voice.clarify": "Which task? Say its number, for example “pause the second task”.",
-  "dispatch.voice.stale": "The tasks changed. Check the latest receipts and try again.",
+  "dispatch.voice.clarify":
+    "Tasks may still be running. Say the task number and action. If urgent, stop it manually in the original topic.",
+  "dispatch.voice.stale":
+    "The tasks changed. No action was taken. Check the latest receipts or stop the task manually in its original topic.",
   "dispatch.voice.unsupported": "Open the original topic to check and act.",
   "dispatch.voice.paused": "Output and subsequent actions are paused.",
   "dispatch.voice.resumed": "Further actions resumed",
