@@ -191,3 +191,24 @@ it("does not infer cancellability from old or externally owned rows", async () =
     await expect(runtime.discard(row.clientId, id, "cancel")).rejects.toThrow("busy");
   expect(await storage.outbox(id)).toHaveLength(3);
 });
+
+it("releases delivery expiry timers when the phone runtime shuts down", async () => {
+  const { runtime, target } = await offline();
+  const scheduled = vi.spyOn(globalThis, "setTimeout");
+  const cleared = vi.spyOn(globalThis, "clearTimeout");
+  try {
+    await runtime.send(target, "first");
+    await runtime.send(target, "second");
+    await runtime.setForeground(true);
+    await vi.waitFor(() => expect(runtime.getSnapshot().delivered).toHaveLength(2));
+    const timers = scheduled.mock.calls.flatMap(([, ms], i) =>
+      ms === 60_000 ? [scheduled.mock.results[i]?.value] : [],
+    );
+    expect(timers).toHaveLength(2);
+    await runtime.dispose();
+    for (const timer of timers) expect(cleared).toHaveBeenCalledWith(timer);
+  } finally {
+    scheduled.mockRestore();
+    cleared.mockRestore();
+  }
+});

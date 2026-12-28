@@ -278,6 +278,10 @@ export class MobileRuntime {
   /** Selected computer has Android Accessibility actions enabled; keeps the link alive in background. */
   private phoneControlUiEnabled = false;
   private disposed = false;
+  private readonly deliveryTimers = new Map<
+    MobileSnapshot["delivered"][number],
+    ReturnType<typeof setTimeout>
+  >();
   private wakeUntil = 0;
   private wakeWork?: Promise<void>;
   private pushRegistration?: { token: string | null; language: "zh" | "en"; computerId: string };
@@ -979,6 +983,7 @@ export class MobileRuntime {
   };
   private patch(value: Partial<MobileSnapshot>) {
     if (this.disposed) return;
+    if (value.delivered) this.syncDeliveryTimers(value.delivered);
     this.state = { ...this.state, ...value, revision: this.state.revision + 1 };
     for (const fn of this.listeners) fn();
   }
@@ -1566,7 +1571,6 @@ export class MobileRuntime {
               },
             ],
           });
-          setTimeout(() => this.settle(message.clientId), DELIVERED_MS);
         }
       }
       return "done";
@@ -1655,9 +1659,21 @@ export class MobileRuntime {
       });
     });
   }
-  private settle(clientId: string) {
-    if (this.state.delivered.some((m) => m.clientId === clientId))
-      this.patch({ delivered: this.state.delivered.filter((m) => m.clientId !== clientId) });
+  // Keep timers only for visible receipts. A replay with the same clientId has its own lifetime.
+  private syncDeliveryTimers(delivered: MobileSnapshot["delivered"]) {
+    const current = new Set(delivered);
+    for (const [receipt, timer] of this.deliveryTimers) {
+      if (current.has(receipt)) continue;
+      clearTimeout(timer);
+      this.deliveryTimers.delete(receipt);
+    }
+    for (const receipt of delivered) {
+      if (this.deliveryTimers.has(receipt)) continue;
+      const timer = setTimeout(() => {
+        this.patch({ delivered: this.state.delivered.filter((item) => item !== receipt) });
+      }, DELIVERED_MS);
+      this.deliveryTimers.set(receipt, timer);
+    }
   }
   /** Hands the computer this phone's Expo push token, or null to make it stop pushing here. */
   async registerPush(token: string | null, language: "zh" | "en", computerId: string) {
@@ -1703,6 +1719,7 @@ export class MobileRuntime {
   }
   private async stop() {
     this.disposed = true;
+    this.syncDeliveryTimers([]);
     await this.phone.phoneControl?.stop("done").catch(() => undefined);
     this.phone.smsShortcut?.dispose();
     this.phone.iosShortcuts?.dispose();
