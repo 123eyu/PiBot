@@ -293,8 +293,7 @@ const NEGATIVE = /^(?:不同意|否|不行|no)$/;
 const SENSITIVE =
   /授权|权限|批准|审批|许可|允许|执行命令|操作电脑|\b(?:approve|approval|allow|grant|authorize|permission|execute)\b/i;
 
-// An ordinary ask_user card cannot grant an approval. Only exact labels may
-// answer a permission-style pair. Never infer a grant from "OK" or the recommendation.
+// Only shorten the spoken menu when this pair accounts for every option.
 function namedPair(question: UserQuestion) {
   if (question.options.length !== 2) return;
   const accept = question.options.find((o) => /^(?:允许|allow)$/.test(bare(o.label)));
@@ -323,14 +322,13 @@ export function binaryHint(question: UserQuestion, t: ReturnType<typeof useT>) {
 
 function binaryReply(spoken: string, question: UserQuestion): QuestionReply | undefined {
   const words = bare(spoken);
-  const pair = namedPair(question);
-  if (pair && (words === bare(pair.accept.label) || words === bare(pair.decline.label))) {
-    if (!/^(?:允许|拒绝|不允许|allow|deny|reject)[。.!！\s]*$/iu.test(spoken))
-      return { kind: "again" };
-    return {
-      kind: "choose",
-      optionId: words === bare(pair.accept.label) ? pair.accept.id : pair.decline.id,
-    };
+  // Naming an ask_user option is distinct from inferring yes/no. A third option
+  // does not make a unique label ambiguous. Real approvals have their own handler.
+  if (/^(?:允许|拒绝|不允许|allow|deny|reject)$/.test(words)) {
+    if (!/^[\p{L}]+[。.!！\s]*$/u.test(spoken)) return { kind: "again" };
+    const matches = question.options.filter(({ label }) => bare(label) === words);
+    if (matches.length > 1) return { kind: "again" };
+    if (matches[0]) return { kind: "choose", optionId: matches[0].id };
   }
   const yes = /^(?:同意(?:继续吧?)?|是的?|yes(?:goahead)?)$/.test(words);
   const no = /^(?:不同意|不行|不可以|否|no)$/.test(words) || /^拒绝[。！!.\s]*$/u.test(spoken);

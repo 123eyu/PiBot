@@ -294,6 +294,47 @@ it.each(["同意，继续吧。", "不行。", "同意"])(
   },
 );
 
+const demo: OpenQuestion = {
+  ...followUp,
+  question: {
+    prompt: "是否演示？",
+    recommendedId: "yes",
+    options: [
+      { id: "no", label: "拒绝", description: "拒绝演示" },
+      { id: "yes", label: "允许", description: "允许演示" },
+      { id: "other", label: "不要执行其他操作", description: "不执行其他操作" },
+    ],
+  },
+};
+
+it.each(["拒绝。", "允许！"])("routes the exact label %s on a multi-option card", async (text) => {
+  const mic = await questionMic(demo);
+  await act(async () => mic.speak(text));
+  await act(async () => vi.advanceTimersByTimeAsync(HEARD_WAIT_MS));
+  expect(mic.onCard).not.toHaveBeenCalled();
+  expect(mic.handlers.answerApproval).not.toHaveBeenCalled();
+  expect(mic.handlers.say).toHaveBeenCalledOnce();
+  expect(mic.handlers.say.mock.calls[0]?.slice(0, 2)).toEqual([text, demo.messageId]);
+  expect(questionReply(text, demo)).toEqual({
+    kind: "choose",
+    optionId: text === "拒绝。" ? "no" : "yes",
+  });
+});
+
+it("keeps ambiguous, quoted and implied decisions out of multi-option answers", () => {
+  const options = [
+    { id: "later", label: "Later", description: "Ask later" },
+    { id: "a", label: "Allow", description: "Allow this time" },
+    { id: "b", label: "Deny", description: "Do not proceed" },
+  ];
+  const card = { ...demo, question: { ...demo.question, options, recommendedId: "a" } };
+  expect(questionReply("DENY.", card)).toEqual({ kind: "choose", optionId: "b" });
+  for (const word of ["“拒绝”", "拒绝？", "允许？", "不行", "同意", "好", "允许还是拒绝"])
+    expect(questionReply(word, demo)?.kind, word).not.toBe("choose");
+  options.push({ id: "duplicate", label: "Deny", description: "Never" });
+  expect(questionReply("deny", card)).toEqual({ kind: "again" });
+});
+
 const cancelOption: OpenQuestion = {
   ...followUp,
   question: {

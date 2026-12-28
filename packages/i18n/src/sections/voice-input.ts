@@ -161,7 +161,7 @@ export const voiceInputZh = {
   "voice.conversation.say.options": "可以选：{options}",
   "voice.conversation.say.option": "第{number}个，{label}。",
   "voice.conversation.say.optionUnnamed": "第{number}个，请看屏幕。",
-  "voice.conversation.say.which": "请说选项的序号，比如“第一个”。不想选可以说“不用了”。",
+  "voice.conversation.say.which": "可以直接说选项名称或序号。不想选可以说“不用了”。",
   "voice.conversation.say.pickOnScreen": "还没选中，请在屏幕上点选。",
   "voice.conversation.say.settled": "这个问题已经处理过了。",
   "voice.conversation.say.closeFailed": "卡片没能关掉，请再说一次「不用了」。",
@@ -374,8 +374,7 @@ export const voiceInputEn = {
   "voice.conversation.say.options": "You can choose: {options}",
   "voice.conversation.say.option": "Option {number}, {label}.",
   "voice.conversation.say.optionUnnamed": "Option {number}, please see the screen.",
-  "voice.conversation.say.which":
-    "Say the option number, like “option one”, or say “never mind” to dismiss.",
+  "voice.conversation.say.which": "Say the option name or number, or say “never mind” to dismiss.",
   "voice.conversation.say.pickOnScreen": "No option selected. Please choose on the screen.",
   "voice.conversation.say.settled": "That question is already settled.",
   "voice.conversation.say.closeFailed":
