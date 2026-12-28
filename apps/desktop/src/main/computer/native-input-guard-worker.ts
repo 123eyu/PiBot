@@ -391,6 +391,7 @@ async function captureFor(
 async function handleCapture(request: Extract<NativeInputGuardRequest, { type: "capture" }>) {
   const { id } = request;
   const started = performance.now();
+  let usable = false;
   try {
     const mod = load(request.modulePath);
     if (!canCapture(mod) || !mod.CaptureSession || !mod.screenCapturePermission) {
@@ -426,6 +427,7 @@ async function handleCapture(request: Extract<NativeInputGuardRequest, { type: "
       uniform: shot.uniform,
       ms: performance.now() - started,
     });
+    usable = parsed.success;
     post(
       parsed.success
         ? { type: "image", id, image: parsed.data }
@@ -438,7 +440,11 @@ async function handleCapture(request: Extract<NativeInputGuardRequest, { type: "
       detail: scrubDriverText(error instanceof Error ? error.message : String(error), 200),
     });
   } finally {
-    if (live) {
+    // A failed update can leave an unknown filter; a stalled stream may
+    // never deliver another frame. Fall back for this request, then open
+    // a fresh, permission-checked session only if asked again.
+    if (!usable) stopCapture();
+    else if (live) {
       clearTimeout(liveIdle);
       liveIdle = setTimeout(stopCapture, CAPTURE_IDLE_MS);
     }
