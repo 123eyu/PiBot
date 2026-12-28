@@ -27,6 +27,8 @@ import { attachmentModelForBot } from "../../runtime/media/image-preflight.ts";
 import type { RunQueue } from "../../runtime/queue/run-queue.ts";
 import type { AttachmentService, PreparedAttachments } from "../attachments/attachments.ts";
 
+import { revisionScope } from "./assignment-revision.ts";
+
 interface Dependencies {
   db: DatabaseSync;
   agent: AgentRuntime;
@@ -327,7 +329,8 @@ export class ChatAdditionService {
           params.text.trim(),
         )
           ? this.deps.language() === "zh"
-            ? "用户已修改当前委派，以下最新要求取代旧要求中冲突的部分。涉及数量或篇幅时，以新要求为全部交付的总量，不再逐份套用之前的数量和长度。保留原主题、限制和权限，直接按新要求交付，不重做旧版本。"
+            ? (revisionScope(params.text) ??
+              "用户已修改当前委派，以下最新要求取代旧要求中冲突的部分。涉及数量或篇幅时，以新要求为全部交付的总量，不再逐份套用之前的数量和长度。保留原主题、限制和权限，直接按新要求交付，不重做旧版本。")
             : "The user revised this assignment. Replace conflicting earlier requirements with the new ones below. A revised length or count applies to the entire deliverable. Preserve the subject, restrictions and permissions. Deliver only the revision."
           : undefined;
       const input =

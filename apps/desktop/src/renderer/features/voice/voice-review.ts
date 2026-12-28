@@ -1,6 +1,6 @@
 import { safeToSay } from "./conversation-text.ts";
 
-import { soundsLikeName } from "./voice-names.ts";
+import { confirmName, soundsLikeName } from "./voice-names.ts";
 
 type BotRef = { id: string; name: string };
 type Review = { draft: string; question: string };
@@ -68,7 +68,8 @@ export function needsVoiceReview(s: string, names: string[]) {
 }
 
 export const voiceYes = (text: string) =>
-  /^(?:对|对的|是的|没错|确认派发|按这个派发|就按这个派发|按这个安排派发)[。！!\s]*$/u.test(
+  confirmName(text) ||
+  /^(?:对|对的|是的|没错|确认|确认发送|可以派发|发吧|对[，, ]*(?:发吧|发送|派发)|确认派发|按这个派发|就按这个派发|按这个安排派发)[。！!\s]*$/u.test(
     text.trim(),
   );
 export const voiceNo = (text: string) =>

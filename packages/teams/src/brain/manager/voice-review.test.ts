@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { parseVoiceReview } from "./voice-review.ts";
+import { boundedReview, parseVoiceReview } from "./voice-review.ts";
 
 it("accepts only bounded inert wording, never decisions, markup or links", () => {
   const draft = "交给松鼠统计人数。",
@@ -13,4 +13,38 @@ it("accepts only bounded inert wording, never decisions, markup or links", () =>
     JSON.stringify({ draft: "<think>hidden", question }),
   ])
     expect(parseVoiceReview(raw)).toBeNull();
+});
+
+it("retries malformed local output once, dropping only fully closed reasoning wrappers", async () => {
+  const draft = "把调研交给海星。",
+    question = "";
+  const good = JSON.stringify({ draft, question });
+  const attempts: boolean[] = [];
+  expect(
+    await boundedReview(
+      async (retry) => {
+        attempts.push(retry);
+        return retry ? `<think>internal</think>\n${good}` : "unstructured";
+      },
+      () => true,
+      new AbortController().signal,
+    ),
+  ).toEqual({ draft, question });
+  expect(attempts).toEqual([false, true]);
+  expect(parseVoiceReview(good + good)).toBeNull();
+  expect(parseVoiceReview(`<think>${good}`)).toBeNull();
+});
+it("drops an obsolete review and never retries it after a topic switch", async () => {
+  let calls = 0;
+  expect(
+    await boundedReview(
+      async () => {
+        calls++;
+        return "invalid";
+      },
+      () => !calls,
+      new AbortController().signal,
+    ),
+  ).toBeNull();
+  expect(calls).toBe(1);
 });

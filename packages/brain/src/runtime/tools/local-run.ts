@@ -461,7 +461,7 @@ export class LocalRun implements ToolRuntime {
       activeToolGroups: (groups) => groupHistory.setActive(groups),
       // Read when the session registers tools, after useModel() saw the model.
       get definitions() {
-        if (context.preflightNoTools) return [];
+        if (context.preflightNoTools || context.textOnly) return [];
         const offered = run.offered(definitions);
         if (context.spokenTargets)
           return offered
@@ -512,6 +512,8 @@ export class LocalRun implements ToolRuntime {
       },
       callBroken: (id) => this.callBroken(id),
       authorize: async (requested, signal) => {
+        if (context.textOnly)
+          return { allow: false, reason: "仅在对话中回答。 / Text reply only." };
         if (context.spokenTargets && !handoffTools.has(requested.tool))
           return {
             allow: false,

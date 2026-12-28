@@ -44,6 +44,7 @@ import {
   questionReply,
 } from "./conversation-question.ts";
 import { bareAnswer, type SpokenCommand, safeToSay, spokenCommand } from "./conversation-text.ts";
+import { receiptSpeech, spokenFigures } from "./dispatch-speech.ts";
 import { FRESH, nextPieces, type PieceState } from "./spoken-pieces.ts";
 import { type Caption, MUTED_KEY, type StopTarget, useConversation } from "./use-conversation.ts";
 import { DispatchReports, useDispatchReports } from "./use-dispatch-reports.ts";
@@ -1160,6 +1161,7 @@ function ConversationEngine({
         until: number;
         id: number;
         ready: boolean;
+        originalNameDraft?: string;
         question: string;
       }
     | undefined
@@ -1170,20 +1172,8 @@ function ConversationEngine({
     checking.current = false;
     setReviewDraft("");
   }, []);
-  const proposed = useRef<
-    | {
-        key: string;
-        original: string;
-        botId: string;
-        until: number;
-        stops: number | undefined;
-        last: string | undefined;
-      }
-    | undefined
-  >(undefined);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new chat, run, permission or microphone session invalidates the spoken suggestion.
   useEffect(() => {
-    proposed.current = undefined;
     clearPlan();
   }, [botId, conversationId, listens, runId, approval?.id]);
   const dispatch = useDispatchSpeech(
@@ -1386,27 +1376,22 @@ function ConversationEngine({
           spokenDraft.keep(key, text);
           return false;
         }
-        const suggestion = proposed.current;
-        proposed.current = undefined;
-        const confirming = confirmName(text);
-        if (confirming && (!suggestion || card || approval || run || !chat?.bot?.isMain || !peer))
-          return false;
         const previous = plan.current;
+        // The legacy phrase is only meaningful for a pending name correction.
+        if (confirmName(text) && !previous?.originalNameDraft) return false;
         if (
           !card &&
           chat?.bot?.isMain &&
           peer &&
-          (previous || confirming || needsRoster(text) || voiceDelegation(text))
+          (previous || needsRoster(text) || voiceDelegation(text))
         ) {
           const roster = await peer
             .call("bots.list", { limit: 200 }, { timeoutMs: 1600 })
             .catch(() => undefined);
           const names = roster?.map((bot) => bot.name) ?? [];
           const last = controller?.getSnapshot().messages.at(-1)?.id;
-          const editing =
-            previous ||
-            (!confirming && needsVoiceReview(text, names) && !nameSuggestion(text, names));
-          if (editing && botId) {
+          const suggestion = previous ? undefined : nameSuggestion(text, names);
+          if ((previous || suggestion || needsVoiceReview(text, names)) && botId) {
             const active = () =>
               currentTarget() &&
               !deaf.current &&
@@ -1427,7 +1412,8 @@ function ConversationEngine({
             const rosterId = rosterKey(roster);
             if (
               previous &&
-              (previous.key !== key ||
+              (previous !== plan.current ||
+                previous.key !== key ||
                 previous.stops !== stops ||
                 previous.last !== last ||
                 previous.roster !== rosterId ||
@@ -1436,10 +1422,37 @@ function ConversationEngine({
             )
               return invalid();
             if (previous && voiceNo(text)) {
-              spokenDraft.sent(key, previous.draft);
+              if (previous.originalNameDraft) {
+                if (!spokenDraft.replace(key, previous.draft, previous.originalNameDraft))
+                  return invalid();
+              } else spokenDraft.sent(key, previous.draft);
               clearPlan();
               if (canSpeak) void conversation.speak(t("voice.conversation.cancelPlan"));
               return true;
+            }
+            // A unique phonetic match needs no model rewrite. The editor and the eventual
+            // send share one immutable proposal, guarded by the same review ID as a batch.
+            if (suggestion) {
+              if (!spokenDraft.replace(key, "", suggestion.corrected)) {
+                spokenDraft.keep(key, text);
+                return invalid();
+              }
+              plan.current = {
+                key,
+                draft: suggestion.corrected,
+                originalNameDraft: text,
+                roster: rosterId,
+                last,
+                stops,
+                until: performance.now() + 30000,
+                id: own,
+                ready: true,
+                question: "",
+              };
+              const bot = suggestion.name;
+              setReviewDraft(t("voice.conversation.nameReview", { bot }));
+              if (canSpeak) void conversation.speak(t("voice.conversation.nameRead", { bot }));
+              return false;
             }
             if (previous && voiceYes(text) && previous.ready) {
               if (!spokenDraft.sent(key, previous.draft)) return invalid();
@@ -1511,47 +1524,12 @@ function ConversationEngine({
                 void conversation.speak(question || t("voice.conversation.readPlan", { draft }));
               return false;
             }
-          } else if (confirming) {
-            if (
-              !suggestion ||
-              suggestion.key !== key ||
-              suggestion.stops !== stops ||
-              last !== suggestion.last ||
-              performance.now() > suggestion.until ||
-              !currentTarget() ||
-              liveApproval.current ||
-              cardFor(controller?.getSnapshot().messages)
-            )
-              return false;
-            const verified = nameSuggestion(suggestion.original, names);
-            if (
-              !verified ||
-              !roster?.some((bot) => bot.id === suggestion.botId && bot.name === verified.name) ||
-              !spokenDraft.sent(key, suggestion.original)
-            )
-              return false;
-            text = verified.corrected;
-            parts = [{ by: own, text }];
           } else if (!currentTarget() || !roster || reviewDelegation(text, names)) {
             spokenDraft.keep(key, text);
             if (currentTarget()) {
-              const match = !run && !approval && nameSuggestion(text, names);
-              const bot = match && roster?.find((item) => item.name === match.name);
-              if (bot)
-                proposed.current = {
-                  key,
-                  original: text,
-                  botId: bot.id,
-                  until: performance.now() + 30000,
-                  stops,
-                  last,
-                };
               const notice = t("voice.conversation.reviewDraft");
-              setReviewDraft(bot ? t("voice.conversation.nameReview", { bot: bot.name }) : notice);
-              if (canSpeak)
-                void conversation.speak(
-                  bot ? t("voice.conversation.nameRead", { bot: bot.name }) : notice,
-                );
+              setReviewDraft(notice);
+              if (canSpeak) void conversation.speak(notice);
             }
             return false;
           }
@@ -1582,6 +1560,32 @@ function ConversationEngine({
         const after = controller?.getSnapshot();
         if (sent || (after && arrived(after.messages, text, before?.messages ?? []))) {
           spokenDraft.sent(key, text);
+          // Local receipt replies don't start a model run, so the normal end-of-run
+          // narrator won't see them. Only speak the answer paired with this utterance.
+          const reply = after?.messages.at(-1);
+          const usage = reply?.usage;
+          if (
+            canSpeak &&
+            currentTarget() &&
+            !deaf.current &&
+            !liveApproval.current &&
+            reply?.role === "assistant" &&
+            !reply.runId &&
+            reply.status === "done" &&
+            usage &&
+            typeof usage === "object" &&
+            "piDispatchReply" in usage &&
+            usage.piDispatchReply === true &&
+            "chatReplyTo" in usage &&
+            after?.messages.at(-2)?.id === usage.chatReplyTo &&
+            after?.messages.at(-2)?.content === text &&
+            !before?.messages.some((m) => m.id === reply.id)
+          ) {
+            const line = receiptSpeech(
+              reply.content.replace(/^[^\n]+(?:已返回结果|returned a result)[^\n]*\n/u, ""),
+            );
+            if (line) void conversation.speak(spokenFigures(line));
+          }
           // They went on to something else. Closing the card starts nothing; only the message that
           // has arrived does. Were it lost, the question would still be there to answer.
           // App choices end in the brain as soon as a new user message arrives.
@@ -1655,7 +1659,6 @@ function ConversationEngine({
   useEffect(() => {
     deaf.current = !listens || muted;
     if (deaf.current) {
-      proposed.current = undefined;
       clearPlan();
     }
     return () => {
@@ -1701,7 +1704,12 @@ function ConversationEngine({
   // Completed hand-offs have their own idle, redaction and deduplication checks.
   const last = chat?.messages.findLast(
     ({ role, usage }) =>
-      role === "assistant" && !(usage && typeof usage === "object" && "piDispatchResult" in usage),
+      role === "assistant" &&
+      !(
+        usage &&
+        typeof usage === "object" &&
+        ("piDispatchResult" in usage || "piDispatchReply" in usage)
+      ),
   );
   const listeningNow = phase === "hearing" || phase === "thinking";
 

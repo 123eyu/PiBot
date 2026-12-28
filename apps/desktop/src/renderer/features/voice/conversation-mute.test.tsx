@@ -210,7 +210,7 @@ const followUp: OpenQuestion = {
 it("answers only a plain pair of opposites, never inferring consent from an id or a near match", () => {
   for (const text of ["同意，继续吧。", "同意", "小派，同意。"])
     expect(questionReply(text, followUp, "小派")).toEqual({ kind: "choose", optionId: "b" });
-  for (const text of ["不同意", "不行。", "no"])
+  for (const text of ["不同意", "不行。", "拒绝。", "no"])
     expect(questionReply(text, followUp)).toEqual({ kind: "choose", optionId: "a" });
   for (const text of [
     "同意？",

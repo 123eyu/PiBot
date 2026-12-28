@@ -243,7 +243,34 @@ type Translate = ReturnType<typeof useT>;
 /** Only read the final receipt excerpt. Screen the entire text before shortening it. */
 export function dispatchSummary(item: PiDispatchTarget): string {
   if (item.status !== "done" || !item.runId || !item.finishedAt) return "";
-  const raw = item.summary.trim();
+  return receiptSpeech(item.summary);
+}
+
+// The speech worker splits at punctuation. Keep a labelled quantity together and
+// speak decimals explicitly, without rounding or changing the visible receipt.
+export function spokenFigures(summary: string) {
+  return summary.replace(
+    /((?:总计|合计|总数|总销量|总金额|日均(?:销量|金额)?|平均每天|每日平均))\s*[:：]\s*(\d+)(?:\.(\d+))?\s*((?!至|到|或)[\p{Script=Han}]{1,4})([/／][日天])?(?=$|[，,；;。！!\s])/gu,
+    (
+      _,
+      label: string,
+      whole: string,
+      fraction: string | undefined,
+      unit: string,
+      rate: string | undefined,
+    ) => {
+      const decimal =
+        fraction && /[1-9]/u.test(fraction)
+          ? "点" + fraction.replace(/\d/gu, (digit) => "零一二三四五六七八九".charAt(Number(digit)))
+          : "";
+      const daily = rate && !/日均|每天|每日/u.test(label) ? "每天" : "";
+      return label + daily + whole + decimal + unit;
+    },
+  );
+}
+
+export function receiptSpeech(summary: string) {
+  const raw = summary.trim();
   if (
     !safeToSay(raw) ||
     /(?:<[^>]*>|https?:\/\/|file:\/\/|\/(?:Users|home|private|tmp)\/|[a-z]:\\|\[redacted\]|已脱敏)/iu.test(
@@ -260,7 +287,7 @@ export function dispatchSummary(item: PiDispatchTarget): string {
   // explicit figures, not the introduction, individual rows, or calculation notes.
   const after = raw.slice(raw.lastIndexOf("|") + 1).trim();
   const pair =
-    /^(?:[-•]\s*)?(总计|合计|总销量|总数|总金额)\s*[：:]\s*(\d{1,9}(?:\.\d{1,3})?)\s*(杯|件|元|份|个|箱|瓶|单|人|次)(?:\s*[-•，,；;。]\s*|\s+)(日均(?:销量|金额)?|平均每天|每日平均)\s*[：:]\s*(\d{1,9}(?:\.\d{1,3})?)\s*\3(?=$|[，,。；;（(！!])/u.exec(
+    /^(?:[-•]\s*)?((?:[一二三四五六七八九十\d]+天|本周|本月)?(?:总计|合计|总销量|总数|总金额))\s*[：:]\s*(\d{1,9}(?:\.\d{1,3})?)\s*(杯|件|元|份|个|箱|瓶|单|人|次)(?:\s*[-•，,；;。]\s*|\s+)(日均(?:销量|金额)?|平均每天|每日平均)\s*[：:]\s*(\d{1,9}(?:\.\d{1,3})?)\s*\3(\s*[/／]\s*[日天])?(?=$|[，,。；;（(！!]|\s+---)/u.exec(
       after,
     );
   if (
@@ -269,7 +296,10 @@ export function dispatchSummary(item: PiDispatchTarget): string {
       after.slice(pair[0].length),
     )
   )
-    return speakable(`${pair[1]} ${pair[2]} ${pair[3]}，${pair[4]} ${pair[5]} ${pair[3]}。`, 140);
+    return speakable(
+      `${pair[1]} ${pair[2]} ${pair[3]}，${pair[4]} ${pair[5]} ${pair[3]}${pair[6] ?? ""}。`,
+      140,
+    );
   const totals = [
     ...raw.matchAll(
       /\|\s*(合计|总计|总销量|平均|日均(?:销量)?|平均每天|total|average)\s*\|\s*(\d{1,9}(?:\.\d{1,3})?\s*(?:杯|件|元|份|个|箱|瓶|单)?)\s*\|/giu,
@@ -341,7 +371,7 @@ export async function controlFromSpeech(
           const summary = dispatchSummary(item);
           if (!summary) return report;
           onRead?.(item);
-          return report + t("dispatch.voice.result", { summary });
+          return report + t("dispatch.voice.result", { summary: spokenFigures(summary) });
         }
         if (!item.runId || !["working", "waiting"].includes(item.status)) return report;
         if (intent.action === "revisionHint") return report + t("dispatch.voice.revisionHint");

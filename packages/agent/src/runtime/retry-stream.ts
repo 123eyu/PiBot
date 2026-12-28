@@ -281,6 +281,7 @@ export function retryStream(input: {
         let error: unknown;
         /** The first tool call of this attempt; only that one can run while it is written. */
         let begun: { id: string; index: number; reply: AssistantMessage } | undefined;
+        let toolCommitted = false;
         recovery.resetResponse();
         const limit = input.answerLimit;
         const otherRouteMs = unanswered > UNANSWERED_RETRIES ? limit?.otherRouteMs : undefined;
@@ -328,8 +329,10 @@ export function retryStream(input: {
               signal?.throwIfAborted();
               // A steer admitted while held belongs to the same SDK run. End this
               // obsolete text response at its visible prefix so the agent consumes
-              // the queued instruction next. Never cut a tool call already in flight.
-              if ((held || barrier) && !begun && input.hasSteering?.()) {
+              // the queued instruction next. A tool argument stream is not an
+              // executed call. Drop pending arguments, but preserve completed
+              // calls and ui_action plans which may already have run steps.
+              if ((held || barrier) && !toolCommitted && input.hasSteering?.()) {
                 const previous = event.type === "done" ? event.message : event.partial;
                 cut = {
                   ...previous,
@@ -346,8 +349,10 @@ export function retryStream(input: {
               continue;
             }
             partial = event.partial;
+            if (event.type === "toolcall_end") toolCommitted = true;
             if (event.type === "toolcall_start" && !begun) {
               const call = event.partial.content[event.contentIndex];
+              if (call?.type === "toolCall" && call.name === "ui_action") toolCommitted = true;
               if (call?.type === "toolCall")
                 begun = { id: call.id, index: event.contentIndex, reply: event.partial };
             } else if (begun) begun.reply = event.partial;

@@ -37,6 +37,8 @@ export type ToolApprovalModelOption = ApprovalModelOption & {
 export interface ToolRunContext {
   /** A choice-only turn cannot start work to create an approval, even via discovery. */
   choiceOnly?: "ask" | "answer";
+  /** An in-chat assignment or its text correction must not execute tools. */
+  textOnly?: boolean;
   /** Roster-resolved target ids in the spoken order, for this direct Pi turn only. */
   spokenTargets?: readonly string[];
   /** Fresh direct chat turn judged chat-only by Jev: expose zero tool definitions for this turn. */

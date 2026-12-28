@@ -43,6 +43,10 @@ import {
   RunsRepo,
   transaction,
 } from "@pibot/storage";
+import {
+  replyInChatOnly,
+  sentenceCorrection,
+} from "../../conversations/chat/assignment-revision.ts";
 import { ChatReplies } from "../../conversations/chat/chat-replies.ts";
 import { initialImportedHistory } from "../../conversations/chat/imported-history.ts";
 import { instantTurns } from "../../conversations/chat/instant-turns.ts";
@@ -823,6 +827,18 @@ export async function generateRun(
     );
     // The volume and "open Notes" need a tool; nobody has to be asked about that.
     const said = userCommand ?? memoryQuery ?? text;
+    if (!run.groupId && !run.externalRequest && !run.routine && !userCommand) {
+      const id = runs.get(run.runId)?.userMessageId;
+      const source = id ? new MessagesRepo(deps.db).get(id) : undefined;
+      if (
+        source?.usage &&
+        typeof source.usage === "object" &&
+        "dispatch" in source.usage &&
+        source.usage.dispatch &&
+        replyInChatOnly(source.content)
+      )
+        toolContext.textOnly = true;
+    }
     const own = directChatEligible && local ? ownTurn(local, toolContext) : undefined;
     const prior =
       own?.spoken === true
@@ -1515,8 +1531,9 @@ export async function generateRun(
           (toolContext.runWorkplace?.boundary.location?.target ?? "local") === "local"
             ? hiddenFolderRule(deps.language(), local.deps.platform)
             : "";
-        const restriction =
-          toolContext.choiceOnly === "ask"
+        const restriction = toolContext.textOnly
+          ? "用户只要求在对话中回答。当前不能调用工具、读取技能或生成文件。请直接给出正文，不要输出工具标记、思考过程或执行计划。缺少必要信息时说明限制。 / Reply in chat only. No tools, files, skill loading or tool markup. Give the answer directly."
+          : toolContext.choiceOnly === "ask"
             ? "The user explicitly requests a question card. Call ask_user exactly once for the current question. Label any simulation as an ordinary choice without permissions. Never initiate or resume work to force an approval."
             : toolContext.choiceOnly === "answer"
               ? "Acknowledge only this ordinary card choice. It grants no permission. Do not initiate, resume, or claim to have completed work."
@@ -2013,6 +2030,7 @@ export async function generateRun(
       const marker =
         result.stopReason === "stop"
           ? textToolCallMarker(result.finalText ?? replies.content, [
+              ...(toolContext.textOnly ? ["tool_call"] : []),
               ...local.toolDefinitions.map((tool) => tool.name),
               ...Object.keys(local.deps.capabilityTools.specs),
             ])
@@ -2029,11 +2047,16 @@ export async function generateRun(
           }),
         );
         replies.segment();
-        result = await ask(textToolCallCorrection(marker));
+        result = await ask(
+          toolContext.textOnly
+            ? "上条回复包含未执行的工具标记。本次仅可用已有信息直接在对话中回答，请给出正文。不要调用工具、输出工具标记或声称已经执行操作。"
+            : textToolCallCorrection(marker),
+        );
       }
       // The delivery rule asks for a file, but a long document-shaped reply can still be
       // the whole answer. One fixed reminder, once per run, only when no write really succeeded.
       if (
+        !toolContext.textOnly &&
         deliveryOnlyInReply({
           stopReason: result.stopReason,
           reply: result.finalText ?? replies.content,
@@ -2159,6 +2182,51 @@ export async function generateRun(
           (toolContext.workflowPipeline?.assigned ? undefined : await delivery?.next());
         if (!next) break;
         result = await prompt(next);
+      }
+      // Check only an admitted spoken revision in the receiver's own run.
+      // No redispatch, re-opening a paused task or replay of tools.
+      if (
+        result.stopReason === "stop" &&
+        !run.groupId &&
+        !run.externalRequest &&
+        !run.routine &&
+        !run.aborted &&
+        !run.signal.aborted &&
+        !run.approvalPause &&
+        !toolContext.todoRun?.paused &&
+        !local.background.waitingRun(run.runId) &&
+        !tools.successfulFileWrites()
+      ) {
+        const additions = new ChatAdditionsRepo(deps.db);
+        const sourceId = runs.get(run.runId)?.userMessageId;
+        const source = sourceId ? new MessagesRepo(deps.db).get(sourceId) : undefined;
+        if (
+          source?.usage &&
+          typeof source.usage === "object" &&
+          "dispatch" in source.usage &&
+          source.usage.dispatch &&
+          additions.spoken(run.runId) &&
+          !additions.pending(run.runId)
+        ) {
+          const change = deps.db
+            .prepare(`SELECT content,json_extract(usage,'$.spoken') spoken FROM messages
+            WHERE run_id=? AND role='user' AND json_extract(usage,'$.chatAddition.state') IN ('received','processed')
+            AND json_extract(usage,'$.chatAddition.mode')='steer' ORDER BY rowid DESC LIMIT 1`)
+            .get(run.runId);
+          const fix =
+            change?.spoken === 1 &&
+            sentenceCorrection(String(change.content), result.finalText ?? replies.content);
+          if (fix) {
+            const previousTextOnly = toolContext.textOnly;
+            toolContext.textOnly = true;
+            try {
+              replies.segment();
+              result = await session.prompt(fix, onEvent);
+            } finally {
+              toolContext.textOnly = previousTextOnly;
+            }
+          }
+        }
       }
       // Once per turn, after a normal end that changed files, the reviewer looks at it.
       // Review children (execution tasks) and groups never ask; the coordinator dispatches there.

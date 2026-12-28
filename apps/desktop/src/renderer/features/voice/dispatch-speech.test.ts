@@ -4,7 +4,12 @@ import { parseHTML } from "linkedom";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { assert, expect, it, onTestFinished, vi } from "vitest";
-import { controlFromSpeech, dispatchIntent, dispatchSummary } from "./dispatch-speech.ts";
+import {
+  controlFromSpeech,
+  dispatchIntent,
+  dispatchSummary,
+  spokenFigures,
+} from "./dispatch-speech.ts";
 import { DispatchReports, useDispatchReports } from "./use-dispatch-reports.ts";
 import { useDispatchSpeech } from "./use-dispatch-speech.ts";
 
@@ -473,4 +478,17 @@ it("queues speech only until Pi is idle and drops a muted or superseded completi
   await show(false, true, "third");
   vi.advanceTimersByTime(700);
   expect(speak).toHaveBeenCalledTimes(1);
+});
+
+it("reads a rate after a legacy flattened table without voicing the formula", () => {
+  const summary =
+    "本周出货 | 日期 | 件数 | | ------ | ------ | | 周三 | 9 件 | 三天总数： 42 件 日均： 14.0 件/天 --- 算法说明： 日均 = 42 ÷ 3";
+  expect(dispatchSummary({ ...completed, summary })).toBe("三天总数 42 件，日均 14.0 件/天。");
+});
+
+it("reads labelled whole and fractional amounts without splitting the number at punctuation", () => {
+  expect(spokenFigures("合计：98 份，日均：49.0 份/天")).toBe("合计98份，日均49份");
+  expect(spokenFigures("日均金额：12.05 元/日")).toBe("日均金额12点零五元");
+  expect(spokenFigures("总计：9.00 元，平均每天：4.50 元")).toBe("总计9元，平均每天4点五零元");
+  expect(spokenFigures("版本 1.0，日均：3 至 5 元")).toBe("版本 1.0，日均：3 至 5 元");
 });

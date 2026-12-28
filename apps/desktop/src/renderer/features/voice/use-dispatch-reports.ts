@@ -2,7 +2,7 @@ import type { PiDispatchTarget } from "@pibot/protocol";
 import { useT } from "@pibot/renderer-kit";
 import { useEffect, useEffectEvent } from "react";
 import { safeToSay, speakable } from "./conversation-text.ts";
-import { dispatchSummary } from "./dispatch-speech.ts";
+import { dispatchSummary, spokenFigures } from "./dispatch-speech.ts";
 
 // One instance per conversation-mode session. Never replay history when the mic comes back.
 export class DispatchReports {
@@ -73,7 +73,7 @@ export function useDispatchReports(
     for (const item of reports.take(id)) {
       const text = t("voice.conversation.receipt", {
         bot: speakable(item.targetName, 30),
-        summary: dispatchSummary(item),
+        summary: spokenFigures(dispatchSummary(item)),
       });
       void speak(text, false, undefined, `dispatch:${id}`);
     }

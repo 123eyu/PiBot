@@ -8,7 +8,7 @@ import {
   type ToolCardDescriber,
   type ToolExecutor,
 } from "@pibot/brain/kit";
-import { ConversationsRepo } from "@pibot/storage";
+import { ConversationsRepo, MessagesRepo } from "@pibot/storage";
 import { PiDispatchesRepo } from "../../store/pi-dispatches.ts";
 import { botCard, groupCard, sendCard } from "./cards.ts";
 import type { RoutingCatalog } from "./catalog.ts";
@@ -20,6 +20,8 @@ import {
   dispatchCorrection,
   dispatchFollowUp,
   dispatchResult,
+  readBackAnswer,
+  readBackRequest,
 } from "./dispatch-guard.ts";
 import { dispatchPolicy } from "./dispatch-policy.ts";
 import { say } from "./lookup.ts";
@@ -34,15 +36,21 @@ export function registerPiManager(
   const reply: NonNullable<typeof ctx.local.dispatchReply> = (botId, topicId, text) => {
     if (
       text.length > 240 ||
-      !/第[一二三两123]|句|what about|how about|怎么说|算出来|进度|进展|任务|结果|回复|完成|做完|怎么样|如何|哪一步|哪步|到哪|等什么|呢|status|progress|result|done|update|ready/iu.test(
-        text,
-      )
+      (!readBackRequest(text) &&
+        !/第[一二三两123]|句|what about|how about|怎么说|算出来|进度|进展|任务|结果|回复|完成|做完|怎么样|如何|哪一步|哪步|到哪|等什么|呢|status|progress|result|done|update|ready/iu.test(
+          text,
+        ))
     )
       return;
     const conversationId = topicId ?? new ConversationsRepo(ctx.db).currentDmIfPresent(botId)?.id;
     if (!conversationId) return;
     const items = dispatchBatch(ctx, follower, { botId, conversationId });
     if (!items.length) return;
+    if (readBackRequest(text)) {
+      const last = new MessagesRepo(ctx.db).list(conversationId, { limit: 1 })[0];
+      const body = readBackAnswer(last, items, ctx.chat.currentLanguage());
+      return body ? { topicId: conversationId, body } : undefined;
+    }
     // If the scoped voice handler did not run, never let a model invent a successful
     // action or turn a correction into a new assignment.
     const body =

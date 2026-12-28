@@ -219,8 +219,8 @@ export function dispatchResult(
   const title = receiptLine(item.title, 64);
   return say(
     language,
-    `${name}已完成${title ? `「${title}」` : ""}。\n${summary}`,
-    `${name} completed ${title ? `“${title}”` : "the task"}.\n${summary}`,
+    `${name}已返回结果${title ? `（原任务「${title}」）` : ""}。\n${summary}`,
+    `${name} returned a result${title ? ` (original task: “${title}”)` : ""}.\n${summary}`,
   );
 }
 
@@ -269,6 +269,31 @@ function ordinal(value: string) {
 }
 
 /** Only direct receipt enquiries may bypass the rest of Pi's conversation. */
+// Bind bare read-back to the immediately preceding receipt. Fetch the result
+// from verified evidence, never from a stale card or another assistant message.
+export function readBackRequest(text: string) {
+  return /^(?:(?:麻烦|请)?(?:你)?(?:帮我|给我)?(?:再)?(?:读出来|念出来|读给我听|念给我听|读一遍|念一遍)|(?:please )?read (?:it|that) (?:out|aloud))[。！!.]*$/iu.test(
+    text.trim(),
+  );
+}
+
+export function readBackAnswer(
+  previous: { role: string; usage?: unknown; content: string; runId?: string | null } | undefined,
+  items: readonly PiDispatchTarget[],
+  language: Language,
+) {
+  if (previous?.role !== "assistant") return;
+  const usage = previous.usage;
+  if (!usage || typeof usage !== "object") return;
+  if ("piDispatchResult" in usage) {
+    const item = items.find((item) => item.id === usage.piDispatchResult);
+    return item && report(item, language);
+  }
+  if (previous.runId || !("chatReplyTo" in usage)) return;
+  const matches = items.filter((item) => report(item, language) === previous.content);
+  if (matches.length === 1 && matches[0]) return report(matches[0], language);
+}
+
 export function dispatchAnswer(
   text: string,
   items: readonly PiDispatchTarget[],
@@ -304,6 +329,12 @@ export function dispatchAnswer(
               say(language, `第 ${i + 1} 项，`, `Task ${i + 1}. `) + report(item, language),
           )
           .join("\n");
+  if (
+    /^(?:请)?(?:帮我|给我)?(?:把(?:刚才的)?(?:任务)?结果(?:再)?(?:念出来|读出来|念给我听|读给我听)|(?:读一下|念一下|读出|念出)(?:刚才的)?(?:任务)?结果)$/u.test(
+      value,
+    )
+  )
+    return items.length === 1 ? one(1) : clarify;
   const english = /^(?:what|how) about (?:the )?(first|second|third|last) (?:one|task)$/iu.exec(
     input,
   );

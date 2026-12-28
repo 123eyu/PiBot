@@ -11,7 +11,10 @@ const response = z.strictObject({
 const unsafe = /(?:https?:|file:|[<>]|(?!\n)\p{Cc}|\[redacted\]|已脱敏)/iu;
 export function parseVoiceReview(raw: string) {
   if (raw.length > 4096) return null;
-  const json = raw.replace(/^```(?:json)?\s*|\s*```$/giu, "");
+  const json = raw
+    .trim()
+    .replace(/^<think>[\s\S]*?<\/think>\s*/iu, "")
+    .replace(/^```(?:json)?\s*|\s*```$/giu, "");
   try {
     const { draft, question } = response.parse(JSON.parse(json));
     if (unsafe.test(draft + question)) return null;
@@ -19,6 +22,24 @@ export function parseVoiceReview(raw: string) {
   } catch {
     return null;
   }
+}
+
+// Invalid formatting can occur even when the local model is available. Retry
+// only the inert transcription, never the reply, permission or dispatch.
+export async function boundedReview(
+  generate: (retry: boolean, signal: AbortSignal) => Promise<string>,
+  current: () => boolean,
+  signal: AbortSignal,
+) {
+  const budget = AbortSignal.any([signal, AbortSignal.timeout(18000)]);
+  for (const retry of [false, true]) {
+    if (budget.aborted || !current()) return null;
+    const raw = await generate(retry, budget);
+    if (budget.aborted || !current()) return null;
+    const result = parseVoiceReview(raw);
+    if (result) return result;
+  }
+  return null;
 }
 
 // No turns, tool capabilities, session files, or follow-up routing in this operation.
@@ -58,13 +79,27 @@ export async function reviewVoice(
   if (payload.length > 5000 || ctx.redactor.redact(input.transcript) !== input.transcript)
     return null;
   try {
-    const raw = await ctx.agent.reviewVoice({ model, text: payload, signal });
-    if (signal.aborted || !current() || ctx.redactor.redact(raw) !== raw) return null;
-    const review = parseVoiceReview(raw);
+    const review = await boundedReview(
+      async (retry, budget) => {
+        const raw =
+          (await ctx.agent.reviewVoice?.({
+            model,
+            text: retry
+              ? JSON.stringify({
+                  ...JSON.parse(payload),
+                  outputFormat:
+                    "只输出 JSON，必须且仅有 draft 和 question 两个字符串字段，不要说明或标记。",
+                })
+              : payload,
+            signal: budget,
+          })) ?? "";
+        return ctx.redactor.redact(raw) === raw ? raw : "";
+      },
+      current,
+      signal,
+    );
     if (!review)
-      ctx.logger.warn(
-        JSON.stringify({ module: "pi_manager", event: "voice_review_invalid", empty: !raw }),
-      );
+      ctx.logger.warn(JSON.stringify({ module: "pi_manager", event: "voice_review_invalid" }));
     return review;
   } catch (error) {
     const code = error && typeof error === "object" && "code" in error ? error.code : undefined;

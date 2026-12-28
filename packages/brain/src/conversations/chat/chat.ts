@@ -505,7 +505,7 @@ export class ChatService {
         role: "assistant",
         content: body,
         status: "done",
-        usage: { chatReplyTo: user.id },
+        usage: { chatReplyTo: user.id, ...("body" in request ? { piDispatchReply: true } : {}) },
         markUnread: false,
       });
       return [id, user, reply] as const;

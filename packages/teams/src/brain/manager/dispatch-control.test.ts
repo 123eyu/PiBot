@@ -470,6 +470,14 @@ it("selects the final result before clipping a long model preamble or table", ()
   ).toBe("");
   expect(receiptExcerpt("你好，有什么可以帮你的吗？")).toBe("");
   expect(receiptExcerpt("I'm ready to help. Total 120.")).toBe("I'm ready to help. Total 120.");
+  expect(receiptExcerpt("收到，我将核对这批数据。")).toBe("");
+  expect(receiptExcerpt("我将核对数据。结果为 18。")).toContain("18");
+  expect(receiptExcerpt("The user is asking for prose.\n\n【开业公告】\n欢迎光临。")).toBe(
+    "欢迎光临。",
+  );
+  expect(receiptExcerpt("The user wants a reply.\n【正文】\n山风轻柔。\n夜色微凉。")).toBe(
+    "山风轻柔。 夜色微凉。",
+  );
   expect(receiptExcerpt("今日已完成。")).toBe("今日已完成。");
 });
 
@@ -553,4 +561,37 @@ it("keeps an explicit result when a file verification closes the same run", () =
   expect(f.repo.botEvidence(f.first.dispatchId)?.summary).toContain("日均 15 杯");
   store.update(last.id, { status: "done", content: "前一次结果有误，文件已更正。" });
   expect(f.repo.botEvidence(f.first.dispatchId)?.summary).not.toContain("日均 15 杯");
+});
+
+it("does not count a printed function envelope as a completed handoff", () => {
+  using db = new DatabaseSync(":memory:");
+  const f = fixture(db);
+  const store = new MessagesRepo(db);
+  const target = f.runs.get(f.first.runId);
+  const item = f.repo.open().find((x) => x.id === f.first.dispatchId);
+  if (!target || !item) throw new Error("missing receiver");
+  store.update(target.messageId, {
+    status: "done",
+    content:
+      "I will look into that.\n<tool_call>\n<function=read_file>\n<parameter=path>private</parameter>\n</function></tool_call>",
+  });
+  f.runs.finish(target.id, "done", "completed");
+  expect(f.follower.observe(item)).toEqual({ status: "failed", summary: "", outputs: [] });
+});
+
+it("keeps totals and rates with compound units instead of flattening the table and formula", () => {
+  const result =
+    "## 统计\n| 日期 | 单量 |\n|---|---|\n| 周一 | 30 单 |\n\n**两天总数：** 72 单  \n**日均：** 36.0 单/天\n---\n算法说明：72 ÷ 2";
+  expect(receiptExcerpt(result)).toBe("两天总数： 72 单，日均： 36.0 单/天");
+  expect(receiptExcerpt("| 类别 | 件数 |\n|---|---|\n| A | 6 |")).toBe("类别，件数； A，6；");
+});
+
+it("extracts only explicit right-hand values from labelled arithmetic after a table", () => {
+  const answer =
+    "I'll present the results.\n|日期|金额|\n|---|---|\n|周一|7元|\n- **总金额：** 7 + 11 = 18 元\n- **日均金额：** 18 ÷ 2 = 9.0 元/天";
+  expect(receiptExcerpt(answer)).toBe("总金额：18 元，日均金额：9.0 元/天");
+  expect(receiptExcerpt(answer.replace("= 9.0", ""))).not.toContain("日均金额：9.0");
+  expect(receiptExcerpt(answer.replace("18 ÷ 2 = 9.0", "18 ÷ 2 = 8 至 10"))).not.toBe(
+    "总金额：18 元，日均金额：8 元/天",
+  );
 });

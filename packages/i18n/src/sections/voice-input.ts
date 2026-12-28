@@ -143,7 +143,7 @@ export const voiceInputZh = {
   "voice.conversation.notice.ended": "语音已结束",
   "voice.conversation.notice.other_chat": "语音已结束。要和这个聊天对话，请再开始一次",
   "voice.conversation.checking": "正在核对委派内容，尚未派发。",
-  "voice.conversation.checkPlan": "请核对草稿。听完后说“确认派发”或直接说要改哪一项。",
+  "voice.conversation.checkPlan": "请核对草稿。听完后说“确认”派发，或直接说要改哪一项。",
   "voice.conversation.readPlan": "我听到的是，{draft}。这样安排对吗？",
   "voice.conversation.whichName": "有收件人没匹配到。请说第几项交给谁。",
   "voice.conversation.retryChange":
@@ -152,8 +152,9 @@ export const voiceInputZh = {
   "voice.conversation.changedPlan": "草稿或任务状态已变，未派发。请核对输入框。",
   "voice.conversation.cancelPlan": "已取消这次派发。",
   "voice.conversation.reviewDraft": "名字或数量可能没听清。请在输入框核对后手动发送。",
-  "voice.conversation.nameReview": "你指的是「{bot}」吗？核对草稿后，可说“按这个名字派发”。",
-  "voice.conversation.nameRead": "你指的是「{bot}」吗？请看输入框核对，再说屏幕上的确认短语。",
+  "voice.conversation.nameReview":
+    "已将收件人改为「{bot}」，要发送这条任务吗？说“对”发送，或说“不对”还原。",
+  "voice.conversation.nameRead": "是要把这条任务发给{bot}吗？",
   "voice.conversation.receipt": "{bot} 已完成。{summary}",
   "voice.conversation.say.confirm": "{bot} 在等你确认，请在屏幕上点一下。",
   "voice.conversation.say.namedPair": "可以直接说“{yes}”或“{no}”。",
@@ -352,7 +353,7 @@ export const voiceInputEn = {
   "voice.conversation.notice.ended": "Voice ended",
   "voice.conversation.notice.other_chat": "Voice ended. Start it again to talk in this chat",
   "voice.conversation.checking": "Checking your instructions. Nothing has been sent.",
-  "voice.conversation.checkPlan": "Review the draft, then say “确认派发” or describe a change.",
+  "voice.conversation.checkPlan": "Review the draft, then say “确认” to send or describe a change.",
   "voice.conversation.readPlan": "I heard {draft}. Is that correct?",
   "voice.conversation.whichName": "Which task goes to which Bot? A name didn't match.",
   "voice.conversation.retryChange":
@@ -365,9 +366,8 @@ export const voiceInputEn = {
   "voice.conversation.reviewDraft":
     "Check the name and quantity in the message box before sending manually.",
   "voice.conversation.nameReview":
-    "Did you mean {bot}? Check the draft, then say “按这个名字派发”.",
-  "voice.conversation.nameRead":
-    "Did you mean {bot}? Check the draft and say the phrase on screen.",
+    "Changed the recipient to {bot}. Say “对” to send the task or “不对” to undo.",
+  "voice.conversation.nameRead": "Should I send this task to {bot}?",
   "voice.conversation.receipt": "{bot} finished. {summary}",
   "voice.conversation.say.confirm": "{bot} is waiting for your OK. Please answer on the screen.",
   "voice.conversation.say.namedPair": "Say “{yes}” or “{no}”.",

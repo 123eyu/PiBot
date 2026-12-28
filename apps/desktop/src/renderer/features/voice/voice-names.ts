@@ -23,30 +23,37 @@ export function needsRoster(text: string) {
   );
 }
 
-// Keep the literal ASR words in the editor. A name that already exists wins over any
-// near match, even if two Bots sound alike. A possible brand name stays untouched too.
-// Allow one explicit spoken correction of a single mistaken name. The literal
-// draft stays in the composer until a separate utterance confirms the displayed
-// suggestion. Ambiguous counts, multiple recipients and exact names never qualify.
+// Match only the recipient slot. A name elsewhere in the brief is never rewritten.
+// Exact names, multiple recipients and competing phonetic matches require no guess.
 export function nameSuggestion(text: string, names: string[]) {
-  if (!needsRoster(text) || /石板|十本|第二件|第二项|["“”「」]/u.test(text)) return;
-  const recipients = [...text.matchAll(recipient)];
-  const match = recipients[0];
+  if (
+    (!needsRoster(text) && !/(?:交给|派给|分给|委托给?|安排给)/u.test(text)) ||
+    /(?:不要|别|不要再|不许|不必|禁止)(?:交给|派给|让|委托|分给)|复述|引用|重复|翻译|举例|如果|假如|转述|不要执行|不要派发|怎么[样了]|进度|做到哪|查一下|石板|十本|第[二三23](?:件|项|个)|分别|["“”「」]/u.test(
+      text,
+    )
+  )
+    return;
+  const slots = [
+    ...text.matchAll(
+      /(?:交给|派给|分给|发给|委托给?|安排给|让|请(?!把|将|让|交给|派给|分给|委托))\s*(?=([\p{Script=Han}]+))/gu,
+    ),
+  ];
+  const match = slots[0];
   const phrase = match?.[1];
   if (
     !match ||
-    recipients.length !== 1 ||
+    slots.length !== 1 ||
     !phrase ||
     names.some((name) => name && phrase.startsWith(name))
   )
     return;
   const candidates = names.filter(
-    (name) => /^小\p{Script=Han}$/u.test(name) && soundsLikeName(phrase.slice(0, 2), name),
+    (name) => name.length >= 2 && soundsLikeName(phrase.slice(0, name.length), name),
   );
   const name = candidates[0];
   if (candidates.length !== 1 || !name) return;
-  const at = match.index + match[0].length - phrase.length;
-  const corrected = text.slice(0, at) + name + text.slice(at + 2);
+  const at = match.index + match[0].length;
+  const corrected = text.slice(0, at) + name + text.slice(at + name.length);
   if (reviewDelegation(corrected, names)) return;
   return { name, corrected };
 }

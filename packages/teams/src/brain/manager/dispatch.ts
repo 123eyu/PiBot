@@ -39,8 +39,14 @@ interface Observation {
 export function receiptExcerpt(redacted: string): string {
   const text = redacted.replace(/^[\s\S]*?<\/think>/iu, "").trim();
   if (greetingOnly(text) || /^<think>/iu.test(text)) return "";
+  if (
+    /^(?:(?:好的?|收到|明白|没问题)[，,！!。 ]*)?我(?:将(?:会)?|会先|马上(?:就)?|这就|现在就)[^。！？!?：:\n]{1,100}[。！!]?$/u.test(
+      text,
+    )
+  )
+    return "";
   const heading =
-    /^(?:#{1,6}\s*)?(?:\*\*|__)?(?:最终结果|结果|最终答案|结论|final answer|results?|conclusion)(?:\*\*|__)?[：:]?[ \t]*\r?$/gimu;
+    /^(?:#{1,6}\s*)?(?:\*\*|__)?(?:【正文】|最终结果|结果|最终答案|结论|final answer|results?|conclusion)(?:\*\*|__)?[：:]?[ \t]*\r?$/gimu;
   const last = [...text.matchAll(heading)].at(-1);
   const body = last
     ? text
@@ -50,25 +56,46 @@ export function receiptExcerpt(redacted: string): string {
     : "";
   // A flattened table can fill the entire card and hide the actual answer below it.
   // Only extract complete aggregate lines with labels, values and units supplied by the Bot.
-  const clean = (body || text).replace(/(\*\*|__|\x60+|^#+\s*|^>\s*)/gmu, "");
+  const standalone = /^(?:the user (?:is |wants|asks|has )|we need to)/iu.test(text)
+    ? /\n\s*【[^【】\n]{1,40}】[ \t]*\n+([^\n][\s\S]*)$/u.exec(text)?.[1]?.trim()
+    : undefined;
+  const clean = (body || standalone || text).replace(/(\*\*|__|\x60+|^#+\s*|^>\s*)/gmu, "");
   if (clean.includes("|") || !body) {
     const totals = clean
       .split(/\r?\n/u)
-      .map((line) => line.trim().replace(/^[-*•]\s*/u, ""))
+      .map((line) =>
+        line
+          .trim()
+          .replace(/^[-*•]\s*/u, "")
+          // Keep only the explicit right-hand side of a labelled arithmetic equality.
+          // Never evaluate expressions or infer a result for an incomplete calculation.
+          .replace(/^([^:：=]{1,24}[:：])[\d\s.()（）+×÷*/−-]{1,96}[=＝]\s*(?=\d)/u, "$1"),
+      )
       .filter((line) =>
-        /^(?:(?:[一二三四五六七八九十\d]+天|本周|本月)?(?:合计|总计|总数|总销量|总金额|日均(?:销量)?|平均(?:每天|每日)?(?:销量)?)|total|average|daily average)\s*[:：=]\s*\d+(?:\.\d+)?\s*(?:杯|份|件|瓶|箱|个|单|台|元|人|次|cups?)?[。.!！]?$/iu.test(
+        /^(?:(?:[一二两三四五六七八九十\d]+天|本周|本月)?(?:合计|总计|总数|总销量|总金额|日均(?:销量|金额)?|平均(?:每天|每日)?(?:销量|金额)?)|total|average|daily average)\s*[:：=]\s*\d+(?:\.\d+)?\s*(?:(?:杯|份|件|瓶|箱|个|单|台|元|人|次|cups?)(?:\s*[/／]\s*(?:天|日|周|月|年|小时|人|day|week|month))?)?[。.!！]?$/iu.test(
           line,
         ),
       );
-    if (totals.length >= 2 && totals.length <= 4) return totals.join("，");
+    if (totals.length >= 2 && totals.length <= 4 && !/(?:更正|有误|作废|应为|不准确)/u.test(clean))
+      return totals.join("，");
   }
   // Never present an obvious model preamble as the delivered answer.
   if (
     !body &&
+    !standalone &&
     /^(?:the user (?:is |wants|asks|has )|we need to|用户(?:要求我|让我)|我需要先)/iu.test(text)
   )
     return "";
-  return oneLine(clean, 300);
+  // Keep row boundaries in a plain-text card without Markdown dividers.
+  const readable = clean.replace(/^[ \t]*\|(.+)\|[ \t]*$/gmu, (_, row: string) =>
+    /^[\s:|-]+$/u.test(row)
+      ? ""
+      : row
+          .split("|")
+          .map((cell) => cell.trim())
+          .join("，") + "；",
+  );
+  return oneLine(readable, 300);
 }
 
 /**
@@ -92,6 +119,14 @@ export class DispatchFollower {
     // An admission failure has no receiver run; keep its failure without inventing a result.
     if (!evidence)
       return { status: prior === "failed" ? "failed" : "working", summary: "", outputs: [] };
+    // A literal function envelope is a model response, not a result. Do not
+    // leak tool arguments, quote the markup in Pi, or promote it to success.
+    if (
+      evidence.status === "done" &&
+      !evidence.outputs.length &&
+      /(?:^|\n)\s*<tool_call>\s*<function=[a-z][a-z0-9_]*>/iu.test(evidence.summary)
+    )
+      return { status: "failed", summary: "", outputs: [] };
     return {
       status: evidence.status,
       ...(evidence.status === "working" &&
@@ -557,7 +592,13 @@ export async function dispatchWork(
         "The dispatch specifies these plan step IDs and owners. Use these pairs in the group plan.",
       )}\n${JSON.stringify(planSteps)}`
     : "";
-  const text = ctx.redactor.redact(`${title}\n\n${args.task}${planHint}`);
+  // Spoken briefs already start with their title. Repeating the batch size
+  // makes it look like a second instruction when the user later revises it.
+  const text = ctx.redactor.redact(
+    context.spokenTargets && args.task.startsWith(title)
+      ? args.task
+      : `${title}\n\n${args.task}${planHint}`,
+  );
   let sent: { runId: string; conversationId?: string };
   try {
     if (bot)

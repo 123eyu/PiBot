@@ -74,3 +74,41 @@ it.each([true, false])(
     expect(signal?.aborted).toBe(steer);
   },
 );
+
+it("drops an unsubmitted tool call when the held assignment changes", async () => {
+  const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  const model = { id: "fake", api: "openai-completions", provider: "fake", cost } as Model<Api>;
+  const toolCall = {
+    type: "toolCall" as const,
+    id: "old",
+    name: "write_file",
+    arguments: { path: "old.txt" },
+  };
+  const partial: AssistantMessage = {
+    role: "assistant",
+    api: model.api,
+    model: model.id,
+    provider: model.provider,
+    content: [toolCall],
+    timestamp: 1,
+    usage: { ...cost, totalTokens: 0, cost: { ...cost, total: 0 } },
+    stopReason: "toolUse",
+  };
+  let checks = 0;
+  const stream = retryStream({
+    model,
+    accounting: new RequestAccounting(),
+    waitForDispatch: () => (++checks === 3 ? Promise.resolve() : undefined),
+    hasSteering: () => true,
+    open() {
+      const source = createAssistantMessageEventStream();
+      source.push({ type: "start", partial });
+      source.push({ type: "toolcall_start", contentIndex: 0, partial });
+      source.push({ type: "toolcall_end", contentIndex: 0, toolCall, partial });
+      source.push({ type: "done", reason: "toolUse", message: partial });
+      return source;
+    },
+  });
+  for await (const event of stream) expect(event.type).not.toBe("toolcall_end");
+  expect((await stream.result()).content).toEqual([]);
+});

@@ -333,7 +333,7 @@ function binaryReply(spoken: string, question: UserQuestion): QuestionReply | un
     };
   }
   const yes = /^(?:同意(?:继续吧?)?|是的?|yes(?:goahead)?)$/.test(words);
-  const no = /^(?:不同意|不行|不可以|否|no)$/.test(words);
+  const no = /^(?:不同意|不行|不可以|否|no)$/.test(words) || /^拒绝[。！!.\s]*$/u.test(spoken);
   const again = { kind: "again" } as const;
   if (/^(?:不?同意不?同意|好不好|行不行|是不是|yes(?:or)?no|no(?:or)?yes)$/.test(words))
     return again;

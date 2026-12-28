@@ -6,6 +6,8 @@ import {
   dispatchFollowUp,
   dispatchResult,
   quantityConflict,
+  readBackAnswer,
+  readBackRequest,
 } from "./dispatch-guard.ts";
 
 it.each([
@@ -188,4 +190,31 @@ it("rejects a conflicting second copy even when one version agrees with the requ
     "周二 18 杯",
   );
   expect(quantityConflict(source, "周二18杯，周二 18 杯", "zh")).toBeUndefined();
+});
+it("identifies the original brief without claiming superseded quantities were delivered", () => {
+  const result = dispatchResult(
+    { ...sales, title: "准备六份报告", summary: "这里是一份精简总览。" },
+    "zh",
+  );
+  expect(result).toContain("原任务「准备六份报告」");
+  expect(result).not.toContain("已完成「准备六份报告」");
+  expect(result).toContain("这里是一份精简总览。");
+});
+
+it("re-reads the last verified result without reviving unrelated dispatches", () => {
+  const content = dispatchAnswer("告诉我结果。", [sales], "zh");
+  expect(content).toContain("45 杯");
+  const reply = { role: "assistant", usage: { chatReplyTo: "user" }, content: content ?? "" };
+  for (const text of ["读出来。", "请再念一遍", "读给我听。", "read it aloud"])
+    expect(readBackRequest(text)).toBe(true);
+  for (const text of ["不要读出来。", "读出来再发给她", "把这封信读出来。", "引用“读出来”"])
+    expect(readBackRequest(text)).toBe(false);
+  expect(readBackAnswer(reply, [sales, writer], "zh")).toBe(content);
+  expect(readBackAnswer({ ...reply, content: "新话题" }, [sales], "zh")).toBeUndefined();
+  const receipt = { ...reply, usage: { piDispatchResult: sales.id } };
+  expect(readBackAnswer(receipt, [writer], "zh")).toBeUndefined();
+  expect(readBackAnswer(receipt, [{ ...sales, status: "stopped" }], "zh")).toContain("已停止");
+  expect(readBackAnswer(receipt, [{ ...sales, runId: null }], "zh")).not.toContain("45");
+  expect(dispatchAnswer("把结果读出来。", [sales], "zh")).toContain("45 杯");
+  expect(dispatchAnswer("把结果读出来。", [sales, writer], "zh")).toContain("哪项任务");
 });

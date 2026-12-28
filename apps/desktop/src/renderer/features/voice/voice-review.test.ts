@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { nameSuggestion } from "./voice-names.ts";
 import {
   needsVoiceReview,
   reviewCandidate,
@@ -57,10 +58,13 @@ it("binds an amendment to the same task and asks about unresolved words", () => 
   ).toBeUndefined();
 });
 it("takes only a distinct affirmative and rechecks stable identities", () => {
-  for (const words of ["对。", "没错", "确认派发！"]) expect(voiceYes(words)).toBe(true);
+  for (const words of ["对。", "没错", "确认。", "确认发送", "确认派发！"])
+    expect(voiceYes(words)).toBe(true);
   for (const words of [
     "同意",
     "是吗",
+    "确认吗？",
+    "确认一下名字",
     "确认派发吗？",
     "别确认派发",
     "对，但改成两份",
@@ -70,4 +74,34 @@ it("takes only a distinct affirmative and rechecks stable identities", () => {
     expect(voiceYes(words)).toBe(false);
   expect(voiceNo("取消派发。")).toBe(true);
   expect(rosterKey([{ name: "山", id: "a" }])).not.toBe(rosterKey([{ name: "山", id: "b" }]));
+});
+
+it("previews only the unique recipient and accepts a standalone answer to that review", () => {
+  const line = "请把这道题交给阿蓝去做，不要自己算。盘点阿蓝店的三百份资料。";
+  const draft = nameSuggestion(line, names);
+  expect(draft).toEqual({
+    name: "阿岚",
+    corrected: "请把这道题交给阿岚去做，不要自己算。盘点阿蓝店的三百份资料。",
+  });
+  for (const answer of ["对。", "是的。", "没错！", "对，发吧。", "按这个名字派发。"])
+    expect(voiceYes(answer)).toBe(true);
+  expect(voiceNo("不对。")).toBe(true);
+  for (const answer of [
+    "是的，但改成五份",
+    "对吗？",
+    "不是的",
+    "不对",
+    "允许",
+    "同意",
+    "重复一遍对。",
+  ])
+    expect(voiceYes(answer)).toBe(false);
+  for (const other of [
+    line + "再交给星河核对。",
+    "不要交给阿蓝。",
+    "如果交给阿蓝呢？",
+    "复述交给阿蓝。",
+  ])
+    expect(nameSuggestion(other, names)).toBeUndefined();
+  expect(nameSuggestion(line, [...names, "阿兰"])).toBeUndefined();
 });
