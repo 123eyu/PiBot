@@ -9,6 +9,7 @@ import {
   type Message,
   narrowestComputerAnswer,
   PI_DISPATCH_TOOLS,
+  type PiDispatchTarget,
   spokenBasis,
   type VoiceConversationNotice,
   type VoiceConversationState,
@@ -44,9 +45,11 @@ import {
 import { bareAnswer, type SpokenCommand, spokenCommand } from "./conversation-text.ts";
 import { FRESH, nextPieces, type PieceState } from "./spoken-pieces.ts";
 import { type Caption, MUTED_KEY, type StopTarget, useConversation } from "./use-conversation.ts";
+import { DispatchReports, useDispatchReports } from "./use-dispatch-reports.ts";
 import { useDispatchSpeech } from "./use-dispatch-speech.ts";
 import { CONVERSATION_END, endConversation, useConversationReady } from "./use-voice-status.ts";
 import { matchesVoiceShortcut } from "./VoiceButton.tsx";
+import { confirmName, nameSuggestion, needsRoster, reviewDelegation } from "./voice-names.ts";
 
 /** A progress line is at most one short sentence, and lines come no closer than this. */
 const PROGRESS_GAP_MS = 5_000;
@@ -111,6 +114,7 @@ interface ConversationValue {
   botName: string;
   state: VoiceConversationState;
   notice: VoiceConversationNotice | undefined;
+  reviewDraft?: string;
   heard: string | undefined;
   caption?: Caption;
   /** Heard while not in conversation: shown with an undo before it is sent. */
@@ -844,9 +848,16 @@ function ConversationEngine({
   };
   /** The choice card the person has been told about: the only one that words can answer. */
   const told = useRef<string | undefined>(undefined);
+  const prompted = useRef<{ card: string; times: number } | undefined>(undefined);
   const askAgain = (card: string | undefined) => {
     if (!question || question.messageId !== card) return false;
-    if (canSpeak) void conversation.speak(t("voice.conversation.say.which"));
+    if (canSpeak) {
+      // Do not loop on an ambiguous answer. The same card still accepts a later clear choice.
+      if (prompted.current?.card !== card) prompted.current = { card, times: 0 };
+      const times = ++prompted.current.times;
+      if (times === 1) void conversation.speak(t("voice.conversation.say.which"));
+      if (times === 2) void conversation.speak(t("voice.conversation.say.pickOnScreen"));
+    }
     return true;
   };
   /** The choice card what is said now may answer. An approval on the screen comes first. */
@@ -1108,14 +1119,48 @@ function ConversationEngine({
       );
   const dispatchMessage = useMemo(() => {
     if (!listens || !chat?.bot?.isMain) return;
-    const isDispatch = ({ tool }: { tool: string }) =>
+    // A blocked status check did not create a batch. Keep the original controls bound.
+    const isDispatch = ({
+      tool,
+      denialReason,
+    }: {
+      tool: string;
+      denialReason?: string | undefined;
+    }) =>
+      denialReason !== "dispatch_follow_up" &&
       (PI_DISPATCH_TOOLS as readonly string[]).includes(tool);
     const sending = new Set(activity.tools.filter(isDispatch).map((item) => item.messageId));
     return chat.messages.findLast(
       (message) => message.tools?.some(isDispatch) || sending.has(message.id),
     )?.id;
   }, [listens, chat?.bot?.isMain, chat?.messages, activity.tools]);
-  const dispatch = useDispatchSpeech(botId, conversationId, dispatchMessage, botName);
+  const [reports] = useState(() => new DispatchReports());
+  const [snapshot, setSnapshot] = useState<PiDispatchTarget[]>();
+  const [reviewDraft, setReviewDraft] = useState("");
+  const proposed = useRef<
+    | {
+        key: string;
+        original: string;
+        botId: string;
+        until: number;
+        stops: number | undefined;
+        last: string | undefined;
+      }
+    | undefined
+  >(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new chat, run, permission or microphone session invalidates the spoken suggestion.
+  useEffect(() => {
+    proposed.current = undefined;
+    setReviewDraft("");
+  }, [botId, conversationId, listens, runId, approval?.id]);
+  const dispatch = useDispatchSpeech(
+    botId,
+    conversationId,
+    dispatchMessage,
+    botName,
+    setSnapshot,
+    (item) => reports.read(item),
+  );
   const conversation = useConversation(listens, model, {
     dispatch,
     botId,
@@ -1195,6 +1240,7 @@ function ConversationEngine({
         return "done";
       }
       if (command === "hush") {
+        reports.reset();
         // The task goes on; the rest of what it writes is there to read.
         const reply = controller?.getSnapshot().messages.findLast((m) => m.role === "assistant");
         if (reply) hushed.current = reply.id;
@@ -1254,6 +1300,7 @@ function ConversationEngine({
       return questionReply(text, open, botName)?.kind;
     },
     async say(text, card, run, isListening) {
+      setReviewDraft("");
       if (!bound) return false;
       const now = controller?.getSnapshot().conversationId;
       if (bound.conversationId && now && now !== bound.conversationId) {
@@ -1287,7 +1334,7 @@ function ConversationEngine({
             unsure.current.push({ chat: bound, key, text: said, before: [], card });
           return answer.sent;
         }
-        const text = answer.rest;
+        let text = answer.rest;
         // "不用了，退下": nothing runs while a card waits, so there is nothing to stop either.
         const command = text === said ? undefined : spokenCommand(text, botName);
         if (command === "mute") {
@@ -1301,6 +1348,62 @@ function ConversationEngine({
           onApproval();
           spokenDraft.keep(key, text);
           return false;
+        }
+        const suggestion = proposed.current;
+        proposed.current = undefined;
+        const confirming = confirmName(text);
+        if (confirming && (!suggestion || card || approval || run || !chat?.bot?.isMain || !peer))
+          return false;
+        if (!card && chat?.bot?.isMain && peer && (confirming || needsRoster(text))) {
+          const roster = await peer
+            .call("bots.list", { limit: 200 }, { timeoutMs: 1600 })
+            .catch(() => undefined);
+          const names = roster?.map((bot) => bot.name) ?? [];
+          const last = controller?.getSnapshot().messages.at(-1)?.id;
+          if (confirming) {
+            if (
+              !suggestion ||
+              suggestion.key !== key ||
+              suggestion.stops !== stops ||
+              last !== suggestion.last ||
+              performance.now() > suggestion.until ||
+              !currentTarget() ||
+              liveApproval.current ||
+              cardFor(controller?.getSnapshot().messages)
+            )
+              return false;
+            const verified = nameSuggestion(suggestion.original, names);
+            if (
+              !verified ||
+              !roster?.some((bot) => bot.id === suggestion.botId && bot.name === verified.name) ||
+              !spokenDraft.sent(key, suggestion.original)
+            )
+              return false;
+            text = verified.corrected;
+            parts = [{ by: own, text }];
+          } else if (!currentTarget() || !roster || reviewDelegation(text, names)) {
+            spokenDraft.keep(key, text);
+            if (currentTarget()) {
+              const match = !run && !approval && nameSuggestion(text, names);
+              const bot = match && roster?.find((item) => item.name === match.name);
+              if (bot)
+                proposed.current = {
+                  key,
+                  original: text,
+                  botId: bot.id,
+                  until: performance.now() + 30000,
+                  stops,
+                  last,
+                };
+              const notice = t("voice.conversation.reviewDraft");
+              setReviewDraft(bot ? t("voice.conversation.nameReview", { bot: bot.name }) : notice);
+              if (canSpeak)
+                void conversation.speak(
+                  bot ? t("voice.conversation.nameRead", { bot: bot.name }) : notice,
+                );
+            }
+            return false;
+          }
         }
         const written = goOnWith(text);
         if (written) {
@@ -1400,6 +1503,7 @@ function ConversationEngine({
   mutedNow.current = muted;
   useEffect(() => {
     deaf.current = !listens || muted;
+    if (deaf.current) proposed.current = undefined;
     return () => {
       deaf.current = true;
     };
@@ -1440,8 +1544,22 @@ function ConversationEngine({
   // How far each reply has been said out loud.
   const spoken = useRef(new Map<string, PieceState>());
   const lastProgress = useRef(0);
-  const last = chat?.messages.findLast((message) => message.role === "assistant");
+  // Completed hand-offs have their own idle, redaction and deduplication checks.
+  const last = chat?.messages.findLast(
+    ({ role, usage }) =>
+      role === "assistant" && !(usage && typeof usage === "object" && "piDispatchResult" in usage),
+  );
   const listeningNow = phase === "hearing" || phase === "thinking";
+
+  useDispatchReports(
+    reports,
+    snapshot,
+    dispatchMessage,
+    listens && canSpeak && !muted,
+    running || phase !== "listening" || speaking || !!askId || !!question || !!unsent || paused,
+    stops ?? 0,
+    speak,
+  );
 
   // Before the effects that read replies out: the same change may stop the task and end its reply.
   useEffect(() => {
@@ -1715,6 +1833,7 @@ function ConversationEngine({
       botName,
       state,
       notice: shownNotice,
+      reviewDraft,
       heard,
       caption,
       unsent,
@@ -1737,6 +1856,7 @@ function ConversationEngine({
       botName,
       state,
       shownNotice,
+      reviewDraft,
       heard,
       caption,
       unsent,

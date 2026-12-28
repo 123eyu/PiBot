@@ -335,9 +335,9 @@ export class ChatService {
     });
   }
 
-  async sendSlashHelp(
+  async sendLocalReply(
     params: KernelMethodParams["chat.send"],
-    request: { command?: string },
+    request: { command?: string } | { topicId: string; body: string },
     display: UserMessageDisplay,
     requestSignal: AbortSignal,
   ): Promise<KernelMethodResults["chat.send"] | undefined> {
@@ -441,13 +441,19 @@ export class ChatService {
         () => false,
         signal,
       );
-    const body = slashHelpText(
-      local,
-      { bots, defaultBotId: speaker.id, groupId, conversationId, initialMode },
-      request,
-      this.language(),
-      signal,
-    );
+    // Only the in-process capability can supply a receipt. Recheck the resolved DM before writing.
+    if ("body" in request && (groupId || !speaker.isMain || conversationId !== request.topicId))
+      throw new RpcError(-32602, "Unknown topic");
+    const body =
+      "body" in request
+        ? this.redactor.redact(request.body)
+        : slashHelpText(
+            local,
+            { bots, defaultBotId: speaker.id, groupId, conversationId, initialMode },
+            request,
+            this.language(),
+            signal,
+          );
     if (!body) return undefined;
     signal.throwIfAborted();
     let yoloCommitted: DraftYoloCommit | undefined;

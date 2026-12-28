@@ -298,7 +298,36 @@ export class PiDispatchesRepo {
       LIMIT 10`)
       .all(JSON.stringify(rows.filter((r) => r.replyStatus === "done").map((r) => r.messageId)))
       .map((row) => String(row.name));
-    return { status, summary: String(reply?.content ?? ""), outputs };
+    let summary = String(reply?.content ?? "");
+    // A final file check can occupy the last assistant segment after the actual answer.
+    // Look only inside this exact completed run and never across a correction or a new user turn.
+    if (
+      status === "done" &&
+      /文件|交付|目录|file (?:is |was )?(?:saved|verified)/iu.test(summary) &&
+      !/更正|错误|有误|修正|重新计算|不正确|结果[：:]|日均|总计|总销量|correction|incorrect/iu.test(
+        summary,
+      )
+    ) {
+      const segments = this.db
+        .prepare(`SELECT role,substr(content,1,4000) AS body FROM messages
+        WHERE run_id=? AND status='done' AND rowid < (SELECT rowid FROM messages WHERE id=?)
+        ORDER BY rowid DESC LIMIT 8`)
+        .all(String(last.id), String(last.messageId));
+      for (const segment of segments) {
+        const body = String(segment.body);
+        if (segment.role !== "assistant" || /更正|修正|重新计算|不正确|incorrect/iu.test(body))
+          break;
+        const answer =
+          /^(?:\*\*)?(?:最终结果|计算结果|结果|final answer|result)[：:]\s*([^|\x60\n]{1,220})$/imu.exec(
+            body,
+          );
+        if (answer?.[1]) {
+          summary = answer[1];
+          break;
+        }
+      }
+    }
+    return { status, summary, outputs };
   }
 
   /**

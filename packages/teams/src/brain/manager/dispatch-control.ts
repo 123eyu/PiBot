@@ -23,24 +23,18 @@ type Topic = MethodParams["teams.dispatchBatch"];
 type Control = MethodParams["teams.controlDispatch"];
 type Result = MethodResults["teams.controlDispatch"];
 
-/** Bind a receipt to its original run. The client cannot nominate a recipient or a group scope. */
-export function registerDispatchControl(
-  ctx: CapabilityContext,
-  handle: RegisterRpc,
-  follower: DispatchFollower,
-) {
-  const repo = new PiDispatchesRepo(ctx.db);
+function batch(ctx: CapabilityContext, { botId, conversationId }: Topic) {
   const topics = new ConversationsRepo(ctx.db);
+  const repo = new PiDispatchesRepo(ctx.db);
+  if (topics.currentDmIfPresent(botId)?.id !== conversationId) return [];
+  return repo.latestBatch(botId, conversationId);
+}
+
+/** Read the same verified, topic-bound receipts for voice controls and the dispatch guard. */
+export function dispatchBatch(ctx: CapabilityContext, follower: DispatchFollower, topic: Topic) {
   const runs = new RunsRepo(ctx.db);
   const jobs = new BackgroundCommandsRepo(ctx.db);
   const additions = new ChatAdditionsRepo(ctx.db);
-  const revising = new Set<string>();
-
-  function batch({ botId, conversationId }: Topic) {
-    if (topics.currentDmIfPresent(botId)?.id !== conversationId) return [];
-    return repo.latestBatch(botId, conversationId);
-  }
-
   function snapshot(item: ReturnType<typeof batch>[number]): PiDispatchTarget {
     const { runId, targetId } = item;
     const run = runId ? runs.get(runId) : undefined;
@@ -66,8 +60,24 @@ export function registerDispatchControl(
     return target;
   }
 
+  return batch(ctx, topic).map(snapshot);
+}
+
+/** Bind a receipt to its original run. The client cannot nominate a recipient or a group scope. */
+export function registerDispatchControl(
+  ctx: CapabilityContext,
+  handle: RegisterRpc,
+  follower: DispatchFollower,
+) {
+  const runs = new RunsRepo(ctx.db);
+  const additions = new ChatAdditionsRepo(ctx.db);
+  const jobs = new BackgroundCommandsRepo(ctx.db);
+  const revising = new Set<string>();
+
   function resolve(input: Control) {
-    return batch(input).find((item) => item.id === input.dispatchId && item.runId === input.runId);
+    return batch(ctx, input).find(
+      (item) => item.id === input.dispatchId && item.runId === input.runId,
+    );
   }
 
   function resumable(runId: string, conversationId: string, revision: boolean) {
@@ -97,8 +107,10 @@ export function registerDispatchControl(
     if (!item) return { state: "stale", backgroundCount: 0 };
     const { runId, action, revision } = input;
     const { targetId, targetConversationId } = item;
+    let autoApprovalOff = false;
     const result = (state: Result["state"]): Result => ({
       state,
+      ...(autoApprovalOff ? { autoApprovalOff: true as const } : {}),
       backgroundCount: jobs.unsettledFor(runId),
     });
     // A group's coordinator can already have launched a plan. Its run is not the whole group,
@@ -136,11 +148,29 @@ export function registerDispatchControl(
     if (revising.has(runId)) return result("unsupported");
 
     const held = gate.taskHold(targetId, runId, revision ? "pause" : undefined);
-    if (!held || !resumable(runId, targetConversationId, !!revision)) return result("unsupported");
+    if (!held) return result("unsupported");
     if (revision) {
-      if (additions.pending(runId)) return result("unsupported");
+      if (signal.aborted || additions.pending(runId)) return result("unsupported");
       revising.add(runId);
       try {
+        // A dispatch can inherit auto-approval at creation. Never carry it over
+        // to a changed task. For a pure length constraint, invalidate it on
+        // this dedicated target topic only, via the normal audited switch.
+        // All other revisions still require manual review in that topic.
+        const yolo = new ConversationYoloRepo(ctx.db);
+        if (
+          /^只写[一二三四五六七八九十两\d]{1,3}句(?:话)?$/u.test(revision) &&
+          yolo.active(targetConversationId) &&
+          !additions.hasApproval(runId) &&
+          run.status === "running"
+        ) {
+          await ctx.local.yolo.set(targetConversationId, false);
+          autoApprovalOff = !yolo.active(targetConversationId);
+          if (signal.aborted || !resolve(input) || gate.taskHold(targetId, runId) !== held)
+            return result("stale");
+          if (!autoApprovalOff || additions.pending(runId)) return result("unsupported");
+        }
+        if (!resumable(runId, targetConversationId, true)) return result("unsupported");
         const requestId = randomUUID();
         const message = await ctx.chat.append({
           botId: targetId,
@@ -175,12 +205,13 @@ export function registerDispatchControl(
         revising.delete(runId);
       }
     }
+    if (!revision && !resumable(runId, targetConversationId, false)) return result("unsupported");
     return result(gate.taskHold(targetId, runId, "resume") === null ? "resumed" : "stale");
   }
 
   handle("teams.dispatchBatch", (params: Topic, request) => {
     if (!request.desktopRenderer) throw new RpcError(-32601, "method_unavailable");
-    return batch(params).map(snapshot);
+    return dispatchBatch(ctx, follower, params);
   });
   handle("teams.controlDispatch", (params: Control, request) => {
     if (!request.desktopRenderer) throw new RpcError(-32601, "method_unavailable");

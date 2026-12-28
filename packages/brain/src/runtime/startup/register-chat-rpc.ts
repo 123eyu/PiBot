@@ -109,10 +109,29 @@ export function registerChatRpc(ctx: StartupContext) {
       ...(spoken && source !== "acp" && !phone ? { spoken: true as const } : {}),
     } as const;
     const help = source === "acp" || phoneAdditionRunId ? undefined : slashHelpRequest(text);
-    if (help) {
-      const reply = await ctx.chat.sendSlashHelp(
+    const result =
+      !help &&
+      source !== "acp" &&
+      botId &&
+      !groupId &&
+      !newTopic &&
+      !threadId &&
+      !phoneAdditionRunId &&
+      !afterStop &&
+      !replyToMessageId &&
+      !attachments?.length &&
+      !attachmentIds?.length &&
+      !imageGeneration &&
+      !mentions?.length &&
+      !draftOptions &&
+      !workplace
+        ? ctx.local?.dispatchReply?.(botId, topicId, text)
+        : undefined;
+    const localRequest = help ?? result;
+    if (localRequest) {
+      const reply = await ctx.chat.sendLocalReply(
         params,
-        help,
+        localRequest,
         display,
         ticket ? AbortSignal.any([signal, ticket.controller.signal]) : signal,
       );

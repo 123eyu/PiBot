@@ -4,7 +4,8 @@ import { createRoot } from "react-dom/client";
 import { assert, expect, it, onTestFinished, vi } from "vitest";
 import type { VoiceConversationEvent } from "../../../shared/voice.ts";
 import { approvalReply } from "./approval-answer.ts";
-import { spokenCommand } from "./conversation-text.ts";
+import { type OpenQuestion, questionReply } from "./conversation-question.ts";
+import { misheardHush, spokenCommand } from "./conversation-text.ts";
 import { type DispatchIntent, dispatchIntent } from "./dispatch-speech.ts";
 import { SpeechQueue } from "./speech-queue.ts";
 import {
@@ -49,10 +50,21 @@ it("distinguishes mic commands from speech, parting, approval and other people's
     expect(spokenCommand(text), text).toBeUndefined();
 });
 
+it("limits a misheard hush to playback and its short tail", () => {
+  expect(misheardHush("拜见了。", 101, 100, 0)).toBe(true);
+  expect(misheardHush("拜见了。", 92, 100, 900, true)).toBe(true);
+  expect(misheardHush("别练了。", 200, 100, 180)).toBe(true);
+  expect(misheardHush("拜见了。", 5000, 100, 180)).toBe(false);
+  expect(misheardHush("拜见了。", 101, -Infinity, -Infinity)).toBe(false);
+  for (const text of ["把拜见了写下来", "“拜见了”", "我拜见了他", "不行。", "同意。", "停。"])
+    expect(misheardHush(text, 120, 110, 0)).toBe(false);
+});
+
 /** A real hook, a fake capture device and the same session-tagged events as the voice worker. */
 async function setup(
   options: {
     nameOnly?: boolean;
+    cards?: Pick<ConversationHandlers, "asked" | "replies" | "card" | "answers" | "onCard">;
     dispatch?: DispatchSpeech;
     opening?: Promise<void>;
     denied?: boolean;
@@ -127,6 +139,7 @@ async function setup(
     asked: () => "open-approval",
     replies: (text: string) => approvalReply(text),
     answerApproval: vi.fn(),
+    ...options.cards,
     hold: vi.fn(async () => false),
     release: vi.fn(),
     command: vi.fn<ConversationHandlers["command"]>(async () => "done" as const),
@@ -180,6 +193,166 @@ async function setup(
     track,
   };
 }
+
+const followUp: OpenQuestion = {
+  messageId: "question",
+  createdAt: "2026-12-27T00:00:00Z",
+  question: {
+    prompt: "是否同意继续跟进销量统计任务？",
+    options: [
+      { id: "a", label: "不同意", description: "取消或暂停该任务" },
+      { id: "b", label: "同意", description: "继续跟进销量统计任务" },
+    ],
+    recommendedId: "a",
+  },
+};
+
+it("answers only a plain pair of opposites, never inferring consent from an id or a near match", () => {
+  for (const text of ["同意，继续吧。", "同意", "小派，同意。"])
+    expect(questionReply(text, followUp, "小派")).toEqual({ kind: "choose", optionId: "b" });
+  for (const text of ["不同意", "不行。", "no"])
+    expect(questionReply(text, followUp)).toEqual({ kind: "choose", optionId: "a" });
+  for (const text of [
+    "同意？",
+    "“同意”",
+    "同音",
+    "统一",
+    "同意不同意",
+    "可以",
+    "授权",
+    "好",
+    "允许",
+  ])
+    expect(questionReply(text, followUp)?.kind, text).not.toBe("choose");
+  for (const question of [
+    { ...followUp.question, prompt: "同意授予权限吗？" },
+    { ...followUp.question, prompt: "保留还是删除文件？" },
+    {
+      ...followUp.question,
+      options: followUp.question.options.map((o) => ({ ...o, label: "同意" })),
+    },
+    {
+      ...followUp.question,
+      options: [...followUp.question.options, { id: "c", label: "稍后", description: "稍后再问" }],
+    },
+  ])
+    expect(questionReply("同意", { ...followUp, question })).toEqual({ kind: "again" });
+});
+
+async function questionMic(open: OpenQuestion = followUp) {
+  let approval = false;
+  const onCard = vi.fn(() => true);
+  const mic = await setup({
+    cards: {
+      card: () => (approval ? undefined : open.messageId),
+      answers: (text, card) =>
+        !approval && card === open.messageId ? questionReply(text, open, "小派")?.kind : undefined,
+      asked: () => (approval ? "current" : undefined),
+      replies: (text) => (approval ? approvalReply(text, "小派") : undefined),
+      onCard,
+    },
+  });
+  await act(async () => mic.port.onmessage?.({ data: { chunk: new Float32Array(800) } }));
+  return {
+    ...mic,
+    onCard,
+    openApproval: () => {
+      approval = true;
+    },
+  };
+}
+
+it.each(["同意，继续吧。", "不行。", "同意"])(
+  "routes %s to the original ordinary question instead of asking again",
+  async (text) => {
+    const mic = await questionMic();
+    await act(async () => mic.speak(text));
+    await act(async () => vi.advanceTimersByTimeAsync(HEARD_WAIT_MS));
+    expect(mic.handlers.say.mock.calls.map(([said, card]) => [said, card])).toEqual([
+      [text, "question"],
+    ]);
+    expect(mic.onCard).not.toHaveBeenCalled();
+    expect(mic.handlers.answerApproval).not.toHaveBeenCalled();
+  },
+);
+
+const cancelOption: OpenQuestion = {
+  ...followUp,
+  question: {
+    prompt: "需要取消已派发的第二项任务吗？",
+    recommendedId: "b",
+    options: [
+      { id: "a", label: "取消", description: "取消第二项" },
+      { id: "b", label: "继续", description: "继续第二项" },
+    ],
+  },
+};
+
+it("answers a named cancel option, while a real stop remains a stop", async () => {
+  expect(questionReply("“取消”", cancelOption)).toEqual({ kind: "again" });
+  expect(questionReply("取消。", cancelOption)).toEqual({ kind: "choose", optionId: "a" });
+  const mic = await questionMic(cancelOption);
+  await act(async () => mic.speak("取消。"));
+  await act(async () => vi.advanceTimersByTimeAsync(HEARD_WAIT_MS));
+  expect(mic.handlers.say.mock.calls[0]?.slice(0, 2)).toEqual(["取消。", "question"]);
+  expect(mic.stopAll).not.toHaveBeenCalled();
+  await act(async () => mic.speak("停。"));
+  expect(mic.stopAll).toHaveBeenCalledOnce();
+});
+
+it("never transfers a choice to a newer approval, and treats spoken consent only as a hint to click", async () => {
+  const mic = await questionMic();
+  await act(async () => {
+    const finish = mic.begin();
+    mic.openApproval();
+    finish("同意，继续吧。");
+  });
+  expect(mic.onCard).toHaveBeenCalledOnce();
+  expect(mic.handlers.answerApproval).not.toHaveBeenCalled();
+  await act(async () => mic.speak("同意，继续吧。"));
+  await act(async () => mic.speak("不行。"));
+  expect(mic.handlers.answerApproval.mock.calls.map(([reply, id]) => [reply, id])).toEqual([
+    ["unclear", "current"],
+    ["no", "current"],
+  ]);
+  expect(mic.handlers.say).not.toHaveBeenCalled();
+});
+
+it("does not pick an ordinary option from the Bot's own reading or a quoted refusal", async () => {
+  expect(approvalReply("“不行”")).toBe("unclear");
+  expect(approvalReply("不行？")).toBe("unclear");
+  expect(approvalReply("Don’t")).toBe("no");
+  const mic = await questionMic();
+  const speaking = vi.spyOn(SpeechQueue.prototype, "speaking", "get").mockReturnValue(true);
+  try {
+    await act(async () => mic.speak("同意"));
+    await act(async () => vi.advanceTimersByTimeAsync(HEARD_WAIT_MS));
+    expect(mic.handlers.say).not.toHaveBeenCalled();
+    expect(mic.onCard).not.toHaveBeenCalled();
+  } finally {
+    speaking.mockRestore();
+  }
+});
+
+it("keeps a pending Undo ahead of the named cancel option", async () => {
+  const mic = await questionMic(cancelOption);
+  await act(async () => mic.speak("明天天气如何"));
+  expect(mic.current().unsent).toBeTruthy();
+  await act(async () => mic.speak("取消"));
+  await act(async () => vi.advanceTimersByTimeAsync(HEARD_WAIT_MS));
+  expect(mic.current().unsent).toBeUndefined();
+  expect(mic.handlers.say).not.toHaveBeenCalled();
+});
+
+it("keeps affirmative speech out of chat before the permission has been read", async () => {
+  const onCard = vi.fn(() => true);
+  const mic = await setup({ cards: { asked: () => undefined, replies: () => undefined, onCard } });
+  await act(async () => mic.speak("同意，继续吧。"));
+  await act(async () => vi.advanceTimersByTimeAsync(HEARD_WAIT_MS));
+  expect(onCard).toHaveBeenCalledOnce();
+  expect(mic.handlers.answerApproval).not.toHaveBeenCalled();
+  expect(mic.handlers.say).not.toHaveBeenCalled();
+});
 
 it("mutes without a name, stops capture immediately and ignores late samples and approval answers", async () => {
   const mic = await setup({ nameOnly: true });
@@ -287,6 +460,8 @@ function receipts(tasks = [feedback, draft]) {
     return {
       protective: intent.action === "stop" || intent.action === "pause",
       resumes: intent.action === "resume",
+      fragment:
+        intent.action === "revisionHint" || (intent.action === "clarify" && /第二件事/u.test(text)),
       async run(current) {
         if (current()) ran.push(intent);
         return "已核对回执";
@@ -296,6 +471,32 @@ function receipts(tasks = [feedback, draft]) {
   return { dispatch, ran };
 }
 
+it("keeps the original task through a split correction and never creates another send", async () => {
+  const original = receipts();
+  const mic = await setup({ dispatch: original.dispatch, cards: { asked: () => undefined } });
+  await act(async () => mic.speak("第二件事。"));
+  await act(async () => vi.advanceTimersByTimeAsync(1550));
+  await act(async () => mic.speak("只写三句话。"));
+  await act(async () => vi.advanceTimersByTimeAsync(300));
+  await act(async () => mic.speak("继续。"));
+  await act(async () => vi.advanceTimersByTimeAsync(2600));
+  expect(original.ran).toEqual([{ action: "resume", ids: ["draft"], revision: "只写三句话" }]);
+  expect(mic.handlers.say).not.toHaveBeenCalled();
+  expect(mic.handlers.command).not.toHaveBeenCalled();
+});
+it.each(["停，第二项。", "停一下，第二项。"])(
+  "does not split a scoped verb into a global stop: %s",
+  async (text) => {
+    const original = receipts();
+    const mic = await setup({ dispatch: original.dispatch });
+    await act(async () => mic.speak(text));
+    expect(original.ran).toEqual([
+      { action: text.includes("一下") ? "pause" : "stop", ids: ["draft"] },
+    ]);
+    expect(mic.stopAll).not.toHaveBeenCalled();
+    expect(mic.handlers.say).not.toHaveBeenCalled();
+  },
+);
 it("uses the receipt order at speech onset and never widens a scoped stop to Pi's task tree", async () => {
   const original = receipts();
   const refreshed = receipts([draft, feedback]);

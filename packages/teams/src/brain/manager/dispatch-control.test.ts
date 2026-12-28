@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import type { CapabilityContext, RegisterRpc } from "@pibot/brain/kit";
+import type { CapabilityContext, RegisterRpc, ToolRunContext } from "@pibot/brain/kit";
 import { type MethodParams, type PiDispatchTarget, RpcError } from "@pibot/protocol";
 import {
   ApprovalsRepo,
@@ -16,8 +16,9 @@ import {
 } from "@pibot/storage";
 import { expect, it, vi } from "vitest";
 import { PiDispatchesRepo } from "../../store/pi-dispatches.ts";
-import { DispatchFollower } from "./dispatch.ts";
+import { DispatchFollower, dispatchWork, receiptExcerpt } from "./dispatch.ts";
 import { registerDispatchControl } from "./dispatch-control.ts";
+import { dispatchPolicy } from "./dispatch-policy.ts";
 
 function fixture(db: DatabaseSync) {
   db.exec("PRAGMA foreign_keys=ON");
@@ -118,10 +119,15 @@ function fixture(db: DatabaseSync) {
   const ctx = {
     db,
     local: {
+      deps: { db },
+      reviews: { profile: () => undefined },
       computerUse: { taskHold },
+      yolo: {
+        set: vi.fn(async (id: string, on: boolean) => new ConversationYoloRepo(db).set(id, on)),
+      },
       approvals: { withdrawForCorrection, audit: { append: vi.fn() } },
     },
-    chat: { userStop, append },
+    chat: { userStop, append, currentLanguage: () => "zh" },
     redactor: { redact: (s: string) => s },
     peer: { emit: vi.fn() },
   } as unknown as CapabilityContext;
@@ -134,6 +140,7 @@ function fixture(db: DatabaseSync) {
   const batch = () => query(topic, request) as PiDispatchTarget[];
   const control = (input: MethodParams["teams.controlDispatch"]) => change(input, request);
   return {
+    ctx,
     topic,
     follower,
     source,
@@ -235,6 +242,30 @@ it("steers only the named run and never undoes a later pause, failed admission, 
   expect((await f.control(input)).state).toBe("unsupported");
   expect(f.append).toHaveBeenCalledTimes(3);
   expect(f.holds.has(f.second.runId)).toBe(true);
+});
+
+it("revokes task-only auto-approval before a length edit without changing a sibling or reauthorizing", async () => {
+  using db = new DatabaseSync(":memory:");
+  const f = fixture(db);
+  const repo = new ConversationYoloRepo(db);
+  const target = f.runs.get(f.second.runId)?.conversationId;
+  const sibling = f.runs.get(f.first.runId)?.conversationId;
+  if (!target || !sibling) throw new Error("missing topics");
+  repo.set(target, true);
+  repo.set(sibling, true);
+  const edit = { ...f.second, action: "resume" as const, revision: "只写三句话" };
+  expect((await f.control({ ...edit, revision: "只写三句话，然后发送" })).state).toBe(
+    "unsupported",
+  );
+  expect(repo.active(target)).toBe(true);
+  expect(f.append).not.toHaveBeenCalled();
+  expect(await f.control(edit)).toMatchObject({ state: "resumed", autoApprovalOff: true });
+  expect(repo.active(target)).toBe(false);
+  expect(repo.active(sibling)).toBe(true);
+  expect(f.append).toHaveBeenCalledTimes(1);
+  expect(f.append).toHaveBeenCalledWith(
+    expect.objectContaining({ runId: f.second.runId, text: "只写三句话" }),
+  );
 });
 
 it("keeps the pause if a receipt precedes SDK readiness and waits for an explicit retry", async () => {
@@ -357,4 +388,164 @@ it("never credits an unrelated successful turn in the dispatched Bot's topic", (
     summary: "Actual continuation",
     outputs: [],
   });
+});
+
+it.each(["bot", "group"] as const)(
+  "rejects a %s follow-up before approval and at execution, without opening a new topic",
+  async (kind) => {
+    using db = new DatabaseSync(":memory:");
+    const f = fixture(db);
+    const { ctx, follower, source, topic } = f;
+    const context = {
+      ...topic,
+      runId: source.id,
+      messageId: source.messageId,
+      language: "zh",
+    } as ToolRunContext;
+    const signal = new AbortController().signal;
+    const input = { [kind]: f.bot.name, title: "催问", task: "询问进度" };
+    const setRequest = (content: string) => {
+      if (!source.userMessageId) throw new Error("missing source");
+      new MessagesRepo(db).update(source.userMessageId, {
+        content,
+        usage: { inputOrigin: "phone" },
+      });
+    };
+    setRequest("第二项呢？");
+    const prepared = dispatchPolicy(ctx, follower, kind, context, input, signal);
+    const result = await prepared.inspect?.();
+    expect(result).toMatchObject({ refusal: "dispatch_follow_up" });
+    expect(result?.refusalText).toContain("#2=working");
+    expect(result?.refusalText).not.toContain(f.bot.name);
+    const call = { id: randomUUID(), tool: `send_to_${kind}`, input };
+    const execute = () => dispatchWork(ctx, follower, kind, context, call, signal, undefined);
+    await expect(execute()).resolves.toMatchObject({ isError: true, text: result?.refusalText });
+    await f.control({ ...f.first, action: "stop" });
+    await f.control({ ...f.second, action: "pause" });
+    const changed = await execute();
+    expect(changed.text).toContain("=stopped");
+    expect(changed.text).toContain("=paused");
+    setRequest("请让小数去问一下，第二项呢？");
+    expect(dispatchPolicy(ctx, follower, kind, context, input, signal).inspect).toBeUndefined();
+    setRequest("交给小数处理，周二十八杯。");
+    input.task = "周二8杯";
+    expect(
+      await dispatchPolicy(ctx, follower, kind, context, input, signal).inspect?.(),
+    ).toMatchObject({ refusal: "dispatch_quantity_mismatch" });
+    await expect(execute()).resolves.toMatchObject({
+      isError: true,
+      text: expect.stringContaining("18 杯"),
+    });
+    expect(f.repo.countForRun(source.id)).toBe(2);
+    // An addition changes the request only once it has actually reached the model.
+    new MessagesRepo(db).create({
+      conversationId: topic.conversationId,
+      role: "user",
+      content: "结果出来了吗？",
+      status: "done",
+      runId: source.id,
+      usage: {
+        appendFingerprint: "owner",
+        chatAddition: { state: "received", mode: "steer", requestId: randomUUID() },
+      },
+    });
+    db.prepare("UPDATE pi_dispatches SET target_run_id = NULL WHERE pi_run_id = ?").run(source.id);
+    const stale = await execute();
+    expect(stale.text).toContain("#1=unverified");
+    expect(stale.text).not.toContain("working");
+  },
+);
+
+it("selects the final result before clipping a long model preamble or table", () => {
+  const reply =
+    "The user is asking for totals.\n" +
+    " . ".repeat(150) +
+    "\n**已知条件**\n| 星期 | 销量 |\n| 周一 | 12 |\n**结果**\n- 三天总销量：**45 杯**\n- 日均销量：**15 杯**";
+  expect(receiptExcerpt(reply)).toBe("- 三天总销量：45 杯 - 日均销量：15 杯");
+  expect(receiptExcerpt("<think>draft</think>\n\nFinal answer:\nDone")).toBe("Done");
+  expect(receiptExcerpt("<think>unfinished")).toBe("");
+  expect(receiptExcerpt("The user is asking for totals.")).toBe("");
+  expect(receiptExcerpt("今日已完成。")).toBe("今日已完成。");
+});
+
+it.each(["user", "phone", "acp", "stopped", "unrelated"] as const)(
+  "delivers a verified result to the original Pi DM once: %s",
+  (origin) => {
+    using db = new DatabaseSync(":memory:");
+    const f = fixture(db);
+    const store = new MessagesRepo(db);
+    const target = f.runs.get(f.first.runId);
+    const item = f.repo.open().find((x) => x.id === f.first.dispatchId);
+    if (!target || !item || !f.source.userMessageId) throw new Error("missing run");
+    store.update(f.source.userMessageId, {
+      usage: { inputOrigin: origin === "stopped" ? "user" : origin },
+    });
+    store.update(f.source.messageId, { status: "done", content: "已派发。" });
+    if (origin === "stopped") f.runs.finish(f.source.id, "aborted", "user_stopped");
+    else f.runs.finish(f.source.id, "done", "completed");
+    store.update(target.messageId, {
+      status: "done",
+      content: "**结果**\n合计 45 杯，日均 15 杯。",
+    });
+    f.runs.finish(target.id, "done", "completed");
+    const newTopic = new ConversationsRepo(db).create({ botId: f.topic.botId });
+    new ConversationsRepo(db).switchTopic(f.topic.botId, newTopic.id);
+    f.follower.check(item);
+    f.follower.check(item);
+    f.follower.check(item);
+    expect(store.list(newTopic.id)).toHaveLength(0);
+    const delivered = store.list(f.topic.conversationId).filter((m) => m.content.includes("45 杯"));
+    const permitted = origin === "user" || origin === "phone";
+    expect(delivered).toHaveLength(permitted ? 1 : 0);
+    if (permitted) {
+      expect(delivered[0]).toMatchObject({
+        role: "assistant",
+        botId: f.topic.botId,
+        runId: f.source.id,
+        usage: { piDispatchResult: item.id },
+      });
+      expect(delivered[0]?.content).toContain("日均 15 杯");
+      expect(f.ctx.peer.emit).toHaveBeenCalledWith(
+        "chat.message",
+        expect.objectContaining({
+          conversationId: f.topic.conversationId,
+          messageId: delivered[0]?.id,
+        }),
+      );
+    }
+    expect(f.repo.countForRun(f.source.id)).toBe(2);
+  },
+);
+
+it("puts a Bot's numeric conclusions before the intermediate table on the card and in Pi's reply", () => {
+  expect(
+    receiptExcerpt(
+      "**销量结果**\n|日期|销量|\n|周二|18杯|\n- **总销量**: 45 杯\n- **日均销量**: 15 杯",
+    ),
+  ).toBe("总销量: 45 杯，日均销量: 15 杯");
+});
+
+it("keeps an explicit result when a file verification closes the same run", () => {
+  using db = new DatabaseSync(":memory:");
+  const f = fixture(db);
+  const target = f.runs.get(f.first.runId);
+  if (!target) throw new Error("missing target");
+  const store = new MessagesRepo(db);
+  store.update(target.messageId, {
+    status: "done",
+    content: "**结果：总销量 45 杯，日均 15 杯。**",
+  });
+  const last = store.create({
+    botId: f.bot.id,
+    conversationId: target.conversationId,
+    runId: target.id,
+    role: "assistant",
+    content: "文件已经检查完成。",
+    status: "done",
+  });
+  db.prepare("UPDATE runs SET message_id=? WHERE id=?").run(last.id, target.id);
+  f.runs.finish(target.id, "done", "completed");
+  expect(f.repo.botEvidence(f.first.dispatchId)?.summary).toContain("日均 15 杯");
+  store.update(last.id, { status: "done", content: "前一次结果有误，文件已更正。" });
+  expect(f.repo.botEvidence(f.first.dispatchId)?.summary).not.toContain("日均 15 杯");
 });

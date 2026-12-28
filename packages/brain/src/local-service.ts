@@ -138,6 +138,18 @@ export class LocalService {
   }
   /** Persisted selection plus the default resolver; each model run freezes one resolved map. */
   readonly capabilities: StoredCapabilityResolver;
+  /** Optional Teams reader. A direct reply is data for this private chat, never a new tool run. */
+  dispatchReply?:
+    | ((
+        botId: string,
+        topicId: string | undefined,
+        text: string,
+      ) => { topicId: string; body: string } | undefined)
+    | undefined;
+  /** Read-only data to answer a follow-up calculation about the most recent assignment. */
+  dispatchReference?:
+    | ((botId: string, conversationId: string, text: string) => string | undefined)
+    | undefined;
   readonly projectNotes = new ProjectNotesCache();
   readonly connectorInputTranslations = new ConnectorInputTranslations();
   /** Bounded deduplication map for observed user edits to Bot-delivered files (hashes only). */

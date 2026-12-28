@@ -195,6 +195,25 @@ export function spokenCommand(text: string, botName = "") {
   return spokenGoodbye(text, botName) ? "goodbye" : undefined;
 }
 
+/** Only a stand-alone near miss while reading (or just after the audio tail)
+ * can silence the player. It must never stop a task, mute the mic or answer a card. */
+export function misheardHush(
+  text: string,
+  onset: number,
+  started: number,
+  ended: number,
+  duringPlayback = false,
+) {
+  return (
+    (duringPlayback ||
+      (Number.isFinite(started) &&
+        Number.isFinite(onset) &&
+        onset >= started &&
+        (started > ended || onset - ended <= 2500))) &&
+    /^(?:拜见了|别练了|别年了)[。！!\s]*$/u.test(text.trim())
+  );
+}
+
 /** What a short "停" is written as when it is misheard. */
 const LIKE_STOP = /[听聽挺亭廷庭厅廳艇婷]/g;
 

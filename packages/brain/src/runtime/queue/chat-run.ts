@@ -575,7 +575,9 @@ export async function generateRun(
       const current = runs.get(run.runId);
       const background = current && deps.local.background.continuation.project(current);
       if (background) {
-        run.backgroundResults = background.reference;
+        run.backgroundResults = [run.backgroundResults, background.reference]
+          .filter(Boolean)
+          .join("\n\n");
         text = `${text}\n\n${background.text}`;
       }
     }
@@ -1227,13 +1229,14 @@ export async function generateRun(
                   stalledCompaction = true;
                   throw new AgentError("repeated_operation");
                 }
-                // 2026-11-11 real run: after ask_user the coordinator called todo_pause three
-                // times. The card is saved already, so a second ignored "end now" ends the run
-                // here: no further request, the card kept, and nothing counted as a failure.
+                // A spoken choice is already persisted and read by the client. Another
+                // response would rebuild the tool prefix just to ask the user to wait.
+                // Keep the existing coordinator guard for non-voice and delegated runs.
                 if (
                   request.kind === "response" &&
                   toolContext.todoRun?.paused?.question &&
-                  (toolContext.todoRun.afterQuestionCalls ?? 0) >= 2
+                  ((run.justSaid && ownTurn(local, toolContext)?.spoken === true) ||
+                    (toolContext.todoRun.afterQuestionCalls ?? 0) >= 2)
                 ) {
                   questionEnded = true;
                   throw new AgentError("repeated_operation");

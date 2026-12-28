@@ -58,6 +58,7 @@ export const PiDispatchMethods = {
       .refine((p) => !p.revision || p.action === "resume"),
     result: z.strictObject({
       state: z.enum(["paused", "resumed", "stopping", "stopped", "stale", "unsupported"]),
+      autoApprovalOff: z.literal(true).optional(),
       backgroundCount: z.int().nonnegative(),
     }),
   },

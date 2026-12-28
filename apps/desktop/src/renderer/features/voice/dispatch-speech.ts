@@ -1,11 +1,14 @@
 import type { PiDispatchTarget } from "@pibot/protocol";
 import type { useRpc, useT } from "@pibot/renderer-kit";
-import { bare, calledWith, spokenCommand } from "./conversation-text.ts";
+import { bare, calledWith, safeToSay, speakable, spokenCommand } from "./conversation-text.ts";
+import { soundsLikeName } from "./voice-names.ts";
 
 type Action = "pause" | "resume" | "stop";
-type Target = Pick<PiDispatchTarget, "id" | "targetName" | "title">;
+type Target = Pick<PiDispatchTarget, "id" | "targetName" | "title"> &
+  Partial<Pick<PiDispatchTarget, "status">>;
 export type DispatchIntent =
-  | { action: "progress" }
+  | { action: "progress"; ids?: string[] }
+  | { action: "revisionHint"; ids: string[] }
   | { action: "clarify" }
   | { action: Action; ids: string[]; revision?: string };
 
@@ -24,9 +27,9 @@ function select(key: string, tasks: readonly Target[]) {
 }
 
 const suffix =
-  /^(?:让|把|叫)?(.+?)(先等一下|等一下|先暂停一下|暂停一下|暂停|先停一下|停一下|停下|停止|停掉|停|继续做|继续|接着做)$/u;
+  /^(?:让|把|叫)?(.+?)(先等一下|等一下|先暂停一下|暂停一下|先暂停|暂停|先停一下|停一下|先停|停下|停止|停掉|停|取消|继续做|继续|接着做)$/u;
 const prefix =
-  /^(?:只|先)?(暂停|停下|停止|停掉|停|取消|继续|stop|cancel|pause|resume|continue)(.+)$/u;
+  /^(?:只|先)?(暂停一下|停一下|等一下|暂停|停下|停止|停掉|停|取消|继续|stop|cancel|pause|resume|continue)(.+)$/u;
 
 function directed(words: string, tasks: readonly Target[]): DispatchIntent | undefined {
   const first = prefix.exec(words);
@@ -42,6 +45,7 @@ function directed(words: string, tasks: readonly Target[]): DispatchIntent | und
   if (
     candidates.length ||
     /^(?:让|叫).+(?:停|暂停|继续|等一下)$/.test(words) ||
+    /^小[\p{Script=Han}]{1,3}$/u.test(key) ||
     /^(?:第.+[项个件条]|那个|这个|那项|这项|那一个|(?:the)?(?:first|second|third|that|this)(?:task|one|job)?|task\d+)$/.test(
       key,
     )
@@ -50,29 +54,86 @@ function directed(words: string, tasks: readonly Target[]): DispatchIntent | und
   return undefined;
 }
 
+// Progress is read-only. Never pass a guessed name or a changed ordinal to a control RPC.
+function progress(words: string, tasks: readonly Target[]): DispatchIntent | undefined {
+  const question = words
+    .replace(
+      /^把(.{1,32}的(?:结果|回复|进度))(?:直接)?(?:告诉我|说一下|念给我听|读给我听)$/u,
+      "$1呢",
+    )
+    .replace(/的(?:结果|回复)(?:是什么|怎么说的?|是多少)?$/u, "的任务呢")
+    .replace(/如果还?没(?:有)?(?:完成|做完)就?告诉我还?在等什么$/u, "");
+  if (
+    /^(?:(?:查看|汇报|说说)(?:一下)?(?:任务|各项|两项任务)进度|(?:whatsthe|show)(?:task)?progress|howare(?:both|the)tasksdoing)$/u.test(
+      question,
+    )
+  )
+    return { action: "progress" };
+  const query =
+    /^(.*?)(?:现在|目前)?((?:做得)?怎么样了?|进度(?:如何|怎么样了?|呢)?|(?:做|进行)?到(?:哪一步|哪里|哪)了?|(?:完成|做完|做好)了(?:吗|没|没有)|(?:有)?结果(?:出来了吗|出来了没|了吗|呢)|还?在等什么|呢)$/u.exec(
+      question,
+    );
+  if (!query) return;
+  const subject = query[1] ?? "";
+  if (
+    /^(?:两件事|这两件事|两项|这两项|两项任务|这两项任务|这几项|任务|大家|刚才的任务)$/u.test(
+      subject,
+    )
+  )
+    return { action: "progress" };
+  if (!subject) {
+    if (/^(?:怎么样了?|呢)$/u.test(query[2] ?? "")) return;
+    return { action: "progress" };
+  }
+  const key = subject
+    .replace(/^(?:刚才|刚刚)?(?:交给|派给|分给)/u, "")
+    .replace(/的(?:任务|事|工作)?$/u, "");
+  const exact = select(key, tasks);
+  const candidates =
+    exact.length || key.length < 2
+      ? exact
+      : tasks.filter((item) => soundsLikeName(key, bare(item.targetName)));
+  if (candidates.length === 1)
+    return { action: "progress", ids: candidates.map((item) => item.id) };
+  if (
+    candidates.length ||
+    /^(?:第.+[项个件条]|那个|这个|那项|这项)$/u.test(key) ||
+    /的(?:任务|事|工作)$/u.test(subject)
+  )
+    return { action: "clarify" };
+}
+
 /** A narrow command grammar, never a fuzzy search for words that happen to mention stopping. */
 export function dispatchIntent(
   text: string,
   botName: string,
   tasks: readonly Target[],
 ): DispatchIntent | undefined {
-  if (text.length > 300 || /["“”「」『』]|^(?:如果|假如|翻译|写下|假设|if\b)/iu.test(text.trim()))
-    return;
+  if (text.length > 300 || /["“”‘’「」『』]|^\s*'|'\s*$/u.test(text)) return;
   const simple = spokenCommand(text, botName);
-  if (simple && simple !== "stop") return;
+  if (simple && simple !== "stop" && simple !== "pause") return;
   let phrase = text.trim().replace(/[。.!！]+$/u, "");
   const rest = calledWith(phrase, botName);
   if (rest !== undefined) {
     while (phrase && bare(phrase) !== rest) phrase = phrase.slice(1);
   }
   phrase = phrase.replace(/^[,，、\s]+|^(?:请|please\s+)/iu, "").trim();
+  // Limit the homophone correction to a complete, ordinal-bound length edit.
+  // A sound-alike stop is never enough to cancel a job.
+  phrase = phrase.replace(
+    /^(第[一二三两123](?:项|件事|个任务)[，,。 ]*)之写(?=[一二三四五六七八九十两\d]+句(?:话)?(?:[，,。 ]*继续)?$)/u,
+    "$1只写",
+  );
   const words = bare(phrase);
   if (
-    /^(?:(?:两件事|这两件事|这两项|两项任务|这几项|任务|大家)(?:现在)?(?:做得)?(?:怎么样了?|进度如何|到哪了|完成了吗)|(?:查看|汇报|说说)(?:一下)?(?:任务|各项|两项任务)进度|(?:whatsthe|show)(?:task)?progress|howare(?:both|the)tasksdoing)$/.test(
-      words,
-    )
+    /^(?:[只知直指止支][听厅庭亭停婷挺]|听|亭|庭)第[一二三两123](?:项|件事|个任务)$/u.test(words) &&
+    !words.startsWith("只停")
   )
-    return { action: "progress" };
+    return { action: "clarify" };
+  if (/^(?:如果|假如|翻译|写下|假设|要是|if\b)/iu.test(phrase)) return;
+  const query = progress(words, tasks);
+  if (query) return query;
+  if (/(?:如果|假如|假设|要是|除非|\bif\b)/iu.test(phrase)) return;
   if (/[?？]/u.test(phrase)) return;
   if (
     /^(?:全部停下|全停下|全部停止|都停下|停止全部任务|stopall(?:tasks)?|stopeverything)$/.test(
@@ -82,16 +143,68 @@ export function dispatchIntent(
     return tasks.length
       ? { action: "stop", ids: tasks.map((task) => task.id) }
       : { action: "clarify" };
-  if (simple) return;
-  // Keep the corrected text verbatim. Never turn an arbitrary sentence into a resume.
-  const change = /^(.+?)(只写.+|改成.+|改为.+)[,，、\s]*继续$/u.exec(phrase);
-  if (change) {
-    const intent = directed(`${bare(change[1] ?? "")}继续`, tasks);
-    if (intent?.action === "resume")
-      return { ...intent, revision: change[2]?.replace(/[,，、\s]+$/u, "") ?? "" };
-    return intent;
+  // A pause before the last word can make "第二项，停" sound like a global stop.
+  // Keep standalone commands with the conversation, but check scoped ones first.
+  // Some decoders put a full stop between the verb and its object. Do not
+  // reinterpret "停，第二项" as a global stop followed by a new request.
+  const front = prefix.exec(words);
+  if (front && ordinals.some((pattern) => pattern.test(front[2] ?? "")))
+    return directed(words, tasks);
+  if (simple && !/[,，、；;。].+/u.test(phrase)) return;
+  if (
+    ordinals.some((pattern) => pattern.test(words)) ||
+    (tasks.some((task) => task.status === "working" || task.status === "waiting") &&
+      /^只写[一二三四五六七八九十两\d]+句(?:话)?(?:继续)?$/u.test(words))
+  )
+    return { action: "clarify" };
+  // A named correction to an existing hand-off must not create a second job.
+  // Treat it as an edit only while that recipient has outstanding work.
+  const rewrite =
+    /^(?:让|叫)(小\p{Script=Han}{1,3}?)(只?写|改成|改为)([一二三四五六七八九十两\d]+句(?:话)?)(继续)?$/u.exec(
+      words,
+    );
+  if (rewrite) {
+    const matching = tasks.filter(
+      (task) =>
+        bare(task.targetName) === rewrite[1] &&
+        (task.status === "working" || task.status === "waiting"),
+    );
+    if (matching.length > 1) return { action: "clarify" };
+    if (matching.length === 1) {
+      const ids = matching.map((task) => task.id);
+      return rewrite[4]
+        ? { action: "resume", ids, revision: (rewrite[2] ?? "") + rewrite[3] }
+        : { action: "revisionHint", ids };
+    }
   }
-  const parts = phrase.split(/[,，、；;]+/u);
+  // Keep the corrected text verbatim. Never turn an arbitrary sentence into a resume.
+  const change = /^([^，,、；;。]+?)[,，、。\s]*(只写|改成|改为)(.+)$/u.exec(phrase);
+  if (change && !directed(bare(change[1] ?? ""), tasks)) {
+    const key = bare(change[1] ?? "").replace(/^(?:让|把|叫)/u, "");
+    const matches = select(key, tasks);
+    if (matches.length !== 1) {
+      if (matches.length || /^(?:第.+[项个件条]|[这那]个|小.{1,3})$/u.test(key))
+        return { action: "clarify" };
+      return;
+    }
+    const ids = matches.map((item) => item.id);
+    const edit = (change[3] ?? "").trim();
+    if (!/(?:继续|continue)$/iu.test(edit)) return { action: "revisionHint", ids };
+    const body = edit.replace(/[,，、。\s]*(?:继续|continue)$/iu, "");
+    if (
+      !body ||
+      /[,，、；;。]|(?:不要|不用|别|不必|不|停止|暂停|取消|不能|无需|再|说|才|后|等)$/u.test(body)
+    )
+      return { action: "clarify" };
+    return { action: "resume", ids, revision: (change[2] ?? "") + body };
+  }
+  const parts = phrase.split(/[,，、；;。]+/u);
+  // ASR can insert a pause after the target. Only join a standalone verb to it.
+  if (parts.length >= 2 && !directed(bare(parts[0] ?? ""), tasks)) {
+    const verb = bare(parts[1] ?? "");
+    const joined = bare(parts[0] ?? "") + verb;
+    if (suffix.exec(joined)?.[2] === verb) parts.splice(0, 2, joined);
+  }
   const intent = directed(bare(parts[0] ?? ""), tasks);
   if (!intent || parts.length === 1) return intent;
   const other = parts[1]?.trim() ?? "";
@@ -109,6 +222,32 @@ type Peer = NonNullable<ReturnType<typeof useRpc>["peer"]>;
 type Topic = { botId: string; conversationId: string };
 type Translate = ReturnType<typeof useT>;
 
+/** Only read the final receipt excerpt. Screen the entire text before shortening it. */
+export function dispatchSummary(item: PiDispatchTarget): string {
+  if (item.status !== "done" || !item.runId || !item.finishedAt) return "";
+  const raw = item.summary.trim();
+  if (
+    !safeToSay(raw) ||
+    /(?:<[^>]*>|https?:\/\/|file:\/\/|\/(?:Users|home|private|tmp)\/|[a-z]:\\|\[redacted\]|已脱敏)/iu.test(
+      raw,
+    )
+  )
+    return "";
+  // The host flattens Markdown into one line. Keep the prose before a table, or
+  // use only complete, labelled aggregate cells if the result itself is a table.
+  if (/^(?:the user (?:wants|asks)|we need to|用户(?:要求我|让我)|我需要先)/iu.test(raw)) return "";
+  const table = raw.indexOf("|");
+  if (table < 0) return speakable(raw, 140);
+  const totals = [
+    ...raw.matchAll(
+      /\|\s*(合计|总计|总销量|平均|日均(?:销量)?|平均每天|total|average)\s*\|\s*(\d{1,9}(?:\.\d{1,3})?\s*(?:杯|件|元|份|个|箱|瓶|单)?)\s*\|/giu,
+    ),
+  ];
+  if (totals.length && totals.length <= 3)
+    return speakable(totals.map(([, label, value]) => `${label} ${value?.trim()}`).join("，"), 140);
+  return speakable(raw.slice(0, table).replace(/(?:---\s*)?详细数据[：:]?\s*$/u, ""), 140);
+}
+
 function line(
   t: Translate,
   item: PiDispatchTarget,
@@ -116,11 +255,10 @@ function line(
   state: string,
   background: number,
 ) {
-  const label = t("dispatch.voice.item", {
-    number: index + 1,
-    name: item.targetName.slice(0, 30),
-    state,
-  });
+  const name = safeToSay(item.targetName) ? speakable(item.targetName, 30) : "";
+  const label = name
+    ? t("dispatch.voice.item", { number: index + 1, name, state })
+    : t("dispatch.voice.number", { number: index + 1 }) + t("dispatch.voice.separator") + state;
   return background ? label + t("dispatch.voice.background", { count: background }) : label;
 }
 
@@ -132,6 +270,7 @@ export async function controlFromSpeech(
   intent: DispatchIntent,
   current: () => boolean,
   t: Translate,
+  onRead?: (item: PiDispatchTarget) => void,
 ) {
   const unknown = t("dispatch.voice.unknown");
   if (intent.action === "clarify") return t("dispatch.voice.clarify");
@@ -148,6 +287,8 @@ export async function controlFromSpeech(
           was.id !== item.id ||
           was.runId !== item.runId ||
           was.messageId !== item.messageId ||
+          was.targetId !== item.targetId ||
+          was.targetConversationId !== item.targetConversationId ||
           was.title !== item.title ||
           was.targetName !== item.targetName
         );
@@ -156,19 +297,22 @@ export async function controlFromSpeech(
       return t("dispatch.voice.stale");
     const results = await Promise.all(
       fresh.map(async (item, index) => {
-        if (intent.action !== "progress" && !intent.ids.includes(item.id)) return;
+        if (intent.ids && !intent.ids.includes(item.id)) return;
         const status =
-          !item.runId && item.status !== "failed"
+          (!item.runId && item.status !== "failed") || (item.status === "done" && !item.finishedAt)
             ? unknown
             : item.paused && item.status === "working"
               ? t("dispatch.voice.paused")
               : t(`dispatch.status.${item.status}`);
-        if (
-          intent.action === "progress" ||
-          !item.runId ||
-          !["working", "waiting"].includes(item.status)
-        )
-          return line(t, item, index, status, item.backgroundCount);
+        const report = line(t, item, index, status, item.backgroundCount);
+        if (intent.action === "progress") {
+          const summary = dispatchSummary(item);
+          if (!summary) return report;
+          onRead?.(item);
+          return report + t("dispatch.voice.result", { summary });
+        }
+        if (!item.runId || !["working", "waiting"].includes(item.status)) return report;
+        if (intent.action === "revisionHint") return report + t("dispatch.voice.revisionHint");
         if (!current()) return unknown;
         try {
           const result = await peer.call("teams.controlDispatch", {
@@ -178,7 +322,17 @@ export async function controlFromSpeech(
             action: intent.action,
             ...(intent.revision ? { revision: intent.revision } : {}),
           });
-          return line(t, item, index, t(`dispatch.voice.${result.state}`), result.backgroundCount);
+          const confirmed =
+            result.state === "resumed" && intent.revision
+              ? t("dispatch.voice.revised")
+              : t(`dispatch.voice.${result.state}`);
+          return line(
+            t,
+            item,
+            index,
+            confirmed + (result.autoApprovalOff ? t("dispatch.voice.approvalOff") : ""),
+            result.backgroundCount,
+          );
         } catch {
           return line(t, item, index, unknown, item.backgroundCount);
         }
