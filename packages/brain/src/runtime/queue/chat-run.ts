@@ -130,11 +130,12 @@ import { workflowSkillText, workflowSystemBlock } from "../workflows/workflow-te
 import { chatMemoryRecall } from "./chat-memory-recall.ts";
 import { verifiedDailyResult } from "./corrected-order.ts";
 import { createModelSlowWatch, type ModelSlow } from "./model-slow.ts";
+import { roleHandoffPrompts } from "./prompts/role-handoff.ts";
 import { routineTopicReference } from "./routine-topic-reference.ts";
 import { abortRun } from "./run-queue-shared.ts";
 import { runStateFacts } from "./run-state-facts.ts";
 import { recordSessionTail } from "./session-tail.ts";
-import { numberedHandoffs, spokenHandoffs } from "./spoken-handoffs.ts";
+import { numberedHandoffs, roleHandoff, spokenHandoffs } from "./spoken-handoffs.ts";
 
 export interface ChatRun {
   externalRequest?: boolean;
@@ -869,6 +870,8 @@ export async function generateRun(
         toolContext.spokenTargets = ids;
         if (!images.length && run.justSaid && !own.questionMessageId && userCommand)
           assignments = numberedHandoffs(said, roster);
+      } else if (run.justSaid && userCommand && !own.questionMessageId && !images.length) {
+        toolContext.spokenRouting = roleHandoff(said);
       }
     }
     const fixed =
@@ -890,6 +893,7 @@ export async function generateRun(
     const needsTool =
       !!toolContext.choiceOnly ||
       !!toolContext.spokenTargets ||
+      !!toolContext.spokenRouting ||
       mentionsLevels(said, [bot.name]) ||
       (await opensApp());
     if ((freshDirectChat || continueNoTools) && local?.judgment && !needsTool) {
@@ -1002,6 +1006,7 @@ export async function generateRun(
     if (
       !toolContext.choiceOnly &&
       !toolContext.spokenTargets &&
+      !toolContext.spokenRouting &&
       computerSpeedUp("INSTANT") &&
       directChatEligible &&
       !images.length &&
@@ -1541,7 +1546,15 @@ export async function generateRun(
                 ? "The user stopped the previous task. It remains cancelled. Follow only this new request."
                 : "";
         return deps.redactor.redact(
-          [system, scans, hidden, restriction].filter(Boolean).join("\n\n"),
+          [
+            system,
+            scans,
+            hidden,
+            restriction,
+            toolContext.spokenRouting && roleHandoffPrompts.instruction[deps.language()],
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
         );
       },
       ...(local
@@ -2053,10 +2066,32 @@ export async function generateRun(
             : textToolCallCorrection(marker),
         );
       }
+      // A text reply is not a handoff. Give Pi one chance to route an explicit request
+      // only if nothing was attempted. Never replay a gate, a partial batch or a steer.
+      if (
+        toolContext.spokenRouting &&
+        !marker &&
+        !/[?？]|请指定|请选择|无法委派|无法派发|不能派发|没有合适|cannot dispatch|unable to delegate/iu.test(
+          result.finalText ?? replies.content,
+        ) &&
+        result.stopReason === "stop" &&
+        !run.signal.aborted &&
+        !run.aborted &&
+        !run.approvalPause &&
+        !toolContext.todoRun?.paused &&
+        !result.calledTools?.length &&
+        tools.modelToolCalls() === 0 &&
+        !new ChatAdditionsRepo(deps.db).said(run.runId).length &&
+        !new ChatAdditionsRepo(deps.db).pending(run.runId)
+      ) {
+        replies.segment();
+        result = await ask(roleHandoffPrompts.reminder[deps.language()]);
+      }
       // The delivery rule asks for a file, but a long document-shaped reply can still be
       // the whole answer. One fixed reminder, once per run, only when no write really succeeded.
       if (
         !toolContext.textOnly &&
+        !toolContext.spokenRouting &&
         deliveryOnlyInReply({
           stopReason: result.stopReason,
           reply: result.finalText ?? replies.content,

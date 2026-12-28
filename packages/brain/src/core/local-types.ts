@@ -41,6 +41,8 @@ export interface ToolRunContext {
   textOnly?: boolean;
   /** Roster-resolved target ids in the spoken order, for this direct Pi turn only. */
   spokenTargets?: readonly string[];
+  /** Role-based requests deliberately have no preselected Bot IDs. */
+  spokenRouting?: { limit?: number; shared: string };
   /** Fresh direct chat turn judged chat-only by Jev: expose zero tool definitions for this turn. */
   preflightNoTools?: boolean;
   /** Committed requester boundary, inherited by children and restored runs. */

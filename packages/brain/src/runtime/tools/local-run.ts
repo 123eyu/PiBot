@@ -383,6 +383,17 @@ export class LocalRun implements ToolRuntime {
     // Keep the model-only name outside the gate. Policy, drafts, receipts and dispatch all
     // see the same connector_call shape as a call made after ordinary discovery.
     const translate = (call: LocalToolCall) => {
+      // Apply the common delivery limits before policy/approval as well as at execution.
+      const shared = context.spokenRouting?.shared;
+      if (
+        shared &&
+        call.tool === "send_to_bot" &&
+        typeof call.input.task === "string" &&
+        call.input.task.trim() &&
+        !call.input.task.endsWith(shared)
+      ) {
+        return { ...call, input: { ...call.input, task: `${call.input.task}\n${shared}` } };
+      }
       const alias = aliases.get(call.tool);
       if (alias) return translateConnectionCall(call, alias.tool);
       if (call.tool !== "browser_open" && call.tool !== "browser_run") return call;
@@ -463,7 +474,7 @@ export class LocalRun implements ToolRuntime {
       get definitions() {
         if (context.preflightNoTools || context.textOnly) return [];
         const offered = run.offered(definitions);
-        if (context.spokenTargets)
+        if (context.spokenTargets || context.spokenRouting)
           return offered
             .filter((tool) => handoffTools.has(tool.name))
             .map((tool) => ({ ...tool, loadGroup: undefined }));
@@ -514,7 +525,7 @@ export class LocalRun implements ToolRuntime {
       authorize: async (requested, signal) => {
         if (context.textOnly)
           return { allow: false, reason: "仅在对话中回答。 / Text reply only." };
-        if (context.spokenTargets && !handoffTools.has(requested.tool))
+        if ((context.spokenTargets || context.spokenRouting) && !handoffTools.has(requested.tool))
           return {
             allow: false,
             reason: "请按原顺序派发任务。 / Use send_to_bot for the ordered assignments.",

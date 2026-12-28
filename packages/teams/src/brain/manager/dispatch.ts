@@ -546,6 +546,17 @@ export async function dispatchWork(
     signal: AbortSignal.any([signal, context.signal]),
   };
   dispatchTopic.signal.throwIfAborted();
+  if (
+    context.spokenRouting?.limit &&
+    repo.countForRun(context.runId) >= context.spokenRouting.limit
+  )
+    return refusal(
+      say(
+        language,
+        "本轮派发已达原指令的项数。请核对已有回执，不要重复派发。",
+        "This turn already has the requested number of receipts. Check them without dispatching again.",
+      ),
+    );
   // Check immediately before inserting the receipt, including after async preparation.
   if (
     context.spokenTargets &&
