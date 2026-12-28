@@ -3,6 +3,7 @@ export const piManagerZh = {
   "dispatch.voice.item": "第 {number} 项，{name}，{state}",
   "dispatch.voice.background": "，另有 {count} 条后台命令尚未确认退出，请在原话题核实并单独停止。",
   "dispatch.voice.unknown": "还没核实，请打开任务回执查看",
+  "dispatch.voice.whichToStop": "请说要停第几项。已开始的操作可能完成，其他暂停项需单独恢复",
   "dispatch.voice.clarify":
     "没听清要操作哪一项，任务可能还在运行。请说任务编号和操作，紧急时请打开原话题手动停止。",
   "dispatch.voice.stale": "任务有变化，这次未执行。请核对最新回执，紧急时请打开原话题手动停止。",
@@ -105,6 +106,8 @@ export const piManagerEn = {
   "dispatch.voice.background":
     ". Background commands with unconfirmed exit: {count}. Check and stop them in the original topic.",
   "dispatch.voice.unknown": "Unconfirmed. Open the task receipt to check.",
+  "dispatch.voice.whichToStop":
+    "Which task should stop? Say its number. Work already in progress may finish. Resume other paused tasks separately",
   "dispatch.voice.clarify":
     "Tasks may still be running. Say the task number and action. If urgent, stop it manually in the original topic.",
   "dispatch.voice.stale":

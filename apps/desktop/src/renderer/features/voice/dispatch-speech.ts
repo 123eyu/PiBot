@@ -10,7 +10,7 @@ export type DispatchIntent =
   | { action: "progress"; ids?: string[] }
   | { action: "revisionHint"; ids: string[] }
   | { action: "clarify" }
-  | { action: Action; ids: string[]; revision?: string };
+  | { action: Action; ids: string[]; revision?: string; clarify?: true };
 
 const ordinals = [
   /^(?:第[一1](?:项|件|个|条)(?:任务|事|工作)?|(?:the)?first(?:task|one|job)?|task1)$/,
@@ -42,6 +42,18 @@ function directed(words: string, tasks: readonly Target[]): DispatchIntent | und
   if (action !== "resume" && action !== "stop" && action !== "pause") return;
   const candidates = select(key, tasks);
   if (candidates.length === 1) return { action, ids: candidates.map((item) => item.id) };
+  // A definite stop with an unresolved target can suspend the candidates, never
+  // cancel them. An unknown name or invalid ordinal must not pause the whole batch.
+  if (action !== "resume") {
+    const possible = /^(?:那个|这个|那项|这项|那一个|thatone|thisone)$/u.test(key)
+      ? tasks
+      : candidates;
+    if (
+      possible.length > 1 &&
+      possible.some((item) => item.status === "working" || item.status === "waiting")
+    )
+      return { action: "pause", ids: possible.map((item) => item.id), clarify: true };
+  }
   if (
     candidates.length ||
     /^(?:让|叫).+(?:停|暂停|继续|等一下)$/.test(words) ||
@@ -419,6 +431,8 @@ export async function controlFromSpeech(
           return report + t("dispatch.voice.result", { summary: spokenFigures(summary) });
         }
         if (!item.runId || !["working", "waiting"].includes(item.status)) return report;
+        if (intent.action === "pause" && intent.clarify && item.paused)
+          return line(t, item, index, t("dispatch.voice.paused"), item.backgroundCount);
         if (intent.action === "revisionHint") return report + t("dispatch.voice.revisionHint");
         if (!current()) return unknown;
         try {
@@ -445,7 +459,10 @@ export async function controlFromSpeech(
         }
       }),
     );
-    return results.filter(Boolean).join(t("dispatch.voice.separator")) || unknown;
+    const report = results.filter(Boolean).join(t("dispatch.voice.separator")) || unknown;
+    return intent.action === "pause" && intent.clarify
+      ? t("dispatch.voice.whichToStop") + t("dispatch.voice.separator") + report
+      : report;
   } catch {
     return unknown;
   }

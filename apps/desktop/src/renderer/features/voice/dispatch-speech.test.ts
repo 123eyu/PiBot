@@ -117,7 +117,7 @@ it("keeps edits and resume together and does not interpret questions, approval o
 });
 
 it("does not pick the first of duplicate names, missing ordinals or unclear references", () => {
-  for (const text of ["让小营停", "停那个", "暂停第三项", "停止第二项，继续第二项"])
+  for (const text of ["让小营继续", "听那个", "暂停第三项", "停止第二项，继续第二项"])
     expect(dispatchIntent(text, "Pi", [{ ...first, targetName: "小营" }, second]), text).toEqual({
       action: "clarify",
     });
@@ -131,6 +131,48 @@ function mockHost(batch: PiDispatchTarget[], result = "paused") {
   });
   return { peer: { call } as unknown as Parameters<typeof controlFromSpeech>[0], call };
 }
+
+it("holds only matching recipients during a clear stop with an ambiguous target", async () => {
+  const both = [{ ...first, targetName: "小营" }, second];
+  const batch = [...both, receipt("c", "统计", "小林")];
+  for (const text of ["让小营停", "小营，先等一下。", "停那个"]) {
+    const intent = dispatchIntent(text, "Pi", batch);
+    assert(intent);
+    const { peer, call } = mockHost(batch);
+    const result = await controlFromSpeech(peer, topic, batch, intent, () => true, t);
+    const ids = text === "停那个" ? ["a", "b", "c"] : ["a", "b"];
+    expect(call.mock.calls.slice(1).map(([method, args]) => [method, args])).toEqual(
+      ids.map((id) => [
+        "teams.controlDispatch",
+        { ...topic, dispatchId: id, runId: `run-${id}`, action: "pause" },
+      ]),
+    );
+    expect(result).toContain("请说");
+    const stale = mockHost([...batch].reverse());
+    expect(await controlFromSpeech(stale.peer, topic, batch, intent, () => true, t)).toContain(
+      "变化",
+    );
+    expect(stale.call).toHaveBeenCalledTimes(1);
+  }
+  const intent = dispatchIntent("停那个", "Pi", both);
+  assert(intent);
+  const { peer, call } = mockHost([{ ...first, targetName: "小营", paused: true }, second], "lost");
+  const report = await controlFromSpeech(peer, topic, both, intent, () => true, t);
+  expect(call).toHaveBeenCalledTimes(2);
+  expect(report).toContain("还没核实");
+  expect(report).toContain("请说");
+  for (const text of [
+    "让小营继续",
+    "小营的任务怎么样了？",
+    "听那个",
+    "不要停那个",
+    "如果我说停那个",
+    "复述“停那个”",
+    "停那个？",
+    "停止第二项，继续第二项",
+  ])
+    expect(dispatchIntent(text, "Pi", batch)?.action, text).not.toBe("pause");
+});
 
 it("warns that ambiguous and stale commands leave tasks running without controlling any run", async () => {
   for (const [language, warning] of [
@@ -268,7 +310,6 @@ it("does not guess ambiguous or missing targets and never treats a negation as c
   for (const text of [
     "第三项呢？",
     "小数的任务怎么样了？",
-    "小数，先等一下。",
     "小数只写三句话，继续。",
     "第二项只写三句话，不要继续。",
     "第二项只写三句话，等我说继续。",
