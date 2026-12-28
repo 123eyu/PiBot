@@ -116,6 +116,7 @@ function fixture(db: DatabaseSync) {
     usage: { chatAddition: { mode: input.mode, state: "queued", requestId: input.requestId } },
   }));
   const withdrawForCorrection = vi.fn();
+  const withdrawDrafts = vi.fn();
   const ctx = {
     db,
     local: {
@@ -125,6 +126,7 @@ function fixture(db: DatabaseSync) {
       yolo: {
         set: vi.fn(async (id: string, on: boolean) => new ConversationYoloRepo(db).set(id, on)),
       },
+      drafts: { withdrawForCorrection: withdrawDrafts },
       approvals: { withdrawForCorrection, audit: { append: vi.fn() } },
     },
     chat: { userStop, append, currentLanguage: () => "zh" },
@@ -155,6 +157,7 @@ function fixture(db: DatabaseSync) {
     append,
     userStop,
     withdrawForCorrection,
+    withdrawDrafts,
     request,
     query,
     change,
@@ -352,6 +355,7 @@ it("keeps the target on hold and withdraws only its live card on correction", as
     "unsupported",
   );
   expect(f.withdrawForCorrection.mock.calls).toEqual([[run.id]]);
+  expect(f.withdrawDrafts.mock.calls).toEqual([[run.id]]);
   expect(f.holds.has(run.id)).toBe(true);
   expect(f.append).not.toHaveBeenCalled();
   expect(f.userStop).not.toHaveBeenCalled();

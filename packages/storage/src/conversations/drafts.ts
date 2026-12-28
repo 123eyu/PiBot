@@ -138,6 +138,15 @@ export class DraftsRepo {
       .get(runId, digest);
     return row ? String(row.id) : undefined;
   }
+  pendingForRun(runId: string) {
+    return this.db
+      .prepare(
+        `SELECT d.approval_id FROM send_drafts d JOIN approvals a ON a.id=d.approval_id
+         WHERE a.run_id=? AND a.status='pending' AND d.status='pending'`,
+      )
+      .all(runId)
+      .map((row) => String(row.approval_id));
+  }
   uncertainTarget(runId: string, connectorId: string, tool: string, targetDigest: string) {
     return !!this.db
       .prepare(`SELECT 1 FROM send_drafts d JOIN approvals a ON a.id=d.approval_id

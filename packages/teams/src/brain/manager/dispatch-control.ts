@@ -81,13 +81,19 @@ export function registerDispatchControl(
     );
   }
 
+  function withdrawForCorrection(runId: string) {
+    // Send previews have a separate lifecycle from ordinary tool approvals.
+    ctx.local.drafts.withdrawForCorrection(runId);
+    ctx.local.approvals.withdrawForCorrection(runId);
+  }
+
   function resumable(runId: string, conversationId: string, revision: boolean) {
     const run = runs.get(runId);
     if (!run || run.finishedAt || run.stopReason) return false;
     if (additions.hasApproval(runId)) {
       // A click from a second device must not authorize the old operation after a correction.
       // Never submit a new one on the strength of the old card.
-      if (revision) ctx.local.approvals.withdrawForCorrection(runId);
+      if (revision) withdrawForCorrection(runId);
       return false;
     }
     if (run.status !== "running") return false;
@@ -203,7 +209,7 @@ export function registerDispatchControl(
         if (!(error instanceof RpcError)) throw error;
         // Admission also rejects a card that appeared while the model was being prepared.
         if (gate.taskHold(targetId, runId) === held && additions.hasApproval(runId))
-          ctx.local.approvals.withdrawForCorrection(runId);
+          withdrawForCorrection(runId);
         return result("unsupported");
       } finally {
         revising.delete(runId);
