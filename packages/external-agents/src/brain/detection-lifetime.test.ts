@@ -28,20 +28,22 @@ it("cancels detection and publishes no result after the service shuts down", asy
       tempDir: dir,
       platform: "darwin",
     } as ServiceDeps);
-    const started = Promise.withResolvers<AbortSignal>();
-    const finish = Promise.withResolvers<void>();
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
     const notify = vi.fn();
-    vi.spyOn(service, "detect").mockImplementation(async (signal) => {
-      started.resolve(signal);
-      await finish.promise;
+    const detect = vi.spyOn(service, "detect").mockImplementation(async () => {
+      await pending;
       return [];
     });
     const refresh = service.refreshDetection(notify).catch(() => undefined);
-    const signal = await started.promise;
+    await vi.waitFor(() => expect(detect).toHaveBeenCalledOnce());
+    const signal = detect.mock.calls[0]?.[0];
     const stopped = service.dispose();
-    finish.resolve();
+    finish();
     await Promise.all([stopped, refresh]);
-    expect(signal.aborted).toBe(true);
+    expect(signal?.aborted).toBe(true);
     expect(notify).not.toHaveBeenCalled();
   } finally {
     await rm(dir, { recursive: true, force: true });
