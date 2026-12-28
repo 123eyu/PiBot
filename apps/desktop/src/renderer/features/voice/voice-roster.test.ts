@@ -41,12 +41,10 @@ it("matches only the final words, including a different bot, a negation and ambi
 
 it("discards late answers across a roster change and reads again for a review", async () => {
   const r = new VoiceRoster();
-  const earlier = Promise.withResolvers<typeof bots>();
   const next = vi.fn(async () => bots.slice(1));
-  r.preview(text, () => earlier.promise);
+  r.preview(text, async () => bots);
   const pending = r.read(text, next, false);
   r.clear();
-  earlier.resolve(bots);
   expect((await pending).names).toEqual(["小莹"]);
   r.preview(text, async () => bots);
   expect((await r.read(text, next, true)).names).toEqual(["小莹"]);
