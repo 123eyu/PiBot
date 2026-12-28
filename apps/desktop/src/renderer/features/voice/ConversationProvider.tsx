@@ -1201,7 +1201,6 @@ function ConversationEngine({
     };
   }, [peer, namesAhead, botId, conversationId, target?.draftId, listens, approval?.id, runId]);
   const conversation = useConversation(listens, model, {
-    resetRoster: namesAhead.clear,
     prepareRoster(text) {
       if (
         !peer ||
@@ -1215,7 +1214,8 @@ function ConversationEngine({
         cardFor(controller?.getSnapshot().messages)
       )
         return;
-      namesAhead.preview(text, loadNames);
+      if (text === undefined) namesAhead.begin(loadNames);
+      else namesAhead.preview(text, loadNames);
     },
     reviewId: () => (checking.current ? 0 : plan.current?.id),
     dispatch: dispatch

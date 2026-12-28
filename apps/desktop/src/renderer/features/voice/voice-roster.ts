@@ -21,9 +21,21 @@ export class VoiceRoster {
     this.revision++;
   };
 
+  // Plain installations do not run a partial-transcription model. Start only
+  // the local names lookup on speech onset, and discard the previous wording.
+  begin(load: Load) {
+    this.clear();
+    this.candidate = {
+      text: "",
+      started: performance.now(),
+      loading: load().catch(() => undefined),
+    };
+  }
+
   preview(text: string, load: Load) {
     if (!needsRoster(text) && !voiceDelegation(text)) {
-      this.candidate = undefined;
+      if (this.candidate?.text)
+        this.candidate = { ...this.candidate, text: "", suggestion: undefined };
       return;
     }
     const previous = this.candidate;
@@ -47,7 +59,7 @@ export class VoiceRoster {
     const candidate = this.candidate;
     this.candidate = undefined;
     const revision = this.revision;
-    const reusable = !review && candidate && performance.now() - candidate.started < 3000;
+    const reusable = !review && candidate && performance.now() - candidate.started < 15_000;
     let roster = reusable ? await candidate.loading : undefined;
     if (!roster || revision !== this.revision) {
       const before = this.revision;

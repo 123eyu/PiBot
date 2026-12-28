@@ -62,7 +62,23 @@ it("falls back after failed or expired preparation", async () => {
   });
   expect((await r.read(text, fresh, false)).names).toHaveLength(2);
   r.preview(text, async () => []);
-  vi.advanceTimersByTime(3100);
+  vi.advanceTimersByTime(15100);
   expect((await r.read(text, fresh, false)).names).toHaveLength(2);
   expect(fresh).toHaveBeenCalledTimes(2);
+});
+
+it("warms the roster without trial captions and discards previous words on the next onset", async () => {
+  const r = new VoiceRoster();
+  const load = vi.fn(async () => bots);
+  r.begin(load);
+  expect(load).toHaveBeenCalledOnce();
+  r.preview("第一项", load);
+  r.preview(text, load);
+  r.preview("不用了", load);
+  expect(load).toHaveBeenCalledOnce();
+  r.begin(load);
+  const result = await r.read("让小莹写草稿", load, false);
+  expect(result.suggestion).toBeUndefined();
+  expect(result.names).toEqual(["小数", "小莹"]);
+  expect(load).toHaveBeenCalledTimes(2);
 });

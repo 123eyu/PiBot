@@ -111,8 +111,7 @@ export interface ConversationHandlers {
   /** Resolves a task reference against the receipts visible when speech began. */
   dispatch?: DispatchSpeech | undefined;
   reviewId?(): number | undefined;
-  prepareRoster?(text: string): void;
-  resetRoster?(): void;
+  prepareRoster?(text?: string): void;
   /**
    * Carries out a spoken command without asking the model; "goodbye" turns the mode off.
    * `run`: the task that ran when it was said, the only one it is about.
@@ -1033,7 +1032,6 @@ export function useConversation(
           return;
         case "onset": {
           if (begun.current.some((item) => item.from === event.from)) return;
-          latest.current.resetRoster?.();
           const { starts } = taken.current;
           const at = starts.length
             ? Math.min(performance.now(), Math.min(...starts) + event.from / SAMPLES_A_MS)
@@ -1081,6 +1079,7 @@ export function useConversation(
           voice?.duck(true);
           held.current = true;
           const owner = latest.current;
+          owner.prepareRoster?.();
           const id = owner.botId;
           if (id && (owner.running || owner.draftPending || owner.sending?.())) {
             const h = holding.current.get(id);
