@@ -172,16 +172,24 @@ export function createQuickAskController(options: {
       // Wayland compositors may reject always-on-top pinning; show still works.
     }
     if (process.platform === "darwin") {
+      // A reused NSPanel can retain the all-Spaces flag while WindowServer has dropped
+      // its membership in existing fullscreen Spaces. Reapply it while the panel is hidden.
+      try {
+        target.setVisibleOnAllWorkspaces(false, { skipTransformProcessType: true });
+      } catch {
+        // Still attempt to join all Spaces below.
+      }
       try {
         target.setVisibleOnAllWorkspaces(true, {
           visibleOnFullScreen: true,
           skipTransformProcessType: true,
         });
       } catch {
-        // Keep the window usable if workspace pinning is unavailable.
+        options.logger.warn(JSON.stringify({ module: "quick-ask", event: "workspace_pin_failed" }));
       }
-      // Show the non-activating NSPanel and focus its webContents without activating the main Space.
-      target.show();
+      // Order the panel on the current Space before asking it for keyboard focus.
+      target.showInactive();
+      target.focus();
       target.webContents.focus();
     } else {
       target.show();
@@ -220,7 +228,7 @@ export function createQuickAskController(options: {
       },
     });
     quickWindow = created;
-    if (process.platform !== "win32") {
+    if (process.platform === "linux") {
       try {
         created.setVisibleOnAllWorkspaces(true, {
           visibleOnFullScreen: true,
