@@ -1,13 +1,15 @@
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { FlatList, NativeScrollEvent, NativeSyntheticEvent } from "react-native";
 
 const threshold = 80;
+const historyAnchor = { minIndexForVisible: 0, autoscrollToTopThreshold: threshold };
 
-/** A replay can replace the outbox footer and insert several rows in one frame. Android's
- * inverted list sometimes anchors the old row even at offset zero. Only a user gesture or
- * an explicit jump should change whether we follow, never a layout-generated scroll. */
+/** On an inverted list, preserving the old first row can hide an entire new turn when
+ * the outbox is replaced by history. Only anchor while the reader is away from the end. */
 export function useFollowLatest<T>(list: RefObject<FlatList<T> | null>, focused: boolean) {
+  const [anchored, setAnchored] = useState(focused);
   const pinned = useRef(!focused);
+  const gesture = useRef(false);
   const frame = useRef<number | undefined>(undefined);
   useEffect(
     () => () => {
@@ -15,16 +17,22 @@ export function useFollowLatest<T>(list: RefObject<FlatList<T> | null>, focused:
     },
     [],
   );
-  const pause = () => {
-    pinned.current = false;
+  const pin = (follow: boolean) => {
+    pinned.current = follow;
+    setAnchored(!follow);
   };
   const settle = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    pinned.current = event.nativeEvent.contentOffset.y <= threshold;
+    if (gesture.current) pin(event.nativeEvent.contentOffset.y <= threshold);
   };
   return {
-    pause,
+    pause() {
+      gesture.current = false;
+      pin(false);
+    },
     latest(animated: boolean) {
-      pinned.current = true;
+      // Programmatic scrolls can also emit momentum events, including after a send.
+      gesture.current = false;
+      pin(true);
       list.current?.scrollToOffset({ offset: 0, animated });
     },
     resize() {
@@ -35,14 +43,19 @@ export function useFollowLatest<T>(list: RefObject<FlatList<T> | null>, focused:
       });
     },
     handlers: {
-      onScrollBeginDrag: pause,
-      onScrollEndDrag: settle,
-      onMomentumScrollBegin: pause,
-      onMomentumScrollEnd: settle,
-      maintainVisibleContentPosition: {
-        minIndexForVisible: 0,
-        autoscrollToTopThreshold: threshold,
+      onScrollBeginDrag() {
+        gesture.current = true;
+        pin(false);
       },
+      onScrollEndDrag: settle,
+      onMomentumScrollBegin() {
+        if (gesture.current) pin(false);
+      },
+      onMomentumScrollEnd(event: NativeSyntheticEvent<NativeScrollEvent>) {
+        settle(event);
+        gesture.current = false;
+      },
+      maintainVisibleContentPosition: anchored ? historyAnchor : undefined,
     },
   };
 }
