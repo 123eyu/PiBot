@@ -38,6 +38,13 @@ const second = receipt("b", "写介绍", "小营");
 const tasks = [first, second];
 
 it.each([
+  ["第一项也停吧。", "stop", "a"],
+  ["第一项也停罢。", "stop", "a"],
+  ["第二项先停罢。", "pause", "b"],
+  ["第二件先等一下啦。", "pause", "b"],
+  ["第二项，稍等一下吧。", "pause", "b"],
+  ["第二项先等一等吧", "pause", "b"],
+  ["第二项也继续吧", "resume", "b"],
   ["只停第二项", "stop", "b"],
   ["停，第二项。", "stop", "b"],
   ["停一下，第二项。", "pause", "b"],
@@ -392,6 +399,23 @@ it("keeps spoken totals when the host flattened a Markdown table", () => {
   ).toBe("合计 45杯，日均 15杯");
 });
 
+const tableFirst =
+  "本周前三天销量统计（数据截至周三，共 3 天）： | 星期 | 销量 | |------|------| | 周一 | 12 杯 | | 周二 | 18 杯 | | 周三 | 15 杯 | - 总销量：45 杯 - 日均销量：15 杯（45 ÷ 3） 趋势上看，周二是峰值，日均正好落在 15 杯。";
+
+it("speaks explicit results after a daily table without reading rows or guessing", () => {
+  expect(dispatchSummary({ ...completed, summary: tableFirst })).toBe(
+    "总销量 45 杯，日均销量 15 杯。",
+  );
+  for (const summary of [
+    tableFirst.replace("15 杯（", "15 元（"),
+    tableFirst.replace("15 杯（", "15 杯至 17 杯（"),
+    tableFirst.replace("总销量：", "预计总销量："),
+    `${tableFirst}数据有误。`,
+    `${tableFirst} https://example.org/private`,
+  ])
+    expect(dispatchSummary({ ...completed, summary })).not.toContain("45");
+});
+
 it("queues speech only until Pi is idle and drops a muted or superseded completion", async () => {
   const { window, document } = parseHTML("<html><body><main></main></body></html>");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -419,7 +443,15 @@ it("queues speech only until Pi is idle and drops a muted or superseded completi
     enabled: boolean;
     id: string;
   }) {
-    useDispatchReports(reports, [{ ...completed, id }], message, enabled, busy, 0, speak);
+    useDispatchReports(
+      reports,
+      [{ ...completed, id, summary: tableFirst }],
+      message,
+      enabled,
+      busy,
+      0,
+      speak,
+    );
     return null;
   }
   const show = (busy: boolean, enabled = true, id = "first", message = "message") =>
@@ -430,7 +462,7 @@ it("queues speech only until Pi is idle and drops a muted or superseded completi
   await show(false);
   vi.advanceTimersByTime(700);
   expect(speak).toHaveBeenCalledTimes(1);
-  expect(speak.mock.calls[0]?.[0]).toBe("小数 已完成。总计 45 杯，日均 15 杯。");
+  expect(speak.mock.calls[0]?.[0]).toBe("小数 已完成。总销量 45 杯，日均销量 15 杯。");
   await show(false);
   vi.advanceTimersByTime(700);
   await show(false, true, "second");

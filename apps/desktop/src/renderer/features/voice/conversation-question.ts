@@ -102,6 +102,8 @@ const LABEL_MAX_CHARS = 25;
 /** The question and the names of its options, in one short line. */
 export function questionLine({ question }: OpenQuestion, t: ReturnType<typeof useT>) {
   const prompt = speakable(question.prompt, QUESTION_MAX_CHARS);
+  const choices = binaryHint(question, t);
+  if (choices) return prompt ? `${prompt} ${choices}` : choices;
   const options = question.options.map(({ label }, index) => {
     const number = String(index + 1);
     return safeToSay(label)
@@ -291,8 +293,45 @@ const NEGATIVE = /^(?:不同意|否|不行|no)$/;
 const SENSITIVE =
   /授权|权限|批准|审批|许可|允许|执行命令|操作电脑|\b(?:approve|approval|allow|grant|authorize|permission|execute)\b/i;
 
+// An ordinary ask_user card cannot grant an approval. Only exact labels may
+// answer a permission-style pair. Never infer a grant from "OK" or the recommendation.
+function namedPair(question: UserQuestion) {
+  if (question.options.length !== 2) return;
+  const accept = question.options.find((o) => /^(?:允许|allow)$/.test(bare(o.label)));
+  const decline = question.options.find((o) => /^(?:拒绝|不允许|deny|reject)$/.test(bare(o.label)));
+  if (accept && decline) return { accept, decline };
+}
+
+export function binaryHint(question: UserQuestion, t: ReturnType<typeof useT>) {
+  const pair = namedPair(question);
+  if (pair)
+    return t("voice.conversation.say.namedPair", {
+      yes: pair.accept.label.trim(),
+      no: pair.decline.label.trim(),
+    });
+  if (question.options.length !== 2) return;
+  const yes = question.options.find((o) => POSITIVE.test(bare(o.label)));
+  const no = question.options.find((o) => NEGATIVE.test(bare(o.label)));
+  if (
+    yes &&
+    no &&
+    binaryReply(yes.label, question)?.kind === "choose" &&
+    binaryReply(no.label, question)?.kind === "choose"
+  )
+    return t("voice.conversation.say.namedPair", { yes: yes.label.trim(), no: no.label.trim() });
+}
+
 function binaryReply(spoken: string, question: UserQuestion): QuestionReply | undefined {
   const words = bare(spoken);
+  const pair = namedPair(question);
+  if (pair && (words === bare(pair.accept.label) || words === bare(pair.decline.label))) {
+    if (!/^(?:允许|拒绝|不允许|allow|deny|reject)[。.!！\s]*$/iu.test(spoken))
+      return { kind: "again" };
+    return {
+      kind: "choose",
+      optionId: words === bare(pair.accept.label) ? pair.accept.id : pair.decline.id,
+    };
+  }
   const yes = /^(?:同意(?:继续吧?)?|是的?|yes(?:goahead)?)$/.test(words);
   const no = /^(?:不同意|不行|不可以|否|no)$/.test(words);
   const again = { kind: "again" } as const;

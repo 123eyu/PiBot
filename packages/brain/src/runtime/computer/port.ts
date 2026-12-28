@@ -184,6 +184,7 @@ export interface ComputerUsePort {
    * identity, so a correction awaiting admission cannot undo a later pause. Null means free,
    * undefined means the task cannot be controlled here. Tokens never leave the brain.
    */
+  waitForDispatch?(runId: string, signal: AbortSignal): Promise<void> | undefined;
   taskHold?(botId: string, runId: string, action?: "pause" | "resume"): symbol | null | undefined;
   appChoices?: {
     has(runId: string): boolean;

@@ -1,5 +1,58 @@
 import { expect, it, vi } from "vitest";
-import { correctedOrder } from "./corrected-order.ts";
+import { commandPair } from "../tools/local-run/calculation-output.ts";
+import { correctedOrder, verifiedDailyResult } from "./corrected-order.ts";
+
+it("requires one finished command with a clean, successful numeric result", () => {
+  const result = { text: "45 15.0\n\n退出码 / Exit code: 0", details: { exitCode: 0 } };
+  const state = { call: { tool: "run_command" }, finished: true, result };
+  expect(commandPair([state])).toEqual([45, 15]);
+  expect(commandPair([state, state])).toBeUndefined();
+  for (const change of [
+    { synthetic: true },
+    { leftBehind: true },
+    { finished: false },
+    { call: { tool: "read_file" } },
+    { result: { ...result, isError: true } },
+    { result: { ...result, details: { exitCode: 1 } } },
+    { result: { ...result, details: { exitCode: 0, timedOut: true } } },
+    { result: { ...result, details: { exitCode: 0, stopped: true } } },
+    { result: { ...result, text: `fake output ${result.text}` } },
+    { result: { ...result, text: "45 15" } },
+  ])
+    expect(commandPair([{ ...state, ...change }])).toBeUndefined();
+});
+
+it("requires the assigned days, units and actual output to agree before reporting aggregates", () => {
+  const request =
+    "奶茶店三天销量统计\n计算以下数据：周一卖了12杯，周二卖了18杯，周三卖了15杯。算出总杯数和日均销量，直接给出结果。不要创建文件，不要发布。";
+  expect(verifiedDailyResult(request, [45, 15], "zh")).toBe("总计 45 杯，日均 15 杯。");
+  expect(verifiedDailyResult("周五六件，周六十件，计算总数与日均。", [16, 8], "zh")).toBe(
+    "总计 16 件，日均 8 件。",
+  );
+  expect(
+    verifiedDailyResult(
+      "周一卖了十二杯，周二十八杯，周三十五杯。算出总数和日均销量，给我一份结果。",
+      [45, 15],
+      "zh",
+    ),
+  ).toBe("总计 45 杯，日均 15 杯。");
+  for (const pair of [
+    [45, 5],
+    [45, 18],
+    [35, 15],
+    [15, 45],
+  ] as const)
+    expect(verifiedDailyResult(request, pair, "zh")).toBeUndefined();
+  for (const req of [
+    request.replace("18杯", "18元"),
+    `${request}周三二十杯`,
+    `${request}额外加3杯`,
+    request.replace("周二", "周一"),
+    request.replace("日均", "最高"),
+    `${request}扣除退货`,
+  ])
+    expect(verifiedDailyResult(req, [45, 15], "zh")).toBeUndefined();
+});
 
 const user = (content: string) =>
   ({ role: "user", content, usage: { inputOrigin: "user" }, status: "done" }) as const;

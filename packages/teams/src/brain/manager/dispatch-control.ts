@@ -18,6 +18,7 @@ import {
 } from "@pibot/storage";
 import { PiDispatchesRepo } from "../../store/pi-dispatches.ts";
 import type { DispatchFollower } from "./dispatch.ts";
+import { reviewVoice } from "./voice-review.ts";
 
 type Topic = MethodParams["teams.dispatchBatch"];
 type Control = MethodParams["teams.controlDispatch"];
@@ -108,11 +109,14 @@ export function registerDispatchControl(
     const { runId, action, revision } = input;
     const { targetId, targetConversationId } = item;
     let autoApprovalOff = false;
-    const result = (state: Result["state"]): Result => ({
-      state,
-      ...(autoApprovalOff ? { autoApprovalOff: true as const } : {}),
-      backgroundCount: jobs.unsettledFor(runId),
-    });
+    const result = (state: Result["state"]): Result => {
+      if (state !== "stale") ctx.peer.emit("teams.dispatch.changed", { messageId: item.messageId });
+      return {
+        state,
+        ...(autoApprovalOff ? { autoApprovalOff: true as const } : {}),
+        backgroundCount: jobs.unsettledFor(runId),
+      };
+    };
     // A group's coordinator can already have launched a plan. Its run is not the whole group,
     // and the group-wide pause would affect unrelated work.
     if (item.targetKind !== "bot" || !targetConversationId) return result("unsupported");
@@ -209,6 +213,17 @@ export function registerDispatchControl(
     return result(gate.taskHold(targetId, runId, "resume") === null ? "resumed" : "stale");
   }
 
+  const checking = new Set<string>();
+  handle("teams.reviewVoice", async (params, request) => {
+    if (!request.desktopRenderer) throw new RpcError(-32601, "method_unavailable");
+    if (checking.has(params.botId)) return null;
+    checking.add(params.botId);
+    try {
+      return await reviewVoice(ctx, params, request.signal);
+    } finally {
+      checking.delete(params.botId);
+    }
+  });
   handle("teams.dispatchBatch", (params: Topic, request) => {
     if (!request.desktopRenderer) throw new RpcError(-32601, "method_unavailable");
     return dispatchBatch(ctx, follower, params);

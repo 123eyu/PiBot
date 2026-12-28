@@ -1,6 +1,5 @@
-// Deliberately small sets of common Mandarin transcription confusions. Only suggest a
-// review or find an existing read-only receipt. Never auto-send based on a near match.
-const confusions = ["数树叔书舒淑述术署薯梳竖", "莹营英迎萤颖盈樱应赢映影鹰", "查茶察茬"];
+import { toPinyin } from "@pibot/client-core";
+// Only suggest a correction or find a read-only receipt. A phonetic match never authorizes sending.
 
 export function soundsLikeName(heard: string, name: string): boolean {
   return (
@@ -8,7 +7,9 @@ export function soundsLikeName(heard: string, name: string): boolean {
     [...heard].every(
       (char, i) =>
         char === name[i] ||
-        confusions.some((group) => group.includes(char) && group.includes(name[i] ?? "")),
+        (/^\p{Script=Han}$/u.test(char) &&
+          /^\p{Script=Han}$/u.test(name[i] ?? "") &&
+          toPinyin(char).full === toPinyin(name[i] ?? "").full),
     )
   );
 }

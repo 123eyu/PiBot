@@ -25,6 +25,7 @@ import { joinSpeech, unfinished } from "./unfinished-speech.ts";
 import type { DispatchSpeech } from "./use-dispatch-speech.ts";
 import { CONVERSATION_END } from "./use-voice-status.ts";
 import workletUrl from "./voice-capture.worklet.ts?worker&url";
+import { voiceYes } from "./voice-review.ts";
 
 /**
  * off: not listening. listening: waiting for speech. hearing: the person is talking (the Bot is
@@ -109,6 +110,7 @@ export interface ConversationHandlers {
   stopTarget?(): StopTarget;
   /** Resolves a task reference against the receipts visible when speech began. */
   dispatch?: DispatchSpeech | undefined;
+  reviewId?(): number | undefined;
   /**
    * Carries out a spoken command without asking the model; "goodbye" turns the mode off.
    * `run`: the task that ran when it was said, the only one it is about.
@@ -353,6 +355,7 @@ export function useConversation(
       at: number;
       clear: boolean;
       duringPlayback: boolean;
+      reviewId: number | undefined;
       preview?: boolean;
       card: string | undefined;
       asked: string | undefined;
@@ -1039,6 +1042,7 @@ export function useConversation(
             // Detector pre-roll can put the first sample before playback even if
             // the person interrupted the first syllable. Remember what was playing now.
             duringPlayback: !!voice?.speaking,
+            reviewId: latest.current.reviewId?.(),
             card: latest.current.card?.(),
             asked: latest.current.asked?.(at),
             stops: latest.current.stops?.(),
@@ -1339,7 +1343,14 @@ export function useConversation(
                 choice === "choose" ||
                 choice === "again"));
           const held = waiting.current;
-          const noise = echo || isNoise(text);
+          // A confirmation must start after this exact proposal was presented.
+          const review = latest.current.reviewId?.();
+          const noise =
+            echo ||
+            isNoise(text) ||
+            ((review !== undefined || start.reviewId !== undefined) &&
+              voiceYes(text) &&
+              (!clear || review !== start.reviewId || !review));
           if (noise || uncalled) {
             // A cough, a filler sound, Pi Bot hearing itself, or talk that is not for it: carry on
             // as before.

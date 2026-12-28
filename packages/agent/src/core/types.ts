@@ -39,6 +39,7 @@ export interface InitialHistoryMessage {
 }
 
 export interface OpenSessionOptions {
+  waitForDispatch?(): Promise<void> | undefined;
   /** Loaded only when opening a topic without an existing transcript. */
   initialHistory?(): Promise<InitialHistoryMessage[]>;
   /** Turns of this chat since the last model reply that ran without the model, oldest first. */
@@ -744,6 +745,11 @@ export interface AgentRuntime {
   }): Promise<ImageModelInfo[]>;
   generateImage?(request: ImageGenerationRequest): Promise<ImageGenerationResult>;
   generatePersona(request: PersonaRequest): Promise<{ name: string; systemPrompt: string }>;
+  reviewVoice?(request: {
+    model: { provider: string; id: string };
+    text: string;
+    signal: AbortSignal;
+  }): Promise<string>;
   generateGroupStarters?(request: GroupStartersRequest): Promise<string[]>;
   draftCommitMessage?(request: CommitDraftRequest): Promise<string>;
   transformMessage?(

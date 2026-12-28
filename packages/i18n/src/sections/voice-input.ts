@@ -142,11 +142,21 @@ export const voiceInputZh = {
   "voice.conversation.notice.computer_muted": "电脑已静音",
   "voice.conversation.notice.ended": "语音已结束",
   "voice.conversation.notice.other_chat": "语音已结束。要和这个聊天对话，请再开始一次",
+  "voice.conversation.checking": "正在核对委派内容，尚未派发。",
+  "voice.conversation.checkPlan": "请核对草稿。听完后说“确认派发”或直接说要改哪一项。",
+  "voice.conversation.readPlan": "我听到的是，{draft}。这样安排对吗？",
+  "voice.conversation.whichName": "有收件人没匹配到。请说第几项交给谁。",
+  "voice.conversation.retryChange":
+    "这次修改没核对成功，原草稿已保留。请再说一遍要改哪一项和新要求。",
+  "voice.conversation.reviewDetails": "已核对收件人，任务内容还没核实。请在输入框核对后发送。",
+  "voice.conversation.changedPlan": "草稿或任务状态已变，未派发。请核对输入框。",
+  "voice.conversation.cancelPlan": "已取消这次派发。",
   "voice.conversation.reviewDraft": "名字或数量可能没听清。请在输入框核对后手动发送。",
   "voice.conversation.nameReview": "你指的是「{bot}」吗？核对草稿后，可说“按这个名字派发”。",
   "voice.conversation.nameRead": "你指的是「{bot}」吗？请看输入框核对，再说屏幕上的确认短语。",
   "voice.conversation.receipt": "{bot} 已完成。{summary}",
   "voice.conversation.say.confirm": "{bot} 在等你确认，请在屏幕上点一下。",
+  "voice.conversation.say.namedPair": "可以直接说“{yes}”或“{no}”。",
   "voice.conversation.say.options": "可以选：{options}",
   "voice.conversation.say.option": "第{number}个，{label}。",
   "voice.conversation.say.optionUnnamed": "第{number}个，请看屏幕。",
@@ -341,6 +351,17 @@ export const voiceInputEn = {
   "voice.conversation.notice.computer_muted": "The computer is muted",
   "voice.conversation.notice.ended": "Voice ended",
   "voice.conversation.notice.other_chat": "Voice ended. Start it again to talk in this chat",
+  "voice.conversation.checking": "Checking your instructions. Nothing has been sent.",
+  "voice.conversation.checkPlan": "Review the draft, then say “确认派发” or describe a change.",
+  "voice.conversation.readPlan": "I heard {draft}. Is that correct?",
+  "voice.conversation.whichName": "Which task goes to which Bot? A name didn't match.",
+  "voice.conversation.retryChange":
+    "Change not verified. Your draft is unchanged. Say which task and what to change.",
+  "voice.conversation.reviewDetails":
+    "Repeat the unclear assignment, name and quantity, or edit the draft.",
+  "voice.conversation.changedPlan":
+    "Draft or task changed. Nothing was sent. Check the message box.",
+  "voice.conversation.cancelPlan": "Dispatch cancelled.",
   "voice.conversation.reviewDraft":
     "Check the name and quantity in the message box before sending manually.",
   "voice.conversation.nameReview":
@@ -349,6 +370,7 @@ export const voiceInputEn = {
     "Did you mean {bot}? Check the draft and say the phrase on screen.",
   "voice.conversation.receipt": "{bot} finished. {summary}",
   "voice.conversation.say.confirm": "{bot} is waiting for your OK. Please answer on the screen.",
+  "voice.conversation.say.namedPair": "Say “{yes}” or “{no}”.",
   "voice.conversation.say.options": "You can choose: {options}",
   "voice.conversation.say.option": "Option {number}, {label}.",
   "voice.conversation.say.optionUnnamed": "Option {number}, please see the screen.",

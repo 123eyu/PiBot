@@ -342,12 +342,59 @@ export class ComputerRuns {
     this.guard.changed();
   }
 
+  // An explicit dispatch pause also blocks the SDK's next output, tool call and completion.
+  // A momentary microphone hold must never stall model output in unrelated conversations.
+  private readonly heldStreams = new Set<string>();
+
+  // Text-only work has no computer grant or foreground app, but it can still be
+  // held by the user. Publish it on the existing per-run status stream.
+  private heldState(botId: string, runId: string, paused: boolean): ComputerState {
+    return {
+      botId,
+      runId,
+      state: paused ? "paused" : "idle",
+      pausedBy: paused ? "user" : null,
+      app: null,
+      foreground: null,
+      userActive: false,
+      screenLocked: false,
+      stepCount: 0,
+      grant: null,
+    };
+  }
+  dispatchHolds() {
+    return [...this.heldTasks.values()]
+      .filter((t) => this.heldStreams.has(t.runId) && !this.map.get(t.runId)?.grant)
+      .map((t) => this.heldState(t.botId, t.runId, true));
+  }
+  private endDispatchHold(runId: string) {
+    if (!this.heldStreams.delete(runId)) return;
+    const task = this.heldTasks.get(runId);
+    if (task && !this.map.get(runId)?.grant)
+      this.local.deps.peer.emit("computer.state", this.heldState(task.botId, runId, false));
+  }
+  waitForDispatch(runId: string, signal: AbortSignal) {
+    if (!this.heldStreams.has(runId)) return;
+    return forPerson(runId, async () => {
+      while (this.heldStreams.has(runId)) {
+        signal.throwIfAborted();
+        await delay(TALK_POLL_MS, signal);
+      }
+      signal.throwIfAborted();
+    });
+  }
+
   taskHold(botId: string, runId: string, action?: "pause" | "resume") {
     // pause() normally follows automatic work back to its parent. A receipt must never do so.
     if (this.taskOf(botId, runId)?.runId !== runId) return undefined;
-    if (action === "pause") this.standStill(botId, runId);
+    if (action === "pause") {
+      this.heldStreams.add(runId);
+      this.standStill(botId, runId);
+    }
     if (action === "pause" || (action === "resume" && this.still.has(runId)))
       this.pause(botId, action === "pause", undefined, false, runId);
+    if (action === "pause" && !this.map.get(runId)?.grant)
+      this.local.deps.peer.emit("computer.state", this.heldState(botId, runId, true));
     return this.still.get(runId) ?? null;
   }
 
@@ -387,6 +434,7 @@ export class ComputerRuns {
 
   /** The run has ended. */
   ended(runId: string): void {
+    this.endDispatchHold(runId);
     this.still.delete(runId);
     this.letGo.delete(runId);
     this.murmursPassed.delete(runId);
@@ -635,6 +683,7 @@ export class ComputerRuns {
     if (!paused && only) {
       this.letGo.set(only.runId, only.botId);
       this.murmursPassed.set(only.runId, only.botId);
+      this.endDispatchHold(only.runId);
       this.still.delete(only.runId);
       this.forgetHeld((context) => this.asked(context).runId === only.runId);
     }

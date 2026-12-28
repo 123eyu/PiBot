@@ -465,6 +465,11 @@ it("selects the final result before clipping a long model preamble or table", ()
   expect(receiptExcerpt("<think>draft</think>\n\nFinal answer:\nDone")).toBe("Done");
   expect(receiptExcerpt("<think>unfinished")).toBe("");
   expect(receiptExcerpt("The user is asking for totals.")).toBe("");
+  expect(
+    receiptExcerpt("I'm ready to help. What data or analysis task would you like to work on?"),
+  ).toBe("");
+  expect(receiptExcerpt("你好，有什么可以帮你的吗？")).toBe("");
+  expect(receiptExcerpt("I'm ready to help. Total 120.")).toBe("I'm ready to help. Total 120.");
   expect(receiptExcerpt("今日已完成。")).toBe("今日已完成。");
 });
 

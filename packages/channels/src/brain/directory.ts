@@ -1,8 +1,8 @@
 import type { ChannelAlias, ChannelPerson, ChannelTarget } from "@pibot/channels-contract";
+import { defaultAlias, toPinyin } from "@pibot/client-core";
 import { z } from "zod";
 import type { SuggestionItem } from "./adapters/types.ts";
 import type { ChannelKernelPort } from "./context.ts";
-import { defaultAlias, toPinyin } from "./pinyin.ts";
 import { addressKey, type Directory, type DirectoryEntry, sameTarget } from "./router.ts";
 
 const BotRow = z.object({

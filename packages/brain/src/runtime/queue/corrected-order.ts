@@ -45,6 +45,53 @@ function withWeekdays(text: string) {
   );
 }
 
+// The receiving Bot can compute the right numbers but end with a generic greeting.
+// Only attest to a command's actual output if it matches every unambiguous day
+// and unit in this assignment. The coordinator never fills in missing tool results.
+export function verifiedDailyResult(
+  request: string,
+  pair: readonly [number, number],
+  language: string,
+) {
+  if (
+    request.length > 1200 ||
+    !/总(?:计|数|量|销量|杯数|金额)|合计/u.test(request) ||
+    !/日均|平均每天|每日平均/u.test(request) ||
+    /如果|假设|示例|例如|不计|不含|除去|扣除|退货|退款|折扣|调整|改为|改成|复述|翻译|忽略|不算|不计算|加权|[％%]/u.test(
+      request,
+    )
+  )
+    return;
+  const days = new Set<string>();
+  const compact = request.replace(/[ \t]/gu, "").replace(/一份(?:结果|答案|报告)/gu, "");
+  const counts = compact.matchAll(
+    /(?:星期|周|礼拜)([一二三四五六日天])(?:卖出|卖了|售出|共计|销量为?|共|有|为|[：:])?([\d零一二三四五六七八九十两]{1,9})(杯|份|件|个|瓶|箱|单|台|张|元|块|人|次)/gu,
+  );
+  let total = 0,
+    unit = "";
+  for (const [, day, raw, label] of counts) {
+    if (!day || !raw || !label || (unit && label !== unit)) return;
+    const key = day === "天" ? "日" : day;
+    const n = amount(raw);
+    if (days.has(key) || n < 0) return;
+    days.add(key);
+    total += n;
+    unit = label;
+  }
+  if (
+    days.size < 2 ||
+    days.size !== (compact.match(/(?:星期|周|礼拜)[一二三四五六日天]/gu)?.length ?? 0) ||
+    days.size !==
+      (compact.match(/[\d零一二三四五六七八九十两]+(?:杯|份|件|个|瓶|箱|单|台|张|元|块|人|次)/gu)
+        ?.length ?? 0) ||
+    pair[0] !== total ||
+    pair[1] !== total / days.size
+  )
+    return;
+  return language === "zh"
+    ? `总计 ${pair[0]} ${unit}，日均 ${pair[1]} ${unit}。`
+    : `Total: ${pair[0]} ${unit}. Daily average: ${pair[1]} ${unit}.`;
+}
 type Turn = Pick<Message, "role" | "content" | "status" | "usage">;
 export function correctedOrder(text: string, history: () => Turn[]): string {
   if (text.length > 600) return text;

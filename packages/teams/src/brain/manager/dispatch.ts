@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { LocalToolCall, LocalToolResult } from "@pibot/agent";
 import {
   type CapabilityContext,
+  greetingOnly,
   mainDirectRun,
   type ToolExecutor,
   type ToolRunContext,
@@ -28,6 +29,7 @@ import { findBot, findGroup, oneLine, say, shortDispatchTitle } from "./lookup.t
 const refusal = (text: string): LocalToolResult => ({ text, isError: true });
 const FOLLOW_MS = 5_000;
 interface Observation {
+  paused?: boolean;
   status: PiDispatchStatus;
   summary: string;
   outputs: string[];
@@ -36,7 +38,7 @@ interface Observation {
 /** Work on the already redacted response before it is flattened and clipped for the card. */
 export function receiptExcerpt(redacted: string): string {
   const text = redacted.replace(/^[\s\S]*?<\/think>/iu, "").trim();
-  if (/^<think>/iu.test(text)) return "";
+  if (greetingOnly(text) || /^<think>/iu.test(text)) return "";
   const heading =
     /^(?:#{1,6}\s*)?(?:\*\*|__)?(?:最终结果|结果|最终答案|结论|final answer|results?|conclusion)(?:\*\*|__)?[：:]?[ \t]*\r?$/gimu;
   const last = [...text.matchAll(heading)].at(-1);
@@ -92,6 +94,14 @@ export class DispatchFollower {
       return { status: prior === "failed" ? "failed" : "working", summary: "", outputs: [] };
     return {
       status: evidence.status,
+      ...(evidence.status === "working" &&
+      evidence.activeRunId &&
+      this.ctx.local.computerUse?.taskHold?.(
+        this.repo.get(id)?.targetId ?? "",
+        evidence.activeRunId,
+      )
+        ? { paused: true }
+        : {}),
       summary: receiptExcerpt(this.ctx.redactor.redact(evidence.summary)),
       outputs: evidence.outputs.map((name) => this.ctx.redactor.redact(name) || "—"),
     };
@@ -501,6 +511,18 @@ export async function dispatchWork(
     signal: AbortSignal.any([signal, context.signal]),
   };
   dispatchTopic.signal.throwIfAborted();
+  // Check immediately before inserting the receipt, including after async preparation.
+  if (
+    context.spokenTargets &&
+    (kind !== "bot" || target.id !== context.spokenTargets[repo.countForRun(context.runId)])
+  )
+    return refusal(
+      say(
+        language,
+        "派发顺序或接收者与已确认的安排不一致，请检查本轮已有回执。",
+        "Recipient or order mismatch. Check existing receipts before dispatching.",
+      ),
+    );
   repo.create({
     id,
     piBotId: pi.id,

@@ -5,8 +5,9 @@ import type { AgentRuntime } from "../../core/types.ts";
 import { commitDraftInstruction, parseCommitDraft } from "../commit-draft.ts";
 import { textTokens } from "../context-estimate.ts";
 import { groupStartersInstruction, parseGroupStarters } from "../group-starters.ts";
-import { createMemoryDraft, createMemoryDraftQuote } from "../memory-draft-runtime.ts";
+import { createMemoryDraft, createMemoryDraftQuote, localOrigin } from "../memory-draft-runtime.ts";
 import { parsePersona, personaInstruction } from "../persona.ts";
+import { voiceReviewPrompts } from "../prompts/voice-review.ts";
 import { RequestAccounting } from "../request-observer.ts";
 import type { RuntimeContext } from "../runtime.ts";
 import { parseSkillDraft, skillDraftInstruction } from "../skill-draft.ts";
@@ -18,6 +19,7 @@ export function createAuxiliaryOperations({
   ...context
 }: RuntimeContext): Pick<
   AgentRuntime,
+  | "reviewVoice"
   | "transformMessage"
   | "generatePersona"
   | "generateGroupStarters"
@@ -28,6 +30,49 @@ export function createAuxiliaryOperations({
   | "translateStrings"
 > {
   return {
+    async reviewVoice(request) {
+      // An unsent transcript must not reach a fallback model, remote helper or chat history.
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(18000)]);
+      const network = context.deps.network;
+      if (!network?.withLocalModelOrigin) throw new AgentError("no_model");
+      const { runtime } = await buildRuntime();
+      signal.throwIfAborted();
+      const model = runtime.getModel(request.model.provider, request.model.id);
+      const origin = model && localOrigin(model);
+      if (!model || !origin) throw new AgentError("no_model");
+      await context.injectKey(runtime, model.provider);
+      signal.throwIfAborted();
+      const systemPrompt = voiceReviewPrompts.instruction.zh;
+      const maxTokens = Math.min(model.maxTokens, 640);
+      if (
+        textTokens(systemPrompt) + textTokens(request.text) + maxTokens + 256 >
+        model.contextWindow
+      )
+        throw new AgentError("context_too_large");
+      const result = await network.withLocalModelOrigin(origin, () =>
+        runtime.completeSimple(
+          model,
+          {
+            systemPrompt,
+            messages: [{ role: "user", content: request.text, timestamp: Date.now() }],
+          },
+          {
+            signal,
+            temperature: 0,
+            maxTokens,
+            maxRetries: 0,
+            timeoutMs: 18000,
+            cacheRetention: "none",
+          },
+        ),
+      );
+      signal.throwIfAborted();
+      if (result.stopReason !== "stop") throw new AgentError("provider_error");
+      return result.content
+        .flatMap((p) => (p.type === "text" ? [p.text] : []))
+        .join("")
+        .trim();
+    },
     async transformMessage(request) {
       const toolInput = request.kind === "tool_input_translation";
       const timeoutMs = toolInput ? 8_000 : 90_000;

@@ -35,6 +35,7 @@ import { type ApprovalReply, approvalReply } from "./approval-answer.ts";
 import { type ApprovalAsk, approvalAsk } from "./approval-question.ts";
 import {
   appChoiceReply,
+  binaryHint,
   endedForApproval,
   openCard,
   openQuestion,
@@ -42,7 +43,7 @@ import {
   questionLine,
   questionReply,
 } from "./conversation-question.ts";
-import { bareAnswer, type SpokenCommand, spokenCommand } from "./conversation-text.ts";
+import { bareAnswer, type SpokenCommand, safeToSay, spokenCommand } from "./conversation-text.ts";
 import { FRESH, nextPieces, type PieceState } from "./spoken-pieces.ts";
 import { type Caption, MUTED_KEY, type StopTarget, useConversation } from "./use-conversation.ts";
 import { DispatchReports, useDispatchReports } from "./use-dispatch-reports.ts";
@@ -50,6 +51,15 @@ import { useDispatchSpeech } from "./use-dispatch-speech.ts";
 import { CONVERSATION_END, endConversation, useConversationReady } from "./use-voice-status.ts";
 import { matchesVoiceShortcut } from "./VoiceButton.tsx";
 import { confirmName, nameSuggestion, needsRoster, reviewDelegation } from "./voice-names.ts";
+import {
+  needsVoiceReview,
+  reviewCandidate,
+  rosterDraft,
+  rosterKey,
+  voiceDelegation,
+  voiceNo,
+  voiceYes,
+} from "./voice-review.ts";
 
 /** A progress line is at most one short sentence, and lines come no closer than this. */
 const PROGRESS_GAP_MS = 5_000;
@@ -855,7 +865,10 @@ function ConversationEngine({
       // Do not loop on an ambiguous answer. The same card still accepts a later clear choice.
       if (prompted.current?.card !== card) prompted.current = { card, times: 0 };
       const times = ++prompted.current.times;
-      if (times === 1) void conversation.speak(t("voice.conversation.say.which"));
+      if (times === 1)
+        void conversation.speak(
+          binaryHint(question.question, t) ?? t("voice.conversation.say.which"),
+        );
       if (times === 2) void conversation.speak(t("voice.conversation.say.pickOnScreen"));
     }
     return true;
@@ -1137,6 +1150,26 @@ function ConversationEngine({
   const [reports] = useState(() => new DispatchReports());
   const [snapshot, setSnapshot] = useState<PiDispatchTarget[]>();
   const [reviewDraft, setReviewDraft] = useState("");
+  const plan = useRef<
+    | {
+        key: string;
+        draft: string;
+        roster: string;
+        last?: string | undefined;
+        stops: number | undefined;
+        until: number;
+        id: number;
+        ready: boolean;
+        question: string;
+      }
+    | undefined
+  >(undefined);
+  const checking = useRef(false);
+  const clearPlan = useCallback(() => {
+    plan.current = undefined;
+    checking.current = false;
+    setReviewDraft("");
+  }, []);
   const proposed = useRef<
     | {
         key: string;
@@ -1151,7 +1184,7 @@ function ConversationEngine({
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new chat, run, permission or microphone session invalidates the spoken suggestion.
   useEffect(() => {
     proposed.current = undefined;
-    setReviewDraft("");
+    clearPlan();
   }, [botId, conversationId, listens, runId, approval?.id]);
   const dispatch = useDispatchSpeech(
     botId,
@@ -1162,7 +1195,10 @@ function ConversationEngine({
     (item) => reports.read(item),
   );
   const conversation = useConversation(listens, model, {
-    dispatch,
+    reviewId: () => (checking.current ? 0 : plan.current?.id),
+    dispatch: dispatch
+      ? (text) => (plan.current || checking.current ? undefined : dispatch(text))
+      : undefined,
     botId,
     speaks: canSpeak,
     botName,
@@ -1215,6 +1251,7 @@ function ConversationEngine({
     pendingSend: () => controller?.getSnapshot().pendingSend,
     async command(command: SpokenCommand, run?: string) {
       const now = live.current;
+      if (command === "stop" || command === "goodbye" || command === "mute") clearPlan();
       if (command === "mute") {
         setMuted(true);
         return "done";
@@ -1354,13 +1391,127 @@ function ConversationEngine({
         const confirming = confirmName(text);
         if (confirming && (!suggestion || card || approval || run || !chat?.bot?.isMain || !peer))
           return false;
-        if (!card && chat?.bot?.isMain && peer && (confirming || needsRoster(text))) {
+        const previous = plan.current;
+        if (
+          !card &&
+          chat?.bot?.isMain &&
+          peer &&
+          (previous || confirming || needsRoster(text) || voiceDelegation(text))
+        ) {
           const roster = await peer
             .call("bots.list", { limit: 200 }, { timeoutMs: 1600 })
             .catch(() => undefined);
           const names = roster?.map((bot) => bot.name) ?? [];
           const last = controller?.getSnapshot().messages.at(-1)?.id;
-          if (confirming) {
+          const editing =
+            previous ||
+            (!confirming && needsVoiceReview(text, names) && !nameSuggestion(text, names));
+          if (editing && botId) {
+            const active = () =>
+              currentTarget() &&
+              !deaf.current &&
+              !liveApproval.current &&
+              !live.current.running &&
+              !live.current.lapsed &&
+              !cardFor(controller?.getSnapshot().messages) &&
+              last === controller?.getSnapshot().messages.at(-1)?.id;
+            const invalid = () => {
+              clearPlan();
+              setReviewDraft(t("voice.conversation.changedPlan"));
+              return false;
+            };
+            if (!roster || run || approval || !active()) {
+              if (!previous) spokenDraft.keep(key, text);
+              return invalid();
+            }
+            const rosterId = rosterKey(roster);
+            if (
+              previous &&
+              (previous.key !== key ||
+                previous.stops !== stops ||
+                previous.last !== last ||
+                previous.roster !== rosterId ||
+                performance.now() > previous.until ||
+                !spokenDraft.matches(key, previous.draft))
+            )
+              return invalid();
+            if (previous && voiceNo(text)) {
+              spokenDraft.sent(key, previous.draft);
+              clearPlan();
+              if (canSpeak) void conversation.speak(t("voice.conversation.cancelPlan"));
+              return true;
+            }
+            if (previous && voiceYes(text) && previous.ready) {
+              if (!spokenDraft.sent(key, previous.draft)) return invalid();
+              clearPlan();
+              text = previous.draft;
+              parts = [{ by: own, text }];
+            } else {
+              const base = previous?.draft ?? text;
+              if (!previous && !spokenDraft.replace(key, "", base)) {
+                spokenDraft.keep(key, text);
+                return invalid();
+              }
+              if (previous && voiceYes(text)) {
+                setReviewDraft(previous.question || t("voice.conversation.checkPlan"));
+                if (canSpeak && previous.question) void conversation.speak(previous.question);
+                return false;
+              }
+              const amendment = previous ? text : "";
+              checking.current = true;
+              setReviewDraft(t("voice.conversation.checking"));
+              const normalized = rosterDraft(base, names);
+              const reviewed = await peer
+                .call(
+                  "teams.reviewVoice",
+                  {
+                    botId,
+                    ...(conversationId ? { conversationId } : {}),
+                    transcript: normalized,
+                    ...(amendment ? { amendment } : {}),
+                  },
+                  { timeoutMs: 20500 },
+                )
+                .catch(() => null);
+              if (!checking.current || !active() || !spokenDraft.matches(key, base))
+                return invalid();
+              const candidate = reviewed && reviewCandidate(normalized, amendment, reviewed, names);
+              const localDraft = reviewCandidate(
+                base,
+                "",
+                { draft: normalized, question: "" },
+                names,
+              );
+              const draft = candidate?.draft ?? localDraft?.draft ?? base;
+              if (!spokenDraft.replace(key, base, draft)) return invalid();
+              const question = candidate
+                ? candidate.question
+                : reviewed?.question && safeToSay(reviewed.question)
+                  ? reviewed.question
+                  : amendment
+                    ? t("voice.conversation.retryChange")
+                    : !localDraft
+                      ? t("voice.conversation.whichName")
+                      : t("voice.conversation.reviewDetails");
+              const next = {
+                key,
+                draft,
+                roster: rosterId,
+                last,
+                stops,
+                until: performance.now() + 90000,
+                id: own,
+                ready: !question,
+                question,
+              };
+              plan.current = next;
+              checking.current = false;
+              setReviewDraft(question || t("voice.conversation.checkPlan"));
+              if (canSpeak)
+                void conversation.speak(question || t("voice.conversation.readPlan", { draft }));
+              return false;
+            }
+          } else if (confirming) {
             if (
               !suggestion ||
               suggestion.key !== key ||
@@ -1503,11 +1654,14 @@ function ConversationEngine({
   mutedNow.current = muted;
   useEffect(() => {
     deaf.current = !listens || muted;
-    if (deaf.current) proposed.current = undefined;
+    if (deaf.current) {
+      proposed.current = undefined;
+      clearPlan();
+    }
     return () => {
       deaf.current = true;
     };
-  }, [listens, muted]);
+  }, [listens, muted, clearPlan]);
 
   // The task was stopped, by whichever button: words still waiting for their undo are not sent.
   const stops = chat?.stops;

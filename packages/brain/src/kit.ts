@@ -252,6 +252,7 @@ export {
   createProtectedReadPathCheck,
   createReadPathBoundary,
 } from "./runtime/tools/local-read-boundary.ts";
+export { greetingOnly } from "./runtime/tools/local-run/calculation-output.ts";
 export { predictRoutineCommandConsent } from "./runtime/tools/routine-consent-recheck.ts";
 export type {
   BuiltinMethodsPort,

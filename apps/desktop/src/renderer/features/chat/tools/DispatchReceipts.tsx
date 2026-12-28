@@ -61,7 +61,8 @@ function DispatchReceipt({ item, number }: { item: PiDispatch; number: number })
   const seconds = finished
     ? Math.max(1, Math.round((finished - Date.parse(item.createdAt)) / 1000))
     : 0;
-  const status = t(`dispatch.status.${item.status}`);
+  const paused = item.paused && item.status === "working";
+  const status = paused ? t("dispatch.voice.paused") : t(`dispatch.status.${item.status}`);
   const result = finished
     ? t("dispatch.duration", {
         status,
@@ -84,7 +85,9 @@ function DispatchReceipt({ item, number }: { item: PiDispatch; number: number })
         </span>
         <strong>
           {number > 0 && <>{t("dispatch.voice.number", { number })} · </>}
-          {t(`dispatch.title.${item.status}`, { target: item.targetName, pi: "Pi" })}
+          {paused
+            ? t("dispatch.title.paused", { target: item.targetName })
+            : t(`dispatch.title.${item.status}`, { target: item.targetName, pi: "Pi" })}
         </strong>
       </header>
       <dl className={styles.facts}>

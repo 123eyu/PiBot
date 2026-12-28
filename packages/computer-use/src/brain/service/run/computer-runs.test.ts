@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import type { ComputerContext } from "../../context.ts";
 import { ComputerRuns } from "./computer-runs.ts";
 
-it("binds a pause to the exact original task and rotates its identity on another pause", () => {
+it("binds a pause to the exact original task and rotates its identity on another pause", async () => {
   using db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys=ON");
   runMigrations(db);
@@ -45,7 +45,7 @@ it("binds a pause to the exact original task and rotates its identity on another
   const second = start();
   const child = start(first);
   const local = {
-    deps: { db, host: {}, logger: { warn: vi.fn() } },
+    deps: { db, host: {}, peer: { emit: vi.fn() }, logger: { warn: vi.fn() } },
     shutdown: new AbortController(),
   } as unknown as ComputerContext;
   const gate = new ComputerRuns(local, async () => {});
@@ -54,14 +54,29 @@ it("binds a pause to the exact original task and rotates its identity on another
   expect(gate.taskHold(botId, first)).toBeNull();
   const hold = gate.taskHold(botId, first, "pause");
   expect(typeof hold).toBe("symbol");
+  expect(gate.dispatchHolds()).toMatchObject([{ botId, runId: first, state: "paused" }]);
   expect(gate.taskHold(botId, first)).toBe(hold);
   expect(gate.waitsForWords({ botId, runId: child })).toBe(true);
   expect(gate.waitsForWords({ botId, runId: second })).toBe(false);
+  const stop = new AbortController();
+  expect(gate.waitForDispatch(second, stop.signal)).toBeUndefined();
+  const interrupted = gate.waitForDispatch(first, stop.signal);
+  stop.abort();
+  await expect(interrupted).rejects.toThrow();
+  let advanced = false;
+  const waiting = gate.waitForDispatch(first, new AbortController().signal)?.then(() => {
+    advanced = true;
+  });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(advanced).toBe(false);
   expect(gate.taskHold(botId, first, "pause")).not.toBe(hold);
   expect(gate.taskHold(botId, child, "resume")).toBeUndefined();
   expect(gate.waitsForWords({ botId, runId: first })).toBe(true);
   expect(gate.taskHold(botId, first, "resume")).toBeNull();
   expect(gate.waitsForWords({ botId, runId: child })).toBe(false);
+  await waiting;
+  expect(advanced).toBe(true);
+  expect(gate.waitForDispatch(first, new AbortController().signal)).toBeUndefined();
   runs.finish(first, "aborted", "user_stopped");
   expect(gate.taskHold(botId, first, "resume")).toBeUndefined();
   gate.guard.dispose();

@@ -327,7 +327,7 @@ export class PiDispatchesRepo {
         }
       }
     }
-    return { status, summary, outputs };
+    return { status, summary, outputs, activeRunId: active ? String(last.id) : undefined };
   }
 
   /**

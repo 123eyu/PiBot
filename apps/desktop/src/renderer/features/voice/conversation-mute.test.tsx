@@ -239,6 +239,24 @@ it("answers only a plain pair of opposites, never inferring consent from an id o
     expect(questionReply("同意", { ...followUp, question })).toEqual({ kind: "again" });
 });
 
+it("accepts the exact words on a reversed allow/deny question, without inferring consent", () => {
+  const card = {
+    ...followUp,
+    question: {
+      prompt: "是否允许操作？",
+      recommendedId: "a",
+      options: [
+        { id: "a", label: "拒绝", description: "不执行此操作" },
+        { id: "b", label: "允许", description: "授权执行此操作" },
+      ],
+    },
+  };
+  expect(questionReply("允许。", card)).toEqual({ kind: "choose", optionId: "b" });
+  expect(questionReply("拒绝！", card)).toEqual({ kind: "choose", optionId: "a" });
+  for (const word of ["允许？", "“允许”", "同意", "允许还是拒绝", "不要允许", "好"])
+    expect(questionReply(word, card)?.kind, word).not.toBe("choose");
+});
+
 async function questionMic(open: OpenQuestion = followUp) {
   let approval = false;
   const onCard = vi.fn(() => true);

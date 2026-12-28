@@ -2662,6 +2662,12 @@ const methodCases = {
     badParams: { unexpected: true },
     badResult: { unexpected: true },
   },
+  "teams.reviewVoice": {
+    params: { botId: id, transcript: "请核对这两项。" },
+    result: { draft: "请核对这两项。", question: "" },
+    badParams: { botId: id, transcript: "" },
+    badResult: { draft: "", question: "" },
+  },
   "teams.dispatchBatch": {
     params: { botId: id, conversationId: id },
     result: [],

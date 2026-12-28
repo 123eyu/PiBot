@@ -8,6 +8,7 @@ import { z } from "zod";
  */
 export const PiDispatchStatusSchema = z.enum(["working", "done", "failed", "stopped", "waiting"]);
 export const PiDispatchSchema = z.strictObject({
+  paused: z.boolean().optional(),
   id: IdSchema,
   /** Pi's tool call, so the card sits under the step that sent the work. */
   toolCallId: z.string().min(1).max(200),
@@ -42,6 +43,17 @@ export type PiDispatchTarget = z.infer<typeof PiDispatchTargetSchema>;
 const dispatchTopic = { botId: IdSchema, conversationId: IdSchema };
 
 export const PiDispatchMethods = {
+  "teams.reviewVoice": {
+    params: z.strictObject({
+      botId: IdSchema,
+      conversationId: IdSchema.optional(),
+      transcript: z.string().trim().min(1).max(800),
+      amendment: z.string().trim().min(1).max(300).optional(),
+    }),
+    result: z
+      .strictObject({ draft: z.string().min(1).max(1000), question: z.string().max(160) })
+      .nullable(),
+  },
   "teams.dispatchBatch": {
     params: z.strictObject(dispatchTopic),
     result: z.array(PiDispatchTargetSchema).max(20),

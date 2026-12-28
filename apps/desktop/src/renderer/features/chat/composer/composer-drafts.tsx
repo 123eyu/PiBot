@@ -223,6 +223,12 @@ export function useSpokenDraft() {
   const drafts = useContext(Drafts);
   return useMemo(
     () => ({
+      matches: (key: string, text: string) => (drafts?.read(undefined, key) ?? "") === text,
+      replace(key: string, expected: string, text: string) {
+        if (!drafts || (drafts.read(undefined, key) ?? "") !== expected) return false;
+        drafts.write(undefined, key, text);
+        return true;
+      },
       /** They could not be sent: they join what is typed there. */
       keep: (key: string, text: string) =>
         drafts?.write(undefined, key, (current) =>

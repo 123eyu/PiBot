@@ -147,6 +147,24 @@ export function dispatchIntent(
   // Keep standalone commands with the conversation, but check scoped ones first.
   // Some decoders put a full stop between the verb and its object. Do not
   // reinterpret "停，第二项" as a global stop followed by a new request.
+  // Spoken particles and conjunctions can surround a scoped verb. Consume them
+  // only for one complete, affirmative request; never strip text from the target.
+  const scoped =
+    /^(?:把|让|请)?(第[一二三两123](?:项|件|个|条)(?:任务|事|工作)?)(?:也|就|给我)?(?:先)?(暂停一下|等一下|稍等一下|等一等|等等|停一下|暂停|停下|停掉|停止|停|取消|继续做|继续|恢复)(?:一下)?(?:吧|罢|啊|呀|啦|喔|哦)?$/u.exec(
+      words,
+    );
+  if (scoped) {
+    const match = select(scoped[1] ?? "", tasks);
+    if (match.length !== 1) return { action: "clarify" };
+    const verb = scoped[2] ?? "";
+    const action =
+      /^(?:暂停|等|稍等|停一下)/u.test(verb) || /先停(?:吧|罢|啊|呀|啦|喔|哦)?$/u.test(words)
+        ? "pause"
+        : /^(?:继续|恢复)/u.test(verb)
+          ? "resume"
+          : "stop";
+    return { action, ids: match.map((item) => item.id) };
+  }
   const front = prefix.exec(words);
   if (front && ordinals.some((pattern) => pattern.test(front[2] ?? "")))
     return directed(words, tasks);
@@ -238,6 +256,20 @@ export function dispatchSummary(item: PiDispatchTarget): string {
   if (/^(?:the user (?:wants|asks)|we need to|用户(?:要求我|让我)|我需要先)/iu.test(raw)) return "";
   const table = raw.indexOf("|");
   if (table < 0) return speakable(raw, 140);
+  // A flattened daily table may end with a pair of labelled bullets. Read the
+  // explicit figures, not the introduction, individual rows, or calculation notes.
+  const after = raw.slice(raw.lastIndexOf("|") + 1).trim();
+  const pair =
+    /^(?:[-•]\s*)?(总计|合计|总销量|总数|总金额)\s*[：:]\s*(\d{1,9}(?:\.\d{1,3})?)\s*(杯|件|元|份|个|箱|瓶|单|人|次)(?:\s*[-•，,；;。]\s*|\s+)(日均(?:销量|金额)?|平均每天|每日平均)\s*[：:]\s*(\d{1,9}(?:\.\d{1,3})?)\s*\3(?=$|[，,。；;（(！!])/u.exec(
+      after,
+    );
+  if (
+    pair &&
+    !/(?:更正|有误|作废|应为|(?:总计|总销量|日均(?:销量)?)\s*[：:])/u.test(
+      after.slice(pair[0].length),
+    )
+  )
+    return speakable(`${pair[1]} ${pair[2]} ${pair[3]}，${pair[4]} ${pair[5]} ${pair[3]}。`, 140);
   const totals = [
     ...raw.matchAll(
       /\|\s*(合计|总计|总销量|平均|日均(?:销量)?|平均每天|total|average)\s*\|\s*(\d{1,9}(?:\.\d{1,3})?\s*(?:杯|件|元|份|个|箱|瓶|单)?)\s*\|/giu,

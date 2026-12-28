@@ -455,6 +455,9 @@ export function createSessionOperations({
               : (options?.signal ?? opts.signal);
           let normalRoute = false;
           return retryStream({
+            waitForDispatch: opts.waitForDispatch,
+            hasSteering: () =>
+              !!additions && [...additions.queued.values()].some((input) => input.mode === "steer"),
             model,
             fastRoute: () => normalRoute,
             signal: requestSignal,

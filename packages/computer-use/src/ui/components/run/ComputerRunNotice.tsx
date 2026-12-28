@@ -147,7 +147,9 @@ export function ComputerRunNotice({
         {t(
           state.pausedBy === "activity"
             ? "computerUse.chat.pausedActivity"
-            : "computerUse.state.paused",
+            : state.grant
+              ? "computerUse.state.paused"
+              : "computerUse.state.taskHeld",
         )}
       </p>
     );

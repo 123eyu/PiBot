@@ -863,6 +863,7 @@ export class LocalService {
     preloadedToolsInstruction(): string | undefined;
     modelToolCalls: LocalRun["modelToolCalls"];
     successfulFileWrites: LocalRun["successfulFileWrites"];
+    calculationPair: LocalRun["calculationPair"];
     successfulFileSends: LocalRun["successfulFileSends"];
     hasShownImageResult: LocalRun["hasShownImageResult"];
     reply(): string | undefined;
