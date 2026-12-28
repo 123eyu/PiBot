@@ -6,15 +6,21 @@
 import { isFiller } from "../../../shared/voice-fillers.ts";
 import { type Halt, spokenHalt } from "./spoken-stop.ts";
 
-/** hush: the voice is to stop, not the task. unclear: something is to end, but not what. */
-export type SpokenCommand = Halt | "resume" | "goodbye";
+/** hush: stop reading. mute: close the microphone. Neither stops the task. */
+export type SpokenCommand = Halt | "resume" | "goodbye" | "mute";
 
 /**
  * Said on their own these are carried out at once, without asking the model. Stop ends the task;
  * pause holds it, like the pause button, until "continue". Anything longer is an instruction. A
  * goodbye turns conversation mode off and leaves the task alone; its words are further down.
  */
-const COMMANDS: Record<"stop" | "pause" | "resume", readonly string[]> = {
+const COMMANDS: Record<"stop" | "pause" | "resume" | "mute", readonly string[]> = {
+  // A request about a meeting, computer or video is not a request to mute Pi Bot.
+  mute: [
+    "(?:请你|麻烦你?|帮我|给我|先)?(?:静音|关麦|关掉?麦克风|关闭麦克风|把麦克风关(?:掉|了|闭)?)",
+    "mute(?:(?:the|my|your)?mic(?:rophone)?)?",
+    "turn(?:off(?:the|my|your)?mic(?:rophone)?|(?:the|my|your)?mic(?:rophone)?off)",
+  ],
   stop: [
     "停",
     "停下",

@@ -38,7 +38,7 @@ export interface ModelTurn {
   body: string;
 }
 
-export async function startPhoneDataDesktop(script: Reply[]) {
+export async function startPhoneDataDesktop(script: Reply[], options?: { renderer?: boolean }) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "pibot-phone-data-probe-")));
   const dataDir = join(root, "data");
   const turns: ModelTurn[] = [];
@@ -60,39 +60,43 @@ export async function startPhoneDataDesktop(script: Reply[]) {
     },
   });
   const memory = createMemoryRemoteLink();
-  const wire = memoryPorts();
-  const brain = await startBrain({
-    port: wire.a as Port,
-    dataDir,
-    version: "a8-phone-data-probe",
-    platform: process.platform,
-    dev: true,
-    remote: { link: memory.link },
-    host: {
-      secrets: {
-        isAvailable: async () => true,
-        encrypt: async (plain) => Buffer.from(plain),
-        decrypt: async (bytes) => Buffer.from(bytes).toString(),
-      },
-      env: {
-        detect: async () => [],
-        read: async () => {
-          throw Error("no_host_credentials");
+  let wire = memoryPorts();
+  const launch = () =>
+    startBrain({
+      port: wire.a as Port,
+      dataDir,
+      version: "a8-phone-data-probe",
+      platform: process.platform,
+      dev: true,
+      // Match the local renderer's source callback only in the cross-device control probe.
+      ...(options?.renderer ? { requestSource: () => undefined } : {}),
+      remote: { link: memory.link },
+      host: {
+        secrets: {
+          isAvailable: async () => true,
+          encrypt: async (plain) => Buffer.from(plain),
+          decrypt: async (bytes) => Buffer.from(bytes).toString(),
+        },
+        env: {
+          detect: async () => [],
+          read: async () => {
+            throw Error("no_host_credentials");
+          },
+        },
+        pickFolder: async () => root,
+        // Stands in for the desktop's image toolkit (Electron nativeImage) so phone images can be
+        // attached: the probe's JPEGs are already small, kept as they are.
+        attachments: {
+          image: async (image) => ({ image, width: 640, height: 480 }),
+          pdf: async () => {
+            throw new Error("probe_pdf_unavailable");
+          },
+          open: async () => undefined,
         },
       },
-      pickFolder: async () => root,
-      // Stands in for the desktop's image toolkit (Electron nativeImage) so phone images can be
-      // attached: the probe's JPEGs are already small, kept as they are.
-      attachments: {
-        image: async (image) => ({ image, width: 640, height: 480 }),
-        pdf: async () => {
-          throw new Error("probe_pdf_unavailable");
-        },
-        open: async () => undefined,
-      },
-    },
-  });
-  const desktop = createPeer(wire.b as Port, { methods: Methods, events: Events });
+    });
+  let brain = await launch();
+  let desktop = createPeer(wire.b as Port, { methods: Methods, events: Events });
   const bot = (await desktop.call("bots.list", {})).find((v) => v.isMain);
   if (!bot) throw new Error("phone_data_probe_main_bot_missing");
   const provider = await desktop.call("customProviders.upsert", {
@@ -133,25 +137,31 @@ export async function startPhoneDataDesktop(script: Reply[]) {
     (db.prepare("SELECT desktop_id FROM remote_settings").get() as { desktop_id: string })
       .desktop_id,
   );
-  const phonePort = await until(
-    () => {
-      try {
-        return memory.phone(publicKey);
-      } catch {
-        return undefined;
-      }
-    },
-    (port) => !!port,
-  );
+  const connectPhone = () =>
+    until(
+      () => {
+        try {
+          return memory.phone(publicKey);
+        } catch {
+          return undefined;
+        }
+      },
+      (port) => !!port,
+    );
+  let phonePort = await connectPhone();
   return {
     botId: bot.id,
     desktopId,
     deviceId: status.deviceId as string,
-    desktop,
+    get desktop() {
+      return desktop;
+    },
     turns,
     db,
     /** The phone end of the live session (the desktop already treats the phone as online). */
-    phonePort: phonePort as Port,
+    get phonePort() {
+      return phonePort as Port;
+    },
     disconnectPhone: () => memory.disconnectPhone(publicKey),
     reconnectPhone: () => memory.phone(publicKey),
     async chat(text: string) {
@@ -170,6 +180,25 @@ export async function startPhoneDataDesktop(script: Reply[]) {
         (rows) => rows.every((v) => v.status !== "running" && v.status !== "queued"),
         60_000,
       );
+    },
+    /** Reproduce a crash between committing a chat addition and recording the gateway result.
+     * Only touch this fixture's temporary database, while its brain is fully stopped. */
+    async restartAfterLostReceipt(clientId: string) {
+      desktop.dispose();
+      await brain.stop();
+      {
+        using scratch = new DatabaseSync(join(dataDir, "pibot.db"));
+        const change = scratch
+          .prepare(
+            "UPDATE remote_send_receipts SET result=NULL WHERE device_id=? AND client_id=? AND result IS NOT NULL",
+          )
+          .run(status.deviceId as string, clientId);
+        if (change.changes !== 1) throw new Error("probe_original_receipt_missing");
+      }
+      wire = memoryPorts();
+      brain = await launch();
+      desktop = createPeer(wire.b as Port, { methods: Methods, events: Events });
+      phonePort = await connectPhone();
     },
     async stop() {
       desktop.dispose();

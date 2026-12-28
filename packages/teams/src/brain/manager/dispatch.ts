@@ -14,6 +14,7 @@ import type { DispatchModelNeeds } from "@pibot/protocol";
 import { BotsRepo, SettingsRepo } from "@pibot/storage";
 import {
   PI_DISPATCHES_PER_TURN,
+  type PiDispatch,
   type PiDispatchStatus,
   piManagerTools,
 } from "@pibot/teams-contract";
@@ -47,17 +48,46 @@ export class DispatchFollower {
     this.repo = new PiDispatchesRepo(ctx.db);
   }
 
+  private botObservation(id: string, prior?: PiDispatchStatus): Observation {
+    const evidence = this.repo.botEvidence(id);
+    // An admission failure has no receiver run; keep its failure without inventing a result.
+    if (!evidence)
+      return { status: prior === "failed" ? "failed" : "working", summary: "", outputs: [] };
+    return {
+      status: evidence.status,
+      summary: oneLine(
+        this.ctx.redactor.redact(evidence.summary).replace(/(\*\*|__|`+|^#+\s*|^>\s*)/gmu, ""),
+        300,
+      ),
+      outputs: evidence.outputs.map((name) => this.ctx.redactor.redact(name) || "—"),
+    };
+  }
+
+  /** Recheck even a stored terminal card: older versions could take a different turn's result. */
+  verified(item: PiDispatch): PiDispatch {
+    if (item.targetKind !== "bot") return item;
+    const seen = this.botObservation(item.id, item.status);
+    // Don't promote a single successful reading while the follower is still settling the run.
+    const status = seen.status === "done" && !item.finishedAt ? item.status : seen.status;
+    return {
+      ...item,
+      ...seen,
+      status,
+      finishedAt: status === "working" || status === "waiting" ? null : item.finishedAt,
+    };
+  }
+
   observe(
     dispatch: Pick<FollowedDispatch, "id" | "kind" | "targetId" | "conversationId" | "createdAt">,
   ): Observation {
+    if (dispatch.kind === "bot") return this.botObservation(dispatch.id);
     const since = dispatch.createdAt;
     const runs = this.repo.topicRuns(dispatch.conversationId, since);
-    const groupId = dispatch.kind === "group" ? dispatch.targetId : null;
-    const plan = groupId ? this.repo.groupPlan(groupId, dispatch.conversationId, since) : undefined;
+    const plan = this.repo.groupPlan(dispatch.targetId, dispatch.conversationId, since);
     const summary = oneLine(
       // A one-line excerpt: markdown marks would show as raw symbols on the receipt.
       this.ctx.redactor
-        .redact(this.repo.lastReply(dispatch.conversationId, since, !!groupId, plan?.id))
+        .redact(this.repo.lastReply(dispatch.conversationId, since, true, plan?.id))
         .replace(/(\*\*|__|`+|^#+\s*|^>\s*)/gmu, ""),
       300,
     );

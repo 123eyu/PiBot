@@ -1,5 +1,17 @@
 // The default Pi manages Bots and groups and hands out work: permission rows, cards, receipts.
 export const piManagerZh = {
+  "dispatch.voice.item": "第 {number} 项，{name}，{state}",
+  "dispatch.voice.background": "，另有 {count} 条后台命令尚未确认退出，请在原话题核实并单独停止。",
+  "dispatch.voice.unknown": "还没核实，请打开任务回执查看",
+  "dispatch.voice.clarify": "你指哪一项？请说回执里的序号，例如“暂停第二项”。",
+  "dispatch.voice.stale": "任务有变化，请查看最新回执再说一次",
+  "dispatch.voice.unsupported": "请打开原话题核实并操作",
+  "dispatch.voice.paused": "后续操作已暂停，当前写作可能还在继续",
+  "dispatch.voice.resumed": "已恢复后续操作",
+  "dispatch.voice.stopping": "正在停止，请等回执确认",
+  "dispatch.voice.stopped": "已停止",
+  "dispatch.voice.separator": "。",
+  "dispatch.voice.number": "第 {number} 项",
   "dispatch.row.models": "模型切换",
   "dispatch.modelSwitch": "{from} 不可用（{reason}），已改用 {to}",
   "dispatch.modelApproval.title": "确认改用另一家模型服务商",
@@ -83,6 +95,19 @@ export const piManagerZh = {
 } as const;
 
 export const piManagerEn = {
+  "dispatch.voice.item": "Task {number}, {name}, {state}",
+  "dispatch.voice.background":
+    ". Background commands with unconfirmed exit: {count}. Check and stop them in the original topic.",
+  "dispatch.voice.unknown": "Unconfirmed. Open the task receipt to check.",
+  "dispatch.voice.clarify": "Which task? Say its number, for example “pause the second task”.",
+  "dispatch.voice.stale": "The tasks changed. Check the latest receipts and try again.",
+  "dispatch.voice.unsupported": "Open the original topic to check and act.",
+  "dispatch.voice.paused": "Further actions are paused. Writing may continue.",
+  "dispatch.voice.resumed": "Further actions resumed",
+  "dispatch.voice.stopping": "Stopping. Wait for confirmation.",
+  "dispatch.voice.stopped": "Stopped",
+  "dispatch.voice.separator": ". ",
+  "dispatch.voice.number": "Task {number}",
   "dispatch.row.models": "Model changes",
   "dispatch.modelSwitch": "{from} unavailable ({reason}). Switched to {to}.",
   "dispatch.modelApproval.title": "Approve a different model provider",

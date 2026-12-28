@@ -131,7 +131,7 @@ const botBubble = {
   paddingVertical: 10,
   paddingHorizontal: 14,
 } as const;
-/** Note under a user bubble: still in the phone outbox, or delivered as a steer. */
+/** A server receipt can confirm delivery before the running task takes the addition. */
 export function UserBubble({
   text,
   note,
@@ -139,13 +139,12 @@ export function UserBubble({
   onPress,
 }: {
   text: string;
-  note?: "queued" | "steer";
+  note?: { icon: "check" | "clock" | "warning"; text: string };
   /** The Bot's avatar colour in a private chat; groups use violet. */
   color: string;
   onPress?: () => void;
 }) {
-  const colors = useColors(),
-    t = useText();
+  const colors = useColors();
   const tone = userBubble(colors, color);
   return (
     <View style={{ alignSelf: "flex-end", maxWidth: "80%", alignItems: "flex-end", gap: 4 }}>
@@ -167,10 +166,8 @@ export function UserBubble({
       </Pressable>
       {note && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Icon name={note === "queued" ? "clock" : "check"} color={colors.text2} size={12} />
-          <Text style={[type.small, { color: colors.text2 }]}>
-            {t(note === "queued" ? "queuedNote" : "steerNote")}
-          </Text>
+          <Icon name={note.icon} color={colors.text2} size={12} />
+          <Text style={[type.small, { color: colors.text2, flexShrink: 1 }]}>{note.text}</Text>
         </View>
       )}
     </View>
@@ -253,8 +250,10 @@ function MessageBody({
         </Text>
       );
     const addition = chatAddition(message);
-    const steering =
-      addition?.mode === "steer" && (addition.state === "queued" || addition.state === "received");
+    const state =
+      addition?.mode === "followUp" && addition.state === "queued"
+        ? "queuedFollowUp"
+        : addition?.state;
     // FORWARD-DISPLAY: a forward shows the user's note (or a neutral count) and a collapsed card.
     const forward = messageForward(message);
     const text = messageBubbleText(message, shared);
@@ -262,7 +261,19 @@ function MessageBody({
       <UserBubble
         text={text}
         color={userColor}
-        note={steering ? "steer" : undefined}
+        note={
+          state
+            ? {
+                icon:
+                  state === "processed"
+                    ? "check"
+                    : state === "queued" || state === "queuedFollowUp" || state === "received"
+                      ? "clock"
+                      : "warning",
+                text: shared(`chat.additionState.${state}`),
+              }
+            : undefined
+        }
         onPress={onPress}
       />
     );
@@ -281,7 +292,7 @@ function MessageBody({
     return (
       <View style={{ gap: 6 }}>
         {from}
-        {(!!text || steering) && bubble}
+        {(!!text || !!state) && bubble}
         {forward && <ForwardCard forward={forward} />}
         {!!message.attachments?.length && (
           <Attachments messageId={message.id} items={message.attachments} align="flex-end" />

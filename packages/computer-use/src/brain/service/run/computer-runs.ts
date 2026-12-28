@@ -186,7 +186,7 @@ export class ComputerRuns {
   /** Tasks told to go on after such words, each with the Bot they were said to. */
   private readonly letGo = new Map<string, string>();
   /** The tasks the person told by word to pause: nothing of them that changes something goes on. */
-  private readonly still = new Set<string>();
+  private readonly still = new Map<string, symbol>();
   private readonly doneBanners = new Map<
     string,
     { entry: ComputerGuardEntry; timer: ReturnType<typeof setTimeout> }
@@ -342,10 +342,19 @@ export class ComputerRuns {
     this.guard.changed();
   }
 
+  taskHold(botId: string, runId: string, action?: "pause" | "resume") {
+    // pause() normally follows automatic work back to its parent. A receipt must never do so.
+    if (this.taskOf(botId, runId)?.runId !== runId) return undefined;
+    if (action === "pause") this.standStill(botId, runId);
+    if (action === "pause" || (action === "resume" && this.still.has(runId)))
+      this.pause(botId, action === "pause", undefined, false, runId);
+    return this.still.get(runId) ?? null;
+  }
+
   standStill(botId: string, runId: string) {
     const task = this.taskOf(botId, runId);
     if (!task) return;
-    this.still.add(task.runId);
+    this.still.set(task.runId, Symbol());
     // Shown at once, with its "Continue"; a task that uses the computer has a row of its own.
     const run = new RunsRepo(this.local.deps.db).get(task.runId);
     if (run && !run.groupId)
@@ -985,9 +994,10 @@ export class ComputerRuns {
   }
 
   /** The task a stop on this run ends. A lookup that fails must not keep the stop from working. */
-  private taskOver(runId: string): string[] {
+  private taskOver(runId: string, single: boolean): string[] {
     try {
-      return new RunsRepo(this.local.deps.db).taskToStop(runId);
+      // Stopping a single row must not climb through Pi and cancel its other assignments.
+      return new RunsRepo(this.local.deps.db).taskToStop(runId, single);
     } catch {
       this.local.deps.logger.error(`task of a stopped run not found run=${runId}`);
       return [runId];
@@ -1024,7 +1034,8 @@ export class ComputerRuns {
         void withdrawSpoken?.(runId).catch(() =>
           this.local.deps.logger.warn(`queued speech not withdrawn run=${runId}`),
         );
-        for (const id of computerOnly ? [runId] : this.taskOver(runId)) ends.add(id);
+        for (const id of computerOnly ? [runId] : this.taskOver(runId, action.kind === "stop"))
+          ends.add(id);
         return true;
       });
     }
@@ -1046,7 +1057,7 @@ export class ComputerRuns {
             ((action.kind === "stop" && action.runId) || (run.grant && !run.closed))
           ) {
             run.taskStopped = true;
-            for (const id of this.taskOver(run.runId)) ends.add(id);
+            for (const id of this.taskOver(run.runId, action.kind === "stop")) ends.add(id);
           }
           void this.stopRun(run.runId, action.kind === "stopAll" ? "shortcut" : "user").catch(() =>
             this.local.deps.logger.warn(`computer stop failed run=${run.runId}`),

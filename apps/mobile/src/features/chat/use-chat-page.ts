@@ -100,7 +100,9 @@ export function useChatPage(kind: ChatScope["kind"], id: string, opened?: string
       }),
     [kind, entry?.memberIds, conversations.bots],
   );
-  const composer = useComposer(scope, chat.runId, mode.busyMode, members);
+  // Image runs accept only new turns. They have no steer/follow-up queue.
+  const image = kind === "bot" && conversations.bots.get(id)?.category === "image";
+  const composer = useComposer(scope, image ? undefined : chat.runId, mode.busyMode, members);
   const [stopped, setStopped] = useState<{ runId: string; latestRequest?: string }>();
   const [dismissed, setDismissed] = useState<string>();
   const key = scopeKey(scope);

@@ -35,6 +35,7 @@ export function portConnection(input: {
   let supportsRelayReason = false;
   let supportsGroupEvidence = false;
   let supportsRoutineProposals = false;
+  let durableAdditions = false;
   let lastSession: { foreground: boolean; language: "zh" | "en" } | undefined;
   let pendingDirectSkip: "lan_only" | null | undefined;
   // Set once on unpair: no phone read on this connection may be admitted again, whatever
@@ -122,6 +123,7 @@ export function portConnection(input: {
     supportsEndpointCapabilities: () => modern,
     supportsGroupEvidence: () => supportsGroupEvidence,
     supportsRoutineProposals: () => supportsRoutineProposals,
+    supportsDurableAdditions: () => durableAdditions,
     port: split.port,
     path: input.path ?? "relay",
     ...(input.path === "direct" && (input.pathKind === "lan" || input.pathKind === "punched")
@@ -243,6 +245,7 @@ export function portConnection(input: {
       supportsRelayReason = value.relayReason === 1;
       supportsGroupEvidence = value.groupEvidence === 1;
       supportsRoutineProposals = value.routineProposals === 1;
+      durableAdditions = value.durableAdditions === 1;
       input.onDirectSettings?.(value.direct);
       if (value.linkKeepalive === 1) input.onKeepalive?.();
       notifyInteractive(value.interactive ?? "available");
@@ -260,7 +263,11 @@ export function portConnection(input: {
         ...(value.browser ? { browser: value.browser } : {}),
       };
     },
-    send(message, requestSignal, attachmentIds) {
+    async send(message, requestSignal, attachmentIds) {
+      // A queued addition may already have executed on a newer host before a downgrade.
+      // Never strip its target or silently turn it into another turn.
+      if (message.addition && !durableAdditions)
+        throw new RpcError(RpcErrorCodes.unsupported, "remote_addition_unsupported");
       return metadata.call(
         "chat.send",
         {
@@ -269,6 +276,9 @@ export function portConnection(input: {
           ...(message.mentions?.length ? { mentions: message.mentions } : {}),
           ...(attachmentIds?.length ? { attachmentIds } : {}),
           clientMessageId: message.clientId,
+          ...(durableAdditions && message.addition !== undefined
+            ? { addition: message.addition }
+            : {}),
         },
         { signal: signal(requestSignal), timeoutMs: 30_000 },
       );

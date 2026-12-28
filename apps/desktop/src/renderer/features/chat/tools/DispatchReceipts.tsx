@@ -49,10 +49,12 @@ export function DispatchReceipts({ messageId }: { messageId: string }) {
         </Button>
       </p>
     );
-  return items.map((item) => <DispatchReceipt key={item.id} item={item} />);
+  return items.map((item, index) => (
+    <DispatchReceipt key={item.id} item={item} number={items.length > 1 ? index + 1 : 0} />
+  ));
 }
 
-function DispatchReceipt({ item }: { item: PiDispatch }) {
+function DispatchReceipt({ item, number }: { item: PiDispatch; number: number }) {
   const { t } = useSettings();
   const { navigate } = useNavigation();
   const finished = item.finishedAt ? Date.parse(item.finishedAt) : undefined;
@@ -80,7 +82,10 @@ function DispatchReceipt({ item }: { item: PiDispatch }) {
         <span aria-hidden="true">
           <Icon name={ICONS[item.status]} />
         </span>
-        <strong>{t(`dispatch.title.${item.status}`, { target: item.targetName, pi: "Pi" })}</strong>
+        <strong>
+          {number > 0 && <>{t("dispatch.voice.number", { number })} · </>}
+          {t(`dispatch.title.${item.status}`, { target: item.targetName, pi: "Pi" })}
+        </strong>
       </header>
       <dl className={styles.facts}>
         <div>

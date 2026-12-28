@@ -70,6 +70,7 @@ export function computerUseCapability(): BrainCapability {
           const held = await local.computerGrants.runs.afterSpeech(context, signal, step);
           return held && HELD_FOR_PERSON[held];
         },
+        taskHold: (botId, runId, action) => grants.runs.taskHold(botId, runId, action),
         waitsForWords: (context) => local.computerGrants.runs.waitsForWords(context),
         speaking: (context) => local.computerGrants.runs.speaking(context),
         speechRevision: (context) => local.computerGrants.runs.speechRevision(context),

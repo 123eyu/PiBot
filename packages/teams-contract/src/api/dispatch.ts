@@ -32,7 +32,35 @@ export const PiDispatchSchema = z.strictObject({
 export type PiDispatch = z.infer<typeof PiDispatchSchema>;
 export type PiDispatchStatus = z.infer<typeof PiDispatchStatusSchema>;
 
+// The run is resolved by the host from the receipt. Its absence must never select a whole Bot.
+export const PiDispatchTargetSchema = PiDispatchSchema.extend({
+  runId: IdSchema.nullable(),
+  paused: z.boolean(),
+  backgroundCount: z.int().nonnegative(),
+});
+export type PiDispatchTarget = z.infer<typeof PiDispatchTargetSchema>;
+const dispatchTopic = { botId: IdSchema, conversationId: IdSchema };
+
 export const PiDispatchMethods = {
+  "teams.dispatchBatch": {
+    params: z.strictObject(dispatchTopic),
+    result: z.array(PiDispatchTargetSchema).max(20),
+  },
+  "teams.controlDispatch": {
+    params: z
+      .strictObject({
+        ...dispatchTopic,
+        dispatchId: IdSchema,
+        runId: IdSchema,
+        action: z.enum(["pause", "resume", "stop"]),
+        revision: z.string().trim().min(1).max(4000).optional(),
+      })
+      .refine((p) => !p.revision || p.action === "resume"),
+    result: z.strictObject({
+      state: z.enum(["paused", "resumed", "stopping", "stopped", "stale", "unsupported"]),
+      backgroundCount: z.int().nonnegative(),
+    }),
+  },
   "teams.dispatches": {
     params: z.strictObject({ messageId: IdSchema }),
     result: z.array(PiDispatchSchema).max(20),

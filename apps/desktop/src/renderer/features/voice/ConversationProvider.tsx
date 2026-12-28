@@ -8,6 +8,7 @@ import {
   type ExecutionMode,
   type Message,
   narrowestComputerAnswer,
+  PI_DISPATCH_TOOLS,
   spokenBasis,
   type VoiceConversationNotice,
   type VoiceConversationState,
@@ -43,6 +44,7 @@ import {
 import { bareAnswer, type SpokenCommand, spokenCommand } from "./conversation-text.ts";
 import { FRESH, nextPieces, type PieceState } from "./spoken-pieces.ts";
 import { type Caption, MUTED_KEY, type StopTarget, useConversation } from "./use-conversation.ts";
+import { useDispatchSpeech } from "./use-dispatch-speech.ts";
 import { CONVERSATION_END, endConversation, useConversationReady } from "./use-voice-status.ts";
 import { matchesVoiceShortcut } from "./VoiceButton.tsx";
 
@@ -605,6 +607,7 @@ function ConversationEngine({
   const handing = useRef<
     | {
         controller: unknown;
+        isListening(): boolean;
         text: string;
         /** The choice card open when its first words began. */
         card: string | undefined;
@@ -1103,7 +1106,18 @@ function ConversationEngine({
         (message) =>
           message.runId === id && message.role === "assistant" && message.status !== "streaming",
       );
+  const dispatchMessage = useMemo(() => {
+    if (!listens || !chat?.bot?.isMain) return;
+    const isDispatch = ({ tool }: { tool: string }) =>
+      (PI_DISPATCH_TOOLS as readonly string[]).includes(tool);
+    const sending = new Set(activity.tools.filter(isDispatch).map((item) => item.messageId));
+    return chat.messages.findLast(
+      (message) => message.tools?.some(isDispatch) || sending.has(message.id),
+    )?.id;
+  }, [listens, chat?.bot?.isMain, chat?.messages, activity.tools]);
+  const dispatch = useDispatchSpeech(botId, conversationId, dispatchMessage, botName);
   const conversation = useConversation(listens, model, {
+    dispatch,
     botId,
     speaks: canSpeak,
     botName,
@@ -1156,6 +1170,10 @@ function ConversationEngine({
     pendingSend: () => controller?.getSnapshot().pendingSend,
     async command(command: SpokenCommand, run?: string) {
       const now = live.current;
+      if (command === "mute") {
+        setMuted(true);
+        return "done";
+      }
       if (command === "goodbye") {
         leaveTaking();
         return "done";
@@ -1235,7 +1253,7 @@ function ConversationEngine({
       }
       return questionReply(text, open, botName)?.kind;
     },
-    async say(text, card, run) {
+    async say(text, card, run, isListening) {
       if (!bound) return false;
       const now = controller?.getSnapshot().conversationId;
       if (bound.conversationId && now && now !== bound.conversationId) {
@@ -1252,6 +1270,7 @@ function ConversationEngine({
       const own = ++saying.current;
       let parts = [{ by: own, text }];
       const currentTarget = () =>
+        isListening() &&
         (parts[0]?.by ?? own) > halted.current &&
         stops === controller?.getSnapshot().stops &&
         sameRun(run) &&
@@ -1271,6 +1290,10 @@ function ConversationEngine({
         const text = answer.rest;
         // "不用了，退下": nothing runs while a card waits, so there is nothing to stop either.
         const command = text === said ? undefined : spokenCommand(text, botName);
+        if (command === "mute") {
+          setMuted(true);
+          return true;
+        }
         if (command === "goodbye") leaveTaking();
         if (command === "stop" && !answer.closed) tell("closeFailed");
         if (command === "goodbye" || command === "stop") return true;
@@ -1327,7 +1350,7 @@ function ConversationEngine({
       // Not on its way yet: people pause between sentences, and one message says it all. Words
       // from before a stop are not sent any more, so nothing joins those.
       if (
-        ahead &&
+        ahead?.isListening() &&
         ahead.run === run &&
         ahead.card === card &&
         !ahead.begun &&
@@ -1343,6 +1366,7 @@ function ConversationEngine({
       }
       const entry: NonNullable<typeof handing.current> = {
         controller,
+        isListening,
         text,
         card,
         send,

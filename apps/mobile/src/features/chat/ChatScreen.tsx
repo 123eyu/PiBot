@@ -388,6 +388,11 @@ function ChatView({
           onMessage={(message) => setSheet({ kind: "message", message })}
           onRetry={(source) => void retry(source)}
         />
+        {composer.legacyBusy && !agentOffline && (
+          <Text style={[type.small, { color: colors.text2, marginHorizontal: 16 }]}>
+            {t("pendingLegacyHint")}
+          </Text>
+        )}
         {agentOffline ? (
           <AgentOfflineBar />
         ) : (

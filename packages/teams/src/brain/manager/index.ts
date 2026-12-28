@@ -13,6 +13,7 @@ import { botCard, groupCard, sendCard } from "./cards.ts";
 import type { RoutingCatalog } from "./catalog.ts";
 import { teamDirectory } from "./directory.ts";
 import { DispatchFollower, dispatchWork } from "./dispatch.ts";
+import { registerDispatchControl } from "./dispatch-control.ts";
 import { dispatchPolicy } from "./dispatch-policy.ts";
 import { say } from "./lookup.ts";
 import { botManage, groupManage, teamList } from "./manage.ts";
@@ -116,8 +117,11 @@ export function registerPiManager(
     ctx.tools.card("bot_manage", withAcpSource("bot_manage", botCard(ctx.db))),
     ctx.tools.card("group_manage", withAcpSource("group_manage", groupCard(ctx.db))),
   ];
+  registerDispatchControl(ctx, handle, follower);
   const repo = new PiDispatchesRepo(ctx.db);
-  handle("teams.dispatches", ({ messageId }: { messageId: string }) => repo.forMessage(messageId));
+  handle("teams.dispatches", ({ messageId }: { messageId: string }) =>
+    repo.forMessage(messageId).map((item) => follower.verified(item)),
+  );
   return {
     /** Receipts left open by a restart catch up with what happened meanwhile. */
     start() {

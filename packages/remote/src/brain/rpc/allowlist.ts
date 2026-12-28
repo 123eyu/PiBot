@@ -363,7 +363,14 @@ export function restrictPhoneParams(method: string, params: unknown) {
   // Attachments arrive only as `attachmentIds` of this session's uploads (gateway.ts
   // checks each); inline data would bypass the frame-sized upload and its accounting.
   if (method === "chat.send")
-    denied(["attachments", "workplace", "initialMode", "replyToMessageId", "draftOptions"]);
+    denied([
+      "attachments",
+      "workplace",
+      "initialMode",
+      "replyToMessageId",
+      "draftOptions",
+      "phoneAdditionRunId",
+    ]);
   if (method === "runs.retry") {
     denied(["model", "thinkingLevel"]);
     // A phone cannot attest that local side effects have been inspected on this computer.

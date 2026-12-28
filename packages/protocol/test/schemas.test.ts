@@ -2662,6 +2662,32 @@ const methodCases = {
     badParams: { unexpected: true },
     badResult: { unexpected: true },
   },
+  "teams.dispatchBatch": {
+    params: { botId: id, conversationId: id },
+    result: [],
+    badParams: { botId: id },
+    badResult: [{ runId: null }],
+  },
+  "teams.controlDispatch": {
+    params: {
+      botId: id,
+      conversationId: id,
+      dispatchId: id,
+      runId: id,
+      action: "resume",
+      revision: "Three lines",
+    },
+    result: { state: "paused", backgroundCount: 0 },
+    badParams: {
+      botId: id,
+      conversationId: id,
+      dispatchId: id,
+      runId: id,
+      action: "stop",
+      revision: "Three lines",
+    },
+    badResult: { state: "stopped", backgroundCount: -1 },
+  },
   "teams.dispatches": {
     params: { messageId: id },
     result: [],

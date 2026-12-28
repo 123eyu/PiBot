@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type BufferedEvent, EventBuffer, Events, RpcError, RpcErrorCodes } from "@pibot/protocol";
 /**
+ * Legacy phone only. New phones send a durable addition with the original ID.
  * A phone whose link drops before the answer to `chat.append` puts the same words in its outbox
  * under a new ID, and they would run twice.
  */

@@ -270,7 +270,10 @@ export class ChatAdditionService {
         run.signal,
       )
     )
-      throw new RpcError(-32011, "append_unavailable");
+      throw new RpcError(
+        -32011,
+        params.fromPhone ? "append_connection_turn" : "append_unavailable",
+      );
     const additions = new ChatAdditionsRepo(this.deps.db);
     if (additions.pending(runId) >= 16) throw new RpcError(-32011, "append_full");
     const controller = new AbortController();

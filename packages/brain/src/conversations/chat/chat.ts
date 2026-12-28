@@ -938,6 +938,12 @@ export class ChatService {
           throw new RpcError(-32602, "question_changed");
         confirmation?.commit();
         dispatchTopic?.assertCurrent();
+        // A stopped, replaced or approval-blocked task cannot spawn a fresh connection turn
+        // while the phone's fallback is preparing. Check synchronously in the write transaction.
+        if (display?.phoneAdditionRunId) {
+          if (!selected) throw new RpcError(RpcErrorCodes.busy, "append_unavailable");
+          this.queue.appendTarget(botId, selected.id, display.phoneAdditionRunId);
+        }
         signal.throwIfAborted();
         const registered =
           dispatchFolder && this.local?.workplaces.registerLocal(botId, dispatchFolder);

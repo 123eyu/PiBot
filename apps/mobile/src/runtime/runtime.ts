@@ -219,6 +219,9 @@ function unsettled(error: unknown) {
 }
 function sendFailureReason(error: unknown): MobileKey {
   if (error instanceof RpcError) {
+    if (error.message === "remote_addition_unsupported") return "pendingAdditionUnsupported";
+    if (error.message === "remote_message_uncertain") return "pendingUncertain";
+    if (error.message === "append_duplicate") return "pendingAdditionDuplicate";
     if (error.code === RpcErrorCodes.noModel) return "pendingFailNoModel";
     if (error.code === RpcErrorCodes.busy) return "pendingFailBusy";
     if (error.code === RpcErrorCodes.timeout) return "pendingFailTimeout";
@@ -1357,6 +1360,12 @@ export class MobileRuntime {
       }
     }
   }
+  supportsDurableAdditions() {
+    return (
+      this.state.status === "online" &&
+      this.session.current().connection.supportsDurableAdditions?.() === true
+    );
+  }
   supportsGroupEvidence() {
     if (this.state.status !== "online") return false;
     return this.session.current().connection.supportsGroupEvidence?.() === true;
@@ -1413,11 +1422,13 @@ export class MobileRuntime {
     mentions?: string[],
     files?: PendingFile[],
     clientId?: string,
+    addition?: PendingMessage["addition"],
   ) {
     const computerId = this.state.selectedId;
     if (!computerId) throw new Error("offline");
     const message = PendingSchema.parse({
       clientId: clientId ?? crypto.randomUUID(),
+      addition: addition ?? null,
       computerId,
       target,
       text,
@@ -1439,8 +1450,10 @@ export class MobileRuntime {
       }
       throw error;
     }
-    const stored = await this.storage.outbox(computerId);
-    if (this.state.selectedId === computerId)
+    // The durable write owns the draft now. A failed display refresh keeps the optimistic
+    // bubble; the drain reads the same outbox independently and still uses the original ID.
+    const stored = await this.storage.outbox(computerId).catch(() => undefined);
+    if (stored && this.state.selectedId === computerId)
       this.patch({ outbox: stored, pending: stored.length });
     void this.flush();
   }

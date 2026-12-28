@@ -45,6 +45,9 @@ export async function openLocalData(): Promise<LocalData> {
         // written copies; an in-place update kept the first rowid and evicted the oldest key
         // (the conversation list) first, however often it was refreshed.
         await db.runAsync("INSERT OR REPLACE INTO mobile_cache(key,value) VALUES(?,?)", key, json);
+        // This is the outbox commit point. A later cache eviction failure must never make
+        // the composer offer another send of a message that's already durable.
+        if (key.startsWith("outbox:")) return;
         // One catalog pass alone writes ~150 settings rows (copy + stamp each), next to 30
         // topic histories and lists; the copies cold start renders from are never evicted here
         // (they are one row each per computer and go with the computer on unpair).

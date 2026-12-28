@@ -21,13 +21,23 @@ for (const [flag, script] of [
   ["--records", "./records-probe.mjs"],
   // --compose: composer attachments online, offline-queued and refused, plus restrictions.
   ["--compose", "./compose-probe.mjs"],
+  ["--append", "./append-probe.mjs"],
+  // --dispatch runs both Bots locally and stops one from the phone or desktop.
+  ["--dispatch", "./dispatch-probe.mjs"],
   // --offline: the phone's offline replies, sync and import against a real brain.
   ["--offline", "./offline-probe.mjs"],
 ]) {
   if (!process.argv.includes(flag)) continue;
   const result = spawnSync(
     process.execPath,
-    ["--import", local("../../../tools/dev/ts-hooks.mjs"), local(script)],
+    [
+      "--import",
+      local("../../../tools/dev/ts-hooks.mjs"),
+      local(script),
+      ...(flag === "--dispatch" && process.argv.includes("--desktop-stop")
+        ? ["--desktop-stop"]
+        : []),
+    ],
     { stdio: "inherit" },
   );
   process.exit(result.status ?? 1);

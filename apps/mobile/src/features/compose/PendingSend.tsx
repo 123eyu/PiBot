@@ -45,6 +45,10 @@ export function PendingSend({
   // A resident host is set up from this phone; without this the failed bubble was a dead end
   // (retry kept failing the same way). A desktop chooses its models on the computer.
   const setUpModel = failedReason === "pendingFailNoModel" && resident.isResident;
+  const check =
+    failedReason === "pendingUncertain" ||
+    failedReason === "pendingAdditionUnsupported" ||
+    failedReason === "pendingFailTimeout";
   const files = pending.files ?? [];
   const accepted = !!pending.userMessageId;
   const line = (icon: "clock" | "check", text: string) => (
@@ -61,15 +65,17 @@ export function PendingSend({
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 }}>
             <Icon name="warning" color={colors.danger} size={13} />
             <Text style={[type.small, { color: colors.danger, flexShrink: 1 }]}>
-              {failedReason
-                ? t("pendingFailedReason", {
-                    reason: t(
-                      failedReason === "pendingFailNoModel" && !resident.isResident
-                        ? "pendingFailNoModelDesktop"
-                        : failedReason,
-                    ),
-                  })
-                : t("pendingFailed")}
+              {check
+                ? t(failedReason === "pendingFailTimeout" ? "pendingUncertain" : failedReason)
+                : failedReason
+                  ? t("pendingFailedReason", {
+                      reason: t(
+                        failedReason === "pendingFailNoModel" && !resident.isResident
+                          ? "pendingFailNoModelDesktop"
+                          : failedReason,
+                      ),
+                    })
+                  : t("pendingFailed")}
             </Text>
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
@@ -81,7 +87,11 @@ export function PendingSend({
                 onPress={() => router.push("/host-setup")}
               />
             ) : (
-              <Button icon="refresh" title={t("pendingRetry")} onPress={onRetry} />
+              <Button
+                icon="refresh"
+                title={t(check ? "pendingCheck" : "pendingRetry")}
+                onPress={onRetry}
+              />
             )}
             <Button title={t("pendingDiscard")} variant="ghost" onPress={onDiscard} />
           </View>

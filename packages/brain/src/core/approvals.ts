@@ -2187,6 +2187,13 @@ export class ApprovalService {
     }
     return { ok: true as const };
   }
+  /** Revised words void only this live task's outstanding cards. Preserve its card limits and
+   * leave detached approvals and work with a separate lifetime for their own explicit controls. */
+  withdrawForCorrection(runId: string) {
+    for (const waiter of [...this.waiting.values()])
+      if (waiter.lifetimeRunId === runId && waiter.approval.runId === runId)
+        waiter.finish("cancelled");
+  }
   cancel(runId?: string) {
     if (runId) this.runCardCounts.delete(runId);
     else this.runCardCounts.clear();
