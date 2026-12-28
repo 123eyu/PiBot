@@ -139,6 +139,8 @@ export const NativeInputGuardRequestSchema = z.discriminatedUnion("type", [
    */
   z.strictObject({
     type: z.literal("capture"),
+    /** Host wall clock, including the time spent starting this process and waiting in its queue. */
+    deadlineMs: z.number().int().positive(),
     id: Id,
     modulePath: z.string().min(1).max(4096),
     pid: z.number().int().positive(),

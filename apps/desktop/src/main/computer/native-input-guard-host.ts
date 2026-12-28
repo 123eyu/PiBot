@@ -620,7 +620,13 @@ export function createNativeInputGuardHost(options: {
         const target = worker ?? spawnWorker();
         const reply = await request(
           target,
-          { type: "capture", id: nextId++, modulePath: options.modulePath, ...want },
+          {
+            type: "capture",
+            id: nextId++,
+            modulePath: options.modulePath,
+            ...want,
+            deadlineMs: Date.now() + CAPTURE_TIMEOUT_MS,
+          },
           CAPTURE_TIMEOUT_MS,
         );
         // One line per capture: which path served the screenshot and what it cost, without

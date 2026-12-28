@@ -338,6 +338,7 @@ async function captureFor(
   pid: number,
   windowId: number,
   region: Region,
+  remaining: () => number,
 ): Promise<CaptureSession> {
   const cx = region.x + region.width / 2;
   const cy = region.y + region.height / 2;
@@ -350,6 +351,7 @@ async function captureFor(
     .sort((a, b) => a - b);
   const excluded = others.join(",");
   if (live && displayId !== undefined && live.displayId !== displayId) stopCapture();
+  remaining();
   let fresh = false;
   if (!live) {
     const session = start({
@@ -384,16 +386,25 @@ async function captureFor(
   }
   // The first delivery after a start or a filter change can predate the new filter (a black or
   // previous-app frame): let one pass before the image that is used.
-  if (fresh) await live.session.snapshot(CAPTURE_WAIT_MS).catch(() => undefined);
+  if (fresh) await live.session.snapshot(remaining()).catch(() => undefined);
   return live.session;
 }
 
 async function handleCapture(request: Extract<NativeInputGuardRequest, { type: "capture" }>) {
   const { id } = request;
   const started = performance.now();
+  // A cold native load may outlive the host's fallback. Do not start a
+  // recording for an expired request or leave its stream alive for a minute.
+  const remaining = () => {
+    const ms = request.deadlineMs - Date.now();
+    if (ms <= 0) throw new Error("capture_deadline");
+    return Math.min(CAPTURE_WAIT_MS, ms);
+  };
   let usable = false;
   try {
+    remaining();
     const mod = load(request.modulePath);
+    remaining();
     if (!canCapture(mod) || !mod.CaptureSession || !mod.screenCapturePermission) {
       post({ type: "error", id, detail: "unsupported" });
       return;
@@ -404,19 +415,22 @@ async function handleCapture(request: Extract<NativeInputGuardRequest, { type: "
     }
     clearTimeout(liveIdle);
     const { CaptureSession } = mod;
+    remaining();
     const session = await captureFor(
       mod,
       (options) => CaptureSession.start(options),
       request.pid,
       request.windowId,
       request.region,
+      remaining,
     );
     const shot = await session.snapshotImage({
-      timeoutMs: CAPTURE_WAIT_MS,
+      timeoutMs: remaining(),
       region: request.region,
       maxEdge: request.maxEdge,
       maxBytes: request.maxBytes,
     });
+    remaining();
     const parsed = NativeCaptureImageSchema.safeParse({
       bytes: shot.data,
       mimeType: shot.mimeType,
