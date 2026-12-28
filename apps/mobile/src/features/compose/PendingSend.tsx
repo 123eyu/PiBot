@@ -2,6 +2,7 @@ import { useRouter } from "expo-router";
 import { Text, View } from "react-native";
 import type { MobileKey } from "../../i18n/messages.ts";
 import { useResidentHost, useText } from "../../runtime/context.tsx";
+import { needsDeliveryCheck } from "../../runtime/errors.ts";
 import { type } from "../../theme/scale.ts";
 import { useColors } from "../../theme/use-theme.ts";
 import type { PendingMessage } from "../../transport/link-port.ts";
@@ -36,7 +37,7 @@ export function PendingSend({
   failed: boolean;
   failedReason?: MobileKey;
   onRetry: () => void;
-  onDiscard: () => void;
+  onDiscard: (mode: "remove" | "cancel") => void;
 }) {
   const colors = useColors(),
     t = useText(),
@@ -45,10 +46,7 @@ export function PendingSend({
   // A resident host is set up from this phone; without this the failed bubble was a dead end
   // (retry kept failing the same way). A desktop chooses its models on the computer.
   const setUpModel = failedReason === "pendingFailNoModel" && resident.isResident;
-  const check =
-    failedReason === "pendingUncertain" ||
-    failedReason === "pendingAdditionUnsupported" ||
-    failedReason === "pendingFailTimeout";
+  const check = needsDeliveryCheck(failedReason);
   const files = pending.files ?? [];
   const accepted = !!pending.userMessageId;
   const line = (icon: "clock" | "check", text: string) => (
@@ -93,12 +91,27 @@ export function PendingSend({
                 onPress={onRetry}
               />
             )}
-            <Button title={t("pendingDiscard")} variant="ghost" onPress={onDiscard} />
+            {!check && (
+              <Button
+                title={t("pendingDiscard")}
+                variant="ghost"
+                onPress={() => onDiscard("remove")}
+              />
+            )}
           </View>
         </View>
       );
-    if (reconnecting) return line("clock", t("pendingReconnecting"));
-    if (!online) return line("clock", t("queuedNote"));
+    if (pending.delivery === "queued" && pending.addition === null)
+      return (
+        <View style={{ alignItems: "flex-end", gap: 4 }}>
+          {line(
+            "clock",
+            t(reconnecting ? "pendingReconnecting" : online ? "pendingWaiting" : "queuedNote"),
+          )}
+          <Button title={t("pendingCancel")} variant="ghost" onPress={() => onDiscard("cancel")} />
+        </View>
+      );
+    if (!online || reconnecting) return line("clock", t("pendingUnconfirmed"));
     if (progress !== undefined && progress < 1)
       return (
         <Text style={[type.small, { color: colors.text2, fontVariant: ["tabular-nums"] }]}>

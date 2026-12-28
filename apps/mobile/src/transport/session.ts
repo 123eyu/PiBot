@@ -52,6 +52,8 @@ export interface SessionState {
    * but the one that lost its answer must read again (the runtime turns it into a refresh).
    */
   resync?: number;
+  /** A usable stream was recovered without a full reload. Chat tails can change without a replay. */
+  chatRecovery?: number;
   /** Reported by hosts that support resident mode; absent on older desktops. */
   hostKind?: "desktop" | "resident";
   setupNeeded?: boolean;
@@ -172,6 +174,7 @@ export class MobileSession {
   /** The current session (all its paths); aborts when it ends. */
   private sessionClosed?: AbortSignal;
   private resyncs = 0;
+  private chatRecovery = 0;
   /** Per process: how connects went (logged with each, so a log excerpt shows the ratio). */
   private refreshes = { resumed: 0, full: 0 };
   /** Why the owner stopped the loop (logged as the close reason, announced to the computer). */
@@ -235,6 +238,7 @@ export class MobileSession {
       reconnecting: state.reconnecting,
       lastSeen: this.lastSeen,
       resync: this.resyncs,
+      chatRecovery: this.chatRecovery,
       hostKind: state.hostKind,
       setupNeeded: state.setupNeeded,
       isolationAvailable: state.isolationAvailable,
@@ -442,9 +446,12 @@ export class MobileSession {
       replayed: events?.length ?? 0,
       ms: Date.now() - at,
     });
-    if (events) return;
-    this.verify();
-    this.resyncs++;
+    // A successful replay (even an empty one) does not cover unbuffered chat updates.
+    if (events) this.chatRecovery++;
+    else {
+      this.verify();
+      this.resyncs++;
+    }
     this.publish({ ...this.state });
   }
   /**
@@ -788,6 +795,7 @@ export class MobileSession {
       guess.port.finish(replayed);
       // A request this stream lost in the drop leaves a stale screen: refresh it in place.
       if (guess.port.takeInterrupted()) this.resyncs++;
+      else if (!context.path) this.chatRecovery++;
       log("resumed", replayed.length);
       return guess;
     }
@@ -1011,14 +1019,19 @@ export class MobileSession {
           this.publish({ ...this.state, latency });
       });
       offPath = owner.onPath?.(bind);
+      let suspended = false;
       offPathState = owner.onPathState?.((next) => {
         if (active.aborted || this.backgroundSuspended) return;
         const peer = this.kept();
         if (!peer) return;
         if (next.suspended) {
+          suspended = true;
           this.armReconnectHint();
           return;
         }
+        // A short loss never shows "connecting". A healthy path switch needs no extra reads.
+        if (suspended) this.chatRecovery++;
+        suspended = false;
         this.clearReconnectTimers();
         this.reachable();
         const nextDirectFailure =

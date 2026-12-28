@@ -880,6 +880,9 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
     "An identical addition is still queued. Wait until it is received, then retry.",
   pendingAdditionUnsupported:
     "Update the computer app to check whether this addition was delivered",
+  pendingCancel: "Cancel send",
+  pendingCancelFailed: "Couldn't cancel. Check the message status.",
+  pendingCancelled: "Send cancelled",
   pendingCheck: "Check delivery",
   pendingDelivered: "Delivered",
   pendingDiscard: "Remove",
@@ -901,6 +904,7 @@ export const MOBILE_MESSAGES_EN: Readonly<Record<string, string>> = {
   pendingSending: "Sending",
   pendingSetUpModel: "Set up a model",
   pendingUncertain: "Delivery is unconfirmed. Check the result before sending again.",
+  pendingUnconfirmed: "Delivery unconfirmed. Checking after reconnect.",
   pendingUploading: "Uploading {percent}%",
   pendingWaiting: "Waiting to send",
   persona: "Persona and working norms",

@@ -186,6 +186,9 @@ async function packageTargets(jobs: ReturnType<typeof packageOptions>) {
       extraMetadata: {
         ...(job.platform === "win" ? { name: "pi-bot" } : {}),
         pibotBuildMode: job.mode,
+        ...(!release && job.platform === "mac" && process.env.PIBOT_VERSIONED_TEST_PROFILE === "1"
+          ? { pibotVersionedTestProfile: true }
+          : {}),
       },
       mac: developerId
         ? {

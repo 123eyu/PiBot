@@ -49,6 +49,7 @@ import type {
 } from "../transport/link-port.ts";
 import { type MobilePeer, MobileSession, type SessionState } from "../transport/session.ts";
 import type { DesktopAbout } from "./compat.ts";
+import { needsDeliveryCheck } from "./errors.ts";
 import { OpenMetricsTracker, readDiagnosticsSummary } from "./open-metrics.ts";
 
 export interface ResidentHostState {
@@ -217,7 +218,7 @@ function unsettled(error: unknown) {
     );
   return error instanceof Error && error.name === "TimeoutError";
 }
-function sendFailureReason(error: unknown): MobileKey {
+function sendFailureReason(error: unknown, submitted: boolean): MobileKey {
   if (error instanceof RpcError) {
     if (error.message === "remote_addition_unsupported") return "pendingAdditionUnsupported";
     if (error.message === "remote_message_uncertain") return "pendingUncertain";
@@ -233,9 +234,8 @@ function sendFailureReason(error: unknown): MobileKey {
     if (error.name === "TimeoutError") return "pendingFailTimeout";
     if (error.message === "share_unavailable") return "pendingFailAttachment";
     if (error.message === "attachments_too_large") return "pendingFailTooLarge";
-    if (error.message === "receipt_scope_changed") return "pendingFailInvalid";
   }
-  return "pendingFailGeneric";
+  return submitted ? "pendingUncertain" : "pendingFailGeneric";
 }
 const pauseFor = (signal: AbortSignal, ms: number) =>
   new Promise<void>((resolve, reject) => {
@@ -636,14 +636,14 @@ export class MobileRuntime {
     if (!device) return;
     if (this.foreground) {
       // Already in the foreground: make sure the requested computer is selected and connecting.
-      if (this.state.selectedId !== id) await this.select(id);
+      if (this.state.selectedId !== id) await this.switchComputer(id, false);
       else if (this.state.status !== "online") {
         if (this.session.running()) this.session.reconnectNow();
         else await this.session.start(device);
       }
       return;
     }
-    if (this.state.selectedId !== id) await this.select(id);
+    if (this.state.selectedId !== id) await this.switchComputer(id, false);
     await this.serviceWork;
     this.wakeUntil = Date.now() + 60_000;
     // Best-effort short foreground service extends the Android background window. Even if Android
@@ -1016,10 +1016,15 @@ export class MobileRuntime {
     if (!this.disposed) void this.storage.sweepShare().catch(() => undefined);
   }
   select(id: string) {
+    return this.switchComputer(id, true);
+  }
+  // A background wake or a one-off background read must not change the next cold start.
+  private switchComputer(id: string, remember: boolean) {
     return this.serial(async () => {
+      if (this.disposed || !this.state.devices.some((device) => device.id === id)) return;
       await this.session.stop();
       await this.flushing;
-      await this.activateComputer(id);
+      await this.activateComputer(id, remember);
     });
   }
   reconnect(id: string) {
@@ -1035,7 +1040,7 @@ export class MobileRuntime {
       else await this.session.start(device);
     });
   }
-  private async activateComputer(id: string) {
+  private async activateComputer(id: string, remember = true) {
     const device = this.state.devices.find((d) => d.id === id);
     if (!device || this.disposed) return;
     const same = this.state.desktop?.computerId === id;
@@ -1057,7 +1062,13 @@ export class MobileRuntime {
               isolationAvailable: cachedHost.data.isolationAvailable,
             }
           : undefined;
+    if (this.disposed) return;
+    const devices =
+      remember && this.state.devices[0]?.id !== id
+        ? await this.storage.rememberComputer(id)
+        : this.state.devices;
     this.patch({
+      devices,
       selectedId: id,
       desktop: same ? this.state.desktop : undefined,
       host,
@@ -1308,7 +1319,7 @@ export class MobileRuntime {
     }
     let startedHere = false;
     try {
-      if (this.state.selectedId !== computerId) await this.select(computerId);
+      if (this.state.selectedId !== computerId) await this.switchComputer(computerId, false);
       signal.throwIfAborted();
       if (!this.session.running()) {
         startedHere = true;
@@ -1428,6 +1439,9 @@ export class MobileRuntime {
     if (!computerId) throw new Error("offline");
     const message = PendingSchema.parse({
       clientId: clientId ?? crypto.randomUUID(),
+      // A handed-over task can reuse a previously submitted ID. Only fresh ordinary sends
+      // belong exclusively to this queue and can be cancelled here.
+      delivery: !clientId && !addition ? "queued" : undefined,
       addition: addition ?? null,
       computerId,
       target,
@@ -1437,7 +1451,7 @@ export class MobileRuntime {
       createdAt: new Date().toISOString(),
     });
     // Optimistically display the bubble on the same frame before the durable write finishes.
-    if (this.state.selectedId === computerId) {
+    if (!this.state.outbox.some((row) => row.clientId === message.clientId)) {
       const next = [...this.state.outbox, message];
       this.patch({ outbox: next, pending: next.length });
     }
@@ -1445,15 +1459,16 @@ export class MobileRuntime {
       await this.storage.enqueue(message);
     } catch (error) {
       if (this.state.selectedId === computerId) {
-        const rolledBack = this.state.outbox.filter((row) => row.clientId !== message.clientId);
+        const rolledBack = this.state.outbox.filter((row) => row !== message);
         this.patch({ outbox: rolledBack, pending: rolledBack.length });
       }
       throw error;
     }
     // The durable write owns the draft now. A failed display refresh keeps the optimistic
     // bubble; the drain reads the same outbox independently and still uses the original ID.
+    const beforeRefresh = this.state.outbox;
     const stored = await this.storage.outbox(computerId).catch(() => undefined);
-    if (stored && this.state.selectedId === computerId)
+    if (stored && this.state.selectedId === computerId && this.state.outbox === beforeRefresh)
       this.patch({ outbox: stored, pending: stored.length });
     void this.flush();
   }
@@ -1481,16 +1496,30 @@ export class MobileRuntime {
     const id = this.state.selectedId;
     if (!id || !this.foreground || this.state.status !== "online") return;
     let current: string | undefined;
+    let submitted = false;
     let session: AbortSignal | undefined;
     if (this.state.failed || this.state.failedReason)
       this.patch({ failed: undefined, failedReason: undefined });
     try {
       const { connection, signal } = this.session.current();
       session = signal;
-      for (const message of await this.storage.outbox(id)) {
+      for (const queued of await this.storage.outbox(id)) {
         signal.throwIfAborted();
         if (this.state.selectedId !== id) return;
-        current = message.clientId;
+        current = queued.clientId;
+        submitted = false;
+        const message = await this.storage.claimSend(id, current);
+        if (!message) {
+          current = undefined;
+          continue;
+        }
+        if (queued.delivery === "queued")
+          this.patch({
+            outbox: this.state.outbox.map((row) =>
+              row.clientId === message.clientId ? message : row,
+            ),
+          });
+        signal.throwIfAborted();
         // Files go up first, in this session; a retry uploads again (same content).
         const attachmentIds: string[] = [];
         const total = (message.files ?? []).reduce((sum, file) => sum + file.bytes, 0);
@@ -1508,6 +1537,7 @@ export class MobileRuntime {
           );
           done += file.bytes;
         }
+        submitted = true;
         const receipt = this.lenient(Methods["chat.send"].result).parse(
           await this.sendWithRetry(message, connection, signal, attachmentIds),
         );
@@ -1517,12 +1547,11 @@ export class MobileRuntime {
           receipt.threadId !== message.target.threadId
         )
           throw new Error("receipt_scope_changed");
-        // An accepted receipt may outlive local cancellation; acknowledge only this exact ID.
-        await this.storage.acknowledge(id, message.clientId);
+        // Use the committed queue, without a fallible re-read after acceptance.
+        const remaining = await this.storage.acknowledge(id, message.clientId);
         current = undefined;
         if (this.state.selectedId === id) {
           const { [message.clientId]: _sent, ...uploads } = this.state.uploads;
-          const remaining = await this.storage.outbox(id);
           this.patch({
             outbox: remaining,
             pending: remaining.length,
@@ -1556,7 +1585,7 @@ export class MobileRuntime {
             : {
                 error: "uncertain",
                 failed: current,
-                failedReason: current ? sendFailureReason(error) : undefined,
+                failedReason: current ? sendFailureReason(error, submitted) : undefined,
                 uploads,
               },
         );
@@ -1600,19 +1629,27 @@ export class MobileRuntime {
       this.patch({ failed: undefined, failedReason: undefined, error: undefined });
     return this.flush();
   }
-  /**
-   * Removes a pending message that keeps failing (and its file copies). Only the stopped one, and
-   * not mid-drain: a message being uploaded or sent right now cannot be taken back.
-   */
-  discard(clientId: string) {
+  /** A stale cancel tap must never turn into permission to remove a failed delivery. */
+  discard(
+    clientId: string,
+    computerId = this.state.selectedId,
+    mode: "remove" | "cancel" = "remove",
+  ) {
     return this.serial(async () => {
-      const id = this.state.selectedId;
-      if (!id || this.state.failed !== clientId || this.flushing) throw new Error("busy");
-      await this.storage.acknowledge(id, clientId);
-      const remaining = await this.storage.outbox(id);
+      if (!computerId || this.state.selectedId !== computerId) throw new Error("busy");
+      if (mode === "cancel") await this.storage.cancelQueued(computerId, clientId);
+      else {
+        if (
+          this.state.failed !== clientId ||
+          this.flushing ||
+          needsDeliveryCheck(this.state.failedReason)
+        )
+          throw new Error("busy");
+        await this.storage.acknowledge(computerId, clientId);
+      }
+      const remaining = this.state.outbox.filter((row) => row.clientId !== clientId);
       this.patch({
-        failed: undefined,
-        failedReason: undefined,
+        ...(this.state.failed === clientId ? { failed: undefined, failedReason: undefined } : {}),
         outbox: remaining,
         pending: remaining.length,
       });

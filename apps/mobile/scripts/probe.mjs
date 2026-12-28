@@ -25,7 +25,7 @@ for (const [flag, script] of [
   // --dispatch runs both Bots locally and stops one from the phone or desktop.
   ["--dispatch", "./dispatch-probe.mjs"],
   // --offline: the phone's offline replies, sync and import against a real brain.
-  ["--offline", "./offline-probe.mjs"],
+  ["--offline", "./offline-scenario.mjs"],
 ]) {
   if (!process.argv.includes(flag)) continue;
   const result = spawnSync(

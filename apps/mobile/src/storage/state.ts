@@ -43,6 +43,19 @@ export class MobileStorage {
       .max(MAX_COMPUTERS)
       .parse((await this.data.get("registry")) ?? []);
   }
+  // The first registry row is the last explicit choice. Keeping it in the same write as a
+  // new pairing (or removal) leaves no independent preference pointing at a forgotten computer.
+  rememberComputer(id: string) {
+    return this.serial(async () => {
+      const rows = await this.computers();
+      const computer = rows.find((row) => row.id === id);
+      if (!computer) throw new Error("device_unpaired");
+      if (rows[0] === computer) return rows;
+      const ordered = [computer, ...rows.filter((row) => row.id !== id)];
+      await this.data.put("registry", ordered);
+      return ordered;
+    });
+  }
   savePair(pair: PairResult) {
     return this.serial(async () => {
       const computer = ComputerSchema.parse(pair.computer);
@@ -53,7 +66,7 @@ export class MobileStorage {
       if (rows.some((d) => d.id === computer.id)) throw new Error("pair_exists");
       await this.secrets.set(computer.id, pair.credential);
       try {
-        await this.data.put("registry", [...rows, computer]);
+        await this.data.put("registry", [computer, ...rows]);
       } catch (error) {
         await this.secrets.remove(computer.id);
         throw error;
@@ -148,16 +161,43 @@ export class MobileStorage {
       for (const blob of stale) if (!kept.has(blob)) this.share?.remove(blob);
     });
   }
-  acknowledge(id: string, clientId: string) {
+  /** A drain's earlier snapshot can include a cancelled row. Claim before even uploading files. */
+  claimSend(id: string, clientId: string) {
     return this.serial(async () => {
       const rows = await this.outbox(id);
-      await this.data.put(
-        `outbox:${id}`,
-        rows.filter((m) => m.clientId !== clientId),
-      );
-      // Delivered: the computer stored the files as attachments; the phone copies can go.
-      for (const file of rows.find((m) => m.clientId === clientId)?.files ?? [])
-        this.share?.remove(file.blob);
+      const row = rows.find((m) => m.clientId === clientId);
+      if (row?.delivery === "queued") {
+        row.delivery = "attempted";
+        await this.data.put(`outbox:${id}`, rows);
+      }
+      return row;
+    });
+  }
+  acknowledge(id: string, clientId: string) {
+    return this.removeMessage(id, clientId, false);
+  }
+  cancelQueued(id: string, clientId: string) {
+    return this.removeMessage(id, clientId, true);
+  }
+  private removeMessage(id: string, clientId: string, queuedOnly: boolean) {
+    return this.serial(async () => {
+      const rows = await this.outbox(id);
+      const row = rows.find((m) => m.clientId === clientId);
+      if (queuedOnly && (row?.delivery !== "queued" || row.addition !== null))
+        throw new Error("busy");
+      if (!row) return rows;
+      const remaining = rows.filter((m) => m !== row);
+      await this.data.put(`outbox:${id}`, remaining);
+      // Once the write commits, a cleanup failure must not restore a cancelled or accepted send.
+      for (const file of row.files ?? []) {
+        if (remaining.some((m) => m.files?.some((f) => f.blob === file.blob))) continue;
+        try {
+          this.share?.remove(file.blob);
+        } catch {
+          // sweepShare retries orphaned copies on startup.
+        }
+      }
+      return remaining;
     });
   }
   history(id: string, scope: string) {

@@ -36,6 +36,7 @@ export const PendingFileSchema = z.strictObject({
 export const PendingSchema = z
   .strictObject({
     clientId: IdSchema,
+    delivery: z.enum(["queued", "attempted"]).optional(),
     computerId: IdSchema,
     target: TargetSchema,
     text: z.string().trim().max(8000),

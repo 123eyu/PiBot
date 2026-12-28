@@ -1,10 +1,28 @@
-import { type Message, RpcError, RpcErrorCodes } from "@pibot/protocol";
+import { attachmentContinuationOf, type Message, RpcError, RpcErrorCodes } from "@pibot/protocol";
 import type { ChatTarget } from "../../transport/link-port.ts";
 import type { Caller } from "./controls/scope.ts";
 
 /** One page of the thread (fits a phone frame) and the small tail read that usually suffices. */
 export const HISTORY_PAGE = 50;
 export const HISTORY_TAIL = 10;
+
+/** A run can span several replies. A processed addition and a segment closed to continue
+ * the same run both say "done" before the actual reply is finished. */
+export function finishedReplyRuns(messages: readonly Message[]) {
+  const finished = new Set<string>();
+  for (const message of messages) {
+    const { runId, role, status, usage } = message;
+    if (!runId || role === "user" || attachmentContinuationOf(message)) continue;
+    const continued =
+      usage &&
+      typeof usage === "object" &&
+      !Array.isArray(usage) &&
+      usage.stopReason === "continued";
+    if (status === "streaming" || continued) finished.delete(runId);
+    else finished.add(runId);
+  }
+  return finished;
+}
 
 export interface HistoryDelta {
   /** The phone's copy with what changed applied, oldest first. */

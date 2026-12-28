@@ -32,6 +32,8 @@ export interface PendingFile {
 }
 export interface PendingMessage {
   clientId: string;
+  /** Only a fresh local send can prove it never left the phone. Older rows lack this flag. */
+  delivery?: "queued" | "attempted";
   computerId: string;
   target: ChatTarget;
   text: string;

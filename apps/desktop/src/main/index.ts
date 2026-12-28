@@ -44,15 +44,18 @@ const macTestRun =
     : undefined;
 let ownedTestRun: string | undefined;
 let macTestPackage = false;
+let testProfileVersion: string | undefined;
 if (app.isPackaged && (process.platform === "win32" || process.platform === "darwin")) {
   try {
     const metadata = JSON.parse(readFileSync(join(app.getAppPath(), "package.json"), "utf8")) as {
       pibotBuildMode?: unknown;
+      pibotVersionedTestProfile?: unknown;
     };
     if (metadata.pibotBuildMode === "test") {
       if (process.platform === "win32") entryEnv.PIBOT_TEST_PACKAGE = "1";
       else {
         macTestPackage = true;
+        if (metadata.pibotVersionedTestProfile === true) testProfileVersion = app.getVersion();
         ownedTestRun = macTestRun;
       }
     }
@@ -65,7 +68,7 @@ if (!entryEnv.PIBOT_DATA_DIR && app.commandLine.hasSwitch("user-data-dir"))
   entryEnv.PIBOT_DATA_DIR = app.commandLine.getSwitchValue("user-data-dir");
 // Every role reads this env, so the window, the background owner, --acp and the browser host agree.
 if (macTestPackage && !entryEnv.PIBOT_DATA_DIR)
-  entryEnv.PIBOT_DATA_DIR = testPackageDataDir(homedir());
+  entryEnv.PIBOT_DATA_DIR = testPackageDataDir(homedir(), testProfileVersion);
 // Pi Bot protects its own data folder only; Bots of a test package must not reach the released one.
 delete entryEnv.PIBOT_RELEASED_DATA_DIR;
 if (macTestPackage && testPackageName(homedir(), entryEnv.PIBOT_DATA_DIR ?? "") !== "Pi Bot")
