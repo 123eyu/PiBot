@@ -81,3 +81,25 @@ it("binds a pause to the exact original task and rotates its identity on another
   expect(gate.taskHold(botId, first, "resume")).toBeUndefined();
   gate.guard.dispose();
 });
+
+it("cancels pending voice holds before the storage connection closes", async () => {
+  vi.useFakeTimers();
+  try {
+    const db = new DatabaseSync(":memory:");
+    runMigrations(db);
+    const { id: botId } = new BotsRepo(db).ensureMainBot();
+    const local = {
+      deps: { db, host: {}, peer: { emit: vi.fn() }, logger: { warn: vi.fn() } },
+      shutdown: new AbortController(),
+    } as unknown as ComputerContext;
+    const gate = new ComputerRuns(local, async () => {});
+    gate.pause(botId, true, "voice", false, undefined, randomUUID());
+    const resume = vi.spyOn(gate, "pause");
+    gate.dispose();
+    db.close();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(resume).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});

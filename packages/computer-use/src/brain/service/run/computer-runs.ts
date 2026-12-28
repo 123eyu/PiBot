@@ -1423,6 +1423,9 @@ export class ComputerRuns {
   }
 
   dispose(): void {
+    // The speech timeout reads the message cursor. It must not outlive the store.
+    for (const speech of this.talking.values()) clearTimeout(speech.timer);
+    this.talking.clear();
     this.guard.dispose();
     this.lock.dispose();
     for (const item of this.doneBanners.values()) clearTimeout(item.timer);
