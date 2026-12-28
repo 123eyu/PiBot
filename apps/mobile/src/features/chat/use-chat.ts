@@ -47,6 +47,15 @@ export function useChat(target: ChatTarget | undefined) {
     });
   const action = useAction(`${mobile.selectedId}:${key}`, mobile.peer);
   const stopAction = useAction(`${mobile.selectedId}:${key}`, mobile.peer);
+  // Losing the stop reply leaves its outcome unknown. A terminal reply for
+  // this run settles that uncertainty, even if it finished before the stop.
+  // Neither reconnecting nor seeing a different reply proves it was stopped.
+  const stopTarget = useRef<string | undefined>(undefined);
+  const { error: stopError, setError: setStopError } = stopAction;
+  useEffect(() => {
+    if (stopError !== "uncertain" || !stopTarget.current) return;
+    if (finishedReplyRuns(messages).has(stopTarget.current)) setStopError(undefined);
+  }, [messages, stopError, setStopError]);
   const historyVersion = useRef(0),
     messagesRef = useRef(messages),
     gappedRef = useRef(new Map<string, EventPayloads["chat.delta"][]>()),
@@ -468,6 +477,9 @@ export function useChat(target: ChatTarget | undefined) {
     runId: mobile.status === "online" ? (runId ?? undefined) : undefined,
     stopAction,
     stop: (id: string) =>
-      stopAction.run((signal) => runtime.call("chat.abort", { runId: id }, signal)),
+      stopAction.run((signal) => {
+        stopTarget.current = id;
+        return runtime.call("chat.abort", { runId: id }, signal);
+      }),
   };
 }

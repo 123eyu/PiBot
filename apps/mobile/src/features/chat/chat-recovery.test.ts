@@ -83,6 +83,12 @@ it("recovers a final reply with no terminal event after a processed addition, wi
   expect(finishedReplyRuns([addition, { ...reply, status: "streaming" }]).has(runId)).toBe(false);
   const segment = { ...reply, id: crypto.randomUUID(), usage: { stopReason: "continued" } };
   expect(finishedReplyRuns([segment, addition]).has(runId)).toBe(false);
+  // A timed-out stop must stay uncertain until the original run settles.
+  const sibling = { ...reply, runId: crypto.randomUUID() };
+  expect(finishedReplyRuns([segment, addition, sibling]).has(runId)).toBe(false);
+  expect(finishedReplyRuns([segment, addition, { ...reply, status: "aborted" }]).has(runId)).toBe(
+    true,
+  );
   expect(finishedReplyRuns([segment, addition, reply]).has(runId)).toBe(true);
   fixture.history.push(addition, reply);
   fixture.disconnect();
