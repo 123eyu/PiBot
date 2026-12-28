@@ -52,10 +52,22 @@ it("drops the boost during unrelated motion and resumes observations once quiet"
   expect(await pacing.wait()).toBe(false);
   expect(rate).not.toHaveBeenCalled();
   moving = false;
+  vi.advanceTimersByTime(749);
+  expect(await pacing.wait()).toBe(false);
+  expect(wait).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
   expect(await pacing.wait()).toBe(true);
   moving = true;
   expect(await pacing.wait()).toBe(false);
   expect(wait).toHaveBeenCalledOnce();
   expect(rate.mock.calls).toEqual([[20], [10]]);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it("does not carry animation history into a different capture target", async () => {
+  const moving = vi.fn().mockReturnValueOnce(true).mockReturnValue(false);
+  const pacing = capturePacing({ ongoingMotion: moving, waitForSettle: async () => true });
+  expect(await pacing.wait()).toBe(false);
+  pacing.reset();
+  expect(await pacing.wait()).toBe(true);
 });
