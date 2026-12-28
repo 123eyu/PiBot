@@ -153,7 +153,7 @@ Bundled binaries and assets
     TypeScript, TSX: Copyright (c) 2017 Max Brunsfeld
 
 20. External agent logos (packages/external-agents/assets/logos/)
-    Codex, Claude, Cursor and OpenCode marks are trademarks of their owners and
+    The external agent marks are trademarks of their owners and
     are used only to identify the user's own installed agent. Sources are listed
     in packages/external-agents/assets/logos/NOTICE.md. These marks are not
     licensed under the Apache License, Version 2.0.
