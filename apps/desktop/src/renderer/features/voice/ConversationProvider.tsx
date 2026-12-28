@@ -51,7 +51,7 @@ import { DispatchReports, useDispatchReports } from "./use-dispatch-reports.ts";
 import { useDispatchSpeech } from "./use-dispatch-speech.ts";
 import { CONVERSATION_END, endConversation, useConversationReady } from "./use-voice-status.ts";
 import { matchesVoiceShortcut } from "./VoiceButton.tsx";
-import { confirmName, nameSuggestion, needsRoster, reviewDelegation } from "./voice-names.ts";
+import { confirmName, needsRoster, reviewDelegation } from "./voice-names.ts";
 import {
   needsVoiceReview,
   reviewCandidate,
@@ -61,6 +61,7 @@ import {
   voiceNo,
   voiceYes,
 } from "./voice-review.ts";
+import { VoiceRoster } from "./voice-roster.ts";
 
 /** A progress line is at most one short sentence, and lines come no closer than this. */
 const PROGRESS_GAP_MS = 5_000;
@@ -1184,7 +1185,38 @@ function ConversationEngine({
     setSnapshot,
     (item) => reports.read(item),
   );
+  const namesAhead = useMemo(() => new VoiceRoster(), []);
+  const loadNames = async () => {
+    const bots = await peer
+      ?.call("bots.list", { limit: 200 }, { timeoutMs: 1600 })
+      .catch(() => undefined);
+    return bots?.map(({ id, name }) => ({ id, name }));
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: candidates belong to one listening context only.
+  useEffect(() => {
+    const off = peer?.on("bots.changed", namesAhead.clear);
+    return () => {
+      off?.();
+      namesAhead.clear();
+    };
+  }, [peer, namesAhead, botId, conversationId, target?.draftId, listens, approval?.id, runId]);
   const conversation = useConversation(listens, model, {
+    resetRoster: namesAhead.clear,
+    prepareRoster(text) {
+      if (
+        !peer ||
+        !chat?.bot?.isMain ||
+        !listens ||
+        running ||
+        approval ||
+        plan.current ||
+        checking.current ||
+        deaf.current ||
+        cardFor(controller?.getSnapshot().messages)
+      )
+        return;
+      namesAhead.preview(text, loadNames);
+    },
     reviewId: () => (checking.current ? 0 : plan.current?.id),
     dispatch: dispatch
       ? (text) => (plan.current || checking.current ? undefined : dispatch(text))
@@ -1385,12 +1417,8 @@ function ConversationEngine({
           peer &&
           (previous || needsRoster(text) || voiceDelegation(text))
         ) {
-          const roster = await peer
-            .call("bots.list", { limit: 200 }, { timeoutMs: 1600 })
-            .catch(() => undefined);
-          const names = roster?.map((bot) => bot.name) ?? [];
+          const { roster, names, suggestion } = await namesAhead.read(text, loadNames, !!previous);
           const last = controller?.getSnapshot().messages.at(-1)?.id;
-          const suggestion = previous ? undefined : nameSuggestion(text, names);
           if ((previous || suggestion || needsVoiceReview(text, names)) && botId) {
             const active = () =>
               currentTarget() &&
