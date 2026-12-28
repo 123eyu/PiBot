@@ -1,17 +1,18 @@
 # Pi Bot
 
-**告诉 Pi 你要什么，一群 AI Bot 就在你自己的电脑上分工做完；有风险的步骤都等你点头，人在外面也能用手机批准。**
-开源、本地优先，支持 macOS、Windows、Linux，另有安卓 App。agent 内核是 [pi](https://github.com/earendil-works/pi)。
+**Pi Bot 是一个让多个 AI Bot 在你电脑上分工协作的开源桌面应用。** 比如，让群里的 Claude Code 或 Codex 改代码，另一个 Bot 跑测试。你先确认计划，离开电脑后也能用 Android 或 iOS（TestFlight 公测版）远程审批。
 
-- **默认安全**：命令在沙箱里跑，每次工具调用都经过同一个策略引擎，每处改动都列出来给你审查；macOS 上能从自动检查点回滚。
-- **随时随地批准**：安卓 App 和电脑之间端到端加密连接。在手机上点一下批准，Bot 做完把结果发回来。
-- **带上你的编程 agent**：Claude Code、Codex、Cursor、OpenCode、Antigravity 作为 Bot 加入，能私聊也能进群，同样经过审批。
-- **数据是你的**：Apache-2.0 开源，没有遥测，可以用 Ollama 本地模型或自己的 API Key。
+**[下载 Pi Bot](https://pibot.space)** · [GitHub Releases](https://github.com/pibotspace/PiBot/releases) · [安装与第一次使用](docs/guide/zh/01-getting-started.md)
+
+已经在用 [pi](https://pi.dev)？运行 `pi install npm:pibot-desktop`，然后在 pi 里输入 `/pibot` 打开。
+
+[English](README.md) · [中文](README.zh-CN.md) · [日本語](README.ja.md) · [Türkçe](README.tr.md)
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <a href="https://github.com/pibotspace/PiBot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/pibotspace/PiBot?include_prereleases"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-lightgrey">
+  <a href="https://www.npmjs.com/package/pibot-desktop"><img alt="pibot-desktop 每月下载量" src="https://img.shields.io/npm/dm/pibot-desktop?label=npm&amp;logo=npm&amp;color=cb3837"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android%20%7C%20iOS-lightgrey">
   <a href="https://pibot.space"><img alt="Website" src="https://img.shields.io/badge/website-pibot.space-8b5cf6"></a>
   <a href="https://pibot.space/cn/guides/"><img alt="文档" src="https://img.shields.io/badge/docs-pibot.space%2Fcn%2Fguides-0ea5e9"></a>
 </p>
@@ -20,15 +21,7 @@
   <a href="docs/assets/pibot-intro-60s.mp4"><img src="docs/assets/pibot-intro-15s.gif" width="800" alt="15 秒看 Pi Bot（点开看 60 秒有声完整版）"></a>
 </p>
 
-<p align="center">▶ <a href="docs/assets/pibot-intro-60s.mp4">看 60 秒视频</a> · <a href="https://pibot.space">下载</a> · <a href="docs/guide/README.md">使用指南</a> · <a href="https://pibot.space/cn/guides/">在线文档</a></p>
-
-[English](README.md) · [中文](README.zh-CN.md) · [日本語](README.ja.md) · [Türkçe](README.tr.md)
-
-Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上干活。你可以和某个 Bot 私聊，也可以把几个 Bot
-拉进群聊；给它们一个工作文件夹，它们会做计划、跑命令、改文件、互相交接，有风险的步骤都等你批准。
-「大脑」也运行在你的电脑上：聊天、文件、记忆和密钥都留在本机，只有你选的模型服务商会看到你发出的提示。
-
-官网与下载：<https://pibot.space> · 使用指南：[docs/guide](docs/guide/README.md) · 在线文档：<https://pibot.space/cn/guides/>
+<p align="center">▶ <a href="docs/assets/pibot-intro-60s.mp4">看 60 秒视频</a> · <a href="docs/guide/README.md">使用指南</a> · <a href="https://pibot.space/cn/guides/">在线文档</a></p>
 
 ## 赞助商
 
@@ -43,6 +36,15 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 一个 API key，调用全球大模型
 
 ## 最近更新
+
+**v0.4.0** · [查看 GitHub Releases](https://github.com/pibotspace/PiBot/releases)
+
+- **后台操作电脑。** 在 macOS、Windows 和 Linux X11 上，Bot 会尽量在后台操作应用，少占用你的鼠标和键盘。
+- **本机语音与对话模式。** 语音在本机转写，切到其他应用也能说「等一下」「继续」或「停」。
+- **手机审批与消息排队。** 你可以在 Android 或 iOS 上远程审批，外部 Agent 忙时，后续消息会排队按顺序处理。
+
+<details>
+<summary>展开 v0.4.0 完整更新与已知限制</summary>
 
 **v0.4.0**
 - **操作电脑更少打扰你。** 在 macOS、Windows 和使用 X11 的 Linux 上，Bot 可以在后台干活，它的小头像会跟在指针旁边。需要用你的鼠标或键盘时，通常会先问你，用完尽量切回你原来的窗口。填表、保存文件、在访达和 Windows 文件资源管理器里改名时，也会检查结果。
@@ -68,22 +70,36 @@ Pi Bot 是一个桌面应用：一群有名字的 Bot 在你自己的电脑上�
 
 历史版本：[官网更新说明](https://pibot.space/cn/releases/) · [GitHub 全部版本](https://github.com/pibotspace/PiBot/releases)
 
+</details>
+
 ## 能做什么
 
-- **Bot 与角色**：给 Bot 起名字、选角色（开发、研究、写作、翻译……），各自的模型、技能、权限和记忆。
-- **私聊和群聊**：群里有统筹 Bot 做计划、把步骤交给成员、汇总结果；计划经你确认后才执行。
-- **工作文件夹与改动**：Bot 在你选的文件夹里工作，每处改动都列出来、可以审查；macOS 上还能从自动检查点恢复。
-- **审批与权限**：每次工具调用都经过同一个策略引擎；命令在沙箱里运行
-  （[`@anthropic-ai/sandbox-runtime`](https://github.com/anthropics/sandbox-runtime)），审批、命令和对外发送都写进审计日志。
-- **操作电脑**：经你允许，Bot 可以操作桌面上的应用，能在后台做的就在后台做。Bot 正在用你的鼠标或键盘时，你一接手，它通常会停下输入。实时部分用的是我们自己的开源引擎 [PiBot Skydive](https://github.com/pibotspace/pibot-skydive)。
-- **例行任务与待办**：定时、文件夹触发、连接事件触发的任务。
-- **连接**：应用、MCP 服务、技能和知识库。
-- **模型**：Ollama 本地模型、OpenRouter、自带 API Key，以及支持的订阅登录。
-- **更多设备（可选）**：Android 手机 App、其他电脑或服务器上的工作位置、可以自建的中继，以及通过 ACP 在编辑器里使用。
-- **社区客户端**：[HarmonyOS NEXT](../../tree/community/harmony)（非官方，作者维护）
+你可以把 Claude Code、Codex 等命令行助手拉进群，让多个 Bot 在你的电脑上分工协作，无需搭建云端工作区。
+
+| 常&#8288;见&#8288;做&#8288;法 | 用 Pi Bot |
+|---|---|
+| 单个助手 | 你在群里确认计划，统筹 Bot 分派开发和测试任务，再汇总结果。 |
+| 打字对话 | **本地语音对话**。说出任务、接着追问，或让 Pi 读出回复。说「停」可打断任务。 |
+| 手动操作 | 经你允许，Bot 借助开源引擎 [PiBot Skydive](https://github.com/pibotspace/pibot-skydive) 尽量在后台操作桌面应用。 |
+| 云端模型 | 可用 Ollama 在本机运行模型，也可自带 API Key。Pi Bot 按 Apache-2.0 开源，无遥测。 |
+| 分开授权 | 各 Bot 的工具调用由同一套策略检查，命令默认在[沙箱](https://github.com/anthropics/sandbox-runtime)里运行。 |
+| 电脑审批 | 用 Android 或 iOS 手机批准、拒绝或查看结果，手机与电脑之间端到端加密。 |
+
+<details>
+<summary>了解角色、文件、连接和隐私设置</summary>
+
+- **角色分工**　每个 Bot 可单独设置角色、模型、技能、权限和记忆。可以私聊，也能邀请 Claude Code、Codex、Cursor、OpenCode 和 Antigravity 加入群聊。
+- **接管电脑**　你接手键鼠时，Bot 通常会停止输入。
+- **文件与记录**　可以逐项审查所选文件夹里的改动，macOS 还支持从自动检查点恢复。审批、命令和对外发送均有审计记录。
+- **例行任务与待办**　可以定时执行，也能由文件夹变化或连接事件触发。
+- **连接与模型**　可接入应用、MCP 服务、技能和知识库。模型还支持 OpenRouter 和部分订阅账号登录。
+- **其他设备**　可把工作位置设在其他电脑或服务器上，自建中继，或通过 ACP 在编辑器里使用。
+- **社区客户端**　[HarmonyOS NEXT](../../tree/community/harmony) 为非官方客户端，由作者维护。
 
 Pi Bot 支持 macOS 13 Ventura 及以上、Windows 10 / 11 和 64 位 Linux。没有遥测，Pi Bot 自己的服务器收不到你的聊天和文件。除了你选的模型服务商，只在检查更新、Bot 访问网站和搜索、以及你打开的功能（手机、工作位置、连接）时联网，打开前会说明。
 每一项对外连接见 [docs/privacy](docs/privacy/zh/outbound-connections.md)。
+
+</details>
 
 ## 安装
 
@@ -95,6 +111,12 @@ Pi Bot 支持 macOS 13 Ventura 及以上、Windows 10 / 11 和 64 位 Linux。�
 安卓版也在官网下载。iOS 版正在 TestFlight 公开测试：先在 iPhone 上安装 TestFlight，再打开 https://testflight.apple.com/join/uUHRmfsu ；有 Mac 和 Xcode 也可以[自己编译](apps/mobile/docs/ios-build.zh-CN.md)。
 
 所有安装包都由 GitHub Actions 从本仓库构建，附 `SHA256SUMS` 可以校验。
+
+## 试用团队模板
+
+- [代码双审开发团队](examples/teams/code-review/) — 由统筹分工，按指南接入 Claude Code 实现、Codex 独立复核。
+- [本地研究与资料整理](examples/teams/local-research/) — 检索工作目录里的资料，生成标明出处的报告。
+- [安全运维与远程审批](examples/teams/ops-approval/) — 运行指定的只读检查，在手机上处理支持远程确认的审批。
 
 ## 从源码构建
 
@@ -122,7 +144,7 @@ pnpm dev        # 开发模式启动桌面应用
 | 路径 | 内容 |
 |---|---|
 | `apps/desktop` | Electron 应用（主进程、界面、打包） |
-| `apps/mobile` | Android App（React Native + Expo） |
+| `apps/mobile` | Android 和 iOS 客户端（React Native + Expo） |
 | `apps/relay` | 手机和工作位置连接用的中继（Cloudflare Worker） |
 | `apps/runner`、`apps/cli` | 无界面的工作位置程序（runner）和命令行入口 |
 | `apps/plugins` | 内置插件（MCP 和 / 或技能） |
@@ -161,3 +183,9 @@ agent 内核是 [pi](https://github.com/earendil-works/pi)，作为锁定版本�
 ## 许可
 
 [Apache License 2.0](LICENSE)。署名见 [NOTICE](NOTICE) 和 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES)。
+
+---
+
+**[下载 Pi Bot](https://pibot.space)** · [GitHub Releases](https://github.com/pibotspace/PiBot/releases) · [安装与第一次使用](docs/guide/zh/01-getting-started.md)
+
+喜欢 Pi Bot？在仓库顶部点 **Star**，方便以后再找到它。
