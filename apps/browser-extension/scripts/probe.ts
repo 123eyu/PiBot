@@ -37,6 +37,7 @@ const pages: Record<string, string> = {
   "/one": `<title>one</title><h1>Page one</h1>
 <button id="go" onclick="document.title='clicked'">Go</button>
 <input aria-label="Name" id="name">
+<input type="file" aria-label="Attachment" id="attachment">
 <select aria-label="Choice" id="choice"><option value="a">A</option><option value="b">B</option></select>
 <a href="/two">Next page</a><div style="height:3000px">tall</div>`,
   "/two": "<title>two</title><h1>Page two</h1>",
@@ -159,6 +160,7 @@ const chrome = spawn(
     `--user-data-dir=${profile}`,
     "--remote-debugging-pipe",
     "--enable-unsafe-extension-debugging",
+    ...(process.env.PROBE_HEADLESS === "1" ? ["--headless=new"] : []),
     "--no-first-run",
     "--no-default-browser-check",
     "--window-size=1000,700",
@@ -270,6 +272,44 @@ try {
     !!(button && input && select),
     `button=${button} input=${input} select=${select}`,
   );
+  // A framework can replace a field with a clone which has exactly the same attributes.
+  const attachment = refOf(/Attachment/);
+  const replaced = await evaluate(`(async () => {
+    const tab = (await chrome.tabs.query({})).find(t => t.url === ${JSON.stringify(`${base}/one`)});
+    if (!tab) return false;
+    const [reply] = await chrome.scripting.executeScript({ target: {tabId: tab.id}, func: () => {
+      const old = document.getElementById("attachment");
+      old.replaceWith(old.cloneNode());
+      return !old.isConnected;
+    }});
+    return reply.result;
+  })()`);
+  if (!attachment || !replaced) record("replace file input", false);
+  else {
+    const path = join(work, "sample.txt");
+    writeFileSync(path, "test");
+    const upload = async (ref: string) => {
+      const id = randomUUID();
+      await check("uploadChunk", { botId, id, file: 0, index: 0, data: "dGVzdA==" });
+      return call("upload", {
+        botId,
+        ref,
+        paths: [path],
+        staged: { id, files: [{ name: "sample.txt", type: "text/plain", size: 4 }] },
+      });
+    };
+    const stale = await upload(attachment);
+    record(
+      "cloned input rejects old ref",
+      (stale.error as { code?: string })?.code === "browser_ref_not_found",
+    );
+    const fresh = (await check("snapshot", { botId })) as { tree?: string } | undefined;
+    const current = fresh?.tree
+      ?.split("\n")
+      .find((line) => line.includes("Attachment"))
+      ?.match(/\be[1-9][0-9]*\b/)?.[0];
+    record("refreshed file input accepts upload", !!current && !(await upload(current)).error);
+  }
   if (button) await check("click", { botId, ref: button });
   if (input) await check("type", { botId, ref: input, text: "你好 Pi Bot" });
   if (select) await check("select", { botId, ref: select, value: "b" });
