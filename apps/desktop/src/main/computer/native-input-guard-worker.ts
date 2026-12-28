@@ -55,6 +55,7 @@ interface Region {
   height: number;
 }
 interface CaptureSession {
+  waitForSettle?(): Promise<boolean>;
   readonly displayId: number;
   readonly missingPids: number[];
   update(pids: number[], excludeWindows?: number[]): number[];
@@ -299,6 +300,7 @@ async function handleScan(request: Extract<NativeInputGuardRequest, { type: "sca
 }
 
 interface LiveCapture {
+  windowId: number;
   session: CaptureSession;
   pid: number;
   displayId: number;
@@ -354,15 +356,16 @@ async function captureFor(
       excludeWindows: others,
       ...(displayId === undefined ? {} : { displayId }),
     });
-    live = { session, pid, displayId: session.displayId, excluded };
+    live = { session, pid, windowId, displayId: session.displayId, excluded };
     fresh = true;
     if (session.missingPids.includes(pid)) {
       stopCapture();
       throw new Error("missing");
     }
-  } else if (live.pid !== pid || live.excluded !== excluded) {
+  } else if (live.pid !== pid || live.windowId !== windowId || live.excluded !== excluded) {
     const missing = live.session.update([pid], others);
     live.pid = pid;
+    live.windowId = windowId;
     live.excluded = excluded;
     fresh = true;
     if (missing.includes(pid)) {
@@ -528,6 +531,25 @@ async function handle(request: NativeInputGuardRequest) {
     case "levels":
       await handleLevels(request);
       return;
+    case "settle": {
+      // Do not queue behind captures, start one, or keep it alive. A late reply from
+      // a different filter cannot speed up the current step.
+      const current = live;
+      let stable = false;
+      if (current?.pid === request.pid && current.windowId === request.windowId) {
+        try {
+          stable =
+            (await current.session.waitForSettle?.()) === true &&
+            current === live &&
+            current.pid === request.pid &&
+            current.windowId === request.windowId;
+        } catch {
+          // Stopped or unsupported. The caller uses the ordinary delay.
+        }
+      }
+      post({ type: "settled", id: request.id, stable });
+      return;
+    }
     case "capture": {
       const next = captureQueue.then(() => handleCapture(request));
       captureQueue = next.catch(() => undefined);

@@ -5,12 +5,8 @@ import { keys, resolveInputWindow, uiAction } from "./input.ts";
 import { tracksField } from "./last-field.ts";
 import { clearsRefusedText } from "./refused-text.ts";
 
-/**
- * macOS actions answer as soon as their input is delivered (the Cua driver skips its window
- * watch), so an item that can change the window gets this long to react before the next item
- * reads the tree. Cua spaces the steps of its own batches the same way.
- */
-const SETTLE_AFTER_PRESS_MS = 100;
+import { settleBetweenSteps } from "./settle.ts";
+
 const CHANGES_WINDOW = new Set(["press", "select", "showMenu"]);
 type Step = Extract<
   HostComputerParams["host.computer.uiAction"],
@@ -19,20 +15,6 @@ type Step = Extract<
 /** A pressed key (Enter in a form, an arrow on a list) can change the window as a press does. */
 const changesWindow = (step: Step | undefined) =>
   !!step && (step.action === "keys" ? step.combo !== undefined : CHANGES_WINDOW.has(step.action));
-
-function settle(signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, SETTLE_AFTER_PRESS_MS);
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-}
 
 /** One queue lease, never a new grant or an automatic retry of a partially executed sequence. */
 export async function uiBatch(
@@ -52,8 +34,11 @@ export async function uiBatch(
     for (const [index, action] of p.actions.entries()) {
       ctx.grants.verify(p.token);
       call.signal.throwIfAborted();
-      if (ctx.driver.platform === "darwin" && changesWindow(p.actions[index - 1]))
-        await settle(call.signal);
+      if (ctx.driver.platform === "darwin" && changesWindow(p.actions[index - 1])) {
+        await settleBetweenSteps(ctx.driver, window, call.signal);
+        call.signal.throwIfAborted();
+        ctx.grants.verify(p.token);
+      }
       if (action.action === "keys") {
         // The same path as a keys call with an elementId, without the foreground: the password
         // check, the field guard and takeover all apply per step. A step that needs the

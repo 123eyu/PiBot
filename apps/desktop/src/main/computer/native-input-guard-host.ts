@@ -283,6 +283,7 @@ export function createNativeInputGuardHost(options: {
           message.type === "own_input_begin" ||
           message.type === "permission" ||
           message.type === "scan" ||
+          message.type === "settle" ||
           message.type === "capture"
         )
           return;
@@ -589,6 +590,16 @@ export function createNativeInputGuardHost(options: {
         worker.proc.postMessage({ type: "capture_stop" } satisfies NativeInputGuardRequest);
       } catch {
         // The worker is already exiting, and its capture ends with it.
+      }
+    },
+    async waitForSettle(pid, windowId) {
+      const target = worker;
+      if (!target || disposed || stopping || !captureEnabled || captureUnsupported) return false;
+      try {
+        const reply = await request(target, { type: "settle", id: nextId++, pid, windowId }, 300);
+        return captureEnabled && target === worker && reply.type === "settled" && reply.stable;
+      } catch {
+        return false;
       }
     },
     async captureImage(want, signal) {
