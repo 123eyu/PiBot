@@ -40,3 +40,22 @@ it("does not require a rate API or infer stability from a rate change", async ()
   expect(await pacing.wait()).toBe(false);
   pacing.reset();
 });
+it("drops the boost during unrelated motion and resumes observations once quiet", async () => {
+  const rate = vi.fn();
+  const wait = vi.fn(async () => true);
+  let moving = true;
+  const pacing = capturePacing({
+    ongoingMotion: () => moving,
+    requestFrameRate: rate,
+    waitForSettle: wait,
+  });
+  expect(await pacing.wait()).toBe(false);
+  expect(rate).not.toHaveBeenCalled();
+  moving = false;
+  expect(await pacing.wait()).toBe(true);
+  moving = true;
+  expect(await pacing.wait()).toBe(false);
+  expect(wait).toHaveBeenCalledOnce();
+  expect(rate.mock.calls).toEqual([[20], [10]]);
+  expect(vi.getTimerCount()).toBe(0);
+});

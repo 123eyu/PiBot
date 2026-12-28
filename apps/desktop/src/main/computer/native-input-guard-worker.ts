@@ -56,6 +56,7 @@ interface Region {
   height: number;
 }
 interface CaptureSession {
+  ongoingMotion?(): boolean;
   requestFrameRate?(fps: number): void;
   waitForSettle?(): Promise<boolean>;
   readonly displayId: number;

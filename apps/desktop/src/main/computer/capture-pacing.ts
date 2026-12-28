@@ -2,6 +2,7 @@
 // Keep the normal rate between batches. A rate request never starts a stream.
 export const CAPTURE_FPS = 10;
 interface Feedback {
+  ongoingMotion?(): boolean;
   requestFrameRate?(fps: number): void;
   waitForSettle?(): Promise<boolean>;
 }
@@ -25,6 +26,12 @@ export function capturePacing(session: Feedback) {
     reset,
     wait() {
       if (!session.waitForSettle) return false;
+      // A progress indicator that was already moving tells us nothing
+      // about the new action. Keep the usual gap and revalidate the target.
+      if (session.ongoingMotion?.()) {
+        reset();
+        return false;
+      }
       if (session.requestFrameRate) {
         if (!timer) rate(20);
         clearTimeout(timer);
