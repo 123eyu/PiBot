@@ -18,6 +18,7 @@ import { externalRequestPrompt } from "../../core/external-request.ts";
 import { memoryRecallQuery } from "../memory/query.ts";
 import { restrictRunMemory } from "../memory/run-privacy.ts";
 import { generateRun } from "./chat-run.ts";
+import { correctedOrder } from "./corrected-order.ts";
 import type { RunQueueOperations } from "./run-queue.ts";
 import {
   abortRun,
@@ -166,11 +167,51 @@ export function pumpStep(this: RunQueueOperations): void {
     const usage = source?.usage;
     const sourceUsage =
       usage && typeof usage === "object" && !Array.isArray(usage) ? usage : undefined;
+    const grounded =
+      conversation?.kind === "dm" &&
+      input.userInitiated &&
+      !record.automatic &&
+      !run.externalRequest &&
+      !authorizedPerson &&
+      sourceUsage?.inputOrigin === "user" &&
+      !sourceUsage.forward &&
+      !sourceUsage.dispatch &&
+      !sourceUsage.systemEvent &&
+      prompt === request &&
+      source
+        ? correctedOrder(prompt, () =>
+            new MessagesRepo(this.deps.db).list(source.conversationId, {
+              before: source.id,
+              limit: 12,
+            }),
+          )
+        : prompt;
     run.projectBackground = !!input.userInitiated && !input.routine;
+    // Keep receipt text outside the user's command, tool authorization and memory query.
+    if (
+      run.projectBackground &&
+      input.bot.isMain &&
+      conversation?.kind === "dm" &&
+      !record.automatic &&
+      !run.externalRequest &&
+      !authorizedPerson &&
+      !run.workflow &&
+      !sourceUsage?.forward &&
+      !sourceUsage?.dispatch &&
+      !sourceUsage?.systemEvent &&
+      (sourceUsage?.inputOrigin === "user" || sourceUsage?.inputOrigin === "phone")
+    ) {
+      const reference = this.deps.local?.dispatchReference?.(
+        input.bot.id,
+        conversation.id,
+        request,
+      );
+      if (reference) run.backgroundResults = reference;
+    }
     run.finished = generateRun(
       { ...this.deps, finished: () => {} },
       run,
-      run.externalRequest ? externalRequestPrompt(prompt) : prompt,
+      run.externalRequest ? externalRequestPrompt(prompt) : grounded,
       conversation?.kind === "dm" ? conversation.piSessionFile : null,
       input.bot,
       input.images ?? [],

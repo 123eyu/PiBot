@@ -1,4 +1,10 @@
-import { CapabilityManifestSchema, EndpointSessionEvents, IdSchema } from "@pibot/protocol-base";
+import {
+  CapabilityManifestSchema,
+  ChatAdditionModeSchema,
+  EndpointSessionEvents,
+  IdSchema,
+  KernelMethods,
+} from "@pibot/protocol-base";
 import { z } from "zod";
 import { RemoteBrowserMethods } from "./browser.ts";
 import { defaultRemoteDirect, RemoteDirectSchema, StunUrlSchema } from "./direct.ts";
@@ -30,6 +36,32 @@ import { WorkLocationEvents, WorkLocationMethods } from "./work-locations.ts";
 const empty = z.union([z.undefined(), z.strictObject({})]);
 const id = z.strictObject({ id: IdSchema });
 const ok = z.strictObject({ ok: z.literal(true) });
+/** Persisted by the phone before any transmission. The client ID is also the append request ID. */
+export const PhoneAdditionTargetSchema = z.strictObject({
+  runId: IdSchema,
+  mode: ChatAdditionModeSchema,
+});
+export type PhoneAdditionTarget = z.infer<typeof PhoneAdditionTargetSchema>;
+
+// Only phone links carry this envelope. A null target is an explicit ordinary send, as opposed
+// to a legacy phone that might be resending a lost append with another ID.
+export const PhoneSendParamsSchema = KernelMethods["chat.send"].params
+  .safeExtend({
+    clientMessageId: IdSchema,
+    phoneAdditionRunId: z.never().optional(),
+    addition: PhoneAdditionTargetSchema.nullable().optional(),
+  })
+  .refine(
+    (p) =>
+      !p.addition ||
+      (!!p.botId &&
+        !!p.topicId &&
+        !!p.text.trim() &&
+        Object.keys(p).every((key) =>
+          ["botId", "topicId", "clientMessageId", "addition", "text"].includes(key),
+        )),
+  );
+
 export const RemoteMethods = {
   ...WorkLocationMethods,
   "remote.settings.get": { params: empty, result: RemoteSettingsSchema },
@@ -148,6 +180,8 @@ export const RemoteMethods = {
       deviceId: IdSchema,
       deviceName: DeviceNameSchema,
       endpointCapabilities: z.literal(1).optional(),
+      // Supports durable additions in the outbox. Older phones ignore this capability.
+      durableAdditions: z.literal(1).optional(),
       // Phone-link keepalive (link.keepalive on every path); older phones strip it unread.
       linkKeepalive: z.literal(1).optional(),
       // Desktop accepts optional `directSkip` in remote.session.update; older phones strip it unread.

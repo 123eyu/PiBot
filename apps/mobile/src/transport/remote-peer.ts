@@ -1,7 +1,7 @@
 import {
   createPeer,
-  IdSchema,
   Methods,
+  PhoneSendParamsSchema,
   type Port,
   RemoteEvents,
   RemoteMethods,
@@ -22,7 +22,7 @@ export const MobileRemoteMethods = {
   "remote.phoneControl.presence": RemoteMethods["remote.phoneControl.presence"],
   "chat.send": {
     ...Methods["chat.send"],
-    params: Methods["chat.send"].params.safeExtend({ clientMessageId: IdSchema }),
+    params: PhoneSendParamsSchema,
   },
 };
 // Answers from a newer desktop may carry fields this phone does not know yet.

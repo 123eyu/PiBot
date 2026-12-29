@@ -637,18 +637,18 @@ export function externalAgentsCapability(): BrainCapability {
               .refreshWslSandboxDistro(AbortSignal.timeout(10_000))
               .catch(() => undefined);
           warm = setTimeout(() => {
-            service
-              .refreshDetection(detected)
-              .catch(() =>
+            service.refreshDetection(detected).catch(() => {
+              if (warm)
                 ctx.logger.warn(
                   JSON.stringify({ module: "external-agents", event: "detect_failed" }),
-                ),
-              );
+                );
+            });
           }, WARM_DETECTION_MS);
           warm.unref?.();
         },
         stop: () => {
           if (warm) clearTimeout(warm);
+          warm = undefined;
           releaseDelegationTools();
           return service.dispose();
         },

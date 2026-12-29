@@ -1142,6 +1142,17 @@ export function createMacDriver(options: {
         }),
       );
     },
+    async waitForSettle(window) {
+      const id = windowNumber(window);
+      if (
+        !guard?.waitForSettle ||
+        id === undefined ||
+        window.minimized ||
+        window.onCurrentSpace === false
+      )
+        return false;
+      return guard.waitForSettle(window.pid, id);
+    },
     async captureWindowImage(window, want, signal) {
       // The live capture shows what is on this display now: a window elsewhere would come out
       // empty, so those go straight to Cua, which captures the window's own surface.

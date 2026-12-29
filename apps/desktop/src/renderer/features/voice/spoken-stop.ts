@@ -45,7 +45,7 @@ const ZH = {
   hush: list(
     `${ZH_NOT}(?:念叨|唠叨|啰嗦|叨叨|念|唸|说话|讲话|講嘢|说|說|讲|講|读|讀|播报|播|朗读|出声|出聲|吭声|吱声|吵)(?:给我听|出来|下去|落去|完)?(?:了|啦|喇)?`,
     `(?:后面|下面|剩下|接下来)(?:那|这|的)?(?:几|些)?(?:段|句|行|个|内容)?(?:的)?${ZH_NOT}(?:念|读|说)(?:了|啦)?`,
-    "停止(?:语音)?播报|(?:保持)?安静(?:点儿?|一点|一下|一会儿)?|闭嘴|住口|收声|嘘+|静音|停止(?:朗读|播报|播放|说话|讲话|念)",
+    "停止(?:语音)?播报|(?:保持)?安静(?:点儿?|一点|一下|一会儿)?|闭嘴|住口|收声|嘘+|停止(?:朗读|播报|播放|说话|讲话|念)",
     "把?(?:你的)?(?:嘴|嘴巴|声音|朗读|语音播报)(?:给我)?(?:闭上|关掉|关了|停掉|关上)",
   ),
   pause: list(
@@ -89,7 +89,7 @@ const EN = {
   ),
   hush: list(
     `(?:stop|quit|enough|no more)(?: with)? ${EN_READ}${EN_LOUD}|stop saying (?:that|things)`,
-    `${EN_NOT} (?:read|say|speak|talk)${EN_LOUD}|(?:be|stay|keep) (?:quiet|silent)|quiet|silence|shush|hush|sh+|shut up|zip it|mute(?: yourself)?`,
+    `${EN_NOT} (?:read|say|speak|talk)${EN_LOUD}|(?:be|stay|keep) (?:quiet|silent)|quiet|silence|shush|hush|sh+|shut up|zip it|mute yourself`,
   ),
   pause: list(
     `pause(?: ${EN_WHAT})?(?: here)?(?: for (?:a )?(?:bit|second|sec|moment|minute|now))?`,

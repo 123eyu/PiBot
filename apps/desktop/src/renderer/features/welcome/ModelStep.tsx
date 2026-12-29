@@ -13,7 +13,9 @@ import {
   isFastRouteModel,
   isSponsorProvider,
   MAGPIE_PROVIDER,
+  type ModelInfo,
   magpiePort,
+  type Provider,
   providerFamily,
 } from "@pibot/protocol";
 import {
@@ -43,6 +45,7 @@ import {
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -67,6 +70,8 @@ import styles from "./welcome.module.css";
 
 type Mode = "recommended" | "chatgpt" | "local" | "provider" | "magpie" | "sponsor";
 const OPENROUTER = "openrouter";
+const EMPTY_PROVIDERS: Provider[] = [];
+const EMPTY_MODELS: ModelInfo[] = [];
 
 const OTHER_ROUTES = [
   {
@@ -165,19 +170,28 @@ export function ModelStep({
   // Saving a brand-new custom provider assigns a UUID while the form stays on the "new-custom"
   // catalog slot so it does not remount and clear its "Connected" status.
   const [createdCustomId, setCreatedCustomId] = useState<string>();
-  const providers = current?.providers ?? [];
+  const providers = current?.providers ?? EMPTY_PROVIDERS;
+  const allModels = current?.models ?? EMPTY_MODELS;
   const magpieDetected = magpie?.running === true;
-  const allCatalog = providerCatalog(providers, t("setup.customLabel"), t("models.payAsYouGo"), t);
-  const magpieProvider = allCatalog.find(
-    (entry) => entry.id === MAGPIE_PROVIDER.id && entry.available,
+  const allCatalog = useMemo(
+    () => providerCatalog(providers, t("setup.customLabel"), t("models.payAsYouGo"), t),
+    [providers, t],
+  );
+  const magpieProvider = useMemo(
+    () => allCatalog.find((entry) => entry.id === MAGPIE_PROVIDER.id && entry.available),
+    [allCatalog],
   );
   const magpieSelected =
     mode === "magpie" ||
     (selection?.epoch === epoch &&
       !!magpieProvider &&
       selection.identity === providerIdentity(magpieProvider));
-  const catalog = allCatalog.filter(
-    (entry) => entry.id !== MAGPIE_PROVIDER.id || magpieDetected || magpieSelected,
+  const catalog = useMemo(
+    () =>
+      allCatalog.filter(
+        (entry) => entry.id !== MAGPIE_PROVIDER.id || magpieDetected || magpieSelected,
+      ),
+    [allCatalog, magpieDetected, magpieSelected],
   );
   const sponsors = catalog.filter((entry) => isSponsorProvider(entry.id) && entry.available);
   const recommended = catalog.find(
@@ -238,27 +252,31 @@ export function ModelStep({
 
   const chosenProviderId = chosen?.id === "new-custom" ? createdCustomId : chosen?.id;
 
-  const models = configuredTextModels(providers, current?.models ?? []).filter(
-    (entry) =>
-      (entry.provider !== MAGPIE_PROVIDER.id || magpieDetected || magpieSelected) &&
-      (mode === "sponsor"
-        ? entry.provider === chosen?.id
-        : mode === "local"
-          ? entry.provider === "ollama"
-          : mode === "magpie"
-            ? entry.provider === MAGPIE_PROVIDER.id
-            : mode === "recommended"
-              ? entry.provider === route.provider
-              : mode === "chatgpt"
-                ? onPlan && entry.provider === CHATGPT_PLAN_PROVIDER
-                : chosenProviderId
-                  ? entry.provider === chosenProviderId
-                  : chosen
-                    ? entry.provider === chosen.id
-                    : true),
+  const models = useMemo(
+    () =>
+      configuredTextModels(providers, allModels).filter(
+        (entry) =>
+          (entry.provider !== MAGPIE_PROVIDER.id || magpieDetected || magpieSelected) &&
+          (mode === "sponsor"
+            ? entry.provider === chosen?.id
+            : mode === "local"
+              ? entry.provider === "ollama"
+              : mode === "magpie"
+                ? entry.provider === MAGPIE_PROVIDER.id
+                : mode === "recommended"
+                  ? entry.provider === route.provider
+                  : mode === "chatgpt"
+                    ? onPlan && entry.provider === CHATGPT_PLAN_PROVIDER
+                    : chosenProviderId
+                      ? entry.provider === chosenProviderId
+                      : chosen
+                        ? entry.provider === chosen.id
+                        : true),
+      ),
+    [providers, allModels, magpieDetected, magpieSelected, mode, chosen, onPlan, chosenProviderId],
   );
 
-  const grouped = groupedProviderCatalog(catalog);
+  const grouped = useMemo(() => groupedProviderCatalog(catalog), [catalog]);
   const chosenTile =
     chosen &&
     grouped.find(
@@ -266,16 +284,24 @@ export function ModelStep({
         providerIdentity(entry) === providerIdentity(chosen) ||
         (providerFamily(entry.id) && providerFamily(entry.id) === providerFamily(chosen.id)),
     );
-  const providerOptions = providerGroups
-    .filter((group) => group !== "all")
-    .flatMap((group) => grouped.filter((entry) => entry.group === group && entry.auth !== "oauth"))
-    .map((entry) => ({
-      value: providerIdentity(entry),
-      label: `${entry.name}${entry.auth === "apiKey" ? "" : ` · ${t(entry.auth === "custom" && ["ollama", "lmstudio", "omlx", "vllm"].includes(entry.id) ? "models.auth.local" : `models.auth.${entry.auth}`)}`}${entry.available ? "" : ` · ${t("common.comingSoon")}`}`,
-      group: t(`models.group.${providerGroups.find((group) => group === entry.group) ?? "other"}`),
-      keywords: [entry.id, entry.name, entry.auth, t(`models.auth.${entry.auth}`)],
-      disabled: !entry.available,
-    }));
+  const providerOptions = useMemo(
+    () =>
+      providerGroups
+        .filter((group) => group !== "all")
+        .flatMap((group) =>
+          grouped.filter((entry) => entry.group === group && entry.auth !== "oauth"),
+        )
+        .map((entry) => ({
+          value: providerIdentity(entry),
+          label: `${entry.name}${entry.auth === "apiKey" ? "" : ` · ${t(entry.auth === "custom" && ["ollama", "lmstudio", "omlx", "vllm"].includes(entry.id) ? "models.auth.local" : `models.auth.${entry.auth}`)}`}${entry.available ? "" : ` · ${t("common.comingSoon")}`}`,
+          group: t(
+            `models.group.${providerGroups.find((group) => group === entry.group) ?? "other"}`,
+          ),
+          keywords: [entry.id, entry.name, entry.auth, t(`models.auth.${entry.auth}`)],
+          disabled: !entry.available,
+        })),
+    [grouped, t],
+  );
 
   const starting =
     mode === "recommended"
@@ -319,13 +345,14 @@ export function ModelStep({
     !!selected &&
     selected.provider === starting?.id &&
     selected.id === starting.freeModel?.id;
-  const options = useModelOptions(
-    models,
-    providers.filter(
-      (entry) => entry.selectedAuth === undefined || entry.selectedAuth === entry.auth,
-    ),
-    true,
+  const activeProviders = useMemo(
+    () =>
+      providers.filter(
+        (entry) => entry.selectedAuth === undefined || entry.selectedAuth === entry.auth,
+      ),
+    [providers],
   );
+  const options = useModelOptions(models, activeProviders, true);
   const comboboxText = useComboboxText();
 
   const refreshForm = useCallback(async () => {
@@ -499,27 +526,47 @@ export function ModelStep({
 
   useLayoutEffect(() => onStatus({ busy, ready, reasonKey }), [onStatus, busy, ready, reasonKey]);
 
+  // Derive primitive stage fields so the effect only reports actual state transitions instead of
+  // firing on every render and looping with the parent's setStageModel.
+  const stageStatus: StageModelState["status"] = selected
+    ? "connected"
+    : waitingBrowser
+      ? "waiting-browser"
+      : waitingForOllama
+        ? "waiting-ollama"
+        : "idle";
+  const stageModelName = selected ? modelDisplayName(selected.name) : undefined;
+  const stageProviderName = selected
+    ? (catalog.find((entry) => entry.id === selected.provider)?.name ?? selected.provider)
+    : waitingBrowser
+      ? mode === "chatgpt"
+        ? t("chatgpt.title")
+        : t("welcome.model.openrouter")
+      : waitingForOllama
+        ? "Ollama"
+        : undefined;
+  const stageVia = selected ? selected.provider === OPENROUTER : undefined;
+
   useEffect(() => {
     if (!onStageChange) return;
-    if (selected) {
-      const prov = catalog.find((entry) => entry.id === selected.provider);
+    if (stageStatus === "connected") {
       onStageChange({
         status: "connected",
-        modelName: modelDisplayName(selected.name),
-        providerName: prov?.name ?? selected.provider,
-        via: selected.provider === OPENROUTER,
+        modelName: stageModelName,
+        providerName: stageProviderName,
+        via: stageVia,
       });
-    } else if (waitingBrowser) {
+    } else if (stageStatus === "waiting-browser") {
       onStageChange({
         status: "waiting-browser",
-        providerName: mode === "chatgpt" ? t("chatgpt.title") : t("welcome.model.openrouter"),
+        providerName: stageProviderName,
       });
-    } else if (waitingForOllama) {
-      onStageChange({ status: "waiting-ollama", providerName: "Ollama" });
+    } else if (stageStatus === "waiting-ollama") {
+      onStageChange({ status: "waiting-ollama", providerName: stageProviderName });
     } else {
       onStageChange({ status: "idle" });
     }
-  }, [onStageChange, selected, catalog, waitingBrowser, waitingForOllama, mode, t]);
+  }, [onStageChange, stageStatus, stageModelName, stageProviderName, stageVia]);
 
   const confirm = () => {
     if (!canConfirm || !selected || isBusy() || !directory.current()) return;

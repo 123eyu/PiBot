@@ -6,7 +6,7 @@ import {
 import type { ComputerPermissions } from "@pibot/computer-use-contract/full";
 import { hostPlatform, useT } from "@pibot/renderer-kit";
 import { Button, Icon, type IconName, IconTile, OneLineText, type Tone } from "@pibot/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import styles from "./welcome.module.css";
 
 type Item = ComputerPermissions["items"][number];
@@ -29,8 +29,13 @@ export function SystemPermissionsStep({
   const t = useT();
   const state = useSystemPermissions();
   const platform = state.data?.platform ?? hostPlatform() ?? "unknown";
-  const items = (state.data?.items ?? []).filter(
-    (item) => item.kind !== "input" && (platform === "darwin" || item.kind !== "automation"),
+  // Keep a stable filtered array so effects reporting items upward do not re-trigger every render.
+  const items = useMemo(
+    () =>
+      (state.data?.items ?? []).filter(
+        (item) => item.kind !== "input" && (platform === "darwin" || item.kind !== "automation"),
+      ),
+    [state.data?.items, platform],
   );
   const missingCore = items.filter((item) => item.kind !== "automation" && isMissing(item));
   const permissionIssue =

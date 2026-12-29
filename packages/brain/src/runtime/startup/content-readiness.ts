@@ -31,6 +31,9 @@ export function gateAgentContent(
       ...input,
       description: redact(input.description),
     })),
+    ...(runtime.reviewVoice && {
+      reviewVoice: gate(runtime.reviewVoice, (input) => ({ ...input, text: redact(input.text) })),
+    }),
     ...(runtime.generateGroupStarters && {
       generateGroupStarters: gate(runtime.generateGroupStarters, (input) => ({
         ...input,

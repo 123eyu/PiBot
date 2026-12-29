@@ -283,6 +283,7 @@ export function createNativeInputGuardHost(options: {
           message.type === "own_input_begin" ||
           message.type === "permission" ||
           message.type === "scan" ||
+          message.type === "settle" ||
           message.type === "capture"
         )
           return;
@@ -591,6 +592,16 @@ export function createNativeInputGuardHost(options: {
         // The worker is already exiting, and its capture ends with it.
       }
     },
+    async waitForSettle(pid, windowId) {
+      const target = worker;
+      if (!target || disposed || stopping || !captureEnabled || captureUnsupported) return false;
+      try {
+        const reply = await request(target, { type: "settle", id: nextId++, pid, windowId }, 300);
+        return captureEnabled && target === worker && reply.type === "settled" && reply.stable;
+      } catch {
+        return false;
+      }
+    },
     async captureImage(want, signal) {
       // Needs only the module and Screen Recording, like the scan. Any failure returns undefined
       // and the driver captures through Cua.
@@ -609,7 +620,13 @@ export function createNativeInputGuardHost(options: {
         const target = worker ?? spawnWorker();
         const reply = await request(
           target,
-          { type: "capture", id: nextId++, modulePath: options.modulePath, ...want },
+          {
+            type: "capture",
+            id: nextId++,
+            modulePath: options.modulePath,
+            ...want,
+            deadlineMs: Date.now() + CAPTURE_TIMEOUT_MS,
+          },
           CAPTURE_TIMEOUT_MS,
         );
         // One line per capture: which path served the screenshot and what it cost, without

@@ -21,6 +21,7 @@ export const BRIDGE_TOOLS: ReadonlySet<string> = new Set([
   "browser_open",
   "browser_snapshot",
   "browser_screenshot",
+  "browser_drag",
   "browser_click",
   "browser_type",
   "browser_select",

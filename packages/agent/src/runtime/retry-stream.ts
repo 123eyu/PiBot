@@ -220,6 +220,8 @@ export async function* eventsOf<T>(
 
 /** The wrapper owns stream consumption, accounting and backoff; SDK retries must stay off. */
 export function retryStream(input: {
+  waitForDispatch?(): Promise<void> | undefined;
+  hasSteering?(): boolean;
   model: Model<Api>;
   signal?: AbortSignal;
   accounting: RequestAccounting;
@@ -269,6 +271,9 @@ export function retryStream(input: {
     try {
       for (;;) {
         signal?.throwIfAborted();
+        const held = input.waitForDispatch?.();
+        if (held) await stop.or(held);
+        signal?.throwIfAborted();
         const receipt = accounting.begin(model, "response", input.toolSet);
         let responseStatus: number | undefined;
         let observed = false;
@@ -276,21 +281,28 @@ export function retryStream(input: {
         let error: unknown;
         /** The first tool call of this attempt; only that one can run while it is written. */
         let begun: { id: string; index: number; reply: AssistantMessage } | undefined;
+        let toolCommitted = false;
         recovery.resetResponse();
         const limit = input.answerLimit;
         const otherRouteMs = unanswered > UNANSWERED_RETRIES ? limit?.otherRouteMs : undefined;
         const silence = limit && new AbortController();
+        const superseded = input.waitForDispatch && new AbortController();
+        let shown = "";
+        let cut: AssistantMessage | undefined;
         let silenceTimer: ReturnType<typeof setTimeout> | undefined;
         try {
           const stream = await stop.or(
             receipt.send(() =>
               input.open({
                 hint: recovery.hint,
-                signal: !silence
-                  ? signal
-                  : signal
-                    ? AbortSignal.any([signal, silence.signal])
-                    : silence.signal,
+                signal:
+                  silence || superseded
+                    ? AbortSignal.any(
+                        [signal, silence?.signal, superseded?.signal].filter(
+                          (s): s is AbortSignal => !!s,
+                        ),
+                      )
+                    : signal,
                 unanswered,
                 response: (response) => {
                   responseStatus = response.status;
@@ -309,14 +321,38 @@ export function retryStream(input: {
             if (silence?.signal.aborted) break;
             // "start" is only the response's headers; anything else is the answer.
             if (event.type !== "start") clearTimeout(silenceTimer);
+            // A provider may keep generating. Do not feed the SDK more text, tools
+            // or a completed turn until the same task is resumed. Stop remains live.
+            if (event.type !== "start" && event.type !== "error") {
+              const barrier = input.waitForDispatch?.();
+              if (barrier) await stop.or(barrier);
+              signal?.throwIfAborted();
+              // A steer admitted while held belongs to the same SDK run. End this
+              // obsolete text response at its visible prefix so the agent consumes
+              // the queued instruction next. A tool argument stream is not an
+              // executed call. Drop pending arguments, but preserve completed
+              // calls and ui_action plans which may already have run steps.
+              if ((held || barrier) && !toolCommitted && input.hasSteering?.()) {
+                const previous = event.type === "done" ? event.message : event.partial;
+                cut = {
+                  ...previous,
+                  stopReason: "stop",
+                  content: shown ? [{ type: "text", text: shown }] : [],
+                };
+                superseded?.abort();
+                break;
+              }
+            }
             // A provider may attach its last usage only to the terminal event, even when result rejects.
             if (event.type === "error" || event.type === "done") {
               partial = event.type === "error" ? event.error : event.message;
               continue;
             }
             partial = event.partial;
+            if (event.type === "toolcall_end") toolCommitted = true;
             if (event.type === "toolcall_start" && !begun) {
               const call = event.partial.content[event.contentIndex];
+              if (call?.type === "toolCall" && call.name === "ui_action") toolCommitted = true;
               if (call?.type === "toolCall")
                 begun = { id: call.id, index: event.contentIndex, reply: event.partial };
             } else if (begun) begun.reply = event.partial;
@@ -333,12 +369,17 @@ export function retryStream(input: {
             // The session's repeat guard reads reasoning deltas; a regenerated response repeats
             // the dropped one's reasoning by design. Its final message still carries all of it.
             if (regenerating && event.type.startsWith("thinking_")) continue;
-            if (event.type === "text_delta" && event.delta.length > 0) textShown = true;
+            if (event.type === "text_delta" && event.delta.length > 0) {
+              textShown = true;
+              if (superseded) shown += event.delta;
+            }
             output.push(event);
           }
-          result = silence?.signal.aborted
-            ? failed(model, { name: "AbortError" })
-            : await stop.or(stream.result());
+          result =
+            cut ??
+            (silence?.signal.aborted
+              ? failed(model, { name: "AbortError" })
+              : await stop.or(stream.result()));
           if (result.stopReason === "error") error = result.errorMessage;
         } catch (caught) {
           error = caught;

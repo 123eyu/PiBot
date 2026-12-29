@@ -94,7 +94,10 @@ export function registerChatRpc(ctx: StartupContext) {
       spoken,
       acceptBefore,
       afterStop,
+      phoneAdditionRunId,
     } = params;
+    if (phoneAdditionRunId && (!phone || !botId || !topicId || groupId || newTopic))
+      throw new RpcError(RpcErrorCodes.invalidParams, "append_identity");
     const ticket =
       botId && params.clientMessageId && acceptBefore && !phone && source !== "acp"
         ? reserve(params.clientMessageId, acceptBefore, false)
@@ -102,13 +105,33 @@ export function registerChatRpc(ctx: StartupContext) {
     const display = {
       inputOrigin: source === "acp" ? "acp" : phone ? "phone" : "user",
       phoneDeviceId,
+      ...(phoneAdditionRunId ? { phoneAdditionRunId } : {}),
       ...(spoken && source !== "acp" && !phone ? { spoken: true as const } : {}),
     } as const;
-    const help = source === "acp" ? undefined : slashHelpRequest(text);
-    if (help) {
-      const reply = await ctx.chat.sendSlashHelp(
+    const help = source === "acp" || phoneAdditionRunId ? undefined : slashHelpRequest(text);
+    const result =
+      !help &&
+      source !== "acp" &&
+      botId &&
+      !groupId &&
+      !newTopic &&
+      !threadId &&
+      !phoneAdditionRunId &&
+      !afterStop &&
+      !replyToMessageId &&
+      !attachments?.length &&
+      !attachmentIds?.length &&
+      !imageGeneration &&
+      !mentions?.length &&
+      !draftOptions &&
+      !workplace
+        ? ctx.local?.dispatchReply?.(botId, topicId, text)
+        : undefined;
+    const localRequest = help ?? result;
+    if (localRequest) {
+      const reply = await ctx.chat.sendLocalReply(
         params,
-        help,
+        localRequest,
         display,
         ticket ? AbortSignal.any([signal, ticket.controller.signal]) : signal,
       );

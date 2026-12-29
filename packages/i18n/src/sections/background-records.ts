@@ -45,6 +45,7 @@ export const backgroundRecordsZh = {
   "computerUse.viewer.browserNote":
     "这是 Bot 浏览器在这一步之后的画面，只保存在这个 Bot 的文件夹里，过期自动删除；只有 Bot 自己截图时才会发给模型。",
   "computerUse.action.open": "打开 {subject}",
+  "computerUse.action.drag": "在网页上拖拽 {subject}",
   "computerUse.action.click": "点击「{subject}」",
   "computerUse.action.type": "在「{subject}」里输入 {chars} 个字",
   "computerUse.action.typeSubmit": "在「{subject}」里输入 {chars} 个字并回车",
@@ -111,6 +112,7 @@ export const backgroundRecordsEn: { [K in keyof typeof backgroundRecordsZh]: str
   "computerUse.viewer.browserNote":
     "The Bot browser as it looked after this step. Kept only in this Bot's folder and deleted when it expires; it goes to the model only when the Bot takes a screenshot itself.",
   "computerUse.action.open": "Open {subject}",
+  "computerUse.action.drag": "Drag on the page {subject}",
   "computerUse.action.click": 'Click "{subject}"',
   "computerUse.action.type": 'Type {chars} characters into "{subject}"',
   "computerUse.action.typeSubmit": 'Type {chars} characters into "{subject}" and press Enter',

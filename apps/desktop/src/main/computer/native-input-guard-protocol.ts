@@ -104,6 +104,12 @@ export const NativeInputGuardRequestSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("own_input_end") }),
   /** Time since the last real input; answered by `idle`. */
   z.strictObject({ type: z.literal("idle"), id: Id }),
+  z.strictObject({
+    type: z.literal("settle"),
+    id: Id,
+    pid: z.number().int().positive(),
+    windowId: z.number().int().positive(),
+  }),
   /**
    * Input Monitoring state, without starting the engine; answered by `permission`. `prompt` asks
    * the system (it also lists Pi Bot in System Settings) and is only sent for a user's click.
@@ -133,6 +139,8 @@ export const NativeInputGuardRequestSchema = z.discriminatedUnion("type", [
    */
   z.strictObject({
     type: z.literal("capture"),
+    /** Host wall clock, including the time spent starting this process and waiting in its queue. */
+    deadlineMs: z.number().int().positive(),
     id: Id,
     modulePath: z.string().min(1).max(4096),
     pid: z.number().int().positive(),
@@ -187,6 +195,7 @@ export const NativeInputGuardReplySchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("own_input"), id: Id }),
   z.strictObject({ type: z.literal("report"), id: Id, report: NativeBatchReportSchema }),
   z.strictObject({ type: z.literal("scan"), id: Id, scan: NativeSecureScanSchema }),
+  z.strictObject({ type: z.literal("settled"), id: Id, stable: z.boolean() }),
   z.strictObject({ type: z.literal("image"), id: Id, image: NativeCaptureImageSchema }),
   z.strictObject({
     type: z.literal("idle"),

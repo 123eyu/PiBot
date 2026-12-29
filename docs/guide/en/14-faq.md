@@ -40,6 +40,12 @@ Choose **Window → Reload Window**, or press Command+Shift+R on macOS or Ctrl+S
 **Which installer should I choose?**
 Choose an installer from the [download page](https://pibot.space/en/download/). On a Mac, use Apple menu → About This Mac to check whether it uses Apple silicon or Intel. Choose EXE for Windows, DEB for Debian or Ubuntu (AppImage for other Linux distributions), and APK for Android; on iPhone, install the public beta through TestFlight. For a computer that is only a place for Bots to work, install Pi Bot Runner there; if you can sign in to it over SSH, you don't need to install anything yourself (see [10 · Work locations](10-runners.md)).
 
+**Why does Pi Bot stop at startup on Windows and warn about folder permissions?**
+
+Pi Bot stops before starting its background service if another account could replace subfolders, change permissions or take ownership. Ask your administrator to review **Properties → Security → Advanced** for the folder shown, including inherited permissions. Restrict just the unsafe grants and keep the access needed by Windows and your account. Choose **Try again** to use the same data folder. You don't need to delete data, grant extra permissions or run Pi Bot as administrator.
+
+If an older version stays on the startup screen, quit Pi Bot first. For the default data location, search the day's logs in `%APPDATA%\Pi Bot\gui-logs` and `%APPDATA%\Pi Bot\host-logs` for `ancestor_replaceable`. Share only the redacted matching lines and your Windows build number with the maintainers.
+
 **macOS asks about the keychain or cannot verify an older build. What should I do?**
 Starting with 0.2.1, the macOS DMG is signed with an Apple Developer ID and notarized. An installed 0.2.0 still updates in the app as usual (your data stays). The first time it runs as the notarized build (after installing the DMG over an older version, or after the later in-app update that switches over), choose **Always Allow** if macOS asks for Keychain access, and re-enable Accessibility and Screen Recording in Settings › Computer use; if Pi Bot already shows as on in System Settings but Pi Bot still says off, remove it from that list with − and add it back with +. For older unnotarized builds that say macOS cannot verify the app, try opening it once and click **Open Anyway** under System Settings → Privacy & Security. See [1 · Install](01-getting-started.md#macos).
 

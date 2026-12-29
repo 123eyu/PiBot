@@ -2,6 +2,8 @@
 // support report from local files, the chief of staff checks and briefs, and the customer replies
 // support prepares stay drafts until the owner answers each one; nothing is sent or remembered.
 import assert from "node:assert/strict";
+import { connectionToolScope } from "../../../packages/brain/src/conversations/drafts/draft-tool-grants.ts";
+import { GrantsRepo } from "../../../packages/storage/src/permissions/grants.ts";
 import { fixtureArtifactCheck } from "./delivery-correction.ts";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -124,8 +126,7 @@ function read<T>(f: Fixture, query: (db: DatabaseSync) => T) {
 }
 
 /**
- * Test-only setup on the synthetic fixture: production connections all act as the user, and only
- * a Bot-identity connection can hold a remembered send consent, which is what the mark overrides.
+ * Test-only setup for the synthetic mailbox and its Bot identity.
  */
 function setup(f: Fixture, sql: string, ...args: string[]) {
   const db = new DatabaseSync(join(f.root, "data", "pibot.db"));
@@ -370,9 +371,8 @@ export async function opcWeeklyReviewScenario(root: string) {
 }
 
 /**
- * Phase two, in a direct chat with support: on a Bot-identity connection a remembered tool consent
- * sends without a card (control), but once the Bot carries `confirmEverySend` neither that consent
- * nor YOLO sends; each draft waits for the person and its card offers nothing to remember.
+ * Direct messages require confirmation even for a Bot identity with an older tool grant.
+ * Repeat with the role's confirmEverySend setting and with automatic approval enabled.
  */
 async function markedSupportNeverAutoSends(
   f: Fixture,
@@ -406,23 +406,42 @@ async function markedSupportNeverAutoSends(
   const seen = new Set<string>();
   const to = async () => (await sends(calls)).map((call) => call.arguments.to);
 
-  // Control: without the mark, answering one card with "remember this tool" lets the next send go
-  // out on its own; that is the consent the mark must override.
+  // Unmarked support must still ask for a recognized message and cannot save an exception.
   mark(false);
   const first = await f.client.call("chat.send", { botId: supportId, text: "回复客户 C" });
-  const remembered = await pending(seen);
-  assert.equal(remembered.draft?.identity, "bot");
-  assert.equal(remembered.draft?.canRememberTool, true, "an unmarked Bot can remember the tool");
-  await f.client.call("drafts.resolve", { approvalId: remembered.id, action: "send", rememberTool: true });
+  const once = await pending(seen);
+  assert.equal(once.draft?.identity, "bot");
+  assert.equal(once.draft?.canRememberTool, false);
+  assert.equal(once.draft?.canRememberTarget, false);
+  assert.equal(once.canRemember, false);
+  assert.deepEqual(await to(), ["customer-a"]);
+  await f.client.call("drafts.resolve", { approvalId: once.id, action: "send" });
   await finished(first);
-  assert((await f.client.call("grants.list", { connectorId, botId: supportId, limit: 20 })).length > 0);
+  assert.equal((await f.client.call("grants.list", { connectorId, botId: supportId, limit: 20 })).length, 0);
   const topicId = first.conversationId;
   assert(topicId);
-  const second = await f.client.call("chat.send", { botId: supportId, topicId, text: "回复客户 D" });
-  await finished(second);
-  assert.deepEqual(await to(), ["customer-a", "customer-c", "customer-d"], "the remembered tool sent without a card");
 
-  // With the mark the same remembered consent no longer sends, and the card offers no remember.
+  // Simulate an upgraded installation in the temporary fixture. A live grant matching the
+  // exact tool definition must not silently authorize a different outgoing message.
+  const tools = await f.client.call("connectors.tools", { id: connectorId, limit: 50 });
+  const sendTool = tools.items.find((item) => item.tool === SEND);
+  assert(sendTool);
+  {
+    using db = new DatabaseSync(join(f.root, "data", "pibot.db"));
+    new GrantsRepo(db).create({
+      botId: supportId, category: "connector", scope: connectionToolScope(connectorId, sendTool),
+    });
+  }
+  assert.equal((await f.client.call("grants.list", { connectorId, botId: supportId, limit: 20 })).length, 1);
+  const second = await f.client.call("chat.send", { botId: supportId, topicId, text: "回复客户 D" });
+  const next = await pending(seen);
+  assert.equal(next.canRemember, false);
+  assert.deepEqual(await to(), ["customer-a", "customer-c"], "the prior grant cannot send a message");
+  await f.client.call("drafts.resolve", { approvalId: next.id, action: "send" });
+  await finished(second);
+  assert.deepEqual(await to(), ["customer-a", "customer-c", "customer-d"]);
+
+  // The role-specific confirmation rule also holds under automatic approval.
   mark(true);
   const third = await f.client.call("chat.send", { botId: supportId, topicId, text: "回复客户 E" });
   const held = await pending(seen);
@@ -444,5 +463,5 @@ async function markedSupportNeverAutoSends(
   await finished(fourth);
   await f.client.call("conversations.yolo.set", { conversationId: topicId, enabled: false });
   assert.deepEqual(await to(), ["customer-a", "customer-c", "customer-d"]);
-  return { markHeld: 2, controlAutoSent: 1 };
+  return { markHeld: 2, directConfirmed: 2, controlAutoSent: 0 };
 }

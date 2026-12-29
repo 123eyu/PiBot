@@ -50,6 +50,7 @@ import {
 } from "./messages/RunReceiptCard.tsx";
 import { retrySource } from "./sheets/message-sheets.tsx";
 import type { ChatPage } from "./use-chat-page.ts";
+import { useFollowLatest } from "./use-follow-latest.ts";
 
 export interface ThreadHandle {
   /** Back to the newest message (after a send). */
@@ -349,6 +350,7 @@ export function ChatThread({
     );
   };
   const list = useRef<FlatList<ReturnType<typeof groupTimeline>[number]>>(null);
+  const follow = useFollowLatest(list, !!(focus || approvalFocus));
   const [jump, setJump] = useState({ away: false, count: 0 });
   const { chat, runInfo } = page;
   const noticesByReply = new Map<string, ChatDependencyNotice[]>();
@@ -402,8 +404,9 @@ export function ChatThread({
       void page.question.answer(message, optionId, label).then((ok) => ok && toast(t("answered"))),
   };
   useImperativeHandle(ref, () => ({
-    toLatest: () => list.current?.scrollToOffset({ offset: 0, animated: true }),
+    toLatest: () => follow.latest(true),
     focusApproval: (id) => {
+      follow.pause();
       clearTimeout(focusTimer.current);
       focusId.current = `approval:${id}`;
       attempts.current = 0;
@@ -413,10 +416,11 @@ export function ChatThread({
   // A different topic opens at its newest message.
   const topicId = page.scope?.topicId;
   const shownTopic = useRef(topicId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only reset on a topic change.
   useEffect(() => {
     if (shownTopic.current === topicId) return;
     shownTopic.current = topicId;
-    list.current?.scrollToOffset({ offset: 0, animated: false });
+    follow.latest(false);
   }, [topicId]);
   useEffect(() => {
     const ids = chat.messages.map((message) => message.id);
@@ -446,6 +450,7 @@ export function ChatThread({
       if (!data.length && !target.startsWith("approval:")) return;
       // Not in the loaded page (older than it, or gone): the topic's end instead.
       focusId.current = undefined;
+      follow.latest(false);
       setPositioned(true);
       return;
     }
@@ -620,10 +625,10 @@ export function ChatThread({
             failed={outbox.failed === pending.clientId}
             failedReason={outbox.failed === pending.clientId ? outbox.failedReason : undefined}
             onRetry={() => void runtime.retry()}
-            onDiscard={() =>
-              void runtime.discard(pending.clientId).then(
-                () => toast(t("pendingDiscarded")),
-                () => toast(t("busy")),
+            onDiscard={(mode) =>
+              void runtime.discard(pending.clientId, pending.computerId, mode).then(
+                () => toast(t(mode === "cancel" ? "pendingCancelled" : "pendingDiscarded")),
+                () => toast(t(mode === "cancel" ? "pendingCancelFailed" : "busy")),
               )
             }
           />
@@ -709,16 +714,14 @@ export function ChatThread({
         }}
         style={{ flex: 1, opacity: positioned || !data.length ? 1 : 0 }}
         keyboardShouldPersistTaps="handled"
-        // Reading older messages: rows arriving at the newest end do not move the ones on screen;
-        // within 80 pt of the newest message the thread follows them (as the old pinned bottom).
-        maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 80 }}
+        {...follow.handlers}
         // Replies are tall and uneven: a small first batch opens the chat fast; the window keeps
         // about four screens either way mounted.
         initialNumToRender={10}
         maxToRenderPerBatch={6}
         windowSize={9}
         onContentSizeChange={() => {
-          // Android may report the content size before the list's own layout; settle first.
+          if (positioned) follow.resize();
           if (!positioned && focusId.current && !retrying.current)
             requestAnimationFrame(() => positionRef.current());
         }}
@@ -753,7 +756,7 @@ export function ChatThread({
               : t("jumpLatest")
           }
           onPress={() => {
-            list.current?.scrollToOffset({ offset: 0, animated: true });
+            follow.latest(true);
             setJump({ away: false, count: 0 });
           }}
           style={{

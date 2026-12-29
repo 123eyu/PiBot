@@ -87,7 +87,7 @@ function fakeCalendarPlugin(script: string, calls: string): Plugin {
 
 function toolNames(body: Json): string[] {
   if (!Array.isArray(body.tools)) return [];
-  return body.tools.flatMap((raw) => {
+  const names = body.tools.flatMap((raw) => {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return [];
     const tool = raw as Json;
     const nested = tool.function;
@@ -97,6 +97,34 @@ function toolNames(body: Json): string[] {
         : tool.name;
     return typeof name === "string" ? [name] : [];
   });
+  // Local completions keep the header stable. Tools discovered later are declared in
+  // structured transcript notes and called via tool_call. A name in prose, past calls or
+  // results is not evidence that the model was offered a tool.
+  if (!names.includes("tool_call") || !Array.isArray(body.messages)) return names;
+  const active = new Set(names);
+  const declared = new Set<string>();
+  for (const message of body.messages) {
+    if (message?.role !== "user" || typeof message.content !== "string") continue;
+    const lines = message.content.split("\n");
+    for (const [index, line] of lines.entries()) {
+      if (line.startsWith("Loaded tools. Call via tool_call with ")) {
+        const tools: unknown = JSON.parse(lines[index + 1]);
+        assert(Array.isArray(tools));
+        for (const tool of tools) {
+          if (typeof tool?.name !== "string" || !tool.parameters) continue;
+          declared.add(tool.name);
+          active.add(tool.name);
+        }
+      } else if (line.startsWith("Tools no longer available: ")) {
+        for (const name of JSON.parse(line.slice("Tools no longer available: ".length)))
+          active.delete(name);
+      } else if (line.startsWith("Tools available again via tool_call: ")) {
+        for (const name of JSON.parse(line.slice("Tools available again via tool_call: ".length)))
+          if (declared.has(name)) active.add(name);
+      }
+    }
+  }
+  return [...active];
 }
 
 async function done(
@@ -214,6 +242,10 @@ export async function runConnectedAppProbe(root: string) {
     assert.equal(card.connectorConsent, undefined);
     assert.equal(card.canRemember, false);
 
+    assert(
+      requests.slice(requestStart).some((request) => request.tools.includes("calendar_list_events")),
+      "授权前工具表应包含日历读取工具",
+    );
     stage = "允许一次并等待执行";
     await f.client.call("approvals.resolve", {
       id: card.id,
@@ -228,10 +260,6 @@ export async function runConnectedAppProbe(root: string) {
       "允许一次不能改变连接使用范围",
     );
     const runRequests = requests.slice(requestStart);
-    assert(
-      runRequests.some((request) => request.tools.includes("calendar_list_events")),
-      "授权前工具表应包含日历读取工具",
-    );
     assert(
       runRequests.some((request) => request.body.includes(EVENT_TITLE)),
       "允许后固定日程应作为工具结果返回给模型",

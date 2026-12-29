@@ -143,6 +143,14 @@ function hostAction(
           page: s.page,
           text: `${untrusted}\n${pageText(s.page)}\n${s.truncated ? "(truncated)\n" : ""}${s.tree}\n\n${s.text}`,
         }));
+    case "browser_drag":
+      if (!runId) throw new Error("browser_drag requires an active run");
+      return host
+        .call("host.browser.drag", { botId, runId, ...input.args }, signal)
+        .then((page) => ({
+          page,
+          text: `${pageText(page)}\nDrag sent. Drop not verified. Check the post-drag image or take a fresh snapshot before reporting success. Do not repeat the gesture automatically.`,
+        }));
     case "browser_click":
       if ("target" in input.args) throw new Error("browser target unresolved");
       return host

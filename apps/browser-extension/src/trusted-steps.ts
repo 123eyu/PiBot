@@ -248,7 +248,7 @@ async function upload(tools: StepTools, tabId: number, params: Record<string, un
       return tools.pageOf(tabId);
     }
     try {
-      await setByDebugger(tabId, nonce, paths);
+      await setByDebugger(tools, tabId, nonce, paths);
     } catch (caught) {
       // Only a refusal means that the page has no file yet; after a lost answer a second set
       // could upload it twice.
@@ -263,7 +263,7 @@ async function upload(tools: StepTools, tabId: number, params: Record<string, un
   return tools.pageOf(tabId);
 }
 
-async function setByDebugger(tabId: number, nonce: string, paths: string[]) {
+async function setByDebugger(tools: StepTools, tabId: number, nonce: string, paths: string[]) {
   await withDebugger(tabId, async (send) => {
     const { root } = (await send("DOM.getDocument", { depth: 0 })) as {
       root: { nodeId: number };
@@ -273,6 +273,8 @@ async function setByDebugger(tabId: number, nonce: string, paths: string[]) {
       selector: `input[type="file"][data-pibot-upload="${nonce}"]`,
     })) as { nodeId: number };
     if (!nodeId) error("browser_ref_not_found", "The file input was not found");
+    // Verify identity after resolving the node id, then act only on that id.
+    await tools.callContent(tabId, "verifyFile", { nonce });
     try {
       await send("DOM.setFileInputFiles", { nodeId, files: paths });
     } catch (caught) {

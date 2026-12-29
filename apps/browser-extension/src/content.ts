@@ -132,7 +132,13 @@ function customClickables(listed: ReadonlySet<Element>): HTMLElement[] {
   }
   return found;
 }
+// Pages can replace an entire form with a clone, including all our data
+// attributes. Only nodes that participated in the snapshot can answer its refs.
+let snapshotRefs = new WeakMap<Element, string>();
+const uploadMarks = new WeakMap<HTMLInputElement, string>();
+
 function snapshot() {
+  snapshotRefs = new WeakMap();
   let next = 1;
   const lines: string[] = [];
   const listed = new Set<Element>();
@@ -143,9 +149,14 @@ function snapshot() {
     document.querySelectorAll<Element>("button,a,input,textarea,select,[role]"),
   )) {
     const role = roleOf(element);
-    if (!role || !REF_ROLES.has(role)) continue;
+    if (!role || !REF_ROLES.has(role)) {
+      // A button may own a hidden input with role=presentation and no public ref.
+      if (isFileInput(element)) snapshotRefs.set(element, "");
+      continue;
+    }
     const ref = `e${next++}`;
     (element as HTMLElement).dataset.pibotRef = ref;
+    snapshotRefs.set(element, ref);
     listed.add(element);
     const states = STATES.filter((state) => element.getAttribute(`aria-${state}`) === "true").join(
       " ",
@@ -157,6 +168,7 @@ function snapshot() {
   for (const element of customClickables(listed)) {
     const ref = `e${next++}`;
     element.dataset.pibotRef = ref;
+    snapshotRefs.set(element, ref);
     const own = (
       element.getAttribute("aria-label") ??
       element.getAttribute("title") ??
@@ -177,7 +189,7 @@ function snapshot() {
 }
 function byRef(ref: string): HTMLElement {
   const element = document.querySelector<HTMLElement>(`[data-pibot-ref="${CSS.escape(ref)}"]`);
-  if (!element)
+  if (!element || snapshotRefs.get(element) !== ref)
     throw Object.assign(new Error("Element was not found"), { code: "browser_ref_not_found" });
   return element;
 }
@@ -466,25 +478,35 @@ async function pageAction(method: string, params: Record<string, unknown>) {
     const input = fileInputFor(byRef(String(params.ref)));
     if (!input)
       throw Object.assign(new Error("Not a file input"), { code: "browser_not_file_input" });
+    if (!snapshotRefs.has(input))
+      throw Object.assign(new Error("The file input was replaced"), {
+        code: "browser_ref_not_found",
+      });
+    uploadMarks.set(input, String(params.nonce));
     input.setAttribute("data-pibot-upload", String(params.nonce));
     return {};
   }
-  if (method === "setFiles") {
-    const input = document.querySelector(
+  if (method === "setFiles" || method === "verifyFile") {
+    const inputs = document.querySelectorAll(
       `input[type="file"][data-pibot-upload="${CSS.escape(String(params.nonce))}"]`,
     );
-    if (!(input instanceof HTMLInputElement))
+    const input = inputs[0];
+    if (inputs.length !== 1 || !isFileInput(input) || uploadMarks.get(input) !== params.nonce)
       throw Object.assign(new Error("The file input was not found"), {
         code: "browser_ref_not_found",
       });
+    if (method === "verifyFile") return {};
+    uploadMarks.delete(input);
     setFiles(input, params.files as { name: string; type: string; data: string }[]);
     return {};
   }
   if (method === "unmarkFile") {
     for (const element of Array.from(
       document.querySelectorAll(`[data-pibot-upload="${CSS.escape(String(params.nonce))}"]`),
-    ))
+    )) {
+      if (isFileInput(element)) uploadMarks.delete(element);
       element.removeAttribute("data-pibot-upload");
+    }
     return {};
   }
   if (method === "select") {

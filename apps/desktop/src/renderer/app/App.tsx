@@ -26,6 +26,7 @@ import { ChatScreen } from "../features/chat/index.tsx";
 import { TaskInputProvider } from "../features/execution/task-inputs.tsx";
 import { GlobalStatus } from "../features/global-state/GlobalStatus.tsx";
 import { OfflineSendsProvider } from "../features/global-state/offline-sends.tsx";
+import { StarPrompt } from "../features/global-state/StarPrompt.tsx";
 import { QuickAskBridge } from "../features/quick-ask/QuickAskBridge.tsx";
 import { QuickAskTalk } from "../features/quick-ask/QuickAskTalk.tsx";
 import { ConversationProvider } from "../features/voice/ConversationProvider.tsx";
@@ -278,6 +279,7 @@ function Routes() {
           <ConversationProvider>
             <QuickAskTalk />
             <ChatScreen />
+            {!showCache && <StarPrompt />}
           </ConversationProvider>
         ) : (
           <WelcomeFlow

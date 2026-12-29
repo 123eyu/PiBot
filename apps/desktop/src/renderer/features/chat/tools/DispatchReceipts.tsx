@@ -49,17 +49,20 @@ export function DispatchReceipts({ messageId }: { messageId: string }) {
         </Button>
       </p>
     );
-  return items.map((item) => <DispatchReceipt key={item.id} item={item} />);
+  return items.map((item, index) => (
+    <DispatchReceipt key={item.id} item={item} number={items.length > 1 ? index + 1 : 0} />
+  ));
 }
 
-function DispatchReceipt({ item }: { item: PiDispatch }) {
+function DispatchReceipt({ item, number }: { item: PiDispatch; number: number }) {
   const { t } = useSettings();
   const { navigate } = useNavigation();
   const finished = item.finishedAt ? Date.parse(item.finishedAt) : undefined;
   const seconds = finished
     ? Math.max(1, Math.round((finished - Date.parse(item.createdAt)) / 1000))
     : 0;
-  const status = t(`dispatch.status.${item.status}`);
+  const paused = item.paused && item.status === "working";
+  const status = paused ? t("dispatch.voice.paused") : t(`dispatch.status.${item.status}`);
   const result = finished
     ? t("dispatch.duration", {
         status,
@@ -80,7 +83,12 @@ function DispatchReceipt({ item }: { item: PiDispatch }) {
         <span aria-hidden="true">
           <Icon name={ICONS[item.status]} />
         </span>
-        <strong>{t(`dispatch.title.${item.status}`, { target: item.targetName, pi: "Pi" })}</strong>
+        <strong>
+          {number > 0 && <>{t("dispatch.voice.number", { number })} · </>}
+          {paused
+            ? t("dispatch.title.paused", { target: item.targetName })
+            : t(`dispatch.title.${item.status}`, { target: item.targetName, pi: "Pi" })}
+        </strong>
       </header>
       <dl className={styles.facts}>
         <div>

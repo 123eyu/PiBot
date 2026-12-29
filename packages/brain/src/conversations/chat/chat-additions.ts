@@ -27,6 +27,8 @@ import { attachmentModelForBot } from "../../runtime/media/image-preflight.ts";
 import type { RunQueue } from "../../runtime/queue/run-queue.ts";
 import type { AttachmentService, PreparedAttachments } from "../attachments/attachments.ts";
 
+import { revisionScope } from "./assignment-revision.ts";
+
 interface Dependencies {
   db: DatabaseSync;
   agent: AgentRuntime;
@@ -270,7 +272,10 @@ export class ChatAdditionService {
         run.signal,
       )
     )
-      throw new RpcError(-32011, "append_unavailable");
+      throw new RpcError(
+        -32011,
+        params.fromPhone ? "append_connection_turn" : "append_unavailable",
+      );
     const additions = new ChatAdditionsRepo(this.deps.db);
     if (additions.pending(runId) >= 16) throw new RpcError(-32011, "append_full");
     const controller = new AbortController();
@@ -309,9 +314,29 @@ export class ChatAdditionService {
         throw new RpcError(-32602, "Bot archived");
       if (target().run !== run) throw new RpcError(-32011, "append_unavailable");
       this.appendStatus(params);
+      // A spoken steer belongs to the existing assignment. Keep the literal transcript
+      // in the card, but tell the receiver which requirements the correction replaces.
+      const assignment =
+        params.spoken && mode === "steer" && !groupId
+          ? new RunsRepo(this.deps.db).get(runId)?.userMessageId
+          : undefined;
+      const usage = assignment ? this.messages.get(assignment)?.usage : undefined;
+      const instruction =
+        usage &&
+        typeof usage === "object" &&
+        "dispatch" in usage &&
+        /^(?:只(?:写|要|做|留|保留|用|需)|改(?:成|为)|换成|调整为|缩短至|减少到|instead\b|only\b)/iu.test(
+          params.text.trim(),
+        )
+          ? this.deps.language() === "zh"
+            ? (revisionScope(params.text) ??
+              "用户已修改当前委派，以下最新要求取代旧要求中冲突的部分。涉及数量或篇幅时，以新要求为全部交付的总量，不再逐份套用之前的数量和长度。保留原主题、限制和权限，直接按新要求交付，不重做旧版本。")
+            : "The user revised this assignment. Replace conflicting earlier requirements with the new ones below. A revised length or count applies to the entire deliverable. Preserve the subject, restrictions and permissions. Deliver only the revision."
+          : undefined;
       const input =
-        this.deps.redactor.redact([params.text, prepared.text].filter(Boolean).join("\n\n")) ||
-        (this.deps.language() === "zh" ? "请查看附图。" : "Please review the attached image.");
+        this.deps.redactor.redact(
+          [instruction, params.text, prepared.text].filter(Boolean).join("\n\n"),
+        ) || (this.deps.language() === "zh" ? "请查看附图。" : "Please review the attached image.");
       if (run.session?.hasPendingInput?.(input)) throw new RpcError(-32011, "append_duplicate");
       const message = transaction(this.deps.db, () => {
         const user = this.messages.create({

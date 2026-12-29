@@ -1,11 +1,10 @@
 import { mentionOptions, mentionQuery, pickedMentions } from "@pibot/client-core";
-import { type Bot, type ChatAdditionMode, RpcError, RpcErrorCodes } from "@pibot/protocol";
+import type { Bot, ChatAdditionMode } from "@pibot/protocol";
 import { useEffect, useState } from "react";
 import { useMobileSelector, useRuntime } from "../../runtime/context.tsx";
 import { useAction } from "../../runtime/use-action.ts";
 import type { PendingMessage } from "../../transport/link-port.ts";
 import { useAttachments } from "../compose/use-attachments.ts";
-import { appendToRun } from "./controls/calls.ts";
 import { type ChatScope, isDm, scopeKey, scopeTarget } from "./controls/scope.ts";
 
 const sameTarget = (message: PendingMessage, scope: ChatScope) =>
@@ -13,7 +12,7 @@ const sameTarget = (message: PendingMessage, scope: ChatScope) =>
   (scope.kind === "bot" ? message.target.botId === scope.id : message.target.groupId === scope.id);
 /**
  * Draft and delivery. Idle or offline: the durable outbox (sent once online, same client ID).
- * While a DM reply runs: steer or queue on that run, online only, never queued on the phone.
+ * An online DM addition keeps its target in that same outbox, including across restarts.
  * Attachments always go through the outbox: `chat.append` carries text only, so a
  * message with files sent during a reply becomes the next turn instead of a steer.
  */
@@ -56,7 +55,8 @@ export function useComposer(
   const query =
     scope?.kind === "group" ? mentionQuery(text, Math.min(caret, text.length)) : undefined;
   const options = query === undefined ? [] : mentionOptions(query, members).slice(0, 6);
-  const steering = !!runId && !!scope && isDm(scope) && mobile.status === "online";
+  const busyDm = !!runId && !!scope && isDm(scope) && mobile.status === "online";
+  const steering = busyDm && runtime.supportsDurableAdditions();
   return {
     text,
     setText,
@@ -75,66 +75,37 @@ export function useComposer(
     outbox,
     action,
     steering,
+    legacyBusy: busyDm && !steering,
     attachments,
     /** Steering is text only; files picked before the reply started still send (as a new turn). */
     canAttach: !steering && !attachments.full && !attachments.preparing,
     /** `topic` is the just-created first topic of a Bot that had none yet. */
     send: (topic?: ChatScope) =>
-      action.run(async (signal): Promise<"sent" | ChatAdditionMode | undefined> => {
+      action.run(async (): Promise<"sent" | ChatAdditionMode | undefined> => {
         const submitted = text.trim();
         const files = attachments.files;
         const into = topic ?? scope;
         if ((!submitted && !files.length) || attachments.preparing || !into) return;
-        let outcome: "sent" | ChatAdditionMode = "sent";
-        let queuedLocally = false;
-        if (steering && runId && !topic && !files.length) {
-          try {
-            await appendToRun(runtime, into, runId, busyMode, submitted, signal);
-            outcome = busyMode;
-          } catch (error) {
-            // When the live run cannot accept an append in this phase (or the link dropped
-            // mid-call), queue into the durable outbox so the message delivers in order without
-            // losing what was typed.
-            const fallbackToOutbox =
-              (error instanceof RpcError &&
-                ((error.code === RpcErrorCodes.busy && error.message === "append_unavailable") ||
-                  error.code === RpcErrorCodes.closed)) ||
-              (error instanceof Error &&
-                (error.message === "offline" || error.name === "AbortError"));
-            if (fallbackToOutbox) {
-              await runtime.send(
-                scopeTarget(into),
-                submitted,
-                pickedMentions(submitted, picks, members),
-                [],
-              );
-              outcome = "sent";
-              queuedLocally = true;
-            } else {
-              throw error;
-            }
-          }
-        } else {
-          const taken = attachments.take();
-          try {
-            await runtime.send(
-              scopeTarget(into),
-              submitted,
-              pickedMentions(submitted, picks, members),
-              taken.files,
-            );
-            queuedLocally = true;
-          } catch (error) {
-            attachments.restore(taken);
-            throw error;
-          }
+        const addition =
+          steering && runId && !topic && !files.length ? { runId, mode: busyMode } : undefined;
+        const taken = attachments.take();
+        try {
+          await runtime.send(
+            scopeTarget(into),
+            submitted,
+            pickedMentions(submitted, picks, members),
+            taken.files,
+            undefined,
+            addition,
+          );
+        } catch (error) {
+          attachments.restore(taken);
+          throw error;
         }
-        // Once durably queued in the outbox, always clear the input even if the link dropped
-        // concurrently; otherwise the same text would stay in the composer beside the bubble.
-        if (!queuedLocally) signal.throwIfAborted();
+        // The outbox owns the draft even if the link disappeared while saving it.
         setText((value) => (value.trim() === submitted ? "" : value));
         setPicks([]);
-        return outcome;
+        return addition?.mode ?? "sent";
       }),
   };
 }

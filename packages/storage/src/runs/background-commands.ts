@@ -129,6 +129,17 @@ export class BackgroundCommandsRepo {
       .map((row) => String(row.id));
   }
 
+  /** A receipt may outlive its run. Count outstanding jobs without exposing their commands. */
+  unsettledFor(runId: string): number {
+    return Number(
+      this.db
+        .prepare(`SELECT count(*) AS n FROM background_commands b
+          WHERE (b.status='running' OR b.stop_reason='restart_unverified')
+            AND EXISTS (${owners} SELECT 1 FROM owners WHERE id=?)`)
+        .get(runId)?.n ?? 0,
+    );
+  }
+
   /** Whether this run is one of those named or works for one of them. */
   ownedBy(runId: string, runIds: readonly string[]) {
     return !!this.db

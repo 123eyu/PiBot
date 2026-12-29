@@ -72,9 +72,9 @@ function pad2(n: number): string {
 const ZH_TODO_VERB =
   "(?:开会|开始|见面|见客户|出发|出门|集合|面试|上课|上班|下班|看(?![法到见])|去|交(?![通易])|吃|跑步|读|爬山|打(?!折)|接(?!到)|送(?!到)|睡觉|回(?![放顾忆])|参加|约见|发(?![现生])|做(?!法)|写|练|听|喝|买|取(?!消)|抢|聚餐|体检|复盘|前往|拜访|提交|完成|提醒|汇报|彩排|值班|签|付|支付|还款|寄|拿|带|陪|订|预约|联系|给|叫|登机|起飞|起床)";
 const ZH_TIME_END = `(?=[\\s，,。；;]|$|${ZH_TODO_VERB})`;
-/** A part of the day with a time at the start of the line ("明天下午3:00开会", "今晚 8 点半"). */
+/** A part of the day with a time at a token boundary ("明天下午3:00开会", "今晚 8 点半"). */
 const ZH_DAYPART_TIME = new RegExp(
-  "^(?:(?:(今天|明天|后天)|(下)?(?:周|星期)([日天一二三四五六]))?\\s*" +
+  "(?:^|[\\s，,。；;])(?:(?:(?:(今天|明天|后天)|(下)?(?:周|星期)([日天一二三四五六]))\\s*)?" +
     "(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上)|(今|明|后)(早|晚))\\s*(\\d{1,2})" +
     "(?:[:：](\\d{2})|\\s*[点时](?:钟|(半)|(\\d{1,2})分|(\\d{2}))?)" +
     `${ZH_TIME_END}`,
@@ -82,7 +82,7 @@ const ZH_DAYPART_TIME = new RegExp(
 );
 // Any number, day, "before", "after", change or 的 behind it: the line is read as before.
 const ZH_MORE_BEHIND =
-  /^\s*分|[\p{Nd}零〇一二三四五六七八九十两半前后的改]|今[天早晚]|明[天早晚]|昨天|周[日天]|星期|延|推迟|提前|提醒|左右|还是|或|^[\s，,。；;]*[到至\-~～—–]|\b(?:today|tomorrow|mon|tue|wed|thu|fri|sat|sun)|(?:^|[^a-z])(?:am|pm)\b/iu;
+  /^\s*分|[\p{Nd}零〇一二三四五六七八九十两半前后的改]|今[天早晚]|明[天早晚]|昨天|周[日天]|星期|延|推迟|提前|提醒|左右|还是|或|^[\s，,。；;]*(?:[到至](?=\s*(?:\d|[零一二三四五六七八九十两]|上午|下午|晚上))|[-~～—–])|\b(?:today|tomorrow|mon|tue|wed|thu|fri|sat|sun)|(?:^|[^a-z])(?:am|pm)\b/iu;
 
 function hourOfDaypart(part: string, hour: number): number | null {
   if (part === "凌晨") return hour <= 5 ? hour : null;
@@ -101,7 +101,15 @@ function hourOfDaypart(part: string, hour: number): number | null {
 function parseZhDaypartTime(original: string, today: Date, now: Date): ParsedQuickTodo | null {
   const m = original.match(ZH_DAYPART_TIME);
   if (!m) return null;
-  const after = original.slice(m[0].length);
+  const start = m.index ?? 0;
+  const before = original.slice(0, start);
+  const after = original.slice(start + m[0].length);
+  // Leave a separate date/time in charge ("明天 开会 下午3点"). Use the
+  // same token boundaries as the fallback, including for English dates.
+  if (before && parseSeparate(before, today).dueAt) return null;
+  // Without a minute unit, keep the existing token boundary requirement:
+  // an attached number may be a quantity ("明晚8点20 份材料").
+  if (m[11] && !parseSeparate(original, today).dueAt) return null;
   if (ZH_MORE_BEHIND.test(after)) return null;
   const hour = hourOfDaypart(m[4] ?? m[6] ?? "", Number(m[7]));
   const minute = m[9] ? 30 : Number(m[8] ?? m[10] ?? m[11] ?? 0);
@@ -117,14 +125,20 @@ function parseZhDaypartTime(original: string, today: Date, now: Date): ParsedQui
     weekday === undefined
       ? shiftDay(today, near === "今天" ? 0 : near === "明天" ? 1 : 2)
       : nextWeekdayDate(today, weekday, Boolean(m[2]));
-  const title = after
-    .replace(/^[\s，,。；;]+/u, "")
+  const title = [before, after.replace(/^[\s，,。；;]+/u, "")]
+    .join(" ")
     .replace(/\s+/gu, " ")
     .trim();
   return {
     title: title || original,
     dueAt: localDeadline(dayKey(day), `${pad2(hour)}:${pad2(minute)}`),
   };
+}
+
+// An earlier occurrence of the same text may have failed a boundary check.
+function removeMatch(text: string, match: RegExpMatchArray): string {
+  const start = match.index ?? 0;
+  return `${text.slice(0, start)} ${text.slice(start + match[0].length)}`;
 }
 
 /**
@@ -136,6 +150,13 @@ export function parseQuickTodo(raw: string, now = new Date()): ParsedQuickTodo {
   const original = raw.trim();
   if (!original) return { title: "", dueAt: null };
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+  // Parse the entire day + daypart + time before the fallback can detach
+  // the hour, or miss it altogether when there are no spaces.
+  const combined = parseZhDaypartTime(original, today, now);
+  return combined ?? parseSeparate(original, today);
+}
+
+function parseSeparate(original: string, today: Date): ParsedQuickTodo {
   let dateStr: string | null = null;
   let timeStr: string | null = null;
   let rest = original;
@@ -145,7 +166,7 @@ export function parseQuickTodo(raw: string, now = new Date()): ParsedQuickTodo {
   if (zhRelative?.[1]) {
     const offset = zhRelative[1] === "今天" ? 0 : zhRelative[1] === "明天" ? 1 : 2;
     dateStr = dayKey(shiftDay(today, offset));
-    rest = rest.replace(zhRelative[0], " ");
+    rest = removeMatch(rest, zhRelative);
   } else {
     const zhWeek = rest.match(
       /(?:^|\s)(下)?(?:周|星期)([日天一二三四五六])(?:前|之前)?(?=\s|$|\d)/u,
@@ -154,14 +175,14 @@ export function parseQuickTodo(raw: string, now = new Date()): ParsedQuickTodo {
       const target = ZH_WEEKDAYS[zhWeek[2]];
       if (target !== undefined) {
         dateStr = dayKey(nextWeekdayDate(today, target, Boolean(zhWeek[1])));
-        rest = rest.replace(zhWeek[0], " ");
+        rest = removeMatch(rest, zhWeek);
       }
     } else {
       const enRelative = rest.match(/\b(today|tomorrow)\b/iu);
       if (enRelative?.[1]) {
         const offset = enRelative[1].toLowerCase() === "today" ? 0 : 1;
         dateStr = dayKey(shiftDay(today, offset));
-        rest = rest.replace(enRelative[0], " ");
+        rest = removeMatch(rest, enRelative);
       } else {
         const enWeek = rest.match(
           /\b(next\s+)?(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b/iu,
@@ -170,7 +191,7 @@ export function parseQuickTodo(raw: string, now = new Date()): ParsedQuickTodo {
           const target = EN_WEEKDAYS[enWeek[2].toLowerCase()];
           if (target !== undefined) {
             dateStr = dayKey(nextWeekdayDate(today, target, Boolean(enWeek[1])));
-            rest = rest.replace(enWeek[0], " ");
+            rest = removeMatch(rest, enWeek);
           }
         }
       }
@@ -187,7 +208,7 @@ export function parseQuickTodo(raw: string, now = new Date()): ParsedQuickTodo {
     if ((zhTime[1] === "下午" || zhTime[1] === "晚上") && hour >= 1 && hour < 12) hour += 12;
     if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
       timeStr = `${pad2(hour)}:${pad2(minute)}`;
-      rest = rest.replace(zhTime[0], " ");
+      rest = removeMatch(rest, zhTime);
     }
   } else {
     const enTime = rest.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/iu);
@@ -199,23 +220,17 @@ export function parseQuickTodo(raw: string, now = new Date()): ParsedQuickTodo {
       if (meridiem === "am" && hour === 12) hour = 0;
       if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
         timeStr = `${pad2(hour)}:${pad2(minute)}`;
-        rest = rest.replace(enTime[0], " ");
+        rest = removeMatch(rest, enTime);
       }
     } else {
       const clock = rest.match(/\b([01]?\d|2[0-3]):([0-5]\d)\b/u);
       if (clock?.[1] && clock[2]) {
         timeStr = `${pad2(Number(clock[1]))}:${clock[2]}`;
-        rest = rest.replace(clock[0], " ");
+        rest = removeMatch(rest, clock);
       }
     }
   }
 
-  // A time was read: with its day and part of the day it may be another one ("明天下午 3 点" is not
-  // 3:00 today). Lines without a time read stay as they are.
-  if (timeStr) {
-    const clear = parseZhDaypartTime(original, today, now);
-    if (clear) return clear;
-  }
   if (!dateStr && timeStr) dateStr = dayKey(today);
   const cleaned = rest.replace(/\s+/gu, " ").trim();
   const title = cleaned || original;

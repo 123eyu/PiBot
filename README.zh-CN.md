@@ -37,11 +37,11 @@
 
 ## 最近更新
 
-**v0.4.0** · [查看 GitHub Releases](https://github.com/pibotspace/PiBot/releases)
+**v0.4.1** · [查看 GitHub Releases](https://github.com/pibotspace/PiBot/releases)
 
-- **后台操作电脑。** 在 macOS、Windows 和 Linux X11 上，Bot 会尽量在后台操作应用，少占用你的鼠标和键盘。
-- **本机语音与对话模式。** 语音在本机转写，切到其他应用也能说「等一下」「继续」或「停」。
-- **手机审批与消息排队。** 你可以在 Android 或 iOS 上远程审批，外部 Agent 忙时，后续消息会排队按顺序处理。
+- **语音分工。** 一次交代几件事，按序号暂停其中一项，再在原对话里追问结果。
+- **浏览器拖放。** 可以让 Bot 在内置浏览器里拖动页面元素。
+- **首次设置与待办。** 修复模型和权限设置页反复刷新的问题。新增任务时，「进行中」列表按正常间隔更新。
 
 <details>
 <summary>展开 v0.4.0 完整更新与已知限制</summary>
@@ -111,6 +111,12 @@ Pi Bot 支持 macOS 13 Ventura 及以上、Windows 10 / 11 和 64 位 Linux。�
 安卓版也在官网下载。iOS 版正在 TestFlight 公开测试：先在 iPhone 上安装 TestFlight，再打开 https://testflight.apple.com/join/uUHRmfsu ；有 Mac 和 Xcode 也可以[自己编译](apps/mobile/docs/ios-build.zh-CN.md)。
 
 所有安装包都由 GitHub Actions 从本仓库构建，附 `SHA256SUMS` 可以校验。
+
+## 试用团队模板
+
+- [代码双审开发团队](examples/teams/code-review/) — 由统筹分工，按指南接入 Claude Code 实现、Codex 独立复核。
+- [本地研究与资料整理](examples/teams/local-research/) — 检索工作目录里的资料，生成标明出处的报告。
+- [安全运维与远程审批](examples/teams/ops-approval/) — 运行指定的只读检查，在手机上处理支持远程确认的审批。
 
 ## 从源码构建
 

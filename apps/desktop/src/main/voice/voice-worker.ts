@@ -9,7 +9,7 @@
  */
 import { constants, cpus, setPriority } from "node:os";
 import { join } from "node:path";
-import { isFiller } from "../../shared/voice-fillers.ts";
+import { implausibleShortTranscript, isFiller } from "../../shared/voice-fillers.ts";
 import {
   PreviewChunk,
   PreviewText,
@@ -646,13 +646,19 @@ async function decodeUtterance(
 ) {
   try {
     let heard = await recognize(engine, current.modelDir, samples);
-    // A short quiet word may come back as nothing or as "um": once more, louder. Anything else
-    // costs no time.
+    const speechMs = (samples.length / LISTEN_RATE) * 1000;
+    const suspect = implausibleShortTranscript(heard.text, speechMs);
+    // Re-decode once. An implausible first pass must never be sent as a request.
+    // The renderer only uses an alternate reading for a protective stop.
     let again: string | undefined;
-    if (!heard.text || isFiller(heard.text)) {
+    if (suspect || !heard.text || isFiller(heard.text)) {
       const louder = await recognize(engine, current.modelDir, levelled(samples, LISTEN_RATE / 2));
-      if (heard.text) again = louder.text;
-      else heard = louder;
+      const text = implausibleShortTranscript(louder.text, speechMs) ? "" : louder.text;
+      if (heard.text) again = text;
+      heard = {
+        text: suspect ? "" : heard.text || text,
+        decodeMs: heard.decodeMs + louder.decodeMs,
+      };
     }
     send({
       type: "listen.heard",
@@ -660,7 +666,7 @@ async function decodeUtterance(
       from,
       text: heard.text,
       ...(again ? { again } : {}),
-      speechMs: (samples.length / LISTEN_RATE) * 1000,
+      speechMs,
       decodeMs: heard.decodeMs,
     });
   } catch {

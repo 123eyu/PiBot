@@ -1,6 +1,14 @@
 import { RpcError, RpcErrorCodes } from "@pibot/protocol";
 import type { MobileKey } from "../i18n/messages.ts";
 
+export function needsDeliveryCheck(reason: MobileKey | undefined) {
+  return (
+    reason === "pendingUncertain" ||
+    reason === "pendingAdditionUnsupported" ||
+    reason === "pendingFailTimeout"
+  );
+}
+
 export function errorKey(error: unknown): MobileKey {
   const folderErrors: Record<string, MobileKey> = {
     runner_target_offline: "runnerFolderOffline",

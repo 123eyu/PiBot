@@ -186,7 +186,7 @@ export class ComputerRuns {
   /** Tasks told to go on after such words, each with the Bot they were said to. */
   private readonly letGo = new Map<string, string>();
   /** The tasks the person told by word to pause: nothing of them that changes something goes on. */
-  private readonly still = new Set<string>();
+  private readonly still = new Map<string, symbol>();
   private readonly doneBanners = new Map<
     string,
     { entry: ComputerGuardEntry; timer: ReturnType<typeof setTimeout> }
@@ -342,10 +342,66 @@ export class ComputerRuns {
     this.guard.changed();
   }
 
+  // An explicit dispatch pause also blocks the SDK's next output, tool call and completion.
+  // A momentary microphone hold must never stall model output in unrelated conversations.
+  private readonly heldStreams = new Set<string>();
+
+  // Text-only work has no computer grant or foreground app, but it can still be
+  // held by the user. Publish it on the existing per-run status stream.
+  private heldState(botId: string, runId: string, paused: boolean): ComputerState {
+    return {
+      botId,
+      runId,
+      state: paused ? "paused" : "idle",
+      pausedBy: paused ? "user" : null,
+      app: null,
+      foreground: null,
+      userActive: false,
+      screenLocked: false,
+      stepCount: 0,
+      grant: null,
+    };
+  }
+  dispatchHolds() {
+    return [...this.heldTasks.values()]
+      .filter((t) => this.heldStreams.has(t.runId) && !this.map.get(t.runId)?.grant)
+      .map((t) => this.heldState(t.botId, t.runId, true));
+  }
+  private endDispatchHold(runId: string) {
+    if (!this.heldStreams.delete(runId)) return;
+    const task = this.heldTasks.get(runId);
+    if (task && !this.map.get(runId)?.grant)
+      this.local.deps.peer.emit("computer.state", this.heldState(task.botId, runId, false));
+  }
+  waitForDispatch(runId: string, signal: AbortSignal) {
+    if (!this.heldStreams.has(runId)) return;
+    return forPerson(runId, async () => {
+      while (this.heldStreams.has(runId)) {
+        signal.throwIfAborted();
+        await delay(TALK_POLL_MS, signal);
+      }
+      signal.throwIfAborted();
+    });
+  }
+
+  taskHold(botId: string, runId: string, action?: "pause" | "resume") {
+    // pause() normally follows automatic work back to its parent. A receipt must never do so.
+    if (this.taskOf(botId, runId)?.runId !== runId) return undefined;
+    if (action === "pause") {
+      this.heldStreams.add(runId);
+      this.standStill(botId, runId);
+    }
+    if (action === "pause" || (action === "resume" && this.still.has(runId)))
+      this.pause(botId, action === "pause", undefined, false, runId);
+    if (action === "pause" && !this.map.get(runId)?.grant)
+      this.local.deps.peer.emit("computer.state", this.heldState(botId, runId, true));
+    return this.still.get(runId) ?? null;
+  }
+
   standStill(botId: string, runId: string) {
     const task = this.taskOf(botId, runId);
     if (!task) return;
-    this.still.add(task.runId);
+    this.still.set(task.runId, Symbol());
     // Shown at once, with its "Continue"; a task that uses the computer has a row of its own.
     const run = new RunsRepo(this.local.deps.db).get(task.runId);
     if (run && !run.groupId)
@@ -378,6 +434,7 @@ export class ComputerRuns {
 
   /** The run has ended. */
   ended(runId: string): void {
+    this.endDispatchHold(runId);
     this.still.delete(runId);
     this.letGo.delete(runId);
     this.murmursPassed.delete(runId);
@@ -626,6 +683,7 @@ export class ComputerRuns {
     if (!paused && only) {
       this.letGo.set(only.runId, only.botId);
       this.murmursPassed.set(only.runId, only.botId);
+      this.endDispatchHold(only.runId);
       this.still.delete(only.runId);
       this.forgetHeld((context) => this.asked(context).runId === only.runId);
     }
@@ -985,9 +1043,10 @@ export class ComputerRuns {
   }
 
   /** The task a stop on this run ends. A lookup that fails must not keep the stop from working. */
-  private taskOver(runId: string): string[] {
+  private taskOver(runId: string, single: boolean): string[] {
     try {
-      return new RunsRepo(this.local.deps.db).taskToStop(runId);
+      // Stopping a single row must not climb through Pi and cancel its other assignments.
+      return new RunsRepo(this.local.deps.db).taskToStop(runId, single);
     } catch {
       this.local.deps.logger.error(`task of a stopped run not found run=${runId}`);
       return [runId];
@@ -1024,7 +1083,8 @@ export class ComputerRuns {
         void withdrawSpoken?.(runId).catch(() =>
           this.local.deps.logger.warn(`queued speech not withdrawn run=${runId}`),
         );
-        for (const id of computerOnly ? [runId] : this.taskOver(runId)) ends.add(id);
+        for (const id of computerOnly ? [runId] : this.taskOver(runId, action.kind === "stop"))
+          ends.add(id);
         return true;
       });
     }
@@ -1046,7 +1106,7 @@ export class ComputerRuns {
             ((action.kind === "stop" && action.runId) || (run.grant && !run.closed))
           ) {
             run.taskStopped = true;
-            for (const id of this.taskOver(run.runId)) ends.add(id);
+            for (const id of this.taskOver(run.runId, action.kind === "stop")) ends.add(id);
           }
           void this.stopRun(run.runId, action.kind === "stopAll" ? "shortcut" : "user").catch(() =>
             this.local.deps.logger.warn(`computer stop failed run=${run.runId}`),
@@ -1363,6 +1423,9 @@ export class ComputerRuns {
   }
 
   dispose(): void {
+    // The speech timeout reads the message cursor. It must not outlive the store.
+    for (const speech of this.talking.values()) clearTimeout(speech.timer);
+    this.talking.clear();
     this.guard.dispose();
     this.lock.dispose();
     for (const item of this.doneBanners.values()) clearTimeout(item.timer);

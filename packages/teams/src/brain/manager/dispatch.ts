@@ -6,18 +6,21 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { LocalToolCall, LocalToolResult } from "@pibot/agent";
 import {
   type CapabilityContext,
+  greetingOnly,
   mainDirectRun,
   type ToolExecutor,
   type ToolRunContext,
 } from "@pibot/brain/kit";
 import type { DispatchModelNeeds } from "@pibot/protocol";
-import { BotsRepo, SettingsRepo } from "@pibot/storage";
+import { BotsRepo, MessagesRepo, RunsRepo, SettingsRepo, transaction } from "@pibot/storage";
 import {
   PI_DISPATCHES_PER_TURN,
+  type PiDispatch,
   type PiDispatchStatus,
   piManagerTools,
 } from "@pibot/teams-contract";
 import { type FollowedDispatch, PiDispatchesRepo } from "../../store/pi-dispatches.ts";
+import { dispatchGuard, dispatchResult } from "./dispatch-guard.ts";
 import { dispatchModelError, recordDispatchModels } from "./dispatch-models.ts";
 import type { DispatchApproval } from "./dispatch-policy.ts";
 import { managerFailure, managerRefusal } from "./errors.ts";
@@ -26,9 +29,73 @@ import { findBot, findGroup, oneLine, say, shortDispatchTitle } from "./lookup.t
 const refusal = (text: string): LocalToolResult => ({ text, isError: true });
 const FOLLOW_MS = 5_000;
 interface Observation {
+  paused?: boolean;
   status: PiDispatchStatus;
   summary: string;
   outputs: string[];
+}
+
+/** Work on the already redacted response before it is flattened and clipped for the card. */
+export function receiptExcerpt(redacted: string): string {
+  const text = redacted.replace(/^[\s\S]*?<\/think>/iu, "").trim();
+  if (greetingOnly(text) || /^<think>/iu.test(text)) return "";
+  if (
+    /^(?:(?:好的?|收到|明白|没问题)[，,！!。 ]*)?我(?:将(?:会)?|会先|马上(?:就)?|这就|现在就)[^。！？!?：:\n]{1,100}[。！!]?$/u.test(
+      text,
+    )
+  )
+    return "";
+  const heading =
+    /^(?:#{1,6}\s*)?(?:\*\*|__)?(?:【正文】|最终结果|结果|最终答案|结论|final answer|results?|conclusion)(?:\*\*|__)?[：:]?[ \t]*\r?$/gimu;
+  const last = [...text.matchAll(heading)].at(-1);
+  const body = last
+    ? text
+        .slice(last.index + last[0].length)
+        .trim()
+        .split(/\n[-—]{3,}\s*\n/u, 1)[0]
+    : "";
+  // A flattened table can fill the entire card and hide the actual answer below it.
+  // Only extract complete aggregate lines with labels, values and units supplied by the Bot.
+  const standalone = /^(?:the user (?:is |wants|asks|has )|we need to)/iu.test(text)
+    ? /\n\s*【[^【】\n]{1,40}】[ \t]*\n+([^\n][\s\S]*)$/u.exec(text)?.[1]?.trim()
+    : undefined;
+  const clean = (body || standalone || text).replace(/(\*\*|__|\x60+|^#+\s*|^>\s*)/gmu, "");
+  if (clean.includes("|") || !body) {
+    const totals = clean
+      .split(/\r?\n/u)
+      .map((line) =>
+        line
+          .trim()
+          .replace(/^[-*•]\s*/u, "")
+          // Keep only the explicit right-hand side of a labelled arithmetic equality.
+          // Never evaluate expressions or infer a result for an incomplete calculation.
+          .replace(/^([^:：=]{1,24}[:：])[\d\s.()（）+×÷*/−-]{1,96}[=＝]\s*(?=\d)/u, "$1"),
+      )
+      .filter((line) =>
+        /^(?:(?:[一二两三四五六七八九十\d]+天|本周|本月)?(?:合计|总计|总数|总销量|总金额|日均(?:销量|金额)?|平均(?:每天|每日)?(?:销量|金额)?)|total|average|daily average)\s*[:：=]\s*\d+(?:\.\d+)?\s*(?:(?:杯|份|件|瓶|箱|个|单|台|元|人|次|cups?)(?:\s*[/／]\s*(?:天|日|周|月|年|小时|人|day|week|month))?)?[。.!！]?$/iu.test(
+          line,
+        ),
+      );
+    if (totals.length >= 2 && totals.length <= 4 && !/(?:更正|有误|作废|应为|不准确)/u.test(clean))
+      return totals.join("，");
+  }
+  // Never present an obvious model preamble as the delivered answer.
+  if (
+    !body &&
+    !standalone &&
+    /^(?:the user (?:is |wants|asks|has )|we need to|用户(?:要求我|让我)|我需要先)/iu.test(text)
+  )
+    return "";
+  // Keep row boundaries in a plain-text card without Markdown dividers.
+  const readable = clean.replace(/^[ \t]*\|(.+)\|[ \t]*$/gmu, (_, row: string) =>
+    /^[\s:|-]+$/u.test(row)
+      ? ""
+      : row
+          .split("|")
+          .map((cell) => cell.trim())
+          .join("，") + "；",
+  );
+  return oneLine(readable, 300);
 }
 
 /**
@@ -47,17 +114,59 @@ export class DispatchFollower {
     this.repo = new PiDispatchesRepo(ctx.db);
   }
 
+  private botObservation(id: string, prior?: PiDispatchStatus): Observation {
+    const evidence = this.repo.botEvidence(id);
+    // An admission failure has no receiver run; keep its failure without inventing a result.
+    if (!evidence)
+      return { status: prior === "failed" ? "failed" : "working", summary: "", outputs: [] };
+    // A literal function envelope is a model response, not a result. Do not
+    // leak tool arguments, quote the markup in Pi, or promote it to success.
+    if (
+      evidence.status === "done" &&
+      !evidence.outputs.length &&
+      /(?:^|\n)\s*<tool_call>\s*<function=[a-z][a-z0-9_]*>/iu.test(evidence.summary)
+    )
+      return { status: "failed", summary: "", outputs: [] };
+    return {
+      status: evidence.status,
+      ...(evidence.status === "working" &&
+      evidence.activeRunId &&
+      this.ctx.local.computerUse?.taskHold?.(
+        this.repo.get(id)?.targetId ?? "",
+        evidence.activeRunId,
+      )
+        ? { paused: true }
+        : {}),
+      summary: receiptExcerpt(this.ctx.redactor.redact(evidence.summary)),
+      outputs: evidence.outputs.map((name) => this.ctx.redactor.redact(name) || "—"),
+    };
+  }
+
+  /** Recheck even a stored terminal card: older versions could take a different turn's result. */
+  verified(item: PiDispatch): PiDispatch {
+    if (item.targetKind !== "bot") return item;
+    const seen = this.botObservation(item.id, item.status);
+    // Don't promote a single successful reading while the follower is still settling the run.
+    const status = seen.status === "done" && !item.finishedAt ? item.status : seen.status;
+    return {
+      ...item,
+      ...seen,
+      status,
+      finishedAt: status === "working" || status === "waiting" ? null : item.finishedAt,
+    };
+  }
+
   observe(
     dispatch: Pick<FollowedDispatch, "id" | "kind" | "targetId" | "conversationId" | "createdAt">,
   ): Observation {
+    if (dispatch.kind === "bot") return this.botObservation(dispatch.id);
     const since = dispatch.createdAt;
     const runs = this.repo.topicRuns(dispatch.conversationId, since);
-    const groupId = dispatch.kind === "group" ? dispatch.targetId : null;
-    const plan = groupId ? this.repo.groupPlan(groupId, dispatch.conversationId, since) : undefined;
+    const plan = this.repo.groupPlan(dispatch.targetId, dispatch.conversationId, since);
     const summary = oneLine(
       // A one-line excerpt: markdown marks would show as raw symbols on the receipt.
       this.ctx.redactor
-        .redact(this.repo.lastReply(dispatch.conversationId, since, !!groupId, plan?.id))
+        .redact(this.repo.lastReply(dispatch.conversationId, since, true, plan?.id))
         .replace(/(\*\*|__|`+|^#+\s*|^>\s*)/gmu, ""),
       300,
     );
@@ -95,6 +204,64 @@ export class DispatchFollower {
     };
   }
 
+  /** A local answer in the initiating Pi chat. No synthetic user turn or extra model call.
+   * botEvidence has already checked the recipient run and its reverse hand-off link. */
+  private deliver(item: PiDispatch, summary: string) {
+    if (item.targetKind !== "bot" || !summary) return;
+    const { db } = this.ctx;
+    const messages = new MessagesRepo(db);
+    const parent = messages.get(item.messageId);
+    const botId = parent?.botId;
+    if (parent?.role !== "assistant" || !parent.runId || !botId) return;
+    const run = new RunsRepo(db).get(parent.runId);
+    if (
+      !run?.userMessageId ||
+      run.botId !== botId ||
+      run.conversationId !== parent.conversationId ||
+      run.automatic ||
+      run.groupId ||
+      run.stopReason === "user_stopped" ||
+      (run.status !== "running" && run.status !== "done" && run.status !== "waiting")
+    )
+      return;
+    const usage = messages.get(run.userMessageId)?.usage;
+    if (
+      !usage ||
+      typeof usage !== "object" ||
+      !("inputOrigin" in usage) ||
+      (usage.inputOrigin !== "user" && usage.inputOrigin !== "phone") ||
+      "systemEvent" in usage ||
+      "forward" in usage ||
+      "dispatch" in usage
+    )
+      return;
+    const conversationId = parent.conversationId;
+    const source = db
+      .prepare(`SELECT 1 FROM pi_dispatches d
+      JOIN conversations c ON c.id=? AND c.bot_id=d.pi_bot_id AND c.kind='dm'
+      JOIN bots b ON b.id=c.bot_id AND b.is_main=1 AND b.archived_at IS NULL
+      JOIN conversations t ON t.id=d.target_conversation_id AND t.archived_at IS NULL
+      WHERE d.id=? AND d.pi_message_id=? AND d.pi_run_id=? AND d.pi_bot_id=?
+        AND c.archived_at IS NULL AND c.import_id IS NULL AND c.routine_id IS NULL
+        AND c.internal_task_id IS NULL AND NOT EXISTS (
+          SELECT 1 FROM messages m WHERE m.run_id=d.pi_run_id AND json_extract(m.usage,'$.piDispatchResult')=d.id
+        )`)
+      .get(conversationId, item.id, item.messageId, run.id, botId);
+    if (!source) return;
+    const content = dispatchResult({ ...item, summary }, this.ctx.chat.currentLanguage());
+    if (!content) return;
+    const message = messages.create({
+      conversationId,
+      botId,
+      runId: run.id,
+      role: "assistant",
+      status: "done",
+      content: this.ctx.redactor.redact(content),
+      usage: { piDispatchResult: item.id },
+    });
+    return { botId, conversationId, runId: run.id, messageId: message.id, message };
+  }
+
   /** One reading for a stored hand-off; writes and announces a change. */
   check(dispatch: FollowedDispatch): PiDispatchStatus {
     const seen = this.observe(dispatch);
@@ -120,7 +287,15 @@ export class DispatchFollower {
         current.summary !== seen.summary ||
         current.outputs.join("\n") !== seen.outputs.join("\n"))
     ) {
-      this.repo.settle(dispatch.id, status, seen.summary, seen.outputs);
+      const answer = transaction(this.ctx.db, () => {
+        this.repo.settle(dispatch.id, status, seen.summary, seen.outputs);
+        if (current.status !== status && status === "done")
+          return this.deliver(current, seen.summary);
+      });
+      if (answer) {
+        this.ctx.peer.emit("chat.message", answer);
+        this.ctx.peer.emit("sidebar.changed", { conversationKey: `dm:${answer.botId}` });
+      }
       this.ctx.peer.emit("teams.dispatch.changed", { messageId: dispatch.messageId });
       if (current.status !== status && status !== "working" && status !== "waiting")
         this.ctx.local.approvals.audit.append({
@@ -253,6 +428,8 @@ export async function dispatchWork(
         "Only the default Pi can assign work, in its own chat",
       ),
     );
+  const blocked = dispatchGuard(ctx, follower, context, args.task);
+  if (blocked) return refusal(blocked.refusalText);
   const repo = new PiDispatchesRepo(ctx.db);
   if (repo.countForRun(context.runId) >= PI_DISPATCHES_PER_TURN)
     return refusal(
@@ -369,6 +546,29 @@ export async function dispatchWork(
     signal: AbortSignal.any([signal, context.signal]),
   };
   dispatchTopic.signal.throwIfAborted();
+  if (
+    context.spokenRouting?.limit &&
+    repo.countForRun(context.runId) >= context.spokenRouting.limit
+  )
+    return refusal(
+      say(
+        language,
+        "本轮派发已达原指令的项数。请核对已有回执，不要重复派发。",
+        "This turn already has the requested number of receipts. Check them without dispatching again.",
+      ),
+    );
+  // Check immediately before inserting the receipt, including after async preparation.
+  if (
+    context.spokenTargets &&
+    (kind !== "bot" || target.id !== context.spokenTargets[repo.countForRun(context.runId)])
+  )
+    return refusal(
+      say(
+        language,
+        "派发顺序或接收者与已确认的安排不一致，请检查本轮已有回执。",
+        "Recipient or order mismatch. Check existing receipts before dispatching.",
+      ),
+    );
   repo.create({
     id,
     piBotId: pi.id,
@@ -403,7 +603,13 @@ export async function dispatchWork(
         "The dispatch specifies these plan step IDs and owners. Use these pairs in the group plan.",
       )}\n${JSON.stringify(planSteps)}`
     : "";
-  const text = ctx.redactor.redact(`${title}\n\n${args.task}${planHint}`);
+  // Spoken briefs already start with their title. Repeating the batch size
+  // makes it look like a second instruction when the user later revises it.
+  const text = ctx.redactor.redact(
+    context.spokenTargets && args.task.startsWith(title)
+      ? args.task
+      : `${title}\n\n${args.task}${planHint}`,
+  );
   let sent: { runId: string; conversationId?: string };
   try {
     if (bot)
@@ -540,14 +746,23 @@ export async function dispatchWork(
   const island =
     settings.liveIsland !== false &&
     (settings.liveIslandKinds?.includes(kind === "group" ? "group" : "chat") ?? true);
+  const delivery =
+    kind === "bot" &&
+    (receipt.status === "working" || receipt.status === "waiting" || receipt.status === "done")
+      ? say(
+          language,
+          "可转述的结果会直接回到当前对话，无需再次派发。",
+          "Available results will appear in this conversation. Do not reassign the same work.",
+        )
+      : say(language, "可在该话题和回执卡查看详情。", "See the topic and receipt for details.");
   // Pi relays this to the person, who would otherwise expect the task to run without cards.
   const commandsAsk =
     autoApprove && ctx.local.deps.platform === "win32" && settings.yoloUnisolatedCommands !== true;
   return {
     text: say(
       language,
-      `已派发给 ${place}。${state} 可在该话题和回执卡查看详情。${island ? " 实时岛显示运行进度。" : ""}${commandsAsk ? " 这个任务已自动批准，但这台电脑尚未同意直接运行普通命令，普通命令仍会逐条询问，直到在电脑上同意，或在手机审批卡上验证并同意。" : ""}`,
-      `Assigned to ${place}. ${state} See the topic and receipt for details.${island ? " The live island shows progress." : ""}${commandsAsk ? " Auto-approve is on for this task, but this computer hasn't agreed to run ordinary commands directly, so they still ask each time until that's agreed on the computer, or verified and agreed on an approval card on the phone." : ""}`,
+      `已派发给 ${place}。${state} ${delivery}${island ? " 实时岛显示运行进度。" : ""}${commandsAsk ? " 这个任务已自动批准，但这台电脑尚未同意直接运行普通命令，普通命令仍会逐条询问，直到在电脑上同意，或在手机审批卡上验证并同意。" : ""}`,
+      `Assigned to ${place}. ${state} ${delivery}${island ? " The live island shows progress." : ""}${commandsAsk ? " Auto-approve is on for this task, but this computer hasn't agreed to run ordinary commands directly, so they still ask each time until that's agreed on the computer, or verified and agreed on an approval card on the phone." : ""}`,
     ),
     details: { open_topic: action },
   };

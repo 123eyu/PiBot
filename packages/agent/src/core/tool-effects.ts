@@ -119,6 +119,7 @@ const TOOL_EFFECTS: Readonly<Record<string, ToolEffectClass>> = {
   ask_bot: "local_effect",
   image_result: "local_effect",
   browser_open: "local_effect",
+  browser_drag: "local_effect",
   browser_click: "local_effect",
   browser_type: "local_effect",
   browser_select: "local_effect",

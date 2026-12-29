@@ -1,5 +1,10 @@
 import type { DirectFailure, PathByeReason, PathEvent, PathLatency } from "@pibot/link";
-import type { MethodParams, MethodResults, PhoneControlStopReason } from "@pibot/protocol";
+import type {
+  MethodParams,
+  MethodResults,
+  PhoneAdditionTarget,
+  PhoneControlStopReason,
+} from "@pibot/protocol";
 import type { Port } from "@pibot/protocol-base";
 import type { DesktopCallHandler } from "./desktop-calls.ts";
 
@@ -27,9 +32,13 @@ export interface PendingFile {
 }
 export interface PendingMessage {
   clientId: string;
+  /** Only a fresh local send can prove it never left the phone. Older rows lack this flag. */
+  delivery?: "queued" | "attempted";
   computerId: string;
   target: ChatTarget;
   text: string;
+  /** Missing on pre-upgrade rows; null only for an explicitly ordinary submission. */
+  addition?: PhoneAdditionTarget | null;
   mentions?: string[];
   files?: PendingFile[];
   createdAt: string;
@@ -146,6 +155,7 @@ export interface LinkConnection {
   supportsGroupEvidence?(): boolean;
   /** The computer lets this phone confirm or decline routine proposal cards. */
   supportsRoutineProposals?(): boolean;
+  supportsDurableAdditions?(): boolean;
   /**
    * A local switch changed. Synchronously aborts every in-flight computer call and drops
    * the enabled list, so nothing read under the old switches is sent; the next report restores it.

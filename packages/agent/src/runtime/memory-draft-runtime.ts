@@ -23,7 +23,7 @@ import type { RuntimeContext } from "./runtime.ts";
 
 type Model = Parameters<ModelRuntime["completeSimple"]>[0];
 
-function localOrigin(model: Model) {
+export function localOrigin(model: Model) {
   // Native SDKs can bypass guarded fetch, so only the OpenAI-compatible transport is eligible.
   if (model.api !== "openai-completions" || !URL.canParse(model.baseUrl)) return undefined;
   const url = new URL(model.baseUrl);

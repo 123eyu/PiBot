@@ -11,7 +11,7 @@ const DEED =
 const REFUSES = "不要|不|别|先别|先不要|先不|我不|我不要|dont|donot|idont|idonot|no|nodont|nodonot";
 const TAIL = "(?:吧|了|它|it|this|that)?";
 const YES_ONLY = new RegExp(
-  `^(?:我|好|好的|嗯|就|请)?(?:${YES}|yes(?:${YES}))(?:${DEED})?${TAIL}$`,
+  `^(?:我|好|好的|嗯|就|请)?(?:${YES}|yes(?:${YES})|同意继续)(?:${DEED})?${TAIL}$`,
 );
 const DEED_ONLY = new RegExp(`^(?:${DEED})${TAIL}$`);
 const NO = new Set(
@@ -28,6 +28,6 @@ export function approvalReply(text: string, botName = ""): ApprovalReply | undef
   const all = bare(text);
   const said = calledWith(text, botName) ?? all;
   if ([said, all].some((words) => NO.has(words) || NO_DEED.test(words)))
-    return /[?？]/.test(text) ? "unclear" : "no";
+    return /[?？"“”‘「」『』]|^\s*'|['’][\s。.!！]*$/.test(text) ? "unclear" : "no";
   return bareAnswer(said) || YES_ONLY.test(said) || DEED_ONLY.test(said) ? "unclear" : undefined;
 }

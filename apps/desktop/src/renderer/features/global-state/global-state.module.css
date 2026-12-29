@@ -63,3 +63,25 @@
     animation: none;
   }
 }
+
+.starPrompt {
+  position: fixed;
+  z-index: 2;
+  inset-block-start: 64px;
+  inset-inline-end: 16px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: min(32rem, 100vw - 48px);
+  padding: 8px 12px;
+  font-size: var(--font-size-secondary);
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-soft);
+}
+.starPrompt span[role="status"] {
+  flex: 1 1 12rem;
+}

@@ -44,6 +44,28 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+it("recovers approval details when the products preview occupied compatible slot 326", () => {
+  runMigrations(db);
+  db.exec(`DROP TABLE approval_outward;
+    CREATE TABLE products(id TEXT PRIMARY KEY);
+    INSERT INTO products VALUES ('existing');`);
+  const ledger = () =>
+    db.prepare("SELECT * FROM schema_migrations_compatible ORDER BY version").all();
+  const before = ledger();
+  const approvals = new ApprovalsRepo(db);
+  expect(() => approvals.pendingForRecovery()).toThrow(/approval_outward/);
+  runMigrations(db);
+  expect(approvals.pendingForRecovery()).toEqual([]);
+  db.exec("CREATE INDEX outward_regression ON approval_outward(detail)");
+  runMigrations(db);
+  expect(ledger()).toEqual(before);
+  expect(db.prepare("SELECT id FROM products").get()?.id).toBe("existing");
+  expect(
+    db.prepare("SELECT 1 FROM sqlite_master WHERE name='outward_regression'").get(),
+  ).toBeTruthy();
+  expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+});
+
 it.each([false, true])(
   "persists a group roster with more than six members (upgrade=%s)",
   (upgrade) => {

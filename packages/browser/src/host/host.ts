@@ -27,6 +27,7 @@ import {
   uploadRef,
 } from "./page/actions.ts";
 import { captureClickViewport } from "./page/click-capture.ts";
+import { dragViewport } from "./page/drag.ts";
 import { typeRef } from "./page/editor-input.ts";
 import { pressKeys, waitForResponse } from "./page/input-actions.ts";
 import { actionPhases } from "./page/phases.ts";
@@ -218,6 +219,16 @@ export function registerBrowserHost(
         if (attempt >= 1) throw new RpcError(RpcErrorCodes.invalidParams, "browser_snapshot_stale");
         await target.settle(0, 3000);
       }
+    }),
+  );
+  handle("host.browser.drag", ({ botId, runId, ...input }, signal) =>
+    act(botId, runId, async (browser) => {
+      const target = browser.tab(input.tab);
+      await browser.armSubmit(target);
+      browser.sent = false;
+      await dragViewport(target, runId, input, () => browser.takeover, signal);
+      await target.settle();
+      return actedPage(browser, target);
     }),
   );
   handle("host.browser.click", ({ botId, runId, ...input }, signal) =>

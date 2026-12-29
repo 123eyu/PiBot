@@ -28,6 +28,13 @@ export function createFileChannel(deps: RemoteDeps): FileMembers {
     write = false,
   ) {
     const confirm = write ? requireDispatch(input.assertCurrent) : undefined;
+    // Keep host callbacks off the wire. Recheck live authority after a speech
+    // hold as well as when the request was prepared.
+    const authorize = async () => {
+      await input.confirmDispatch?.();
+      input.signal.throwIfAborted();
+      await confirm?.();
+    };
     const request = RunnerFileRequestSchema.parse({ operation, input: fileInput(input) });
     const bytes = Buffer.from(JSON.stringify(request), "utf8");
     const key = write ? issueKey() : undefined;
@@ -38,7 +45,7 @@ export function createFileChannel(deps: RemoteDeps): FileMembers {
       return runnerFileResultSchemas[operation].parse(result);
     };
     return key
-      ? withDispatch(confirm as () => void | Promise<void>, (dispatchOpId) =>
+      ? withDispatch(authorize, (dispatchOpId) =>
           tracked(key, `file.${operation}`, () => work(dispatchOpId)),
         )
       : work();

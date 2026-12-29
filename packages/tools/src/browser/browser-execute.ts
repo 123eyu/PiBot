@@ -41,8 +41,12 @@ const errors: Record<string, string> = {
     "用户浏览器扩展不能安全访问此内网目标，刚才的点击或表单没有转移或重放。请用 browser_open 明确打开目标网址，改用独立 Bot 浏览器并重新读取快照；不要自动重放原表单 / The browser extension cannot safely reach this private target. The click or form was not transferred or replayed. Explicitly open the target URL with browser_open to use the isolated Bot browser, then take a fresh snapshot. Do not automatically replay the original form",
   browser_snapshot_stale:
     "页面在读取时变了，请重新读取快照 / The page changed while reading; take a new snapshot",
+  browser_drag_bot_only:
+    "个人浏览器扩展不支持按截图拖拽，请用户接管。不要把操作转到其他页面 / Drag by screenshot is unavailable in the personal browser extension. Ask the user to take over. Do not replay on another page.",
+  browser_drag_too_short:
+    "拖拽距离过短，可能触发点击，未执行 / Drag too short to distinguish from a click. No action taken.",
   browser_screenshot_stale:
-    "截图已失效，请重新截图后再按位置点击 / The screenshot expired or the page changed; take a new screenshot before clicking by position",
+    "截图已失效，请先重新截图并核对位置 / The screenshot expired or the page changed; take a new screenshot before using coordinates",
   browser_action_unconfirmed:
     "操作可能已送达。请先查看当前页面，无法核实时告诉用户。不要重复操作 / The action may have arrived. Look first at the current page. If you cannot verify the outcome, tell the user. Do not repeat the action.",
   browser_resource_busy: BROWSER_RESOURCE_BUSY,
@@ -289,7 +293,9 @@ export async function executeBrowser(
           result = await attempt();
           const again = result.page?.blocked ?? result.blocked;
           if (again?.length) notes.push(...again.map((entry) => blockedNote(entry)));
-        } else notes.push("已获允许，可重试刚才的操作 / Allowed; you can retry the last step");
+        } else if (input.tool === "browser_drag")
+          notes.push("请先检查拖拽结果，不要自动重试 / Check the drop. Do not replay the drag.");
+        else notes.push("已获允许，可重试刚才的操作 / Allowed; you can retry the last step");
       }
     }
     if (download) {
@@ -322,19 +328,25 @@ export async function executeBrowser(
           : "用户刚才操作过浏览器 / The user just used the browser",
       );
     }
+    // Share the post-action frame with the model so it can check the drop. A missed frame
+    // must not trigger a second gesture.
+    const dragFrame = input.tool === "browser_drag" ? await picture(result.page) : undefined;
     if (described) {
       // Recorded as "post": the step thumbnail is follow-up work, not the page action itself.
       const endPost = runtime.timing?.(prepared.call.id)?.enter("post");
       try {
         await step(
           uncertain ? "error" : result.blocked ? "denied" : "done",
-          result.image ?? (await picture(result.page)),
+          input.tool === "browser_drag"
+            ? dragFrame
+            : (result.image ?? (await picture(result.page))),
           result.page,
         );
       } finally {
         endPost?.();
       }
     }
+    const outputImage = result.image ?? dragFrame;
     const browserCheck =
       result.matched === false
         ? ("wait_not_matched" as const)
@@ -346,7 +358,7 @@ export async function executeBrowser(
     return {
       ...(result.page ? { tab: result.page.tab } : {}),
       text: [result.text, ...notes].join("\n"),
-      ...(result.image ? { images: [result.image] } : {}),
+      ...(outputImage ? { images: [outputImage] } : {}),
       ...(browserCheck ? { details: { browserCheck } } : {}),
       ...(extensionBlock === "after"
         ? { isError: true, details: { errorCode: "browser_extension_blocked" } }

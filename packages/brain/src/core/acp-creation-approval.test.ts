@@ -152,7 +152,7 @@ it("reuses only an exact ACP creation approval and only once after the approval 
   }
 }, 30_000);
 
-it.each(["allow", "deny", "cancel", "timeout"] as const)(
+it.each(["allow", "deny", "cancel", "timeout", "correction"] as const)(
   "ACP creation confirmation: %s",
   async (action) => {
     using db = new DatabaseSync(":memory:");
@@ -202,11 +202,19 @@ it.each(["allow", "deny", "cancel", "timeout"] as const)(
         "acp_create_requires_pibot_confirmation",
       );
       if (action === "cancel") abort.abort();
-      else if (action === "timeout") await vi.advanceTimersByTimeAsync(1000);
+      else if (action === "correction") {
+        service.withdrawForCorrection(randomUUID());
+        expect(service.repo.get(approval.id)?.status).toBe("pending");
+        service.withdrawForCorrection(run.runId);
+      } else if (action === "timeout") await vi.advanceTimersByTimeAsync(1000);
       else await service.resolve(approval.id, action, false);
-      const status = { allow: "allowed", deny: "denied", cancel: "cancelled", timeout: "expired" }[
-        action
-      ];
+      const status = {
+        allow: "allowed",
+        deny: "denied",
+        cancel: "cancelled",
+        correction: "cancelled",
+        timeout: "expired",
+      }[action];
       await expect(pending).resolves.toBe(status);
       expect(service.repo.get(approval.id)?.status).toBe(status);
       expect(allowed).toHaveBeenCalledTimes(action === "allow" ? 1 : 0);

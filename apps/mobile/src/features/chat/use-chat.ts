@@ -10,7 +10,8 @@ import { AppState } from "react-native";
 import { useLinkState, useMobileSelector, useRuntime } from "../../runtime/context.tsx";
 import { useAction } from "../../runtime/use-action.ts";
 import type { ChatTarget } from "../../transport/link-port.ts";
-import { HISTORY_PAGE, readHistoryDelta } from "./history-sync.ts";
+import { finishedReplyRuns, HISTORY_PAGE, readHistoryDelta } from "./history-sync.ts";
+import { useChatRecovery } from "./use-chat-recovery.ts";
 
 const DEPENDENCY_NOTICE_LIMIT = 30;
 
@@ -38,26 +39,40 @@ export function useChat(target: ChatTarget | undefined) {
   const [hasMore, setHasMore] = useState(() => messages.length >= HISTORY_PAGE);
   const [status, setStatus] = useState<RunStatus>({ runId: null, state: "idle" });
   const [activities, setActivities] = useState<Record<string, LiveRunActivity>>({});
+  const clearActivities = (finished: ReadonlySet<string>) =>
+    setActivities((current) => {
+      const entries = Object.entries(current);
+      const kept = entries.filter(([, item]) => !finished.has(item.runId));
+      return kept.length === entries.length ? current : Object.fromEntries(kept);
+    });
   const action = useAction(`${mobile.selectedId}:${key}`, mobile.peer);
   const stopAction = useAction(`${mobile.selectedId}:${key}`, mobile.peer);
+  // Losing the stop reply leaves its outcome unknown. A terminal reply for
+  // this run settles that uncertainty, even if it finished before the stop.
+  // Neither reconnecting nor seeing a different reply proves it was stopped.
+  const stopTarget = useRef<string | undefined>(undefined);
+  const { error: stopError, setError: setStopError } = stopAction;
+  useEffect(() => {
+    if (stopError !== "uncertain" || !stopTarget.current) return;
+    if (finishedReplyRuns(messages).has(stopTarget.current)) setStopError(undefined);
+  }, [messages, stopError, setStopError]);
   const historyVersion = useRef(0),
     messagesRef = useRef(messages),
-    statusRef = useRef(status),
     gappedRef = useRef(new Map<string, EventPayloads["chat.delta"][]>()),
-    prevOnlineRef = useRef(mobile.status === "online"),
     shownFor = useRef<string | undefined>(
       messages.length ? `${mobile.selectedId}:${key}` : undefined,
     );
   messagesRef.current = messages;
-  statusRef.current = status;
   const load = (more = false, replace = false, checkImported = false) =>
     action.read(async (signal) => {
       const id = mobile.selectedId;
       if (!id || !target) return;
       const version = ++historyVersion.current;
+      // A subscription may have been installed while this same peer was reconnecting.
+      const online = runtime.getSnapshot().status === "online";
       // Opening a chat shows what this phone already has at once; the computer's answer is then
       // applied in place instead of after a blank screen.
-      if (!replace && !more && !messagesRef.current.length && mobile.status === "online") {
+      if (!replace && !more && !messagesRef.current.length && online) {
         const cached = await runtime.storage.history(id, key).catch(() => []);
         signal.throwIfAborted();
         if (version === historyVersion.current && !messagesRef.current.length && cached.length) {
@@ -66,7 +81,7 @@ export function useChat(target: ChatTarget | undefined) {
           setHasMore(cached.length >= HISTORY_PAGE);
         }
       }
-      if (mobile.status !== "online") {
+      if (!online) {
         const rows = await runtime.storage.history(id, key);
         signal.throwIfAborted();
         // The cache can trail what arrived live just before the link dropped; never show less.
@@ -127,24 +142,32 @@ export function useChat(target: ChatTarget | undefined) {
         return mergedRow;
       });
       const ids = new Set(rows.map((m) => m.id));
+      const finished = finishedReplyRuns(rows);
+      if (finished.size) {
+        clearActivities(finished);
+        for (const [id, queue] of gappedRef.current) {
+          if (queue[0] && finished.has(queue[0].runId)) gappedRef.current.delete(id);
+        }
+      }
       const merged = more
         ? [...rows, ...messagesRef.current.filter((m) => !ids.has(m.id))]
         : [
             ...rows,
-            ...messagesRef.current.filter((m) => !ids.has(m.id) && m.status === "streaming"),
+            ...messagesRef.current.filter(
+              (m) =>
+                !ids.has(m.id) && m.status === "streaming" && !(m.runId && finished.has(m.runId)),
+            ),
           ];
       messagesRef.current = more ? merged.slice(0, 200) : merged.slice(-200);
       setMessages(messagesRef.current);
       // The run's reply is stored as finished, so the run is over even when its idle status was
       // never seen here (held back while the app was in the background, then lost): without this
       // the reply appeared and the chat still showed it running (phone test 2026-12-12).
-      const shown = statusRef.current;
-      if (
-        shown.state !== "idle" &&
-        shown.runId &&
-        rows.some((m) => m.runId === shown.runId && m.status !== "streaming")
-      )
-        setStatus({ runId: null, state: "idle" });
+      setStatus((current) =>
+        current.state !== "idle" && current.runId && finished.has(current.runId)
+          ? { runId: null, state: "idle" }
+          : current,
+      );
       // A tail read says nothing about older messages: what was known stays.
       if (!tail) setHasMore(older);
       await runtime.storage.cacheHistory(id, key, merged);
@@ -299,19 +322,13 @@ export function useChat(target: ChatTarget | undefined) {
       }),
       peer.on("chat.done", (e) => {
         if (!matches(e)) return;
-        setActivities((current) =>
-          Object.fromEntries(Object.entries(current).filter(([, item]) => item.runId !== e.runId)),
-        );
+        clearActivities(new Set([e.runId]));
         refresh();
         markRead();
       }),
       peer.on("chat.error", (e) => {
         if (matches(e)) {
-          setActivities((current) =>
-            Object.fromEntries(
-              Object.entries(current).filter(([, item]) => item.runId !== e.runId),
-            ),
-          );
+          clearActivities(new Set([e.runId]));
           refresh();
         }
       }),
@@ -329,13 +346,15 @@ export function useChat(target: ChatTarget | undefined) {
       }),
       peer.on("chat.status", (e) => {
         if (!matches(e) || e.threadId) return;
-        if (e.state === "idle" && e.runId)
-          setActivities((current) =>
-            Object.fromEntries(
-              Object.entries(current).filter(([, item]) => item.runId !== e.runId),
-            ),
-          );
-        setStatus({ runId: e.runId, state: e.state, compacting: e.compacting });
+        if (e.state === "idle") {
+          if (e.runId) clearActivities(new Set([e.runId]));
+          refresh();
+        }
+        setStatus((current) =>
+          e.state === "idle" && e.runId && current.runId && current.runId !== e.runId
+            ? current
+            : { runId: e.runId, state: e.state, compacting: e.compacting },
+        );
         // Maintainers 2026-11-12: a message sent on the computer showed here only when the reply
         // finished — the computer's own window adds the user's message locally, so the phone
         // learns of it only from the run starting. Load it (and the streaming reply) now.
@@ -376,21 +395,10 @@ export function useChat(target: ChatTarget | undefined) {
       for (const fn of off) fn();
     };
   }, [mobile.selectedId, mobile.peer, key, mobile.refreshVersion]);
-  // Resumed reconnects keep the same Peer (so the effect above does not re-run), while chat.delta
-  // events emitted during the drop are not buffered by the gateway. Catch up any active stream as
-  // soon as the session returns online.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only online recovery triggers stream catch-up.
-  useEffect(() => {
-    const online = mobile.status === "online";
-    const cameBack = online && !prevOnlineRef.current;
-    prevOnlineRef.current = online;
-    if (!cameBack || !target) return;
-    const hasStreaming =
-      statusRef.current.state !== "idle" ||
-      gappedRef.current.size > 0 ||
-      messagesRef.current.some((m) => m.status === "streaming");
-    if (hasStreaming) void load();
-  }, [mobile.status, key]);
+  // The only visible row may be a processed addition. It says nothing about the final reply.
+  useChatRecovery(mobile, () => {
+    if (target) void load();
+  });
   // biome-ignore lint/correctness/useExhaustiveDependencies: a resumed link may have missed notices.
   useEffect(() => {
     const peer = mobile.peer;
@@ -469,6 +477,9 @@ export function useChat(target: ChatTarget | undefined) {
     runId: mobile.status === "online" ? (runId ?? undefined) : undefined,
     stopAction,
     stop: (id: string) =>
-      stopAction.run((signal) => runtime.call("chat.abort", { runId: id }, signal)),
+      stopAction.run((signal) => {
+        stopTarget.current = id;
+        return runtime.call("chat.abort", { runId: id }, signal);
+      }),
   };
 }

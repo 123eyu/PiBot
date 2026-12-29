@@ -32,6 +32,7 @@ import {
 } from "@pibot/protocol-base";
 import {
   BotSessionsRepo,
+  BotsRepo,
   ChatAdditionsRepo,
   ConversationRetriesRepo,
   ConversationsRepo,
@@ -42,6 +43,10 @@ import {
   RunsRepo,
   transaction,
 } from "@pibot/storage";
+import {
+  replyInChatOnly,
+  sentenceCorrection,
+} from "../../conversations/chat/assignment-revision.ts";
 import { ChatReplies } from "../../conversations/chat/chat-replies.ts";
 import { initialImportedHistory } from "../../conversations/chat/imported-history.ts";
 import { instantTurns } from "../../conversations/chat/instant-turns.ts";
@@ -92,6 +97,12 @@ import { restrictRunMemory } from "../memory/run-privacy.ts";
 import { DispatchRunModel, dispatchStartupFailure } from "../models/dispatch-run-model.ts";
 import { runModelOverride, validateModelOverride, withModelOverride } from "../models/run-model.ts";
 import { runProjectNotes } from "../notes/project-notes.ts";
+import {
+  asksForCard,
+  demonstrationCard,
+  permissionChoice,
+  requestAfterStop,
+} from "../questions/card-request.ts";
 import { spokenChoicesFact } from "../questions/spoken-choices.ts";
 import { reviewerBrain, taskReviewer } from "../review/review-reviewer.ts";
 import { workQualityFacts, workQualityReceipt } from "../review/work-quality-run.ts";
@@ -100,6 +111,7 @@ import { commandScanGuidance } from "../tools/command-guidance.ts";
 import { unavailableConnectionSummary } from "../tools/connectors/connection-summary.ts";
 import { hiddenFolderRule } from "../tools/hidden-folders.ts";
 import { groupAuthorization } from "../tools/local-prepare.ts";
+import { greetingOnly } from "../tools/local-run/calculation-output.ts";
 import { noteUntrustedContent } from "../tools/untrusted-content.ts";
 import { DeliveryRun } from "../workflows/delivery-run.ts";
 import { deliverySources } from "../workflows/delivery-sources.ts";
@@ -116,11 +128,14 @@ import { workflowPipeline } from "../workflows/workflow-pipeline.ts";
 import type { WorkflowRun } from "../workflows/workflow-prepare.ts";
 import { workflowSkillText, workflowSystemBlock } from "../workflows/workflow-text.ts";
 import { chatMemoryRecall } from "./chat-memory-recall.ts";
+import { verifiedDailyResult } from "./corrected-order.ts";
 import { createModelSlowWatch, type ModelSlow } from "./model-slow.ts";
+import { roleHandoffPrompts } from "./prompts/role-handoff.ts";
 import { routineTopicReference } from "./routine-topic-reference.ts";
 import { abortRun } from "./run-queue-shared.ts";
 import { runStateFacts } from "./run-state-facts.ts";
 import { recordSessionTail } from "./session-tail.ts";
+import { numberedHandoffs, roleHandoff, spokenHandoffs } from "./spoken-handoffs.ts";
 
 export interface ChatRun {
   externalRequest?: boolean;
@@ -575,7 +590,9 @@ export async function generateRun(
       const current = runs.get(run.runId);
       const background = current && deps.local.background.continuation.project(current);
       if (background) {
-        run.backgroundResults = background.reference;
+        run.backgroundResults = [run.backgroundResults, background.reference]
+          .filter(Boolean)
+          .join("\n\n");
         text = `${text}\n\n${background.text}`;
       }
     }
@@ -811,6 +828,52 @@ export async function generateRun(
     );
     // The volume and "open Notes" need a tool; nobody has to be asked about that.
     const said = userCommand ?? memoryQuery ?? text;
+    if (!run.groupId && !run.externalRequest && !run.routine && !userCommand) {
+      const id = runs.get(run.runId)?.userMessageId;
+      const source = id ? new MessagesRepo(deps.db).get(id) : undefined;
+      if (
+        source?.usage &&
+        typeof source.usage === "object" &&
+        "dispatch" in source.usage &&
+        source.usage.dispatch &&
+        replyInChatOnly(source.content)
+      )
+        toolContext.textOnly = true;
+    }
+    const own = directChatEligible && local ? ownTurn(local, toolContext) : undefined;
+    const prior =
+      own?.spoken === true
+        ? runs
+            .list({ botId: bot.id, conversationId }, { before: run.runId, limit: 12 })
+            .find((r) => r.sessionFile || r.stopReason === "user_stopped")
+        : undefined;
+    const isolateStopped = own?.spoken === true && requestAfterStop(said, prior?.stopReason);
+    if (own && typeof own.questionMessageId === "string") {
+      const card = new MessagesRepo(deps.db).get(own.questionMessageId);
+      const source = card?.runId && runs.get(card.runId)?.userMessageId;
+      if (
+        permissionChoice(said) ||
+        (source && asksForCard(new MessagesRepo(deps.db).get(source)?.content ?? ""))
+      )
+        toolContext.choiceOnly = "answer";
+    } else if (own && asksForCard(said)) toolContext.choiceOnly = "ask";
+    let assignments: ReturnType<typeof numberedHandoffs>;
+    if (
+      own?.spoken === true &&
+      bot.isMain &&
+      !toolContext.choiceOnly &&
+      /交给|派给|分给|委托|安排给|让/u.test(said)
+    ) {
+      const roster = new BotsRepo(deps.db).list().filter((b) => !b.archivedAt && !b.isMain);
+      const ids = spokenHandoffs(said, roster);
+      if (ids) {
+        toolContext.spokenTargets = ids;
+        if (!images.length && run.justSaid && !own.questionMessageId && userCommand)
+          assignments = numberedHandoffs(said, roster);
+      } else if (run.justSaid && userCommand && !own.questionMessageId && !images.length) {
+        toolContext.spokenRouting = roleHandoff(said);
+      }
+    }
     const fixed =
       computerSpeedUp("INSTANT") && !images.length ? instantCommand(said, [bot.name]) : undefined;
     // "Switch to English" reads like an app too: only the installed ones tell.
@@ -827,7 +890,12 @@ export async function generateRun(
         return false;
       }
     };
-    const needsTool = mentionsLevels(said, [bot.name]) || (await opensApp());
+    const needsTool =
+      !!toolContext.choiceOnly ||
+      !!toolContext.spokenTargets ||
+      !!toolContext.spokenRouting ||
+      mentionsLevels(said, [bot.name]) ||
+      (await opensApp());
     if ((freshDirectChat || continueNoTools) && local?.judgment && !needsTool) {
       const userText = (userCommand ?? memoryQuery ?? text).trim();
       let keepNoTools = false;
@@ -868,13 +936,83 @@ export async function generateRun(
     }
     run.signal.throwIfAborted();
     tools = local?.run(toolContext, userCommand);
+    const choiceAnswered =
+      toolContext.choiceOnly === "answer" && typeof own?.questionAnswerText === "string";
+    if (choiceAnswered || (assignments && tools)) {
+      const zh = deps.language() === "zh";
+      const lines: string[] = [];
+      if (assignments && tools) {
+        // Each step has its own authorization and receipt. Never ask the model
+        // to retry the batch after a partial success or an interrupted gate.
+        for (const [i, { name, ...input }] of assignments.entries()) {
+          run.signal.throwIfAborted();
+          const step = await tools.runSynthetic(
+            { id: randomUUID(), tool: "send_to_bot", input },
+            run.signal,
+          );
+          run.signal.throwIfAborted();
+          const recipient = deps.redactor.redact(name);
+          if (!step.allowed || step.result.isError || !step.result.details?.open_topic) {
+            lines.push(
+              zh
+                ? `第 ${i + 1} 项（${recipient}）未确认派发成功，已中止本次派发。请查看操作记录。`
+                : `No confirmed receipt for task ${i + 1} (${recipient}). Dispatch stopped. Check the activity log.`,
+            );
+            break;
+          }
+          lines.push(
+            zh ? `第 ${i + 1} 项已派发给${recipient}。` : `Task ${i + 1} assigned to ${recipient}.`,
+          );
+        }
+      }
+      const answer = lines.length
+        ? lines.join("\n")
+        : zh
+          ? "已记录这次选择。没有授予权限，也没有执行操作。"
+          : "Choice recorded. No permission granted or action taken.";
+      replies.event({ type: "delta", text: answer });
+      replies.flush();
+      const updates = transaction(deps.db, () => {
+        const changes = replies.finish("done", { stopReason: "stop", instant: true });
+        runs.finish(run.runId, "done", "stop");
+        return changes;
+      });
+      replies.publishUpdates(updates);
+      deps.peer.emit("chat.done", {
+        ...route,
+        runId: run.runId,
+        messageId: run.messageId,
+        stopReason: "stop",
+      });
+      return;
+    }
+    const demo = toolContext.choiceOnly === "ask" && demonstrationCard(said);
+    if (demo && tools) {
+      const step = await tools.runSynthetic(
+        { id: randomUUID(), tool: "ask_user", input: demo },
+        run.signal,
+      );
+      if (step.allowed && toolContext.todoRun?.paused?.question) {
+        questionEnded = true;
+        throw new AgentError("repeated_operation");
+      }
+    }
     // Said in the run state when the person was asked about an app before the run and said no.
     let viewNote: string | undefined;
     let instantRefused = false;
     // A message that is one fixed command ("scroll down", "open Notes") is one ordinary tool call,
     // with its gate, card, step row and audit, and no model. Whether the words can mean that here
     // is decided there: an app of that name is installed, or the Bot has just operated one.
-    if (computerSpeedUp("INSTANT") && directChatEligible && !images.length && local && tools) {
+    if (
+      !toolContext.choiceOnly &&
+      !toolContext.spokenTargets &&
+      !toolContext.spokenRouting &&
+      computerSpeedUp("INSTANT") &&
+      directChatEligible &&
+      !images.length &&
+      local &&
+      tools
+    ) {
       // Only as it is being said: asked for again with a click, "10 louder" goes to the model.
       const level =
         run.justSaid && tools.toolGroups().available.includes("levels")
@@ -975,7 +1113,12 @@ export async function generateRun(
               );
             })
         : undefined;
-    let modelText = text;
+    let modelText = toolContext.spokenTargets
+      ? text +
+        "\n\n[Pi Bot] This is an ordered assignment, not a message. Use team_directory, then send_to_bot once per assignment in the original order. Use these verified recipient IDs in order: " +
+        JSON.stringify(toolContext.spokenTargets) +
+        ". Preserve all quantities and restrictions. Never send a chat message instead, and never repeat a successful dispatch."
+      : text;
     if (userCommand && skillCommand?.id && skillCommand.promptArguments) {
       let args = userCommand.slice(skillCommand.name.length + 1).trimStart();
       // The group composer can qualify the command with the Bot picked from its slash menu.
@@ -1027,7 +1170,7 @@ export async function generateRun(
             : `The user selected the skill ${JSON.stringify(deps.redactor.redact(skillCommand.name))}.`),
         viewNote,
         spokenBrowserFact(local, toolContext),
-        spokenChoicesFact(local, toolContext),
+        toolContext.choiceOnly ? undefined : spokenChoicesFact(local, toolContext),
         runStateFacts(local, toolContext),
         local.execution.prompt(toolContext),
       ]
@@ -1126,7 +1269,7 @@ export async function generateRun(
               ),
           }
         : {}),
-      ...(directChatEligible
+      ...(directChatEligible && !isolateStopped
         ? {
             turnsWithoutModel: () =>
               instantTurns(
@@ -1158,7 +1301,7 @@ export async function generateRun(
       sessionDir,
       sessionFile:
         (authorizedPerson ? undefined : run.routine?.sessionFile) ??
-        (taskSession
+        (taskSession || isolateStopped
           ? join(sessionDir, `${conversationId}-${run.runId}.jsonl`)
           : (new BotSessionsRepo(deps.db).get(bot.id, conversationId) ??
             sessionFile ??
@@ -1212,6 +1355,7 @@ export async function generateRun(
           }
         : {}),
       signal: run.signal,
+      waitForDispatch: () => local?.computerUse?.waitForDispatch?.(run.runId, run.signal),
       ...(local
         ? {
             requestObserver: {
@@ -1227,13 +1371,14 @@ export async function generateRun(
                   stalledCompaction = true;
                   throw new AgentError("repeated_operation");
                 }
-                // 2026-11-11 real run: after ask_user the coordinator called todo_pause three
-                // times. The card is saved already, so a second ignored "end now" ends the run
-                // here: no further request, the card kept, and nothing counted as a failure.
+                // A spoken choice is already persisted and read by the client. Another
+                // response would rebuild the tool prefix just to ask the user to wait.
+                // Keep the existing coordinator guard for non-voice and delegated runs.
                 if (
                   request.kind === "response" &&
                   toolContext.todoRun?.paused?.question &&
-                  (toolContext.todoRun.afterQuestionCalls ?? 0) >= 2
+                  ((run.justSaid && ownTurn(local, toolContext)?.spoken === true) ||
+                    (toolContext.todoRun.afterQuestionCalls ?? 0) >= 2)
                 ) {
                   questionEnded = true;
                   throw new AgentError("repeated_operation");
@@ -1374,7 +1519,13 @@ export async function generateRun(
           local?.knowledgeSources(bot.id, resourceGroupId) ?? [],
         );
         const scans = tools?.ports.definitions.some((tool) => tool.name === "run_command")
-          ? commandScanGuidance(deps.language(), wslLocalRun)
+          ? commandScanGuidance(
+              deps.language(),
+              wslLocalRun,
+              (toolContext.runWorkplace?.boundary.location?.target ?? "local") === "local"
+                ? local?.deps.platform
+                : undefined,
+            )
           : "";
         // Inside WSL and on a runner it has not been measured what commands see.
         const hidden =
@@ -1385,7 +1536,26 @@ export async function generateRun(
           (toolContext.runWorkplace?.boundary.location?.target ?? "local") === "local"
             ? hiddenFolderRule(deps.language(), local.deps.platform)
             : "";
-        return deps.redactor.redact([system, scans, hidden].filter(Boolean).join("\n\n"));
+        const restriction = toolContext.textOnly
+          ? "用户只要求在对话中回答。当前不能调用工具、读取技能或生成文件。请直接给出正文，不要输出工具标记、思考过程或执行计划。缺少必要信息时说明限制。 / Reply in chat only. No tools, files, skill loading or tool markup. Give the answer directly."
+          : toolContext.choiceOnly === "ask"
+            ? "The user explicitly requests a question card. Call ask_user exactly once for the current question. Label any simulation as an ordinary choice without permissions. Never initiate or resume work to force an approval."
+            : toolContext.choiceOnly === "answer"
+              ? "Acknowledge only this ordinary card choice. It grants no permission. Do not initiate, resume, or claim to have completed work."
+              : isolateStopped
+                ? "The user stopped the previous task. It remains cancelled. Follow only this new request."
+                : "";
+        return deps.redactor.redact(
+          [
+            system,
+            scans,
+            hidden,
+            restriction,
+            toolContext.spokenRouting && roleHandoffPrompts.instruction[deps.language()],
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+        );
       },
       ...(local
         ? {
@@ -1873,6 +2043,7 @@ export async function generateRun(
       const marker =
         result.stopReason === "stop"
           ? textToolCallMarker(result.finalText ?? replies.content, [
+              ...(toolContext.textOnly ? ["tool_call"] : []),
               ...local.toolDefinitions.map((tool) => tool.name),
               ...Object.keys(local.deps.capabilityTools.specs),
             ])
@@ -1889,11 +2060,38 @@ export async function generateRun(
           }),
         );
         replies.segment();
-        result = await ask(textToolCallCorrection(marker));
+        result = await ask(
+          toolContext.textOnly
+            ? "上条回复包含未执行的工具标记。本次仅可用已有信息直接在对话中回答，请给出正文。不要调用工具、输出工具标记或声称已经执行操作。"
+            : textToolCallCorrection(marker),
+        );
+      }
+      // A text reply is not a handoff. Give Pi one chance to route an explicit request
+      // only if nothing was attempted. Never replay a gate, a partial batch or a steer.
+      if (
+        toolContext.spokenRouting &&
+        !marker &&
+        !/[?？]|请指定|请选择|无法委派|无法派发|不能派发|没有合适|cannot dispatch|unable to delegate/iu.test(
+          result.finalText ?? replies.content,
+        ) &&
+        result.stopReason === "stop" &&
+        !run.signal.aborted &&
+        !run.aborted &&
+        !run.approvalPause &&
+        !toolContext.todoRun?.paused &&
+        !result.calledTools?.length &&
+        tools.modelToolCalls() === 0 &&
+        !new ChatAdditionsRepo(deps.db).said(run.runId).length &&
+        !new ChatAdditionsRepo(deps.db).pending(run.runId)
+      ) {
+        replies.segment();
+        result = await ask(roleHandoffPrompts.reminder[deps.language()]);
       }
       // The delivery rule asks for a file, but a long document-shaped reply can still be
       // the whole answer. One fixed reminder, once per run, only when no write really succeeded.
       if (
+        !toolContext.textOnly &&
+        !toolContext.spokenRouting &&
         deliveryOnlyInReply({
           stopReason: result.stopReason,
           reply: result.finalText ?? replies.content,
@@ -2020,6 +2218,51 @@ export async function generateRun(
         if (!next) break;
         result = await prompt(next);
       }
+      // Check only an admitted spoken revision in the receiver's own run.
+      // No redispatch, re-opening a paused task or replay of tools.
+      if (
+        result.stopReason === "stop" &&
+        !run.groupId &&
+        !run.externalRequest &&
+        !run.routine &&
+        !run.aborted &&
+        !run.signal.aborted &&
+        !run.approvalPause &&
+        !toolContext.todoRun?.paused &&
+        !local.background.waitingRun(run.runId) &&
+        !tools.successfulFileWrites()
+      ) {
+        const additions = new ChatAdditionsRepo(deps.db);
+        const sourceId = runs.get(run.runId)?.userMessageId;
+        const source = sourceId ? new MessagesRepo(deps.db).get(sourceId) : undefined;
+        if (
+          source?.usage &&
+          typeof source.usage === "object" &&
+          "dispatch" in source.usage &&
+          source.usage.dispatch &&
+          additions.spoken(run.runId) &&
+          !additions.pending(run.runId)
+        ) {
+          const change = deps.db
+            .prepare(`SELECT content,json_extract(usage,'$.spoken') spoken FROM messages
+            WHERE run_id=? AND role='user' AND json_extract(usage,'$.chatAddition.state') IN ('received','processed')
+            AND json_extract(usage,'$.chatAddition.mode')='steer' ORDER BY rowid DESC LIMIT 1`)
+            .get(run.runId);
+          const fix =
+            change?.spoken === 1 &&
+            sentenceCorrection(String(change.content), result.finalText ?? replies.content);
+          if (fix) {
+            const previousTextOnly = toolContext.textOnly;
+            toolContext.textOnly = true;
+            try {
+              replies.segment();
+              result = await session.prompt(fix, onEvent);
+            } finally {
+              toolContext.textOnly = previousTextOnly;
+            }
+          }
+        }
+      }
       // Once per turn, after a normal end that changed files, the reviewer looks at it.
       // Review children (execution tasks) and groups never ask; the coordinator dispatches there.
       if (
@@ -2073,6 +2316,42 @@ export async function generateRun(
         deps.local.execution.mode(toolContext) === "plan"
       )
         replies.pause({ reason: "review_summary", summary: "" });
+    }
+    // Do not publish a model's greeting as the result of a completed calculation.
+    // Use only this receiver's own output, never reasoning or another task's messages.
+    if (
+      tools &&
+      result.stopReason === "stop" &&
+      !run.groupId &&
+      !run.routine &&
+      !run.externalRequest &&
+      !run.aborted &&
+      !run.signal.aborted &&
+      !toolContext.todoRun?.paused &&
+      greetingOnly(result.finalText ?? replies.content)
+    ) {
+      const pair = tools.calculationPair();
+      const sourceId = runs.get(run.runId)?.userMessageId;
+      const source = pair && sourceId ? new MessagesRepo(deps.db).get(sourceId) : undefined;
+      if (
+        pair &&
+        source?.role === "user" &&
+        source.conversationId === conversationId &&
+        source.usage &&
+        typeof source.usage === "object" &&
+        "dispatch" in source.usage &&
+        source.usage.dispatch &&
+        !new ChatAdditionsRepo(deps.db).said(run.runId).length &&
+        !new ChatAdditionsRepo(deps.db).pending(run.runId)
+      ) {
+        const answer = verifiedDailyResult(source.content, pair, deps.language());
+        if (answer) {
+          replies.event({ type: "replyStart" });
+          replies.event({ type: "delta", text: answer });
+          replies.flush();
+          result = { ...result, finalText: answer };
+        }
+      }
     }
     // Recorded before finishing; a failed delivery keeps every artifact and the reply as they are.
     const deliveryRecord = toolContext.workflowPipeline?.assigned

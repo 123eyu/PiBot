@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 
+// Discovery accepts private addresses only. The native stub intercepts this address locally.
+const lanAddress = "192.168.2.10";
+const lanPrefix = `ws://${lanAddress}:`;
+
 // The losing LAN branch opens but never answers Noise or acknowledges close, as on a dead VPN.
 export function attachRecoverySockets(phone, Socket, owners, stats) {
   const native = new Map();
@@ -7,7 +11,7 @@ export function attachRecoverySockets(phone, Socket, owners, stats) {
   phone.configureNative({
     connect(url, _protocols, _options, id) {
       stats.connects++;
-      if (url.startsWith("ws://192.0.2.10:")) {
+      if (url.startsWith(lanPrefix)) {
         stats.lan++;
         native.set(id, {
           send() {},
@@ -44,7 +48,7 @@ export function attachRecoverySockets(phone, Socket, owners, stats) {
     probeListeners = new Map();
     constructor(url) {
       super(url);
-      this.probeLan = url.startsWith("ws://192.0.2.10:");
+      this.probeLan = url.startsWith(lanPrefix);
       this.probeCloseCount = () => closes.get(this._socketId) ?? 0;
       owners.push(this);
     }
@@ -79,7 +83,7 @@ export function recoveryDiscovery(stats) {
       resolved({
         name: "1234567890abcdef1234567890abcdef",
         port: 27013,
-        addresses: ["192.0.2.10"],
+        addresses: [lanAddress],
         txt: { v: "1" },
       });
     });

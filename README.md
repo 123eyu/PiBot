@@ -39,11 +39,11 @@ One API key, every model.
 
 ## What's new
 
-**v0.4.0** · [See GitHub Releases](https://github.com/pibotspace/PiBot/releases)
+**v0.4.1** · [See GitHub Releases](https://github.com/pibotspace/PiBot/releases)
 
-- **Background computer use.** Bots work in desktop apps in the background where possible on macOS, Windows and Linux with X11.
-- **Local voice and conversation mode.** Dictate on your computer or say “wait”, “continue” or “stop” while using another app.
-- **Phone approvals and queued messages.** Approve steps on Android or iOS and queue follow-ups for a busy external agent to handle in order.
+- **Voice delegation.** Give Pi several tasks, pause one by number and ask for the result in the same chat.
+- **Browser drag and drop.** Ask a Bot to move an item in the built-in browser.
+- **Startup and task tracking.** Model and permission setup no longer keep re-rendering. The In progress tab keeps its normal polling interval as tasks start.
 
 <details>
 <summary>Full v0.4.0 release notes and known limits</summary>
@@ -157,6 +157,12 @@ TestFlight on your iPhone, then open https://testflight.apple.com/join/uUHRmfsu,
 [build it yourself](apps/mobile/docs/ios-build.md) with a Mac and Xcode.
 
 Every installer is built from this repository by GitHub Actions, with `SHA256SUMS` to check it.
+
+## Try a team template
+
+- [Code review](examples/teams/code-review/) — Connect Claude Code for implementation and Codex for independent review with a coordinator.
+- [Local research](examples/teams/local-research/) — Search a folder of notes and write a report with source references.
+- [Operations review](examples/teams/ops-approval/) — Run your read-only health check and respond to eligible approvals from your phone.
 
 ## Build from source
 

@@ -173,18 +173,31 @@ export async function executeFileTool(
   }
 
   const before = await runtime.beforeWrite(path);
-  const result =
-    input.tool === "write_file"
-      ? await runtime.target.writeFile({
-          ...fileContext,
-          ...input.args,
-          path,
-        } as Parameters<ToolRuntime["target"]["writeFile"]>[0])
-      : await runtime.target.editFile({
-          ...fileContext,
-          ...input.args,
-          path,
-        } as Parameters<ToolRuntime["target"]["editFile"]>[0]);
+  // A voice hold may start during checkpointing or while the replacement is
+  // being staged. Check again at publication, including before creating parents.
+  let held: string | undefined;
+  const confirmDispatch = async () => {
+    held = await runtime.afterSpeech?.(prepared, signal);
+    if (held) throw new ExecError("file_failed");
+    signal.throwIfAborted();
+    runtime.assertDispatch(prepared);
+  };
+  const options = { ...fileContext, ...input.args, path, confirmDispatch };
+  let result: Awaited<ReturnType<ToolRuntime["target"]["writeFile"]>>;
+  try {
+    result =
+      input.tool === "write_file"
+        ? await runtime.target.writeFile(
+            options as Parameters<ToolRuntime["target"]["writeFile"]>[0],
+          )
+        : await runtime.target.editFile(
+            options as Parameters<ToolRuntime["target"]["editFile"]>[0],
+          );
+  } catch (error) {
+    signal.throwIfAborted();
+    if (held) return { text: held, isError: true };
+    throw error;
+  }
   const root =
     owningWriteRoot(
       result.path,

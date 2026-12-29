@@ -6,10 +6,10 @@ import {
   carriesApprovals,
   createPeer,
   Events,
-  IdSchema,
   type MethodParams,
   type MethodResults,
   Methods,
+  PhoneSendParamsSchema,
   type Port,
   RpcError,
   RpcErrorCodes,
@@ -27,6 +27,7 @@ import {
   phoneMethods,
   restrictPhoneParams,
 } from "./allowlist.ts";
+import { deliverAddition } from "./durable-addition.ts";
 import type { PhoneAddition, PhoneEventBuffer } from "./event-buffer.ts";
 import { groupEvidence } from "./group-evidence.ts";
 import { projectLegacyMemoryResult } from "./memory-compat.ts";
@@ -157,7 +158,7 @@ export function phoneGateway(options: GatewayOptions) {
     ...Methods,
     "chat.send": {
       ...Methods["chat.send"],
-      params: Methods["chat.send"].params.safeExtend({ clientMessageId: IdSchema }),
+      params: PhoneSendParamsSchema,
     },
     // The phone's local-unlock mark; settings-gate.ts consumes and strips it.
     "permissions.set": {
@@ -349,6 +350,7 @@ export function phoneGateway(options: GatewayOptions) {
       if (!evidenceEnabled) evidence.clear();
       return {
         ...(await options.self(selfParams?.residentHost === 1, selfParams?.residentBrowser === 1)),
+        durableAdditions: 1 as const,
         ...(evidenceEnabled ? { groupEvidence: 1 as const } : {}),
       };
     }
@@ -451,16 +453,47 @@ export function phoneGateway(options: GatewayOptions) {
             return false;
           },
         );
-      return result;
+      // Legacy phones automatically send a new message for append_unavailable. Do not let a
+      // stale or stopped run turn into one. They cannot guard the fallback at commit either.
+      return result.catch((error: unknown) => {
+        if (
+          error instanceof RpcError &&
+          error.code === RpcErrorCodes.busy &&
+          (error.message === "append_unavailable" || error.message === "append_connection_turn")
+        )
+          throw new RpcError(RpcErrorCodes.busy, "remote_addition_unavailable");
+        throw error;
+      });
     }
     if (method !== "chat.send")
       return options.kernel.dispatch(method, params, {
         deviceId: options.deviceId,
         signal: requestSignal,
       });
-    const payload = params as Record<string, unknown>;
-    const clientId = String(payload.clientMessageId);
-    delete payload.clientMessageId;
+    const {
+      clientMessageId: clientId,
+      addition,
+      ...send
+    } = params as z.infer<typeof PhoneSendParamsSchema>;
+    if (addition) {
+      const { botId, topicId, text } = send;
+      if (!botId || !topicId)
+        throw new RpcError(RpcErrorCodes.invalidParams, "remote_parameter_unavailable");
+      options.authorize?.("chat.append", {
+        botId,
+        topicId,
+        runId: addition.runId,
+        requestId: clientId,
+        mode: addition.mode,
+        text,
+      });
+      return deliverAddition(
+        options,
+        { botId, topicId, clientMessageId: clientId, text, addition },
+        AbortSignal.timeout(SEND_SETTLE_MS),
+      );
+    }
+    const payload: Record<string, unknown> = send;
     // Only files this phone uploaded in this session; they travel on as ordinary inline
     // attachments, so the kernel's own limits and checks apply.
     const ids = Array.isArray(payload.attachmentIds) ? (payload.attachmentIds as string[]) : [];
@@ -476,15 +509,16 @@ export function phoneGateway(options: GatewayOptions) {
       uploads.release(ids);
       return receipt.result;
     }
-    const copy = shared.length
-      ? undefined
-      : additions.find(
-          (item) =>
-            item.lost &&
-            item.botId === payload.botId &&
-            item.topicId === payload.topicId &&
-            item.text === payload.text,
-        );
+    const copy =
+      shared.length || addition === null
+        ? undefined
+        : additions.find(
+            (item) =>
+              item.lost &&
+              item.botId === payload.botId &&
+              item.topicId === payload.topicId &&
+              item.text === payload.text,
+          );
     if (copy) forget(copy);
     if (copy && (await copy.accepted)) {
       const result = {

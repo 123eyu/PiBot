@@ -2,15 +2,16 @@ import type { ChatState } from "@pibot/client-core";
 import type { VoiceConversationNotice, VoiceConversationState } from "@pibot/protocol";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { VOICE_SAMPLE_RATE, type VoiceModelId } from "../../../shared/voice.ts";
-import type { ApprovalReply } from "./approval-answer.ts";
+import { type ApprovalReply, approvalReply } from "./approval-answer.ts";
 import {
   addressed,
   afterStop,
-  bareAnswer,
+  bare,
   callable,
   calledWith,
   isEcho,
   isNoise,
+  misheardHush,
   misheardStop,
   readAloud,
   type SpokenCommand,
@@ -20,9 +21,11 @@ import {
 } from "./conversation-text.ts";
 import { resample } from "./microphone.ts";
 import { SpeechQueue } from "./speech-queue.ts";
-import { joinSpeech, unfinished } from "./unfinished-speech.ts";
+import { joinSpeech, openTaskList, unfinished } from "./unfinished-speech.ts";
+import type { DispatchSpeech } from "./use-dispatch-speech.ts";
 import { CONVERSATION_END } from "./use-voice-status.ts";
 import workletUrl from "./voice-capture.worklet.ts?worker&url";
+import { voiceYes } from "./voice-review.ts";
 
 /**
  * off: not listening. listening: waiting for speech. hearing: the person is talking (the Bot is
@@ -105,6 +108,10 @@ export interface ConversationHandlers {
   release(said: boolean | "unsure", id: string, lost: boolean): void;
   /** Taken when speech begins: ends what ran then, and what their words before it started since. */
   stopTarget?(): StopTarget;
+  /** Resolves a task reference against the receipts visible when speech began. */
+  dispatch?: DispatchSpeech | undefined;
+  reviewId?(): number | undefined;
+  prepareRoster?(text?: string): void;
   /**
    * Carries out a spoken command without asking the model; "goodbye" turns the mode off.
    * `run`: the task that ran when it was said, the only one it is about.
@@ -125,9 +132,8 @@ export interface ConversationHandlers {
   /** Gives that answer; it is checked again there that the card is still the same one. */
   answerApproval?(reply: ApprovalReply, asked: string, track: Track): void;
   /**
-   * A card on the screen waits for the person: says so out loud and resolves true. A spoken yes is
-   * no answer to it, since it is misheard too easily; nor does it choose between the options of a
-   * question, which is asked again.
+   * Prompts for a manual approval or clarifies a choice that was not unambiguous. Only ordinary
+   * questions can accept a spoken affirmative, never approvals.
    */
   onCard?(card?: string): boolean;
   /**
@@ -141,7 +147,12 @@ export interface ConversationHandlers {
    * Anything else: a steer while a task runs, a new message otherwise; false if not sent, "unsure"
    * if it may have arrived.
    */
-  say(text: string, card?: string, run?: string): Promise<boolean | "unsure">;
+  say(
+    text: string,
+    card: string | undefined,
+    run: string | undefined,
+    isListening: () => boolean,
+  ): Promise<boolean | "unsure">;
   /** Words that will not be sent: they are put where the person can still send them. */
   keep(text: string): void;
   /** A message is on its way: the task it starts is held too while the person speaks on. */
@@ -216,6 +227,7 @@ function heardAs(
   botName: string,
   lines: readonly string[],
   stoppable: (meant: string, said: string) => boolean,
+  dispatch?: DispatchSpeech,
 ) {
   const read = (words: string) => {
     const said = words.trim();
@@ -225,7 +237,7 @@ function heardAs(
     const stops = meant && !isEcho(said, lines) && stoppable(meant, said);
     const whole = twice ? "停" : stops ? meant : said;
     const command = spokenCommand(whole, botName);
-    const rest = command ? undefined : afterStop(whole, botName);
+    const rest = command || dispatch?.(whole)?.protective ? undefined : afterStop(whole, botName);
     const next = rest && !readAloud(whole, rest, lines) ? rest : undefined;
     const named = addressed(whole, botName) || (!!next && addressed(next, botName));
     return { whole, command, next, named };
@@ -311,6 +323,7 @@ export function useConversation(
         text: string;
         /** Said in the conversation, not perhaps by a video. */
         own?: boolean;
+        dispatch?: DispatchSpeech | undefined;
         command?: SpokenCommand;
         /** Where it began, for a command. */
         from?: number | undefined;
@@ -342,6 +355,8 @@ export function useConversation(
       from: number;
       at: number;
       clear: boolean;
+      duringPlayback: boolean;
+      reviewId: number | undefined;
       preview?: boolean;
       card: string | undefined;
       asked: string | undefined;
@@ -349,6 +364,7 @@ export function useConversation(
       /** The task that ran then, and whom they could call. */
       run: string | undefined;
       stop: StopTarget | undefined;
+      dispatch: DispatchSpeech | undefined;
       send: ChatState["pendingSend"];
       botName: string;
       nameOnly: boolean;
@@ -513,7 +529,14 @@ export function useConversation(
   const waitAgain = useRef<typeof wait>(() => {});
   /** Passes text on; the steer is queued for the next step, which the released hold lets run. */
   const pass = useCallback(
-    async (text: string, said = true, card?: string, owner = latest.current, run?: string) => {
+    async (
+      text: string,
+      said = true,
+      card?: string,
+      owner = latest.current,
+      run?: string,
+      dispatch?: DispatchSpeech,
+    ) => {
       if (stopping.current) {
         const at = listening.current;
         const count = stopsSaid.current;
@@ -538,18 +561,37 @@ export function useConversation(
         if (talking()) {
           const later = waiting.current;
           const all = later && !later.command ? joinSpeech(text, later.text) : text;
-          waitAgain.current(all, undefined, card, true, stops, run);
+          waitAgain.current(all, undefined, card, true, stops, run, undefined, dispatch);
           return;
         }
       }
       // Words still on their way when the microphone closed do not bring the display back.
       setPhase((current) => (current === "off" || current === "starting" ? current : "thinking"));
       spokeAt.current = performance.now();
+      const session = listening.current;
+      const directive = dispatch?.(text);
+      if (directive) {
+        const count = owner.stops?.();
+        const at = turn.current;
+        const current = () =>
+          !!session &&
+          listening.current === session &&
+          latest.current.stops?.() === count &&
+          !replaced(run, latest.current) &&
+          (directive.protective || (at === turn.current && !talking()));
+        const report = await track(directive.run(current));
+        if (session && listening.current === session && at === turn.current && !talking()) {
+          setHeard(report);
+          if (latest.current.speaks) void speak(report);
+        }
+        setPhase((state) => (state === "thinking" ? "listening" : state));
+        return;
+      }
       const h = holding.current.get(owner.botId ?? "");
       if (h && said) h.said = true;
       const sent = await track(
         owner
-          .say(text, card, run)
+          .say(text, card, run, () => session !== 0 && listening.current === session)
           .catch(() => false)
           .then((result) => {
             // Record refusal before track releases the last hold.
@@ -560,7 +602,7 @@ export function useConversation(
       if (sent !== true) setNotice(sent ? "maybe_sent" : "not_sent");
       setPhase((current) => (current === "thinking" ? "listening" : current));
     },
-    [track, unhold, talking],
+    [track, unhold, talking, speak],
   );
 
   const carryOut = useCallback(
@@ -680,7 +722,7 @@ export function useConversation(
       return;
     }
     if (held.command) void carryOut(held.command, held.text, held.card, held.run, held.from);
-    else void pass(held.text, true, held.card, latest.current, held.run);
+    else void pass(held.text, true, held.card, latest.current, held.run, held.dispatch);
   }, [pass, carryOut, unhold]);
 
   /**
@@ -696,12 +738,23 @@ export function useConversation(
       stops?: number,
       run?: string,
       from?: number,
+      dispatch?: DispatchSpeech,
     ) => {
       if (waiting.current) clearTimeout(waiting.current.timer);
-      const ms = !own ? HEARD_WAIT_MS : unfinished(text) ? UNFINISHED_MS : 0;
+      const ms =
+        !card && (dispatch?.(text)?.fragment || openTaskList(text))
+          ? UNFINISHED_MS
+          : !own
+            ? HEARD_WAIT_MS
+            : dispatch?.(text)?.resumes
+              ? COMMAND_GRACE_MS
+              : unfinished(text)
+                ? UNFINISHED_MS
+                : 0;
       waiting.current = {
         text,
         own,
+        dispatch,
         stops,
         ...(command ? { command } : {}),
         run,
@@ -767,6 +820,11 @@ export function useConversation(
 
   /** Ends the session that listens at once, not when the window has been drawn again. */
   const close = useRef<() => void>(() => {});
+  /** Manual and spoken mute close the very same capture. Only a manual action opens a new one. */
+  const mute = useCallback((on: boolean) => {
+    if (on) close.current();
+    setMuted(on);
+  }, []);
   useEffect(() => {
     const api = window.pibotVoice;
     if (!active || muted || !api || !model) {
@@ -836,7 +894,8 @@ export function useConversation(
         if (retry || isEcho(whole, lines) || isEcho(next, lines)) return;
       }
       const forIt = !nameOnly || said === "stop" || said === "pause" || said === "hush" || named;
-      if (!forIt || isNoise(own) || spokenGoodbye(own, botName)) return;
+      // A late mute belongs to the closed session, never to a new one or to the draft.
+      if (!forIt || said === "mute" || isNoise(own) || spokenGoodbye(own, botName)) return;
       if (said || isEcho(own, player.current?.said() ?? []) !== "all")
         left(own, start ? start.run : last.run, stop);
     };
@@ -931,6 +990,7 @@ export function useConversation(
         expiry.current = setTimeout(clearCaption, HEARD_WAIT_MS);
       } else {
         start.preview = true;
+        latest.current.prepareRoster?.(text);
         show({ text: visible, final: false });
       }
     };
@@ -981,11 +1041,16 @@ export function useConversation(
             from: event.from,
             at,
             clear: !voice?.speaking && at - silent.current > VOICE_TAIL_MS,
+            // Detector pre-roll can put the first sample before playback even if
+            // the person interrupted the first syllable. Remember what was playing now.
+            duringPlayback: !!voice?.speaking,
+            reviewId: latest.current.reviewId?.(),
             card: latest.current.card?.(),
             asked: latest.current.asked?.(at),
             stops: latest.current.stops?.(),
             run: latest.current.run,
             stop: latest.current.stopTarget?.(),
+            dispatch: latest.current.dispatch,
             // Recognition can finish after the receipt and even after another send has begun.
             send: latest.current.run ? undefined : latest.current.pendingSend?.(),
             botName: latest.current.botName ?? "",
@@ -1014,6 +1079,7 @@ export function useConversation(
           voice?.duck(true);
           held.current = true;
           const owner = latest.current;
+          owner.prepareRoster?.();
           const id = owner.botId;
           if (id && (owner.running || owner.draftPending || owner.sending?.())) {
             const h = holding.current.get(id);
@@ -1050,26 +1116,32 @@ export function useConversation(
           const clear = start.clear && voiced.current < start.at;
           const lines = clear ? [] : (voice?.said() ?? []);
           const owner = latest.current;
-          const { whole, next, named, retry } = heardAs(event, botName, lines, (meant, said) => {
-            const reading = !start.clear || !!voice?.speaking;
-            // At a question it may be the answer.
-            if (start.card) return reading && owner.answers?.(said, start.card) !== "choose";
-            const task = start.run || start.send;
-            // "把文件发给 … 婷婷" goes on with a sentence, and may answer what was just asked.
-            if (said.includes("婷")) return !!task && !waiting.current;
-            // Only what was there as they began to speak: a later task isn't meant.
-            if (task) return true;
-            return !!(
-              reading ||
-              start.asked ||
-              start.unstopped ||
-              owner.draftPending ||
-              owner.sending?.() ||
-              carrying.current ||
-              pending.current ||
-              (meant === "停" && waiting.current && !waiting.current.own)
-            );
-          });
+          const { whole, next, named, retry } = heardAs(
+            event,
+            botName,
+            lines,
+            (meant, said) => {
+              const reading = !start.clear || !!voice?.speaking;
+              // At a question it may be the answer.
+              if (start.card) return reading && owner.answers?.(said, start.card) !== "choose";
+              const task = start.run || start.send;
+              // "把文件发给 … 婷婷" goes on with a sentence, and may answer what was just asked.
+              if (said.includes("婷")) return !!task && !waiting.current;
+              // Only what was there as they began to speak: a later task isn't meant.
+              if (task) return true;
+              return !!(
+                reading ||
+                start.asked ||
+                start.unstopped ||
+                owner.draftPending ||
+                owner.sending?.() ||
+                carrying.current ||
+                pending.current ||
+                (meant === "停" && waiting.current && !waiting.current.own)
+              );
+            },
+            start.dispatch,
+          );
           const own = next ?? whole;
           // "Continue" is never for a task that was just stopped.
           if (start.halted && spokenCommand(own, botName) === "resume") start.run = undefined;
@@ -1131,7 +1203,9 @@ export function useConversation(
               clearTimeout(pending.current.timer);
               pending.current = undefined;
             }
-            if (waiting.current?.command === "resume") forget();
+            const awaiting = waiting.current;
+            if (awaiting?.command === "resume" || awaiting?.dispatch?.(awaiting.text)?.resumes)
+              forget();
           }
           // "Um" is mostly agreement: only what cannot be taken back waits for a word.
           else if (isNoise(own))
@@ -1181,7 +1255,7 @@ export function useConversation(
             // What waits to be sent has nothing to do with the card: it goes on waiting.
             if (waiting.current) {
               const { text, command, card, own, stops, run, from } = waiting.current;
-              wait(text, command, card, own, stops, run, from);
+              wait(text, command, card, own, stops, run, from, waiting.current.dispatch);
             }
             if (kept) kept.timer = grace();
             latest.current.answerApproval?.(said, to, track);
@@ -1203,22 +1277,58 @@ export function useConversation(
           }
           const card = next ? undefined : pending.current ? pending.current.card : start.card;
           const single = spokenCommand(own, botName);
-          const before = single === "stop" || halts(single) ? undefined : pending.current?.text;
+          const before =
+            single === "stop" || single === "mute" || halts(single)
+              ? undefined
+              : pending.current?.text;
           if (pending.current) clearTimeout(pending.current.timer);
           pending.current = undefined;
           const text = before ? `${before} ${own}` : own;
-          const asks = goodbye ? undefined : spokenCommand(text, botName);
+          // A scoped stop must never be widened into a stop of Pi and all its descendants.
+          const scope = waiting.current ? waiting.current.dispatch : start.dispatch;
+          const fragment = waiting.current;
+          // Bind a split correction to the batch captured at the first syllable.
+          // Never widen "第二项。停。" or send "继续" to the parent conversation.
+          const combined =
+            fragment && !fragment.card && !card && !start.asked && scope?.(fragment.text)?.fragment
+              ? scope(joinSpeech(fragment.text, text))
+              : undefined;
+          const directed = combined ?? start.dispatch?.(text);
+          const hush =
+            !start.card &&
+            !start.asked &&
+            !before &&
+            !next &&
+            misheardHush(text, start.at, voiced.current, silent.current, start.duringPlayback);
+          const asks =
+            goodbye || directed ? undefined : hush ? "hush" : spokenCommand(text, botName);
+          const choice = card ? latest.current.answers?.(text, card) : undefined;
+          // "取消" can name a visible choice. It must still stop a live task or undo a pending
+          // message, and a real "停" is never an option even if a card uses that name.
+          const cancelChoice =
+            asks === "stop" &&
+            choice === "choose" &&
+            !start.asked &&
+            !start.run &&
+            !start.send &&
+            !waiting.current &&
+            !kept &&
+            /^(?:取消|cancel)$/.test(calledWith(text, botName) ?? bare(text));
           // Beside an open card "不用了" is about the card.
-          const command = asks === "unclear" && card ? undefined : asks;
+          const command = (asks === "unclear" && card) || cancelChoice ? undefined : asks;
           const uncalled =
-            nameOnly && !halts(command) && !(next ? named : addressed(text, botName));
+            nameOnly &&
+            command !== "mute" &&
+            !directed?.protective &&
+            !halts(command) &&
+            !(next ? named : addressed(text, botName));
           // A lone command is never taken for Pi Bot's own voice: "停下" must work while it is
           // saying a sentence that has the word in it.
-          const choice = card ? latest.current.answers?.(text, card) : undefined;
           // "Continue" can wait for silence when it is the name of an option.
           const sure =
             command &&
             command !== "hush" &&
+            command !== "mute" &&
             command !== "unclear" &&
             // "Continue" lets a held task act: Pi Bot's own voice must not say it to itself.
             !(command === "resume" && (choice === "choose" || !clear));
@@ -1232,11 +1342,18 @@ export function useConversation(
             (!before &&
               !sure &&
               !clear &&
-              ((command === "resume" && !!voice?.said().length) ||
+              (((command === "resume" || directed?.resumes) && !!voice?.said().length) ||
                 choice === "choose" ||
                 choice === "again"));
           const held = waiting.current;
-          const noise = echo || isNoise(text);
+          // A confirmation must start after this exact proposal was presented.
+          const review = latest.current.reviewId?.();
+          const noise =
+            echo ||
+            isNoise(text) ||
+            ((review !== undefined || start.reviewId !== undefined) &&
+              voiceYes(text) &&
+              (!clear || review !== start.reviewId || !review));
           if (noise || uncalled) {
             // A cough, a filler sound, Pi Bot hearing itself, or talk that is not for it: carry on
             // as before.
@@ -1257,7 +1374,16 @@ export function useConversation(
             setPhase("listening");
             // What was waiting goes on waiting, from the start.
             if (held)
-              wait(held.text, held.command, held.card, held.own, held.stops, held.run, held.from);
+              wait(
+                held.text,
+                held.command,
+                held.card,
+                held.own,
+                held.stops,
+                held.run,
+                held.from,
+                held.dispatch,
+              );
             // A command being carried out lets the task go itself when it is done.
             else if (!carrying.current) {
               const answer = unsaid.current;
@@ -1265,6 +1391,12 @@ export function useConversation(
               if (answer && !talking() && !latest.current.running)
                 void speak(answer.text, true, answer.run);
             }
+            return;
+          }
+          if (command === "mute") {
+            // Never flush a pending Undo or answer a card to mute. Keep the Bot's audio playing.
+            mute(true);
+            setHeard(text);
             return;
           }
           // Begun before the task was stopped by hand or from elsewhere: not sent any more. Nor is
@@ -1282,9 +1414,26 @@ export function useConversation(
           }
           quiet();
           setNotice(undefined);
+          if (directed?.protective) {
+            // Preserve an unrelated unsent message without silently sending it ahead of a stop.
+            if (held && combined) {
+              forget();
+              const scoped = joinSpeech(held.text, text);
+              setHeard(scoped);
+              void pass(scoped, true, card, owner, held.run, scope);
+              return;
+            }
+            if (held && forget() && !held.command) owner.keep(held.text);
+            setHeard(text);
+            void pass(text, true, card, owner, start.run, start.dispatch);
+            return;
+          }
           // Lets a paused task act again: outside the conversation it can be taken back like
           // anything else that may come from a video, called by name or not.
-          if (command === "resume" && !(next ? liveBeforeStop : inConversation())) {
+          if (
+            (command === "resume" || directed?.resumes) &&
+            !(next ? liveBeforeStop : inConversation())
+          ) {
             const all = held ? joinSpeech(held.text, text) : text;
             setHeard(all);
             wait(
@@ -1295,14 +1444,18 @@ export function useConversation(
               next ? owner.stops?.() : start.stops,
               start.run,
               start.from,
+              scope,
             );
             return;
           }
           if (
             !held &&
             !before &&
-            (bareAnswer(text) || latest.current.replies?.(text)) &&
-            latest.current.onCard?.(card)
+            // A permission can appear before its spoken description is ready. Never forward an
+            // answer to that prompt as a new command, or transfer it to a different question.
+            (latest.current.replies?.(text) ||
+              (choice !== "choose" && approvalReply(text, botName))) &&
+            (latest.current.onCard?.(card) || start.asked)
           ) {
             setHeard(text);
             setPhase("listening");
@@ -1348,13 +1501,17 @@ export function useConversation(
             ? liveBeforeStop || named
             : (held?.own ?? inConversation()) || addressed(all, botName);
           if (!direct) {
-            wait(all, undefined, from, false, stops, start.run);
-          } else if (talking() || (!card && unfinished(all))) {
+            wait(all, undefined, from, false, stops, start.run, undefined, scope);
+          } else if (
+            talking() ||
+            scope?.(all)?.resumes ||
+            (!card && (scope?.(all)?.fragment || unfinished(all) || openTaskList(all)))
+          ) {
             // More is being said, or this cannot be all of it: a correction must not come too late.
-            wait(all, undefined, from, true, stops, start.run);
+            wait(all, undefined, from, true, stops, start.run, undefined, scope);
           } else {
             setUnsent(undefined);
-            void pass(all, true, from, latest.current, start.run);
+            void pass(all, true, from, latest.current, start.run, scope);
           }
           return;
         }
@@ -1477,6 +1634,7 @@ export function useConversation(
     };
   }, [
     active,
+    mute,
     muted,
     talking,
     missed,
@@ -1498,11 +1656,6 @@ export function useConversation(
     clearCaption,
   ]);
 
-  /** Muting ends the session: the microphone closes. Unmuting begins a new one. */
-  const mute = useCallback((on: boolean) => {
-    if (on) close.current();
-    setMuted(on);
-  }, []);
   useEffect(() => {
     if (muted) localStorage.setItem(MUTED_KEY, "1");
     else localStorage.removeItem(MUTED_KEY);

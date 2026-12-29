@@ -4,11 +4,14 @@ import {
   DISPATCH_FOLDER_CONFIRM,
   DISPATCH_MODEL_CONFIRM,
   type DispatchFolder,
+  mainDirectRun,
   resolveDispatchFolder,
   type ToolRunContext,
 } from "@pibot/brain/kit";
 import { piManagerTools } from "@pibot/teams-contract";
+import type { DispatchFollower } from "./dispatch.ts";
 import { personSuppliedFolder } from "./dispatch-folder.ts";
+import { dispatchGuard } from "./dispatch-guard.ts";
 import {
   dispatchModelChoices,
   type PreparedDispatchModels,
@@ -27,6 +30,7 @@ export interface DispatchApproval {
 
 export function dispatchPolicy(
   ctx: CapabilityContext,
+  follower: DispatchFollower,
   kind: "bot" | "group",
   context: ToolRunContext,
   input: Record<string, unknown>,
@@ -36,6 +40,16 @@ export function dispatchPolicy(
     kind === "bot" ? piManagerTools.send_to_bot : piManagerTools.send_to_group
   ).schema.safeParse(input);
   if (!args.success) return { requests: [] };
+  if (mainDirectRun(ctx.local, context)) {
+    const blocked = dispatchGuard(ctx, follower, context, args.data.task);
+    if (blocked)
+      return {
+        requests: [],
+        async inspect() {
+          return blocked;
+        },
+      };
+  }
   const folderInput =
     args.data.folder === undefined
       ? undefined

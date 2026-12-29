@@ -142,6 +142,7 @@ export const computerUseZh = {
 
   "computerUse.state.working": "操作 {app} 中",
   "computerUse.state.workingNoApp": "操作电脑中",
+  "computerUse.state.taskHeld": "任务已暂停",
   "computerUse.state.paused": "操作电脑已暂停",
   "computerUse.state.queued": "等使用鼠标",
   "computerUse.state.waiting": "等你同意用一下鼠标",
@@ -411,6 +412,7 @@ export const computerUseEn: { [K in keyof typeof computerUseZh]: string } = {
 
   "computerUse.state.working": "Using {app}",
   "computerUse.state.workingNoApp": "Using the computer",
+  "computerUse.state.taskHeld": "Task paused",
   "computerUse.state.paused": "Computer use paused",
   "computerUse.state.queued": "Waiting for mouse",
   "computerUse.state.waiting": "Waiting to use your mouse",

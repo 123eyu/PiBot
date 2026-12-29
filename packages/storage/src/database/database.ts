@@ -143,7 +143,22 @@ function applyMigration(db: DatabaseSync, dir: string, { file, version }: Migrat
   try {
     transaction(db, () => {
       // Check under the write lock so simultaneous startup cannot apply a version twice.
-      if (isApplied(db, version)) return;
+      if (isApplied(db, version)) {
+        // An experimental products build occupied compatible slot 326 before approval_outward.
+        // Replay only this idempotent migration for that layout, preserving the original ledger.
+        if (
+          file === "0326_approval_outward.sql" &&
+          compatible &&
+          db
+            .prepare(`SELECT 1 FROM ${COMPATIBLE_LEDGER} WHERE version=326
+            AND EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name='products')
+            AND NOT EXISTS (SELECT 1 FROM sqlite_master WHERE name='approval_outward')`)
+            .get()
+        ) {
+          db.exec(sql);
+        }
+        return;
+      }
       db.exec(sql);
       // Seed only with the initial schema, atomically: upgrades must retain the old missing-key default.
       if (file === "0001_init.sql")
