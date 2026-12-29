@@ -3,10 +3,11 @@ import type { Task } from "@pibot/models/ui";
 import { CHATGPT_PLAN_PROVIDER, type ModelInfo, type Provider } from "@pibot/protocol";
 import { SetupError } from "@pibot/renderer-kit";
 import { parseHTML } from "linkedom";
-import { act } from "react";
+import { act, useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { assert, expect, it, vi } from "vitest";
 import { ModelStep, type ModelStepStatus } from "./ModelStep.tsx";
+import type { StageModelState } from "./WelcomeStage.tsx";
 
 const t = createTranslator("en");
 const plan: Provider = {
@@ -161,6 +162,52 @@ it("lets onboarding continue after switching away from a failed provider test", 
     });
     expect(container.textContent).not.toContain(error);
     expect(status?.ready).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("does not loop when onStageChange writes directly to parent state", async () => {
+  const { window, document } = parseHTML("<html><body><div></div></body></html>");
+  vi.stubGlobal("window", window);
+  vi.stubGlobal("document", document);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.body.querySelector("div");
+  assert(container);
+  const root = createRoot(container);
+  let renders = 0;
+  let stageCalls = 0;
+
+  function Host() {
+    renders += 1;
+    const [, setStage] = useState<StageModelState>({ status: "idle" });
+    // Keep callback identity stable like WelcomeFlow's setStageModel so the test targets the
+    // child's own unmemoized dependencies rather than an unstable inline callback prop.
+    const handleStageChange = useCallback((next: StageModelState) => {
+      stageCalls += 1;
+      setStage(next);
+    }, []);
+    return (
+      <ModelStep
+        ref={null}
+        onStatus={() => {}}
+        onStageChange={handleStageChange}
+        onBack={() => {}}
+        onContinue={() => {}}
+      />
+    );
+  }
+
+  try {
+    await act(async () => {
+      root.render(<Host />);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    });
+    expect(stageCalls).toBeLessThanOrEqual(3);
+    expect(renders).toBeLessThanOrEqual(10);
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();

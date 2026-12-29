@@ -174,6 +174,28 @@ export function WelcomeFlow({
   const [createdHelper, setCreatedHelper] = useState<FirstBotHelperSummary>();
   const [externalAgent, setExternalAgent] = useState<StageExternalAgentState>();
 
+  const handleStageModel = useCallback((next: StageModelState) => {
+    setStageModel((current) =>
+      current.status === next.status &&
+      current.providerName === next.providerName &&
+      current.modelName === next.modelName &&
+      current.via === next.via
+        ? current
+        : next,
+    );
+  }, []);
+
+  const handlePermissionItems = useCallback((next: ComputerPermissions["items"]) => {
+    setPermissionItems((current) =>
+      current.length === next.length &&
+      current.every(
+        (item, index) => item.kind === next[index]?.kind && item.status === next[index]?.status,
+      )
+        ? current
+        : next,
+    );
+  }, []);
+
   useEffect(() => {
     if (!agentBotId || !peer) {
       setExternalAgent(undefined);
@@ -261,9 +283,22 @@ export function WelcomeFlow({
 
   const modelStep = useRef<ModelStepHandle>(null);
   const [modelStatus, setModelStatus] = useState<ModelStepStatus>({ busy: false, ready: false });
+  const handleModelStatus = useCallback((next: ModelStepStatus) => {
+    setModelStatus((current) =>
+      current.busy === next.busy &&
+      current.ready === next.ready &&
+      current.reasonKey === next.reasonKey
+        ? current
+        : next,
+    );
+  }, []);
   const botStep = useRef<FirstBotHandle>(null);
   const [botRole, setBotRole] = useState<string>();
   const [botSkipped, setBotSkipped] = useState(false);
+  const handleBotRole = useCallback((roleId: string | undefined, skipped: boolean) => {
+    setBotRole(roleId);
+    setBotSkipped(skipped);
+  }, []);
   const [botStatus, setBotStatus] = useState<FirstBotStatus>({
     stage: "pick",
     busy: false,
@@ -551,8 +586,8 @@ export function WelcomeFlow({
             {step === 1 && (
               <ModelStep
                 ref={modelStep}
-                onStatus={setModelStatus}
-                onStageChange={setStageModel}
+                onStatus={handleModelStatus}
+                onStageChange={handleStageModel}
                 onBack={() => setStep(0)}
                 onContinue={handleModelContinue}
                 hasDetectedExternalAgents={installedExternalAgents.length > 0}
@@ -566,10 +601,7 @@ export function WelcomeFlow({
                   ref={botStep}
                   initialRole={botRole}
                   initialSkipped={botSkipped}
-                  onRole={(roleId, skipped) => {
-                    setBotRole(roleId);
-                    setBotSkipped(skipped);
-                  }}
+                  onRole={handleBotRole}
                   onStatus={setBotStatus}
                   onFinish={afterBot}
                 />
@@ -613,7 +645,7 @@ export function WelcomeFlow({
             {step === 3 && (
               <SystemPermissionsStep
                 onReady={setPermissionsReady}
-                onItemsChange={setPermissionItems}
+                onItemsChange={handlePermissionItems}
               />
             )}
 
