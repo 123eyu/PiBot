@@ -6,6 +6,8 @@ import styles from "./app-menu.module.css";
 import { ReleaseNotesPanel, useReleaseNotesCatalog } from "./ReleaseNotesPanel.tsx";
 import { useOptionalUpdates } from "./updates.tsx";
 
+export const REPOSITORY_URL = "https://github.com/pibotspace/PiBot";
+
 export async function openWebsite(
   peer: ReturnType<typeof useRpc>["peer"],
   url = "https://pibot.space",
@@ -278,7 +280,7 @@ export function AboutPanel({
           type="button"
           className={styles.aboutRow}
           disabled={!peer}
-          onClick={() => openAboutLink("https://github.com/pibotspace/PiBot")}
+          onClick={() => openAboutLink(REPOSITORY_URL)}
         >
           <IconTile icon="terminal" tone="neutral" size="md" />
           <span className={styles.aboutRowText}>

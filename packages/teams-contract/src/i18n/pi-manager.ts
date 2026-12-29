@@ -1,5 +1,23 @@
 // The default Pi manages Bots and groups and hands out work: permission rows, cards, receipts.
 export const piManagerZh = {
+  "dispatch.voice.item": "第 {number} 项，{name}，{state}",
+  "dispatch.voice.background": "，另有 {count} 条后台命令尚未确认退出，请在原话题核实并单独停止。",
+  "dispatch.voice.unknown": "还没核实，请打开任务回执查看",
+  "dispatch.voice.whichToStop": "请说要停第几项。已开始的操作可能完成，其他暂停项需单独恢复",
+  "dispatch.voice.clarify":
+    "没听清要操作哪一项，任务可能还在运行。请说任务编号和操作，紧急时请打开原话题手动停止。",
+  "dispatch.voice.stale": "任务有变化，这次未执行。请核对最新回执，紧急时请打开原话题手动停止。",
+  "dispatch.voice.unsupported": "请打开原话题核实并操作",
+  "dispatch.voice.paused": "输出和后续操作已暂停",
+  "dispatch.voice.resumed": "已恢复后续操作",
+  "dispatch.voice.revised": "新要求已送入原任务，后续操作已恢复",
+  "dispatch.voice.approvalOff": "。这个任务话题的自动批准已关闭",
+  "dispatch.voice.stopping": "正在停止，请等回执确认",
+  "dispatch.voice.stopped": "已停止",
+  "dispatch.voice.separator": "。",
+  "dispatch.voice.number": "第 {number} 项",
+  "dispatch.voice.revisionHint": "，还没修改。要按新要求继续，请说完整要求，最后加上“继续”。",
+  "dispatch.voice.result": "。结果摘要：{summary}",
   "dispatch.row.models": "模型切换",
   "dispatch.modelSwitch": "{from} 不可用（{reason}），已改用 {to}",
   "dispatch.modelApproval.title": "确认改用另一家模型服务商",
@@ -49,6 +67,7 @@ export const piManagerZh = {
     "这次任务自动批准（接手的 Bot 在这个任务里的操作不再逐个问你；提权、改 Pi Bot 自身数据等仍会拦下，可以随时在这个任务的对话里关掉）",
   "approval.allow": "允许",
   "chat.fromPi": "来自 {name} · 你让 {name} 派的",
+  "dispatch.title.paused": "{target} 的任务已暂停",
   "dispatch.title.working": "{target} 正在做 {pi} 派的任务",
   "dispatch.title.done": "{target} 做完了 {pi} 派的任务",
   "dispatch.title.failed": "{target} 没做完 {pi} 派的任务",
@@ -83,6 +102,28 @@ export const piManagerZh = {
 } as const;
 
 export const piManagerEn = {
+  "dispatch.voice.item": "Task {number}, {name}, {state}",
+  "dispatch.voice.background":
+    ". Background commands with unconfirmed exit: {count}. Check and stop them in the original topic.",
+  "dispatch.voice.unknown": "Unconfirmed. Open the task receipt to check.",
+  "dispatch.voice.whichToStop":
+    "Which task should stop? Say its number. Work already in progress may finish. Resume other paused tasks separately",
+  "dispatch.voice.clarify":
+    "Tasks may still be running. Say the task number and action. If urgent, stop it manually in the original topic.",
+  "dispatch.voice.stale":
+    "The tasks changed. No action was taken. Check the latest receipts or stop the task manually in its original topic.",
+  "dispatch.voice.unsupported": "Open the original topic to check and act.",
+  "dispatch.voice.paused": "Output and subsequent actions are paused.",
+  "dispatch.voice.resumed": "Further actions resumed",
+  "dispatch.voice.revised": "The original task received the edit and resumed",
+  "dispatch.voice.approvalOff": ". Auto-approval is off for this task topic",
+  "dispatch.voice.stopping": "Stopping. Wait for confirmation.",
+  "dispatch.voice.stopped": "Stopped",
+  "dispatch.voice.separator": ". ",
+  "dispatch.voice.number": "Task {number}",
+  "dispatch.voice.revisionHint":
+    ". No changes made. Repeat the full revision and end with “continue” to resume.",
+  "dispatch.voice.result": ". Result summary: {summary}",
   "dispatch.row.models": "Model changes",
   "dispatch.modelSwitch": "{from} unavailable ({reason}). Switched to {to}.",
   "dispatch.modelApproval.title": "Approve a different model provider",
@@ -135,6 +176,7 @@ export const piManagerEn = {
     "Auto-approve this task (the Bot that takes it won't ask you step by step in this task; raising privileges and changing Pi Bot's own data are still blocked; turn it off any time in the task's chat)",
   "approval.allow": "Allow",
   "chat.fromPi": "From {name} · {name} sent it on your request",
+  "dispatch.title.paused": "{target}’s task is paused",
   "dispatch.title.working": "{target} is working on the task from {pi}",
   "dispatch.title.done": "{target} finished the task from {pi}",
   "dispatch.title.failed": "{target} could not finish the task from {pi}",

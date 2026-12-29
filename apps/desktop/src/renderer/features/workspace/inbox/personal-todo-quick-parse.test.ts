@@ -309,3 +309,41 @@ describe("quickDateChoices", () => {
     });
   });
 });
+
+describe("quick-add dates inside a title (#96)", () => {
+  it.each([
+    ["开会 明天下午 3 点", "开会", "2026-12-25", "15:00"],
+    ["开会 明天 下午 3 点", "开会", "2026-12-25", "15:00"],
+    ["开会 明天下午3点", "开会", "2026-12-25", "15:00"],
+    ["备料，明天下午3：30", "备料", "2026-12-25", "15:30"],
+    ["排练 后天傍晚 6 点半 到场", "排练 到场", "2026-12-26", "18:30"],
+    ["读书 下周一晚上 8 点", "读书", "2026-12-28", "20:00"],
+    ["跑步 明早7点", "跑步", "2026-12-25", "07:00"],
+    ["核对 明天下午茶菜单 明天下午 3 点 备料", "核对 明天下午茶菜单 备料", "2026-12-25", "15:00"],
+    ["讨论 周五活动方案 周五下午3点 交稿", "讨论 周五活动方案 交稿", "2026-12-25", "15:00"],
+    ["review tomorrowland tomorrow 3pm", "review tomorrowland", "2026-12-25", "15:00"],
+    ["check 14:300 ticket 14:30 review", "check 14:300 ticket review", "2026-12-24", "14:30"],
+  ])("keeps the title around %s", (input, title, day, time) => {
+    expect(parseQuickTodo(input, NOW)).toEqual({ title, dueAt: localDeadline(day, time) });
+  });
+
+  it("removes only the occurrence that passed the boundary checks", () => {
+    expect(parseQuickTodo("核对 明天下午茶菜单 明天 备料", NOW)).toEqual({
+      title: "核对 明天下午茶菜单 备料",
+      dueAt: "2026-12-25",
+    });
+    expect(parseQuickTodo("讨论 周五活动方案 周五 交稿", NOW)).toEqual({
+      title: "讨论 周五活动方案 交稿",
+      dueAt: "2026-12-25",
+    });
+  });
+  it.each([
+    "讨论 明天下午茶菜单",
+    "阅读 下周一晚上8点的记录",
+    "门店 明天下午3点半价活动",
+    "开会 明天下午3点到5点",
+    "核对 明晚8点75分 列表",
+  ])("leaves prose and invalid times alone: %s", (title) => {
+    expect(parseQuickTodo(title, NOW)).toEqual({ title, dueAt: null });
+  });
+});

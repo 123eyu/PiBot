@@ -1,22 +1,20 @@
 # Pi Bot
 
-**Tell Pi what you need. A team of AI Bots plans it and does it on your own computer, and every
-risky step waits for your OK, even from your phone.** Open source, local-first, on macOS,
-Windows and Linux, with an Android app. Built on the [pi](https://github.com/earendil-works/pi)
-agent kernel.
+**Pi Bot is an open-source desktop app for running a team of AI Bots on your computer.**
+In one group chat, ask Claude Code or Codex to change the code and another Bot to run the tests. You review the plan and can approve
+steps from Android or iOS (TestFlight) while you're away.
 
-- **Safe by default.** Commands run in a sandbox, every tool call goes through one policy engine,
-  and every change is listed for review; on macOS it rolls back from automatic checkpoints.
-- **Approve from anywhere.** The Android app links to your computer over an end-to-end
-  encrypted connection. Approve a step from your phone and the Bots finish and send the result back.
-- **Bring your coding agents.** Claude Code, Codex, Cursor, OpenCode and Antigravity join as Bots
-  next to your own, in direct and group chats, behind the same approvals.
-- **Yours.** Apache-2.0, no telemetry, local models through Ollama or your own API keys.
+**[Download Pi Bot](https://pibot.space)** · [GitHub Releases](https://github.com/pibotspace/PiBot/releases) · [Getting started](docs/guide/en/01-getting-started.md)
+
+Already using [pi](https://pi.dev)? Run `pi install npm:pibot-desktop`, then type `/pibot` in pi to open the app.
+
+[English](README.md) · [中文](README.zh-CN.md) · [日本語](README.ja.md) · [Türkçe](README.tr.md)
 
 <p align="center">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
   <a href="https://github.com/pibotspace/PiBot/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/pibotspace/PiBot?include_prereleases"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-lightgrey">
+  <a href="https://www.npmjs.com/package/pibot-desktop"><img alt="pibot-desktop monthly downloads" src="https://img.shields.io/npm/dm/pibot-desktop?label=npm&amp;logo=npm&amp;color=cb3837"></a>
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android%20%7C%20iOS-lightgrey">
   <a href="https://pibot.space"><img alt="Website" src="https://img.shields.io/badge/website-pibot.space-8b5cf6"></a>
   <a href="https://pibot.space/en/guides/"><img alt="Docs" src="https://img.shields.io/badge/docs-pibot.space%2Fen%2Fguides-0ea5e9"></a>
 </p>
@@ -25,17 +23,7 @@ agent kernel.
   <a href="docs/assets/pibot-intro-60s.mp4"><img src="docs/assets/pibot-intro-15s.gif" width="800" alt="Pi Bot in 15 seconds (click for the 60-second video with sound)"></a>
 </p>
 
-<p align="center">▶ <a href="docs/assets/pibot-intro-60s.mp4">Watch the 60-second video</a> · <a href="https://pibot.space">Download</a> · <a href="docs/guide/README.md">User guide</a> · <a href="https://pibot.space/en/guides/">Online docs</a></p>
-
-[English](README.md) · [中文](README.zh-CN.md) · [日本語](README.ja.md) · [Türkçe](README.tr.md)
-
-Pi Bot is a desktop app in which a team of named Bots works on your own computer. You chat with a
-Bot directly or put several in a group chat, give them a working folder, and they plan, run
-commands, edit files and hand work to each other, while every risky step waits for your approval.
-The "brain" runs on your machine too: chats, files, memory and keys stay local, and only the
-model provider you choose sees the prompts you send.
-
-Website and downloads: <https://pibot.space> · User guide: [docs/guide](docs/guide/README.md) · Online docs: <https://pibot.space/en/guides/>
+<p align="center">▶ <a href="docs/assets/pibot-intro-60s.mp4">Watch the 60-second video</a> · <a href="docs/guide/README.md">User guide</a> · <a href="https://pibot.space/en/guides/">Online docs</a></p>
 
 ## Sponsors
 
@@ -50,6 +38,15 @@ Website and downloads: <https://pibot.space> · User guide: [docs/guide](docs/gu
 One API key, every model.
 
 ## What's new
+
+**v0.4.1** · [See GitHub Releases](https://github.com/pibotspace/PiBot/releases)
+
+- **Voice delegation.** Give Pi several tasks, pause one by number and ask for the result in the same chat.
+- **Browser drag and drop.** Ask a Bot to move an item in the built-in browser.
+- **Startup and task tracking.** Model and permission setup no longer keep re-rendering. The In progress tab keeps its normal polling interval as tasks start.
+
+<details>
+<summary>Full v0.4.0 release notes and known limits</summary>
 
 **v0.4.0**
 - **Computer use with fewer interruptions.** Bots can work in the background on macOS, Windows and
@@ -106,33 +103,39 @@ One API key, every model.
 Earlier versions: [release notes on the website](https://pibot.space/en/releases/) ·
 [all releases on GitHub](https://github.com/pibotspace/PiBot/releases)
 
+</details>
+
 ## What it does
 
-- **Bots and roles.** Create Bots with a name, a role (developer, researcher, writer, translator,
-  …), their own model, skills, permissions and memory.
-- **Direct and group chats.** A group has a coordinator that plans, hands steps to members and
-  collects the results; you confirm the plan before it runs.
-- **Working folders and changes.** Bots work inside folders you choose. Every change is listed,
-  reviewable and, on macOS, restorable from automatic checkpoints.
-- **Approvals and permissions.** Every tool call goes through one policy engine. Commands run in
-  a sandbox ([`@anthropic-ai/sandbox-runtime`](https://github.com/anthropics/sandbox-runtime)),
-  and approvals, commands and anything sent outward are written to an audit log.
-- **Computer use.** With your permission, Bots work in the apps on your desktop, in the background
-  where possible. If you step in while a Bot is using your mouse or keyboard, its input normally stops.
-  The real-time part is our own open-source engine, [PiBot Skydive](https://github.com/pibotspace/pibot-skydive).
-- **Routines and to-dos.** Scheduled, folder-triggered and connection-triggered tasks.
-- **Connections.** Apps, MCP servers, skills and knowledge bases.
-- **Models.** Local models through Ollama, OpenRouter, your own API keys, and supported
-  subscription sign-ins.
-- **More devices, optional.** An Android app, work locations on other computers or servers, a relay you
-  can host yourself, and use from editors over ACP.
-- **Community client:** [HarmonyOS NEXT](../../tree/community/harmony) (unofficial, maintained by its author).
+Pi Bot lets you bring Claude Code or Codex into a group chat, split work across Bots and review results on your own computer, without setting up a cloud workspace.
+
+| Typical workflow | With Pi Bot |
+|---|---|
+| Ask one agent to code | Approve a plan in group chat. A coordinator assigns coding and testing to different Bots and gathers their results. |
+| Type each request | **Local voice conversations.** Give instructions, ask follow-up questions, listen to replies or say “stop” to interrupt a task. |
+| Switch between apps | With your permission, Bots use the open-source [PiBot Skydive](https://github.com/pibotspace/pibot-skydive) engine to operate desktop apps in the background when possible. |
+| Use a hosted model | Run Ollama locally or bring your own API key. Pi Bot is open source (Apache-2.0) and has no telemetry. |
+| Check each session | One policy engine checks tool calls across Bots. Commands run in a [sandbox](https://github.com/anthropics/sandbox-runtime) by default. |
+| Approve at your desk | Approve, decline or check results on Android or iOS over an end-to-end encrypted connection. |
+
+<details>
+<summary>More about Bot roles, files, integrations and privacy</summary>
+
+- **Roles.** Give each Bot a name, role, model, skills, permissions and memory. Chat privately or invite Claude Code, Codex, Cursor, OpenCode and Antigravity to a group.
+- **Desktop control.** When you take over the mouse or keyboard, the Bot normally stops its input.
+- **Files and audit history.** Review changes in the folders you choose. On macOS you can restore automatic checkpoints. Approvals, commands and outbound actions are logged.
+- **Routines and to-dos.** Schedule tasks or trigger them through folder changes and connection events.
+- **Integrations.** Connect apps, MCP servers, skills and knowledge bases. Model options also include OpenRouter and supported subscription sign-ins.
+- **Other devices.** Use work locations on other computers or servers, host your own relay or connect an editor over ACP.
+- **Community client.** [HarmonyOS NEXT](../../tree/community/harmony) is unofficial and maintained by its author.
 
 Pi Bot runs on macOS 13 Ventura or later, Windows 10 / 11 and 64-bit Linux. It has no telemetry,
 and Pi Bot's own servers never receive your chats or files. Besides the model provider you choose,
 it connects only for update checks, the websites and searches your Bots use, and features you turn
 on (phone, work locations, connections), each explained first. See
 [docs/privacy](docs/privacy/en/outbound-connections.md) for every outbound connection.
+
+</details>
 
 ## Install
 
@@ -154,6 +157,12 @@ TestFlight on your iPhone, then open https://testflight.apple.com/join/uUHRmfsu,
 [build it yourself](apps/mobile/docs/ios-build.md) with a Mac and Xcode.
 
 Every installer is built from this repository by GitHub Actions, with `SHA256SUMS` to check it.
+
+## Try a team template
+
+- [Code review](examples/teams/code-review/) — Connect Claude Code for implementation and Codex for independent review with a coordinator.
+- [Local research](examples/teams/local-research/) — Search a folder of notes and write a report with source references.
+- [Operations review](examples/teams/ops-approval/) — Run your read-only health check and respond to eligible approvals from your phone.
 
 ## Build from source
 
@@ -181,7 +190,7 @@ Set `PIBOT_DATA_DIR` to keep development data apart from an installed Pi Bot. Ot
 | Path | Contents |
 |---|---|
 | `apps/desktop` | The Electron app (main process, renderer, packaging) |
-| `apps/mobile` | The Android app (React Native + Expo) |
+| `apps/mobile` | Android and iOS apps (React Native + Expo) |
 | `apps/relay` | The relay for phone and work location connections (Cloudflare Worker) |
 | `apps/runner`, `apps/cli` | The headless work location program (runner) and command-line entry |
 | `apps/plugins` | Bundled plugins (MCP and/or skills) |
@@ -257,3 +266,9 @@ Thank you to everyone who has contributed to Pi Bot. See the
 
 [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) and
 [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) for attributions.
+
+---
+
+**[Download Pi Bot](https://pibot.space)** · [GitHub Releases](https://github.com/pibotspace/PiBot/releases) · [Getting started](docs/guide/en/01-getting-started.md)
+
+If Pi Bot is useful to you, **Star** this repository to find it again on GitHub.

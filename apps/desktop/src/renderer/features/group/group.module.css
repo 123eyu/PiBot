@@ -2289,19 +2289,42 @@ button.briefRowButton:focus-visible {
 }
 
 /* One-click multi-Bot collaboration starter cards in an empty group chat. */
-.collabStartersWrap {
-  display: grid;
-  gap: 10px;
+.groupWelcome {
+  container-type: inline-size;
+  align-self: stretch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.groupWelcome h1 {
+  margin-top: 12px;
+  font-size: var(--font-size-page-title);
+}
+.groupExamples {
   width: 100%;
   max-width: 720px;
-  margin-top: 8px;
-}
-.collabStartersHeading {
-  margin: 0;
+  margin-top: 16px;
   color: var(--text2);
   font-size: var(--font-size-small);
-  font-weight: 600;
-  text-align: center;
+}
+.groupExamples summary {
+  cursor: pointer;
+  width: fit-content;
+  max-width: 100%;
+  margin: auto;
+  padding: 4px 8px;
+}
+.groupExamples summary:hover {
+  color: var(--text);
+}
+.groupExamples > div {
+  max-width: none;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: 12px;
+  gap: 8px;
+}
+.collabStartersWrap {
+  width: 100%;
+  max-width: 720px;
 }
 .collabStarters {
   display: grid;
@@ -2361,7 +2384,7 @@ button.briefRowButton:focus-visible {
   font-size: var(--font-size-small);
   line-height: 1.4;
 }
-@media (max-width: 720px) {
+@container (max-width: 620px) {
   .collabStarters {
     grid-template-columns: minmax(0, 1fr);
   }

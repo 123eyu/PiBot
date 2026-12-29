@@ -687,6 +687,59 @@ describe("T8 brain", { timeout: 20_000 }, () => {
     expect(nextContext?.execution).not.toContain("The user selected");
   });
 
+  it.each([
+    ["这是我写的两份提纲。", 2],
+    ["请指定负责整理的人选。", 1],
+  ] as const)("spoken role handoff handles a tool-free reply once: %s", async (answer, count) => {
+    await configure();
+    const sent = await peer.call("chat.send", {
+      botId,
+      text: "第一项整理访谈，第二项起草周报。分别交给合适的助手，只在对话中回答，不发布。",
+      spoken: "words",
+    });
+    for (let attempt = 0; attempt < count; attempt++) {
+      await waitPrompt();
+      delta?.({ type: "delta", text: answer });
+      delta = undefined;
+      finish?.({ stopReason: "stop" });
+    }
+    await vi.waitFor(async () =>
+      expect((await history()).find((m) => m.id === sent.assistantMessageId)?.status).toBe("done"),
+    );
+    expect(prompt).toHaveBeenCalledTimes(count);
+  });
+
+  it("a stop withdraws queued speech but preserves typed work and later speech", async () => {
+    await configure();
+    const current = await peer.call("chat.send", { botId, text: "Working" });
+    await waitPrompt();
+    const old = await peer.call("chat.send", { botId, text: "Old words", spoken: "words" });
+    const typed = await peer.call("chat.send", { botId, text: "Separate typed work" });
+    delta = undefined;
+    await peer.call("chat.abort", { runId: current.runId });
+    await waitPrompt();
+    expect(prompt).toHaveBeenCalledTimes(2);
+    const reply = async (id: string) => (await history()).find((m) => m.id === id)?.status;
+    expect(await reply(old.assistantMessageId)).toBe("aborted");
+    expect(await reply(typed.assistantMessageId)).toBe("streaming");
+    const fresh = await peer.call("chat.send", {
+      botId,
+      text: "New words",
+      spoken: "words",
+      afterStop: current.runId,
+    });
+    // Neither a late retry of the stop nor the afterStop tag may withdraw the new request.
+    await peer.call("chat.abort", { runId: current.runId });
+    const answer = () => delta?.({ type: "delta", text: "Typed answer" });
+    answer();
+    delta = undefined;
+    finish?.({ stopReason: "stop" });
+    await waitPrompt();
+    expect(prompt).toHaveBeenCalledTimes(3);
+    expect(await reply(typed.assistantMessageId)).toBe("done");
+    expect(await reply(fresh.assistantMessageId)).toBe("streaming");
+  });
+
   it("abort preserves partial output and releases the Bot", async () => {
     await configure();
     const sent = await peer.call("chat.send", { botId, text: "Hi" });

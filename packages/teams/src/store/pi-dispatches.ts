@@ -133,6 +133,41 @@ export class PiDispatchesRepo {
       .map(parse);
   }
 
+  /** The last reply with receipts in this DM. Never fall back to another topic or a routine. */
+  latestBatch(botId: string, conversationId: string) {
+    const message = this.db
+      .prepare(`SELECT m.id, m.run_id AS runId FROM messages m
+        JOIN conversations c ON c.id=m.conversation_id AND c.bot_id=m.bot_id
+        JOIN bots p ON p.id=c.bot_id
+        WHERE m.conversation_id=? AND m.bot_id=? AND m.role='assistant'
+          AND p.is_main=1 AND p.archived_at IS NULL AND c.archived_at IS NULL
+          AND c.kind='dm' AND c.routine_id IS NULL AND c.internal_task_id IS NULL
+          AND c.import_id IS NULL AND m.import_id IS NULL
+          AND EXISTS (SELECT 1 FROM pi_dispatches d WHERE d.pi_message_id=m.id
+            AND d.pi_bot_id=m.bot_id AND d.pi_run_id=m.run_id)
+        ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1`)
+      .get(conversationId, botId);
+    if (!message) return [];
+    // A later message in the receiver's topic is not the dispatched run. Require the reverse
+    // link from the original user message, even if another run happens to use the same Bot.
+    const targets = this.db
+      .prepare(`SELECT d.id,r.id AS runId FROM pi_dispatches d
+      JOIN runs r ON r.id=d.target_run_id AND r.conversation_id=d.target_conversation_id
+      JOIN conversations c ON c.id=r.conversation_id AND c.archived_at IS NULL
+      JOIN messages u ON u.id=r.user_message_id AND u.conversation_id=c.id AND u.role='user'
+      WHERE d.pi_message_id=? AND d.pi_bot_id=? AND d.pi_run_id=?
+        AND json_extract(u.usage,'$.dispatch.dispatchId')=d.id
+        AND ((d.target_kind='bot' AND c.kind='dm' AND c.bot_id=d.target_id AND r.bot_id=d.target_id
+          AND c.routine_id IS NULL AND c.internal_task_id IS NULL AND r.group_id IS NULL)
+          OR (d.target_kind='group' AND c.kind='group' AND c.group_id=d.target_id AND r.group_id=d.target_id))`)
+      .all(String(message.id), botId, String(message.runId));
+    const byId = new Map(targets.map((row) => [String(row.id), String(row.runId)]));
+    return this.forMessage(String(message.id)).map((item) => ({
+      ...item,
+      runId: byId.get(item.id) ?? null,
+    }));
+  }
+
   /** Hand-offs this turn already made (the per-turn cap). */
   countForRun(runId: string): number {
     return Number(
@@ -189,6 +224,110 @@ export class PiDispatchesRepo {
       .prepare(`UPDATE pi_dispatches SET status='failed', finished_at=? WHERE id=?
         AND target_run_id IS NULL`)
       .run(new Date().toISOString(), id);
+  }
+
+  /**
+   * A DM is reusable. Follow only the assigned run, a persisted resume, its automatic
+   * continuation, or an explicit answer to its question. A later ordinary turn, including one
+   * that was queued behind this run, supplies neither status, a reply nor an attachment.
+   */
+  botEvidence(dispatchId: string) {
+    const rows = this.db
+      .prepare(`WITH RECURSIVE work(id,bot,topic) AS (
+        SELECT r.id,r.bot_id,r.conversation_id FROM pi_dispatches d
+          JOIN runs r ON r.id=d.target_run_id AND r.bot_id=d.target_id
+            AND r.conversation_id=d.target_conversation_id AND r.group_id IS NULL
+          JOIN messages u ON u.id=r.user_message_id AND u.conversation_id=r.conversation_id
+            AND u.role='user' AND json_extract(u.usage,'$.dispatch.dispatchId')=d.id
+          WHERE d.id=? AND d.target_kind='bot'
+        UNION SELECT r.id,w.bot,w.topic FROM work w
+          JOIN run_recovery x ON x.resumed_from=w.id
+          JOIN runs r ON r.id=x.run_id AND r.bot_id=w.bot AND r.conversation_id=w.topic
+        UNION SELECT r.id,w.bot,w.topic FROM work w
+          JOIN runs parent ON parent.id=w.id AND parent.status='done'
+          JOIN runs r ON r.parent_run_id=w.id AND r.automatic=1
+            AND r.bot_id=w.bot AND r.conversation_id=w.topic
+        UNION SELECT r.id,w.bot,w.topic FROM work w
+          JOIN messages q ON q.run_id=w.id AND q.role='assistant'
+            AND json_extract(q.usage,'$.executionPause.answer') IS NOT NULL
+          JOIN messages a ON a.conversation_id=w.topic AND a.role='user'
+            AND json_extract(a.usage,'$.questionMessageId')=q.id
+          JOIN runs r ON r.user_message_id=a.id AND r.group_id IS NULL
+            AND r.bot_id=w.bot AND r.conversation_id=w.topic
+        LIMIT 201
+      )
+      SELECT r.id,r.status,r.message_id AS messageId,m.status AS replyStatus,
+        json_extract(m.usage,'$.executionPause.reason')='needs_user'
+          AND json_extract(m.usage,'$.executionPause.answer') IS NULL AS question,
+        EXISTS (SELECT 1 FROM approvals a WHERE a.run_id=w.id AND a.status='pending') AS pending
+      FROM work w JOIN runs r ON r.id=w.id
+      LEFT JOIN messages m ON m.id=r.message_id AND m.run_id=r.id
+        AND m.conversation_id=w.topic AND m.role='assistant'
+      ORDER BY r.rowid DESC`)
+      .all(dispatchId);
+    const last = rows[0];
+    if (!last || rows.length > 200) return undefined;
+    const pendingModel = this.db
+      .prepare(`SELECT 1 FROM approvals a
+      JOIN pi_dispatches d ON d.pi_message_id=a.message_id
+      WHERE d.id=? AND a.status='pending' AND instr(a.tool_call_id, ?)=1`)
+      .get(dispatchId, `dispatch-model:${dispatchId}:`);
+    const waiting =
+      pendingModel || last.question || rows.some((r) => r.pending || r.status === "waiting");
+    const active = rows.some((r) => r.status === "running" || r.status === "queued");
+    const status: PiDispatchStatus = waiting
+      ? "waiting"
+      : active
+        ? "working"
+        : last.status === "aborted"
+          ? "stopped"
+          : last.status === "error"
+            ? "failed"
+            : last.status === "done" && last.replyStatus === "done"
+              ? "done"
+              : "working";
+    const reply =
+      last.replyStatus === "done"
+        ? this.db.prepare("SELECT content FROM messages WHERE id=?").get(String(last.messageId))
+        : undefined;
+    const outputs = this.db
+      .prepare(`WITH replies AS (SELECT value AS id FROM json_each(?))
+      SELECT name FROM attachments WHERE message_id IN (SELECT id FROM replies)
+      UNION SELECT a.name FROM message_attachment_links l JOIN attachments a ON a.id=l.attachment_id
+        WHERE l.message_id IN (SELECT id FROM replies)
+      LIMIT 10`)
+      .all(JSON.stringify(rows.filter((r) => r.replyStatus === "done").map((r) => r.messageId)))
+      .map((row) => String(row.name));
+    let summary = String(reply?.content ?? "");
+    // A final file check can occupy the last assistant segment after the actual answer.
+    // Look only inside this exact completed run and never across a correction or a new user turn.
+    if (
+      status === "done" &&
+      /文件|交付|目录|file (?:is |was )?(?:saved|verified)/iu.test(summary) &&
+      !/更正|错误|有误|修正|重新计算|不正确|结果[：:]|日均|总计|总销量|correction|incorrect/iu.test(
+        summary,
+      )
+    ) {
+      const segments = this.db
+        .prepare(`SELECT role,substr(content,1,4000) AS body FROM messages
+        WHERE run_id=? AND status='done' AND rowid < (SELECT rowid FROM messages WHERE id=?)
+        ORDER BY rowid DESC LIMIT 8`)
+        .all(String(last.id), String(last.messageId));
+      for (const segment of segments) {
+        const body = String(segment.body);
+        if (segment.role !== "assistant" || /更正|修正|重新计算|不正确|incorrect/iu.test(body))
+          break;
+        const answer =
+          /^(?:\*\*)?(?:最终结果|计算结果|结果|final answer|result)[：:]\s*([^|\x60\n]{1,220})$/imu.exec(
+            body,
+          );
+        if (answer?.[1]) {
+          summary = answer[1];
+          break;
+        }
+      }
+    }
+    return { status, summary, outputs, activeRunId: active ? String(last.id) : undefined };
   }
 
   /**

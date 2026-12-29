@@ -447,7 +447,7 @@ export const groupZh = {
   "group.bar.jumpToPlan": "跳到计划卡片",
   "group.resume": "继续自动对话",
   "group.paused": "已暂停群里的自动对话 · Bot 只在你发消息或 @ 它时回答",
-  "group.usage": "群聊更费用量：每条消息会由几个 Bot 分别处理。大多数事情和单个 Bot 聊就够了。",
+  "group.usage": "多个 Bot 参与回复时，模型用量会增加。",
   "group.dismissUsage": "关闭群聊用量提示",
   "group.placeholder": "在群里发消息，@ 某个 Bot 让它直接回答…",
   "group.threadPlaceholder": "在线程中回复…",
@@ -591,7 +591,8 @@ export const groupZh = {
   "group.brief.raw": "给 Bot 的完整说明（原文）",
   "group.placeholderRunning": "成员正在运行中，可继续输入补充或排队…",
   "group.threadPlaceholderRunning": "正在运行中，可继续输入补充或排队…",
-  "group.starters.heading": "一键开启多 Bot 协作",
+  "group.starters.heading": "协作模板",
+  "group.starters.examples": "查看适合本群的示例",
   "group.starters.research.title": "调研与成稿协作",
   "group.starters.research.detail": "资料检索 → 撰写初稿 → 核对审校",
   "group.starters.research.prompt":
@@ -1112,8 +1113,7 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.resume": "Resume automatic conversation",
   "group.paused":
     "Automatic conversation paused · Bots answer only when you send a message or mention them",
-  "group.usage":
-    "Groups use more model capacity: several Bots may process each message. Most tasks only need a chat with one Bot.",
+  "group.usage": "Model usage increases when multiple Bots reply.",
   "group.dismissUsage": "Dismiss group usage notice",
   "group.placeholder": "Message the group, or @ a Bot to have it answer…",
   "group.threadPlaceholder": "Reply in this thread…",
@@ -1270,7 +1270,8 @@ export const groupEn: Record<keyof typeof groupZh, string> = {
   "group.brief.raw": "Full brief for the Bot (original text)",
   "group.placeholderRunning": "Team is running — type to follow up or queue…",
   "group.threadPlaceholderRunning": "Running — type to follow up or queue…",
-  "group.starters.heading": "Start a team collaboration",
+  "group.starters.heading": "Collaboration templates",
+  "group.starters.examples": "See examples for this group",
   "group.starters.research.title": "Research & Draft",
   "group.starters.research.detail": "Gather sources → Draft → Fact-check & review",
   "group.starters.research.prompt":

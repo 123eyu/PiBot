@@ -149,7 +149,8 @@ export function activeComputerState(state: ComputerState | undefined) {
 }
 export function computerStateText(state: ComputerState, t: Translate) {
   const waiting = state.foreground && state.foreground.status !== "running";
-  if (state.state === "paused") return t("computerUse.state.paused");
+  if (state.state === "paused")
+    return t(state.grant ? "computerUse.state.paused" : "computerUse.state.taskHeld");
   if (waiting && state.foreground?.status === "queued") return t("computerUse.state.queued");
   if (waiting) return t("computerUse.state.waiting");
   return state.app

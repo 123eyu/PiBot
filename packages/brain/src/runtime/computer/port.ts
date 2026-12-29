@@ -179,6 +179,13 @@ export interface ComputerToolRun {
 }
 /** Engine consumers never receive services, grant tokens, foreground lock objects or repositories. */
 export interface ComputerUsePort {
+  /**
+   * Only the exact task root can be addressed from a dispatch receipt. A new hold has a new
+   * identity, so a correction awaiting admission cannot undo a later pause. Null means free,
+   * undefined means the task cannot be controlled here. Tokens never leave the brain.
+   */
+  waitForDispatch?(runId: string, signal: AbortSignal): Promise<void> | undefined;
+  taskHold?(botId: string, runId: string, action?: "pause" | "resume"): symbol | null | undefined;
   appChoices?: {
     has(runId: string): boolean;
     close(runId: string): void;

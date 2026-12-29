@@ -241,6 +241,8 @@ export type NativeInputAction =
  * path, so every build and every permission state behaves as before.
  */
 export interface NativeInputGuard {
+  /** A hint from an already running capture, never a request for a new grant or a screenshot. */
+  waitForSettle?(pid: number, windowId: number): Promise<boolean>;
   /** Whether it is loaded, listening and allowed to post events; starts it on first use. */
   ready(signal?: AbortSignal): Promise<boolean>;
   /**
@@ -439,6 +441,7 @@ export interface ComputerDriver {
   windows(pid: number, signal?: AbortSignal): Promise<WindowInfo[]>;
   /** On-screen windows of every app, back to front (for masking display screenshots). */
   onScreenWindows(signal?: AbortSignal): Promise<WindowInfo[]>;
+  waitForSettle?(window: WindowInfo): Promise<boolean>;
   captureWindow(window: WindowInfo, signal?: AbortSignal): Promise<WindowCapture>;
   /**
    * A model-ready JPEG of `region` (global logical points, inside the window) from a live

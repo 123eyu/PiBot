@@ -565,6 +565,13 @@ export class DraftService {
       this.failures.delete(created.approvalId);
     }
   }
+  /** A correction invalidates a live chat's unsent previews, even if its hold is later lifted. */
+  withdrawForCorrection(runId: string) {
+    for (const id of this.repo.pendingForRun(runId)) {
+      if (this.waiting.context(id)?.isParking?.()) continue;
+      this.cancel(id);
+    }
+  }
   private cancel(id: string) {
     const row = this.repo.get(id);
     if (row?.view.status !== "pending") return;

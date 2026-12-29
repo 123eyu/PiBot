@@ -98,7 +98,10 @@ export const appMenuZh = {
   "appMenu.copyVersion": "复制版本信息",
   "appMenu.versionCopied": "已复制版本信息",
   "appMenu.privacy": "隐私说明",
-  "appMenu.sourceCode": "源代码",
+  "appMenu.sourceCode": "GitHub 开源仓库",
+  "appMenu.starPrompt": "觉得 Pi Bot 好用？欢迎点个 Star 支持开源。",
+  "appMenu.starOpen": "去 GitHub 点个 Star",
+  "appMenu.starDismiss": "不再提醒",
   "appMenu.update.downloaded": "新版本已下载，重启后完成更新",
   "appMenu.update.restartHint":
     "「立即重启」会关闭 Pi Bot 和后台服务，安装后自动重新打开；选「稍后」则在下次退出 Pi Bot 时自动安装。",
@@ -292,7 +295,10 @@ export const appMenuEn = {
   "appMenu.copyVersion": "Copy version info",
   "appMenu.versionCopied": "Version info copied",
   "appMenu.privacy": "Privacy",
-  "appMenu.sourceCode": "Source code",
+  "appMenu.sourceCode": "GitHub repository",
+  "appMenu.starPrompt": "Enjoying Pi Bot? A star helps others find the project.",
+  "appMenu.starOpen": "Star on GitHub",
+  "appMenu.starDismiss": "Don’t ask again",
   "appMenu.update.downloaded": "The new version is downloaded and finishes installing on restart",
   "appMenu.update.restartHint":
     "Restart now closes Pi Bot and its background service, installs the update and reopens Pi Bot. Choose Later to install it the next time you quit Pi Bot.",

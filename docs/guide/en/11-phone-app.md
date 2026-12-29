@@ -93,6 +93,8 @@ One phone can pair with up to 16 computers.
 The phone app has five tabs at the bottom:
 
 - **Chats**: chats with Bots and groups, the same history as on the computer. The top says how many things are waiting for you and whether the computer is online. While the computer is offline you can keep writing; messages are queued and sent in order once it's back (Bots with offline replies turned on answer from the phone, see below). **Tasks & controls** at the top right of a chat shows changes, plans and auto-approve mode, and replies have the same work receipts as on the computer.
+  - When you add instructions while a Bot is replying in a private chat, the phone saves the message first. Check the status below it to see whether the computer received it or the Bot processed it. If the connection drops, tap **Check delivery** before sending the same text again. If the task stopped, check the original topic before starting another one.
+  - With an older computer app, the phone tells you when it will send a regular message. Messages with attachments also start a separate turn.
 
    ![Chats lists Pi and shows when the test computer was last online.](../images/en/android-chats-guide.png)
 

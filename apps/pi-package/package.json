@@ -1,19 +1,29 @@
 {
   "name": "pibot-desktop",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Install Pi Bot with pi install npm:pibot-desktop and open it from pi with /pibot: an open-source desktop app where a team of named Bots built on pi works on your own computer, with group chats, readable approvals and a phone app.",
   "keywords": [
     "pi-package",
     "pi-extension",
     "pibot",
     "desktop",
-    "multi-agent"
+    "multi-agent",
+    "claude-code",
+    "codex",
+    "mcp",
+    "ai-agent",
+    "coding-agent",
+    "computer-use",
+    "local-first",
+    "ollama",
+    "sandbox"
   ],
   "license": "Apache-2.0",
   "homepage": "https://pibot.space",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pibotspace/PiBot.git"
+    "url": "git+https://github.com/pibotspace/PiBot.git",
+    "directory": "apps/pi-package"
   },
   "bugs": "https://github.com/pibotspace/PiBot/issues",
   "type": "module",

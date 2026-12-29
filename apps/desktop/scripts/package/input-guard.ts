@@ -22,7 +22,8 @@ interface PinnedFile {
 interface InputGuardManifest {
   /** Source commit the binaries were built from; recorded for the release notes and support. */
   commit: string;
-  targets: Partial<Record<string, { module: PinnedFile; notices: PinnedFile }>>;
+  /** Per-target source during a staggered rollout. Other builds keep the existing pins. */
+  targets: Partial<Record<string, { commit?: string; module: PinnedFile; notices: PinnedFile }>>;
 }
 
 /** Where the packaged app looks for it (computer-host.ts `inputGuardModule`). */
@@ -73,7 +74,8 @@ export async function installInputGuard(options: {
   const manifest = await inputGuardManifest();
   const key = `${platform}-${arch}`;
   const pin = manifest.targets[key];
-  const source = join(inputGuardSourceDir(workspace, manifest.commit), key);
+  const commit = pin?.commit ?? manifest.commit;
+  const source = join(inputGuardSourceDir(workspace, commit), key);
   const module = join(source, "skydive.node");
   const notices = join(source, "NOTICES.md");
   try {
@@ -99,7 +101,7 @@ export async function installInputGuard(options: {
   await copyFile(module, target);
   await mkdir(join(resources, "licenses"), { recursive: true });
   await copyFile(notices, join(resources, INPUT_GUARD_NOTICES));
-  console.info(`Bundled the native input engine ${key} (${manifest.commit.slice(0, 12)}).`);
+  console.info(`Bundled the native input engine ${key} (${commit.slice(0, 12)}).`);
   return true;
 }
 

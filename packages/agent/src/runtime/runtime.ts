@@ -554,6 +554,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
     refreshAuth: models.refreshAuth,
     transformMessage: auxiliary.transformMessage,
     generatePersona: auxiliary.generatePersona,
+    reviewVoice: auxiliary.reviewVoice,
     generateGroupStarters: auxiliary.generateGroupStarters,
     draftCommitMessage: auxiliary.draftCommitMessage,
     draftSkill: auxiliary.draftSkill,

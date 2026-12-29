@@ -99,7 +99,9 @@ export function ConversationBar({ chat }: { chat: ConversationChat }) {
       )}
       {notice && (
         <span className={styles.problem}>
-          {t(`voice.conversation.notice.${notice}`)}
+          {notice === "not_sent" && conversation.reviewDraft
+            ? conversation.reviewDraft
+            : t(`voice.conversation.notice.${notice}`)}
           {notice === "denied" || notice === "mic_lost" ? (
             <button
               type="button"

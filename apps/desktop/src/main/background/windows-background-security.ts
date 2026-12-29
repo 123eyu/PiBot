@@ -133,13 +133,18 @@ export function windowsBackgroundSecurityScript(input: Input) {
     "  if ($file) { Assert-Private $file ($operation -eq 'seal') }",
     "  $parent = [IO.Directory]::GetParent($directory)",
     "  $count = 0",
+    "  $dangerous = [Security.AccessControl.FileSystemRights]'DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership'",
     "  while ($parent) {",
     "    if (++$count -gt 128 -or ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'ancestor_unknown' }",
     "    $acl = [IO.Directory]::GetAccessControl($parent.FullName)",
     "    $parentOwner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value",
     "    if ($trustedAncestors -notcontains $parentOwner) { throw 'ancestor_owner_unknown' }",
     "    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {",
-    "      if ($rule.AccessControlType -eq 'Allow' -and -not ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and $trustedAncestors -notcontains $rule.IdentityReference.Value -and ($rule.FileSystemRights -band [Security.AccessControl.FileSystemRights]'DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership')) { throw 'ancestor_replaceable' }",
+    "      $rights = [int]($rule.FileSystemRights -band $dangerous)",
+    "      if ($rule.AccessControlType -eq 'Allow' -and -not ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and $trustedAncestors -notcontains $rule.IdentityReference.Value -and $rights) {",
+    // Only the distance and the three checked permission bits leave the worker.
+    `        return '{"ok":false,"reason":"ancestor_replaceable","ancestorDepth":' + $count + ',"rightsMask":' + $rights + '}'`,
+    "      }",
     "    }",
     "    $parent = $parent.Parent",
     "  }",
@@ -193,7 +198,7 @@ export function createWindowsBackgroundSecurity(options: {
         throw new WindowsSecurityError("invalid_result");
       }
       const check = securityCheckFailure(parsed);
-      if (check) throw new WindowsSecurityError("security_rejected", check);
+      if (check) throw check;
       if (!VerifiedSchema.safeParse(parsed).success)
         throw new WindowsSecurityError("invalid_result");
       active.throwIfAborted();

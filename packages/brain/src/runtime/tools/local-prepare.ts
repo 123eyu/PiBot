@@ -542,8 +542,9 @@ async function prepareToolCurrent(
     pageAction &&
     browserUrl &&
     isBrowserInput(input) &&
-    /^browser_(?:type|keys|click|upload|back)$/.test(input.tool) &&
+    /^browser_(?:type|keys|click|drag|upload|back)$/.test(input.tool) &&
     (others ||
+      input.tool === "browser_drag" ||
       (!sendsNothing(input) && mailOrChat(browserUrl)) ||
       input.tool === "browser_upload" ||
       (input.tool === "browser_type" && (!!input.args.submit || !!options.composer)) ||

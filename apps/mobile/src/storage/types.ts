@@ -1,4 +1,4 @@
-import type { Message } from "@pibot/protocol";
+import { type Message, PhoneAdditionTargetSchema } from "@pibot/protocol";
 import { IdSchema } from "@pibot/protocol-base";
 import { z } from "zod";
 
@@ -36,16 +36,21 @@ export const PendingFileSchema = z.strictObject({
 export const PendingSchema = z
   .strictObject({
     clientId: IdSchema,
+    delivery: z.enum(["queued", "attempted"]).optional(),
     computerId: IdSchema,
     target: TargetSchema,
     text: z.string().trim().max(8000),
+    addition: PhoneAdditionTargetSchema.nullable().optional(),
     /** Group only: Bots picked from the @ list, so the brain never guesses between names. */
     mentions: z.array(IdSchema).max(6).optional(),
     /** Files shared into the conversation, uploaded right before the send. */
     files: z.array(PendingFileSchema).min(1).max(5).optional(),
     createdAt: z.iso.datetime(),
   })
-  .refine((m) => !!m.text || !!m.files?.length, "Empty message");
+  .refine((m) => !!m.text || !!m.files?.length, "Empty message")
+  .refine(
+    (m) => !m.addition || (!!m.target.botId && !m.target.threadId && !m.files && !m.mentions),
+  );
 export interface LocalData {
   get(key: string): Promise<unknown>;
   put(key: string, value: unknown): Promise<void>;

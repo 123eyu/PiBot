@@ -12,6 +12,7 @@ import { planArgumentStream } from "../computer/plan-stream.ts";
 import type { ComputerUsePort } from "../computer/port.ts";
 import { STUCK_AFTER_STOP_MS } from "../continuation/continuation-limits.ts";
 import { observeProjectNotes } from "../notes/project-notes-observe.ts";
+import { handoffTools } from "../queue/spoken-handoffs.ts";
 import { observeDelivery } from "../review/delivery-observer.ts";
 import { noteOpenedBrowser } from "./browser/chosen-browser.ts";
 import { commandHandleEnvironment, validateCommandHandles } from "./browser/secret-handles.ts";
@@ -19,6 +20,7 @@ import { inUserBrowser, spokenBrowser } from "./browser/spoken-browser.ts";
 import { noteDependency } from "./dependency-notices.ts";
 import { groupPlanFailure } from "./group-plan-failure.ts";
 import { approvalFolderChange } from "./local-run/approval-folder.ts";
+import { commandPair } from "./local-run/calculation-output.ts";
 import {
   activityStep,
   blockedStep,
@@ -159,7 +161,13 @@ import { runnerHidesTool, runnerLinkLost, targetSupportsTool } from "./target-to
 import { scopedToolCatalog } from "./tool-catalog.ts";
 import { authorizationCheckText } from "./tool-error-text.ts";
 import { ToolGroupHistory } from "./tool-group-history.ts";
-import { blockedReason, isCollaboration, questionPendingFailure, toolSummary } from "./tools.ts";
+import {
+  blockedReason,
+  commandDescription,
+  isCollaboration,
+  questionPendingFailure,
+  toolSummary,
+} from "./tools.ts";
 
 const builtinToolCapabilities = new Map<string, CapabilityId>(
   CAPABILITIES.flatMap((capability) =>
@@ -375,6 +383,17 @@ export class LocalRun implements ToolRuntime {
     // Keep the model-only name outside the gate. Policy, drafts, receipts and dispatch all
     // see the same connector_call shape as a call made after ordinary discovery.
     const translate = (call: LocalToolCall) => {
+      // Apply the common delivery limits before policy/approval as well as at execution.
+      const shared = context.spokenRouting?.shared;
+      if (
+        shared &&
+        call.tool === "send_to_bot" &&
+        typeof call.input.task === "string" &&
+        call.input.task.trim() &&
+        !call.input.task.endsWith(shared)
+      ) {
+        return { ...call, input: { ...call.input, task: `${call.input.task}\n${shared}` } };
+      }
       const alias = aliases.get(call.tool);
       if (alias) return translateConnectionCall(call, alias.tool);
       if (call.tool !== "browser_open" && call.tool !== "browser_run") return call;
@@ -453,8 +472,14 @@ export class LocalRun implements ToolRuntime {
       activeToolGroups: (groups) => groupHistory.setActive(groups),
       // Read when the session registers tools, after useModel() saw the model.
       get definitions() {
-        if (context.preflightNoTools) return [];
+        if (context.preflightNoTools || context.textOnly) return [];
         const offered = run.offered(definitions);
+        if (context.spokenTargets || context.spokenRouting)
+          return offered
+            .filter((tool) => handoffTools.has(tool.name))
+            .map((tool) => ({ ...tool, loadGroup: undefined }));
+        if (context.choiceOnly)
+          return offered.filter((tool) => context.choiceOnly === "ask" && tool.name === "ask_user");
         const catalog = scopedToolCatalog(offered, local.deps.capabilityTools);
         const raw = offered.some((tool) => tool.name === "connector_call")
           ? [...aliases.values()].filter(
@@ -498,6 +523,18 @@ export class LocalRun implements ToolRuntime {
       },
       callBroken: (id) => this.callBroken(id),
       authorize: async (requested, signal) => {
+        if (context.textOnly)
+          return { allow: false, reason: "仅在对话中回答。 / Text reply only." };
+        if ((context.spokenTargets || context.spokenRouting) && !handoffTools.has(requested.tool))
+          return {
+            allow: false,
+            reason: "请按原顺序派发任务。 / Use send_to_bot for the ordered assignments.",
+          };
+        if (context.choiceOnly && (context.choiceOnly !== "ask" || requested.tool !== "ask_user"))
+          return {
+            allow: false,
+            reason: "本轮只处理选项，不执行操作。 / Choice only. No actions allowed.",
+          };
         if (context.todoRun?.paused?.appChoice)
           return { allow: false, reason: questionPendingFailure().text };
         const call = translate(requested);
@@ -728,6 +765,16 @@ export class LocalRun implements ToolRuntime {
         ? this.local.target
         : undefined;
     const selected = definitions.flatMap((tool) => {
+      if (tool.name === "run_command" && ownTarget) {
+        const platform = this.local.deps.platform;
+        tool = {
+          ...tool,
+          description: commandDescription(
+            platform,
+            platform === "win32" && this.local.wslIsolation?.isActiveSync() === true,
+          ),
+        };
+      }
       const capability = builtinToolCapabilities.get(tool.name);
       if (!capability) return [tool];
       const implementation = this.capabilities.get(capability);
@@ -962,6 +1009,11 @@ export class LocalRun implements ToolRuntime {
       )
         return true;
     return false;
+  }
+  /** Only pass a bare pair of numbers from a single successful foreground command.
+   * Never read command logs or include command text in a dispatch receipt. */
+  calculationPair() {
+    return commandPair(this.states.values());
   }
   /** A delivery claim is satisfied only by a successful send_file result, never by model prose. */
   successfulFileSends() {

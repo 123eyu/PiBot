@@ -447,6 +447,8 @@ export const KernelMethods = {
         acceptBefore: z.number().int().positive().optional(),
         /** The run the person had stopped before saying this. That stop never means this message. */
         afterStop: IdSchema.optional(),
+        /** Gateway loopback only. Recheck a phone addition's original run at turn commit. */
+        phoneAdditionRunId: IdSchema.optional(),
       })
       .strict()
       .refine(

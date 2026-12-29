@@ -12,6 +12,7 @@ import {
   type LevelsRequest,
 } from "@pibot/protocol-base";
 import { guardConsoleStreams } from "../../shared/console-guard.ts";
+import { CAPTURE_FPS, capturePacing } from "./capture-pacing.ts";
 import {
   NativeCaptureImageSchema,
   type NativeInputGuardReply,
@@ -55,6 +56,9 @@ interface Region {
   height: number;
 }
 interface CaptureSession {
+  ongoingMotion?(): boolean;
+  requestFrameRate?(fps: number): void;
+  waitForSettle?(): Promise<boolean>;
   readonly displayId: number;
   readonly missingPids: number[];
   update(pids: number[], excludeWindows?: number[]): number[];
@@ -122,9 +126,6 @@ interface GuardModule {
 const SCAN_MAX_NODES = 6000;
 const SCAN_BUDGET_MS = 2500;
 
-// Ten frames a second: a fresh frame is at most 100 ms away, at about 10% of one core while the
-// screen changes and next to nothing while it is still.
-const CAPTURE_FPS = 10;
 // A fresh frame normally arrives within one interval; past this the driver uses Cua instead.
 const CAPTURE_WAIT_MS = 600;
 // Stop streaming after a quiet minute: Screen Recording stays in use only while the Bot works,
@@ -299,6 +300,8 @@ async function handleScan(request: Extract<NativeInputGuardRequest, { type: "sca
 }
 
 interface LiveCapture {
+  pacing: ReturnType<typeof capturePacing>;
+  windowId: number;
   session: CaptureSession;
   pid: number;
   displayId: number;
@@ -316,6 +319,7 @@ function stopCapture() {
   const current = live;
   live = undefined;
   try {
+    current?.pacing.reset();
     current?.session.stop();
   } catch {
     // Already stopped.
@@ -334,6 +338,7 @@ async function captureFor(
   pid: number,
   windowId: number,
   region: Region,
+  remaining: () => number,
 ): Promise<CaptureSession> {
   const cx = region.x + region.width / 2;
   const cy = region.y + region.height / 2;
@@ -346,6 +351,7 @@ async function captureFor(
     .sort((a, b) => a - b);
   const excluded = others.join(",");
   if (live && displayId !== undefined && live.displayId !== displayId) stopCapture();
+  remaining();
   let fresh = false;
   if (!live) {
     const session = start({
@@ -354,16 +360,24 @@ async function captureFor(
       excludeWindows: others,
       ...(displayId === undefined ? {} : { displayId }),
     });
-    live = { session, pid, displayId: session.displayId, excluded };
+    live = {
+      session,
+      pacing: capturePacing(session),
+      pid,
+      windowId,
+      displayId: session.displayId,
+      excluded,
+    };
     fresh = true;
     if (session.missingPids.includes(pid)) {
       stopCapture();
       throw new Error("missing");
     }
-  } else if (live.pid !== pid || live.excluded !== excluded) {
+  } else if (live.pid !== pid || live.windowId !== windowId || live.excluded !== excluded) {
+    live.pacing.reset();
     const missing = live.session.update([pid], others);
-    live.pid = pid;
-    live.excluded = excluded;
+    // Invalidate outstanding hints even if the target changes away and back.
+    live = { ...live, pid, windowId, excluded };
     fresh = true;
     if (missing.includes(pid)) {
       stopCapture();
@@ -372,15 +386,25 @@ async function captureFor(
   }
   // The first delivery after a start or a filter change can predate the new filter (a black or
   // previous-app frame): let one pass before the image that is used.
-  if (fresh) await live.session.snapshot(CAPTURE_WAIT_MS).catch(() => undefined);
+  if (fresh) await live.session.snapshot(remaining()).catch(() => undefined);
   return live.session;
 }
 
 async function handleCapture(request: Extract<NativeInputGuardRequest, { type: "capture" }>) {
   const { id } = request;
   const started = performance.now();
+  // A cold native load may outlive the host's fallback. Do not start a
+  // recording for an expired request or leave its stream alive for a minute.
+  const remaining = () => {
+    const ms = request.deadlineMs - Date.now();
+    if (ms <= 0) throw new Error("capture_deadline");
+    return Math.min(CAPTURE_WAIT_MS, ms);
+  };
+  let usable = false;
   try {
+    remaining();
     const mod = load(request.modulePath);
+    remaining();
     if (!canCapture(mod) || !mod.CaptureSession || !mod.screenCapturePermission) {
       post({ type: "error", id, detail: "unsupported" });
       return;
@@ -391,19 +415,22 @@ async function handleCapture(request: Extract<NativeInputGuardRequest, { type: "
     }
     clearTimeout(liveIdle);
     const { CaptureSession } = mod;
+    remaining();
     const session = await captureFor(
       mod,
       (options) => CaptureSession.start(options),
       request.pid,
       request.windowId,
       request.region,
+      remaining,
     );
     const shot = await session.snapshotImage({
-      timeoutMs: CAPTURE_WAIT_MS,
+      timeoutMs: remaining(),
       region: request.region,
       maxEdge: request.maxEdge,
       maxBytes: request.maxBytes,
     });
+    remaining();
     const parsed = NativeCaptureImageSchema.safeParse({
       bytes: shot.data,
       mimeType: shot.mimeType,
@@ -414,6 +441,7 @@ async function handleCapture(request: Extract<NativeInputGuardRequest, { type: "
       uniform: shot.uniform,
       ms: performance.now() - started,
     });
+    usable = parsed.success;
     post(
       parsed.success
         ? { type: "image", id, image: parsed.data }
@@ -426,7 +454,11 @@ async function handleCapture(request: Extract<NativeInputGuardRequest, { type: "
       detail: scrubDriverText(error instanceof Error ? error.message : String(error), 200),
     });
   } finally {
-    if (live) {
+    // A failed update can leave an unknown filter; a stalled stream may
+    // never deliver another frame. Fall back for this request, then open
+    // a fresh, permission-checked session only if asked again.
+    if (!usable) stopCapture();
+    else if (live) {
       clearTimeout(liveIdle);
       liveIdle = setTimeout(stopCapture, CAPTURE_IDLE_MS);
     }
@@ -528,6 +560,25 @@ async function handle(request: NativeInputGuardRequest) {
     case "levels":
       await handleLevels(request);
       return;
+    case "settle": {
+      // Do not queue behind captures, start one, or keep it alive. A late reply from
+      // a different filter cannot speed up the current step.
+      const current = live;
+      let stable = false;
+      if (current?.pid === request.pid && current.windowId === request.windowId) {
+        try {
+          stable =
+            (await current.pacing.wait()) === true &&
+            current === live &&
+            current.pid === request.pid &&
+            current.windowId === request.windowId;
+        } catch {
+          // Stopped or unsupported. The caller uses the ordinary delay.
+        }
+      }
+      post({ type: "settled", id: request.id, stable });
+      return;
+    }
     case "capture": {
       const next = captureQueue.then(() => handleCapture(request));
       captureQueue = next.catch(() => undefined);

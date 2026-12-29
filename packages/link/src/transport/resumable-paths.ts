@@ -196,23 +196,30 @@ export class ResumablePathSession {
       this.bindRelayMeta(options.relay);
     }
 
-    this.closed.addEventListener(
-      "abort",
-      () => {
-        clearInterval(this.keepalive);
-        clearTimeout(this.upgradeTimer);
-        clearTimeout(this.rotateTimer);
-        this.upgradeAttempt?.abort();
-        this.iceRestarting?.abort();
-        this.offRestartCandidates?.();
-        this.probes.dispose();
-        this.clearRelayMeta();
-        this.stateListeners.clear();
-        this.failureListeners.clear();
-        this.latencyListeners.clear();
-      },
-      { once: true },
-    );
+    const onClosed = () => {
+      clearInterval(this.keepalive);
+      clearTimeout(this.upgradeTimer);
+      clearTimeout(this.rotateTimer);
+      this.upgradeAttempt?.abort();
+      this.iceRestarting?.abort();
+      this.offRestartCandidates?.();
+      this.probes.dispose();
+      // Both owner.close() and a parent abort dispose the session synchronously. Capture the
+      // remaining owners before clearing metadata. A fresh handshake already owns its relay.
+      const relay = this.endReason() === "peer_restarted" ? undefined : this.relay;
+      const direct = this.direct;
+      this.clearRelayMeta();
+      this.direct = undefined;
+      this.stateListeners.clear();
+      this.failureListeners.clear();
+      this.latencyListeners.clear();
+      this.closing = Promise.allSettled([relay?.close(), direct?.close()]).then(() => {});
+    };
+    if (this.closed.aborted) {
+      onClosed();
+      return;
+    }
+    this.closed.addEventListener("abort", onClosed, { once: true });
 
     this.startKeepalive();
     if (options.role === "initiator" && options.direct && !options.initialDirect) {
@@ -459,16 +466,9 @@ export class ResumablePathSession {
         });
       }
     }
-    this.closing ??= (async () => {
-      this.manualSuspended = false;
-      this.lifetime.abort();
-      this.session.dispose(reason ?? "closed");
-      const oldRelay = this.relay;
-      const oldDirect = this.direct;
-      this.clearRelayMeta();
-      this.direct = undefined;
-      await Promise.allSettled([oldRelay?.close(), oldDirect?.close()]);
-    })();
+    this.manualSuspended = false;
+    this.lifetime.abort();
+    this.session.dispose(reason ?? "closed");
     return this.closing;
   }
 

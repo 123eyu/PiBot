@@ -64,6 +64,12 @@ Execute / Plan only shares a row with the working folder: in a new topic you can
 - **Stop**: while a Bot runs, the send button becomes a stop button; in group chats each member also has "Stop this run by …". Text generated before stopping is kept, and **Keep writing** continues it.
 - **Suggested reply**: after a run, a grey suggested reply appears in the message box. Tab accepts it, Esc dismisses it; you still send it yourself.
 
+### Delegate several tasks by voice
+
+In conversation mode, tell Pi which jobs to delegate. For example, “First, organize the interview notes. Second, draft an exhibition description. Assign each to a suitable assistant. Reply in chat only. Don’t publish.” Pi can choose from your team and may ask you to choose if several assistants fit. Review each request that needs approval.
+
+In Chinese you can say “不用改，直接发” to send an already verified draft unchanged. Resolve any unclear names first. Confirming a draft by voice cannot grant permissions. Once you have the task receipts, ask how both tasks are going to check their progress.
+
 ### Queued messages
 
 Above the message box you see how many messages are queued. Anything not yet handed to the task can still be changed:
@@ -213,6 +219,12 @@ Click **Browser** at the top of the chat to open the Bot browser panel and watch
 - **Take control** lets you use the page yourself; **Hand back to** the Bot when you are done. While you are in control no screenshots are taken and nothing goes to the model. **Full screen** enlarges it; **Diagnostics** and **Select element** help inspect the page.
 - The sidebar view updates at up to 2 frames per second, 5 when enlarged or while you are in control, and none while hidden. Pages close after about 10 minutes unused to save memory; click to restore them, still signed in.
 - By default the Bot browser can't open this computer's or private network addresses; a local preview the Bot started itself opens from **Open … in Bot browser** on the background command card.
+
+#### Drag a control or card on a page
+
+In the Bot’s own browser, try “Drag the first card from To do to In progress and check that it moved.” The Bot takes a screenshot of the visible area, uses `browser_drag` on that tab, then checks the page. If the outcome is unclear, inspect the page before trying again.
+
+The gesture uses a single-use screenshot. When the page changes, the screenshot expires or you take control, the Bot needs to check the page again. The personal browser extension does not support this gesture. Site and submission approvals still apply.
 
 #### View a page, take control and hand it back
 

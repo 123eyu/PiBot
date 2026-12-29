@@ -2,9 +2,11 @@
 
 **Install [Pi Bot](https://pibot.space) from [pi](https://pi.dev), then open it with `/pibot`.**
 
-Pi Bot is an open-source desktop app built on pi. Instead of one agent in one terminal, a team of
-named Bots works on your own computer: you chat with them one to one or in groups, they hand work
-to each other, and risky steps wait for your approval, on the desktop or on your phone.
+**[Pi Bot on GitHub](https://github.com/pibotspace/PiBot)** · [Source code](https://github.com/pibotspace/PiBot/tree/main/apps/pi-package) · [Releases](https://github.com/pibotspace/PiBot/releases) · [Issues and feedback](https://github.com/pibotspace/PiBot/issues)
+
+Pi Bot is an open-source desktop app built on pi. Chat with individual Bots or bring them
+into a group to plan and share work on your computer. Review approval requests on your
+desktop, Android phone or iPhone ([iOS beta on TestFlight](https://testflight.apple.com/join/uUHRmfsu)).
 
 ![A Pi Bot team working in a group chat](https://pibot.space/assets/shots/team-en-light.jpg)
 
@@ -46,7 +48,7 @@ Then type `/pibot` in pi:
 - **Your coding agents in the same group.** Claude Code, Codex, Cursor, OpenCode and Antigravity
   join as Bots and work next to the others, under the same permission rules.
 - **Approvals you can read.** Commands run in a sandbox; anything risky, outside the work folder
-  or sent out stops on a card that says why. Answer it on the desktop or on the Android app.
+  or sent out stops on a card that says why. Answer it on the desktop or in the Android or iOS app.
 - **Your browser, your computer.** Bots can work in your own Chrome or ego lite through the Pi Bot
   extension, operate desktop apps, run routines on a schedule, and use connected apps and MCP.
 - **Bring your pi setup along.** In Pi Bot, open **Connections** and choose **Bring over from other
@@ -57,8 +59,8 @@ Then type `/pibot` in pi:
 
 ![A group plan with steps, owners and progress](https://pibot.space/assets/shots/plan-en-light.jpg)
 
-Pi Bot runs on macOS 13 or later, Windows 10 / 11 and 64-bit Linux, with an optional Android app.
-Download: <https://pibot.space> · Source: <https://github.com/pibotspace/PiBot>
+Pi Bot runs on macOS 13 or later, Windows 10 / 11 and 64-bit Linux, with optional Android and iOS apps.
+[Download Pi Bot](https://pibot.space)
 
 ## Privacy
 
@@ -72,4 +74,6 @@ dependencies; all of it is in `extensions/index.ts` and `install.mjs`.
 
 ## License
 
-Apache-2.0. Source: `apps/pi-package` in the [Pi Bot repository](https://github.com/pibotspace/PiBot).
+Apache-2.0.
+
+If Pi Bot is useful to you, consider [starring the project on GitHub](https://github.com/pibotspace/PiBot).

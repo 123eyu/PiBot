@@ -451,8 +451,9 @@ export class RunsRepo {
    * already if it only waits for its sub-tasks, then the topmost one still going on. What the
    * person began anew (a retry, or going on with it after its end) works for nobody above it.
    */
-  taskToStop(runId: string): string[] {
+  taskToStop(runId: string, stopAtDispatch = false): string[] {
     const above = this.db.prepare(`SELECT r.finished_at AS finishedAt, CASE
+        WHEN ? AND EXISTS (SELECT 1 FROM pi_dispatches WHERE target_run_id=r.id) THEN NULL
         WHEN coalesce(r.trigger_key,'') GLOB 'chat-model-recovery:*'
           OR coalesce(r.trigger_key,'') GLOB 'group-task-retry:*' THEN NULL
         WHEN x.resumed_from IS NOT NULL THEN
@@ -470,7 +471,7 @@ export class RunsRepo {
     const seen = new Set<string>();
     for (let id: unknown = runId; typeof id === "string" && !seen.has(id) && seen.size < 64; ) {
       seen.add(id);
-      const row = above.get(id);
+      const row = above.get(Number(stopAtDispatch), id);
       if (row) top = id;
       if (row && !row.finishedAt) goingOn = id;
       id = row?.above;

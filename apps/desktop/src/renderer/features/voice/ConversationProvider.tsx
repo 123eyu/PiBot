@@ -8,6 +8,8 @@ import {
   type ExecutionMode,
   type Message,
   narrowestComputerAnswer,
+  PI_DISPATCH_TOOLS,
+  type PiDispatchTarget,
   spokenBasis,
   type VoiceConversationNotice,
   type VoiceConversationState,
@@ -33,6 +35,7 @@ import { type ApprovalReply, approvalReply } from "./approval-answer.ts";
 import { type ApprovalAsk, approvalAsk } from "./approval-question.ts";
 import {
   appChoiceReply,
+  binaryHint,
   endedForApproval,
   openCard,
   openQuestion,
@@ -40,11 +43,25 @@ import {
   questionLine,
   questionReply,
 } from "./conversation-question.ts";
-import { bareAnswer, type SpokenCommand, spokenCommand } from "./conversation-text.ts";
+import { bareAnswer, type SpokenCommand, safeToSay, spokenCommand } from "./conversation-text.ts";
+import { receiptSpeech, spokenFigures } from "./dispatch-speech.ts";
 import { FRESH, nextPieces, type PieceState } from "./spoken-pieces.ts";
 import { type Caption, MUTED_KEY, type StopTarget, useConversation } from "./use-conversation.ts";
+import { DispatchReports, useDispatchReports } from "./use-dispatch-reports.ts";
+import { useDispatchSpeech } from "./use-dispatch-speech.ts";
 import { CONVERSATION_END, endConversation, useConversationReady } from "./use-voice-status.ts";
 import { matchesVoiceShortcut } from "./VoiceButton.tsx";
+import { confirmName, needsRoster, reviewDelegation } from "./voice-names.ts";
+import {
+  needsVoiceReview,
+  reviewCandidate,
+  rosterDraft,
+  rosterKey,
+  voiceDelegation,
+  voiceNo,
+  voiceYes,
+} from "./voice-review.ts";
+import { VoiceRoster } from "./voice-roster.ts";
 
 /** A progress line is at most one short sentence, and lines come no closer than this. */
 const PROGRESS_GAP_MS = 5_000;
@@ -109,6 +126,7 @@ interface ConversationValue {
   botName: string;
   state: VoiceConversationState;
   notice: VoiceConversationNotice | undefined;
+  reviewDraft?: string;
   heard: string | undefined;
   caption?: Caption;
   /** Heard while not in conversation: shown with an undo before it is sent. */
@@ -605,6 +623,7 @@ function ConversationEngine({
   const handing = useRef<
     | {
         controller: unknown;
+        isListening(): boolean;
         text: string;
         /** The choice card open when its first words began. */
         card: string | undefined;
@@ -841,9 +860,19 @@ function ConversationEngine({
   };
   /** The choice card the person has been told about: the only one that words can answer. */
   const told = useRef<string | undefined>(undefined);
+  const prompted = useRef<{ card: string; times: number } | undefined>(undefined);
   const askAgain = (card: string | undefined) => {
     if (!question || question.messageId !== card) return false;
-    if (canSpeak) void conversation.speak(t("voice.conversation.say.which"));
+    if (canSpeak) {
+      // Do not loop on an ambiguous answer. The same card still accepts a later clear choice.
+      if (prompted.current?.card !== card) prompted.current = { card, times: 0 };
+      const times = ++prompted.current.times;
+      if (times === 1)
+        void conversation.speak(
+          binaryHint(question.question, t) ?? t("voice.conversation.say.which"),
+        );
+      if (times === 2) void conversation.speak(t("voice.conversation.say.pickOnScreen"));
+    }
     return true;
   };
   /** The choice card what is said now may answer. An approval on the screen comes first. */
@@ -1103,7 +1132,95 @@ function ConversationEngine({
         (message) =>
           message.runId === id && message.role === "assistant" && message.status !== "streaming",
       );
+  const dispatchMessage = useMemo(() => {
+    if (!listens || !chat?.bot?.isMain) return;
+    // A blocked status check did not create a batch. Keep the original controls bound.
+    const isDispatch = ({
+      tool,
+      denialReason,
+    }: {
+      tool: string;
+      denialReason?: string | undefined;
+    }) =>
+      denialReason !== "dispatch_follow_up" &&
+      (PI_DISPATCH_TOOLS as readonly string[]).includes(tool);
+    const sending = new Set(activity.tools.filter(isDispatch).map((item) => item.messageId));
+    return chat.messages.findLast(
+      (message) => message.tools?.some(isDispatch) || sending.has(message.id),
+    )?.id;
+  }, [listens, chat?.bot?.isMain, chat?.messages, activity.tools]);
+  const [reports] = useState(() => new DispatchReports());
+  const [snapshot, setSnapshot] = useState<PiDispatchTarget[]>();
+  const [reviewDraft, setReviewDraft] = useState("");
+  const plan = useRef<
+    | {
+        key: string;
+        draft: string;
+        roster: string;
+        last?: string | undefined;
+        stops: number | undefined;
+        until: number;
+        id: number;
+        ready: boolean;
+        originalNameDraft?: string;
+        question: string;
+      }
+    | undefined
+  >(undefined);
+  const checking = useRef(false);
+  const clearPlan = useCallback(() => {
+    plan.current = undefined;
+    checking.current = false;
+    setReviewDraft("");
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new chat, run, permission or microphone session invalidates the spoken suggestion.
+  useEffect(() => {
+    clearPlan();
+  }, [botId, conversationId, listens, runId, approval?.id]);
+  const dispatch = useDispatchSpeech(
+    botId,
+    conversationId,
+    dispatchMessage,
+    botName,
+    setSnapshot,
+    (item) => reports.read(item),
+  );
+  const namesAhead = useMemo(() => new VoiceRoster(), []);
+  const loadNames = async () => {
+    const bots = await peer
+      ?.call("bots.list", { limit: 200 }, { timeoutMs: 1600 })
+      .catch(() => undefined);
+    return bots?.map(({ id, name }) => ({ id, name }));
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: candidates belong to one listening context only.
+  useEffect(() => {
+    const off = peer?.on("bots.changed", namesAhead.clear);
+    return () => {
+      off?.();
+      namesAhead.clear();
+    };
+  }, [peer, namesAhead, botId, conversationId, target?.draftId, listens, approval?.id, runId]);
   const conversation = useConversation(listens, model, {
+    prepareRoster(text) {
+      if (
+        !peer ||
+        !chat?.bot?.isMain ||
+        !listens ||
+        running ||
+        approval ||
+        plan.current ||
+        checking.current ||
+        deaf.current ||
+        cardFor(controller?.getSnapshot().messages)
+      )
+        return;
+      if (text === undefined) namesAhead.begin(loadNames);
+      else namesAhead.preview(text, loadNames);
+    },
+    reviewId: () => (checking.current ? 0 : plan.current?.id),
+    dispatch: dispatch
+      ? (text) => (plan.current || checking.current ? undefined : dispatch(text))
+      : undefined,
     botId,
     speaks: canSpeak,
     botName,
@@ -1156,6 +1273,11 @@ function ConversationEngine({
     pendingSend: () => controller?.getSnapshot().pendingSend,
     async command(command: SpokenCommand, run?: string) {
       const now = live.current;
+      if (command === "stop" || command === "goodbye" || command === "mute") clearPlan();
+      if (command === "mute") {
+        setMuted(true);
+        return "done";
+      }
       if (command === "goodbye") {
         leaveTaking();
         return "done";
@@ -1177,6 +1299,7 @@ function ConversationEngine({
         return "done";
       }
       if (command === "hush") {
+        reports.reset();
         // The task goes on; the rest of what it writes is there to read.
         const reply = controller?.getSnapshot().messages.findLast((m) => m.role === "assistant");
         if (reply) hushed.current = reply.id;
@@ -1235,7 +1358,8 @@ function ConversationEngine({
       }
       return questionReply(text, open, botName)?.kind;
     },
-    async say(text, card, run) {
+    async say(text, card, run, isListening) {
+      setReviewDraft("");
       if (!bound) return false;
       const now = controller?.getSnapshot().conversationId;
       if (bound.conversationId && now && now !== bound.conversationId) {
@@ -1252,6 +1376,7 @@ function ConversationEngine({
       const own = ++saying.current;
       let parts = [{ by: own, text }];
       const currentTarget = () =>
+        isListening() &&
         (parts[0]?.by ?? own) > halted.current &&
         stops === controller?.getSnapshot().stops &&
         sameRun(run) &&
@@ -1268,9 +1393,13 @@ function ConversationEngine({
             unsure.current.push({ chat: bound, key, text: said, before: [], card });
           return answer.sent;
         }
-        const text = answer.rest;
+        let text = answer.rest;
         // "不用了，退下": nothing runs while a card waits, so there is nothing to stop either.
         const command = text === said ? undefined : spokenCommand(text, botName);
+        if (command === "mute") {
+          setMuted(true);
+          return true;
+        }
         if (command === "goodbye") leaveTaking();
         if (command === "stop" && !answer.closed) tell("closeFailed");
         if (command === "goodbye" || command === "stop") return true;
@@ -1278,6 +1407,160 @@ function ConversationEngine({
           onApproval();
           spokenDraft.keep(key, text);
           return false;
+        }
+        const previous = plan.current;
+        // The legacy phrase is only meaningful for a pending name correction.
+        if (confirmName(text) && !previous?.originalNameDraft) return false;
+        if (
+          !card &&
+          chat?.bot?.isMain &&
+          peer &&
+          (previous || needsRoster(text) || voiceDelegation(text))
+        ) {
+          const { roster, names, suggestion } = await namesAhead.read(text, loadNames, !!previous);
+          const last = controller?.getSnapshot().messages.at(-1)?.id;
+          if ((previous || suggestion || needsVoiceReview(text, names)) && botId) {
+            const active = () =>
+              currentTarget() &&
+              !deaf.current &&
+              !liveApproval.current &&
+              !live.current.running &&
+              !live.current.lapsed &&
+              !cardFor(controller?.getSnapshot().messages) &&
+              last === controller?.getSnapshot().messages.at(-1)?.id;
+            const invalid = () => {
+              clearPlan();
+              setReviewDraft(t("voice.conversation.changedPlan"));
+              return false;
+            };
+            if (!roster || run || approval || !active()) {
+              if (!previous) spokenDraft.keep(key, text);
+              return invalid();
+            }
+            const rosterId = rosterKey(roster);
+            if (
+              previous &&
+              (previous !== plan.current ||
+                previous.key !== key ||
+                previous.stops !== stops ||
+                previous.last !== last ||
+                previous.roster !== rosterId ||
+                performance.now() > previous.until ||
+                !spokenDraft.matches(key, previous.draft))
+            )
+              return invalid();
+            if (previous && voiceNo(text)) {
+              if (previous.originalNameDraft) {
+                if (!spokenDraft.replace(key, previous.draft, previous.originalNameDraft))
+                  return invalid();
+              } else spokenDraft.sent(key, previous.draft);
+              clearPlan();
+              if (canSpeak) void conversation.speak(t("voice.conversation.cancelPlan"));
+              return true;
+            }
+            // A unique phonetic match needs no model rewrite. The editor and the eventual
+            // send share one immutable proposal, guarded by the same review ID as a batch.
+            if (suggestion) {
+              if (!spokenDraft.replace(key, "", suggestion.corrected)) {
+                spokenDraft.keep(key, text);
+                return invalid();
+              }
+              plan.current = {
+                key,
+                draft: suggestion.corrected,
+                originalNameDraft: text,
+                roster: rosterId,
+                last,
+                stops,
+                until: performance.now() + 30000,
+                id: own,
+                ready: true,
+                question: "",
+              };
+              const bot = suggestion.name;
+              setReviewDraft(t("voice.conversation.nameReview", { bot }));
+              if (canSpeak) void conversation.speak(t("voice.conversation.nameRead", { bot }));
+              return false;
+            }
+            if (previous && voiceYes(text) && previous.ready) {
+              if (!spokenDraft.sent(key, previous.draft)) return invalid();
+              clearPlan();
+              text = previous.draft;
+              parts = [{ by: own, text }];
+            } else {
+              const base = previous?.draft ?? text;
+              if (!previous && !spokenDraft.replace(key, "", base)) {
+                spokenDraft.keep(key, text);
+                return invalid();
+              }
+              if (previous && voiceYes(text)) {
+                setReviewDraft(previous.question || t("voice.conversation.checkPlan"));
+                if (canSpeak && previous.question) void conversation.speak(previous.question);
+                return false;
+              }
+              const amendment = previous ? text : "";
+              checking.current = true;
+              setReviewDraft(t("voice.conversation.checking"));
+              const normalized = rosterDraft(base, names);
+              const reviewed = await peer
+                .call(
+                  "teams.reviewVoice",
+                  {
+                    botId,
+                    ...(conversationId ? { conversationId } : {}),
+                    transcript: normalized,
+                    ...(amendment ? { amendment } : {}),
+                  },
+                  { timeoutMs: 20500 },
+                )
+                .catch(() => null);
+              if (!checking.current || !active() || !spokenDraft.matches(key, base))
+                return invalid();
+              const candidate = reviewed && reviewCandidate(normalized, amendment, reviewed, names);
+              const localDraft = reviewCandidate(
+                base,
+                "",
+                { draft: normalized, question: "" },
+                names,
+              );
+              const draft = candidate?.draft ?? localDraft?.draft ?? base;
+              if (!spokenDraft.replace(key, base, draft)) return invalid();
+              const question = candidate
+                ? candidate.question
+                : reviewed?.question && safeToSay(reviewed.question)
+                  ? reviewed.question
+                  : amendment
+                    ? t("voice.conversation.retryChange")
+                    : !localDraft
+                      ? t("voice.conversation.whichName")
+                      : t("voice.conversation.reviewDetails");
+              const next = {
+                key,
+                draft,
+                roster: rosterId,
+                last,
+                stops,
+                until: performance.now() + 90000,
+                id: own,
+                ready: !question,
+                question,
+              };
+              plan.current = next;
+              checking.current = false;
+              setReviewDraft(question || t("voice.conversation.checkPlan"));
+              if (canSpeak)
+                void conversation.speak(question || t("voice.conversation.readPlan", { draft }));
+              return false;
+            }
+          } else if (!currentTarget() || !roster || reviewDelegation(text, names)) {
+            spokenDraft.keep(key, text);
+            if (currentTarget()) {
+              const notice = t("voice.conversation.reviewDraft");
+              setReviewDraft(notice);
+              if (canSpeak) void conversation.speak(notice);
+            }
+            return false;
+          }
         }
         const written = goOnWith(text);
         if (written) {
@@ -1305,6 +1588,32 @@ function ConversationEngine({
         const after = controller?.getSnapshot();
         if (sent || (after && arrived(after.messages, text, before?.messages ?? []))) {
           spokenDraft.sent(key, text);
+          // Local receipt replies don't start a model run, so the normal end-of-run
+          // narrator won't see them. Only speak the answer paired with this utterance.
+          const reply = after?.messages.at(-1);
+          const usage = reply?.usage;
+          if (
+            canSpeak &&
+            currentTarget() &&
+            !deaf.current &&
+            !liveApproval.current &&
+            reply?.role === "assistant" &&
+            !reply.runId &&
+            reply.status === "done" &&
+            usage &&
+            typeof usage === "object" &&
+            "piDispatchReply" in usage &&
+            usage.piDispatchReply === true &&
+            "chatReplyTo" in usage &&
+            after?.messages.at(-2)?.id === usage.chatReplyTo &&
+            after?.messages.at(-2)?.content === text &&
+            !before?.messages.some((m) => m.id === reply.id)
+          ) {
+            const line = receiptSpeech(
+              reply.content.replace(/^[^\n]+(?:已返回结果|returned a result)[^\n]*\n/u, ""),
+            );
+            if (line) void conversation.speak(spokenFigures(line));
+          }
           // They went on to something else. Closing the card starts nothing; only the message that
           // has arrived does. Were it lost, the question would still be there to answer.
           // App choices end in the brain as soon as a new user message arrives.
@@ -1327,7 +1636,7 @@ function ConversationEngine({
       // Not on its way yet: people pause between sentences, and one message says it all. Words
       // from before a stop are not sent any more, so nothing joins those.
       if (
-        ahead &&
+        ahead?.isListening() &&
         ahead.run === run &&
         ahead.card === card &&
         !ahead.begun &&
@@ -1343,6 +1652,7 @@ function ConversationEngine({
       }
       const entry: NonNullable<typeof handing.current> = {
         controller,
+        isListening,
         text,
         card,
         send,
@@ -1376,10 +1686,13 @@ function ConversationEngine({
   mutedNow.current = muted;
   useEffect(() => {
     deaf.current = !listens || muted;
+    if (deaf.current) {
+      clearPlan();
+    }
     return () => {
       deaf.current = true;
     };
-  }, [listens, muted]);
+  }, [listens, muted, clearPlan]);
 
   // The task was stopped, by whichever button: words still waiting for their undo are not sent.
   const stops = chat?.stops;
@@ -1416,8 +1729,27 @@ function ConversationEngine({
   // How far each reply has been said out loud.
   const spoken = useRef(new Map<string, PieceState>());
   const lastProgress = useRef(0);
-  const last = chat?.messages.findLast((message) => message.role === "assistant");
+  // Completed hand-offs have their own idle, redaction and deduplication checks.
+  const last = chat?.messages.findLast(
+    ({ role, usage }) =>
+      role === "assistant" &&
+      !(
+        usage &&
+        typeof usage === "object" &&
+        ("piDispatchResult" in usage || "piDispatchReply" in usage)
+      ),
+  );
   const listeningNow = phase === "hearing" || phase === "thinking";
+
+  useDispatchReports(
+    reports,
+    snapshot,
+    dispatchMessage,
+    listens && canSpeak && !muted,
+    running || phase !== "listening" || speaking || !!askId || !!question || !!unsent || paused,
+    stops ?? 0,
+    speak,
+  );
 
   // Before the effects that read replies out: the same change may stop the task and end its reply.
   useEffect(() => {
@@ -1691,6 +2023,7 @@ function ConversationEngine({
       botName,
       state,
       notice: shownNotice,
+      reviewDraft,
       heard,
       caption,
       unsent,
@@ -1713,6 +2046,7 @@ function ConversationEngine({
       botName,
       state,
       shownNotice,
+      reviewDraft,
       heard,
       caption,
       unsent,

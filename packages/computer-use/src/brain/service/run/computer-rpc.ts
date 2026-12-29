@@ -210,7 +210,7 @@ export function registerComputerRpc(handle: RegisterRpc, local: ComputerContext)
   );
   handle("computer.status", async (_params, { phone }) => {
     const states = [...gate.runs.map.values()].map((run) => gate.runs.state(run));
-    if (!phone) return states.slice(0, 200);
+    if (!phone) return [...states, ...gate.runs.dispatchHolds()].slice(-200);
     return states
       .filter((state) => state.foreground?.status === "asking")
       .slice(0, 50)

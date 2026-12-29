@@ -11,6 +11,28 @@ const OPEN_EN =
 const THINKING = /[\p{L}\p{N}][\s，,、。.…]*(?<!\p{L})(?:um+|uh+|erm+|嗯+|呃+)$/iu;
 const STOPS = /[\s。．.，,、…]+$/u;
 
+// The recognizer can put a period after each item, before the user says
+// who should handle the list. Keep that punctuation when joining items.
+export function openTaskList(text: string) {
+  const body = text.replace(/\s+/gu, "");
+  if (
+    !/^(?:(?:我有|有|请帮我处理)?[两二三23](?:件事|个任务|项任务)[，,。:：]?)?第[一1](?:件事?|项(?:任务)?|个任务)/u.test(
+      body,
+    )
+  )
+    return false;
+  if (
+    /^(?:第[一1](?:件事?|项(?:任务)?|个任务))[，,。:：]*(?:也|就|给我)?(?:先)?(?:停|暂停|等|稍等|取消|继续|恢复|改成|改为|怎么样|进度|完成了吗)/u.test(
+      body,
+    )
+  )
+    return false;
+  return (
+    !/第[二三23](?:件|项|个任务)/u.test(body) ||
+    !/(?:交给|派给|分给|安排给|委托|分别让|分别请|派发|分配|不发布|不要发布)/u.test(body)
+  );
+}
+
 /** Whether what was heard plainly stops in the middle of a sentence. */
 export function unfinished(text: string) {
   const body = text.replace(STOPS, "");

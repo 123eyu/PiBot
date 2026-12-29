@@ -5,8 +5,11 @@ import { join } from "node:path";
  * A macOS test package opened by double click must not open the person's own Pi Bot data: it keeps
  * its own folder. Someone who wants another folder still names it (PIBOT_DATA_DIR, --user-data-dir).
  */
-export function testPackageDataDir(homedir: string): string {
-  return join(homedir, "Library", "Application Support", "Pi Bot Test");
+export function testPackageDataDir(homedir: string, version?: string): string {
+  // Opt-in device builds share the same directory as the version's test launcher.
+  const name = version?.match(/^\d+\.\d+\.\d+$/)?.[0];
+  const suffix = name ? ` ${name.length === 5 ? name.replaceAll(".", "") : name}` : "";
+  return join(homedir, "Library", "Application Support", `Pi Bot Test${suffix}`);
 }
 
 export function releasedDataDir(homedir: string): string {

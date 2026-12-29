@@ -259,7 +259,9 @@ export function GroupConversationView({
     atBottom,
     anchor,
   });
+  const emptyTopic = !state.loading && !state.error && !timeline.length && !target.threadId;
   const messageScroll = useMessageScroll({
+    active: !emptyTopic,
     identity: controller,
     pending: messageFocus.pending,
     holdPosition: messageFocus.holdPosition,
@@ -299,16 +301,21 @@ export function GroupConversationView({
   useLayoutEffect(() => {
     const node = scroll.current;
     if (!node || messageFocus.pending) return;
+    if (emptyTopic) {
+      node.scrollTop = 0;
+      return;
+    }
     if (anchor.current && !state.paging) {
       node.scrollTop = anchor.current.top + node.scrollHeight - anchor.current.height;
       anchor.current = undefined;
     } else if (!anchor.current && atBottom.current) node.scrollTop = node.scrollHeight;
-  }, [state.messages, state.paging, notices, messageFocus.pending]);
+  }, [state.messages, state.paging, notices, messageFocus.pending, emptyTopic]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-pin after sidebar layout changes
   useLayoutEffect(() => {
     const node = scroll.current;
-    if (node && !messageFocus.pending && atBottom.current) node.scrollTop = node.scrollHeight;
-  }, [layoutKey]);
+    if (node && !emptyTopic && !messageFocus.pending && atBottom.current)
+      node.scrollTop = node.scrollHeight;
+  }, [layoutKey, emptyTopic]);
   const earlier = async () => {
     if (state.paging) return;
     if (scroll.current)
@@ -385,7 +392,6 @@ export function GroupConversationView({
   const threadTask = target.threadId
     ? data.tasks.find((task) => task.threadConversationId === target.threadId)
     : undefined;
-  const emptyTopic = !state.loading && !state.error && !timeline.length && !target.threadId;
   const composerDisabled =
     state.loading ||
     !state.confirmed ||
@@ -464,15 +470,15 @@ export function GroupConversationView({
               </Button>
             )}
             {emptyTopic && (
-              <section className={chatStyles.empty}>
+              <section className={`${chatStyles.empty} ${styles.groupWelcome}`} data-chat-empty>
                 {data.bots.length > 0 ? (
-                  <GroupAvatar size={88}>
+                  <GroupAvatar size={64}>
                     {data.bots.map((bot) => (
-                      <BotAvatar key={bot.id} bot={bot} label={bot.name} size={52} />
+                      <BotAvatar key={bot.id} bot={bot} label={bot.name} size={38} />
                     ))}
                   </GroupAvatar>
                 ) : (
-                  <span aria-hidden="true" style={{ width: 88, height: 88 }} />
+                  <span aria-hidden="true" style={{ width: 64, height: 64 }} />
                 )}
                 {data.group && <h1>{t("group.hello", { name: data.group.name })}</h1>}
                 <p>{t("group.empty")}</p>
@@ -480,11 +486,14 @@ export function GroupConversationView({
                   <GroupCollaborationStarters disabled={composerDisabled} onPick={fillComposer} />
                 )}
                 {!readonly && groupStarters.length > 0 && (
-                  <StarterCards
-                    items={groupStarters}
-                    disabled={composerDisabled}
-                    onPick={fillComposer}
-                  />
+                  <details className={styles.groupExamples}>
+                    <summary>{t("group.starters.examples")}</summary>
+                    <StarterCards
+                      items={groupStarters}
+                      disabled={composerDisabled}
+                      onPick={fillComposer}
+                    />
+                  </details>
                 )}
               </section>
             )}
@@ -715,7 +724,11 @@ export function GroupConversationView({
           groupMode={groupMode}
           conversationId={target.draftId ? undefined : target.conversationId}
           topicTools={topicTools}
-          statusBar={statusBar}
+          statusBar={
+            emptyTopic && !canStop && !data.group?.paused && !data.cycle?.limited
+              ? undefined
+              : statusBar
+          }
           stopAll={canStop ? stopAll : undefined}
           stopping={stop.busy}
           stopError={stop.error && t(stop.error)}

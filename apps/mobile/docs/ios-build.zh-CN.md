@@ -2,9 +2,7 @@
 
 [English](ios-build.md)
 
-iOS 版和安卓版是同一个 Expo / React Native 工程（`apps/mobile`）。目前没有安装包：上 TestFlight 和
-App Store 需要付费的 Apple 开发者账号，还在审核中。在这之前，可以自己编译，用免费 Apple ID 装到自己的
-iPhone 上。
+Android 和 iOS 共用同一个 Expo / React Native 工程（`apps/mobile`）。在 iPhone 上可直接[加入 TestFlight 公测](https://testflight.apple.com/join/uUHRmfsu)，也可以按照下文用免费 Apple ID 自行编译安装。
 
 Xcode 工程（`apps/mobile/ios/`）由 `expo prebuild` 根据 `app.config.ts` 生成，不提交到仓库，和
 `apps/mobile/android/` 一样。要改配置请改 `app.config.ts` 再重新生成，不要直接改 Xcode 工程（本机签名设置除外）。

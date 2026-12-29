@@ -69,8 +69,11 @@ export function GroupCollaborationStarters({
 }) {
   const t = useT();
   return (
-    <div className={groupStyles.collabStartersWrap} data-group-collaboration-starters>
-      <p className={groupStyles.collabStartersHeading}>{t("group.starters.heading")}</p>
+    <section
+      className={groupStyles.collabStartersWrap}
+      data-group-collaboration-starters
+      aria-label={t("group.starters.heading")}
+    >
       <div className={groupStyles.collabStarters}>
         {GROUP_COLLABORATION_STARTERS.map((starter) => (
           <button
@@ -93,6 +96,6 @@ export function GroupCollaborationStarters({
           </button>
         ))}
       </div>
-    </div>
+    </section>
   );
 }

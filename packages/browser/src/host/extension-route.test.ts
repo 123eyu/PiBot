@@ -75,3 +75,9 @@ describe("local previews with the user's browser connected", () => {
     expect(call).not.toHaveBeenCalled();
   });
 });
+
+it("does not deliver a coordinate drag to a personal browser or replay it on another page", async () => {
+  const { route, call } = setup();
+  await expect(route("host.browser.drag", scope, rules)).rejects.toThrow("browser_drag_bot_only");
+  expect(call).not.toHaveBeenCalled();
+});

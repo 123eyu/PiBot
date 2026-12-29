@@ -326,7 +326,17 @@ export async function startMain(options: {
       );
       // The old text told a fresh install to "quit the old version", which is wrong for
       // the common slow-start timeout; name the actual reason and let the user retry.
+      const unsafeFolder =
+        code === "background_windows_security_security_rejected_ancestor_replaceable"
+          ? (await import("./background/windows-security-diagnostics.ts")).unsafeAncestorFolder(
+              dataDir,
+              error,
+            )
+          : undefined;
       const failureKey = (failure: string): TranslationKey => {
+        if (unsafeFolder) return "background.startupWindowsUnsafeAncestor";
+        if (failure.startsWith("background_windows_security_security_rejected_ancestor_"))
+          return "background.startupWindowsUnverifiedAncestor";
         if (failure === "background_windows_security_security_rejected_listener_missing")
           return "background.startupWindowsListenerUnverified";
         if (failure === "install_incomplete") return "startup.installIncomplete";
@@ -358,7 +368,7 @@ export async function startMain(options: {
           title: app.getName(),
           // The folder is named only in this local dialog, never in the log line above.
           message: t(failureKey(code), {
-            folder: dataDir,
+            folder: unsafeFolder ?? dataDir,
             logsFolder: logsDir,
             max: DATA_DIR_SOCKET_BUDGET_BYTES,
           }),

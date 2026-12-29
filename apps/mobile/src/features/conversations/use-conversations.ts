@@ -4,6 +4,8 @@ import { useLinkState, useRuntime } from "../../runtime/context.tsx";
 import type { MobileRuntime } from "../../runtime/runtime.ts";
 import { useAction } from "../../runtime/use-action.ts";
 import { storeKeys } from "../../storage/phone-store.ts";
+import { finishedReplyRuns, HISTORY_TAIL } from "../chat/history-sync.ts";
+import { useChatRecovery } from "../chat/use-chat-recovery.ts";
 import {
   botRow,
   CachedConversationsSchema,
@@ -42,16 +44,21 @@ async function previewOf(
   runtime: MobileRuntime,
   row: Conversation,
   signal: AbortSignal,
+  runId: string | null | undefined,
+  finished: (key: string, runId: string) => void,
 ): Promise<Pick<Conversation, "preview" | "activeAt">> {
   const kept = { preview: row.preview, activeAt: row.activeAt };
   const page = await runtime
-    .call("chat.history", { ...target(row), limit: 1 }, signal)
+    .call("chat.history", { ...target(row), limit: runId ? HISTORY_TAIL : 1 }, signal)
     .catch((error: unknown) => {
       if (signal.aborted) throw error;
       return undefined;
     });
   if (!page) return kept;
-  if (page[0]) return { preview: preview(page[0]), activeAt: undefined };
+  signal.throwIfAborted();
+  if (runId && finishedReplyRuns(page).has(runId)) finished(row.key, runId);
+  const latest = page.at(-1);
+  if (latest) return { preview: preview(latest), activeAt: undefined };
   return { preview: undefined, activeAt: await newestActivity(runtime, row, signal) };
 }
 /** When the newest message in any of a Bot's topics was written (the computer's list order). */
@@ -78,14 +85,17 @@ async function newestActivity(runtime: MobileRuntime, row: Conversation, signal:
   }
 }
 /** Last message of each conversation, a few requests at a time (the gateway caps concurrency). */
-async function withPreviews(runtime: MobileRuntime, rows: Conversation[], signal: AbortSignal) {
+async function withPreviews(
+  rows: Conversation[],
+  read: (row: Conversation) => ReturnType<typeof previewOf>,
+) {
   const result = rows.slice();
   let next = 0;
   const worker = async () => {
     while (next < Math.min(result.length, PREVIEWS)) {
       const index = next++;
       const row = result[index] as Conversation;
-      result[index] = { ...row, ...(await previewOf(runtime, row, signal)) };
+      result[index] = { ...row, ...(await read(row)) };
     }
   };
   await Promise.all(Array.from({ length: PARALLEL }, worker));
@@ -122,6 +132,12 @@ export function useConversationsState() {
     () => new Set(rows.filter((row) => row.unread).map((row) => row.key)),
   );
   const [running, setRunning] = useState<Record<string, string | null>>({});
+  const runningRef = useRef(running);
+  runningRef.current = running;
+  const finished = (key: string, runId: string) =>
+    setRunning((state) => (state[key] === runId ? { ...state, [key]: null } : state));
+  const readPreview = (row: Conversation, signal: AbortSignal) =>
+    previewOf(runtime, row, signal, runningRef.current[row.key], finished);
   const action = useAction(mobile.selectedId, mobile.peer);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
@@ -140,12 +156,13 @@ export function useConversationsState() {
     action.read(async (signal) => {
       const id = mobile.selectedId;
       if (!id) return;
-      if (mobile.status !== "online" || !rowsRef.current.length) {
+      const online = runtime.getSnapshot().status === "online";
+      if (!online || !rowsRef.current.length) {
         const cached =
           (await store.read(storeKeys.conversations(id), CachedConversationsSchema)) ?? [];
         signal.throwIfAborted();
-        if (mobile.status !== "online" || !rowsRef.current.length) show(cached);
-        if (mobile.status !== "online") return;
+        if (!online || !rowsRef.current.length) show(cached);
+        if (!online) return;
       }
       // Connect or reconnect: the whole list once (Bots and groups can change while away).
       const [botList, groups, sidebar] = await Promise.all([
@@ -157,13 +174,12 @@ export function useConversationsState() {
       const base = [...botList.map(botRow), ...groups.map((group) => groupRow(group, byId))];
       const known = new Map(rowsRef.current.map((row) => [row.key, row]));
       const merged = await withPreviews(
-        runtime,
         base.map((row) => ({
           ...row,
           preview: known.get(row.key)?.preview,
           activeAt: known.get(row.key)?.activeAt,
         })),
-        signal,
+        (row) => readPreview(row, signal),
       );
       signal.throwIfAborted();
       const { rows: next, unread: marks } = markRows(merged, sidebar.entries);
@@ -178,10 +194,10 @@ export function useConversationsState() {
   const touch = (keys: ReadonlySet<string>) =>
     action.read(async (signal) => {
       const id = mobile.selectedId;
-      if (!id || mobile.status !== "online") return;
+      if (!id || runtime.getSnapshot().status !== "online") return;
       const changed = rowsRef.current.filter((row) => keys.has(row.key));
       const previews = new Map<string, Pick<Conversation, "preview" | "activeAt">>();
-      for (const row of changed) previews.set(row.key, await previewOf(runtime, row, signal));
+      for (const row of changed) previews.set(row.key, await readPreview(row, signal));
       const sidebar = await runtime.call("sidebar.list", { limit: 200 }, signal);
       signal.throwIfAborted();
       if (shownFor.current !== id) return;
@@ -194,6 +210,9 @@ export function useConversationsState() {
       show(next, marks);
       await save(id, next);
     });
+  // Share the event debounce so replay and recovery cannot overwrite one another's dirty rows.
+  const recoverRows = useRef<(() => void) | undefined>(undefined);
+  useChatRecovery(mobile, () => recoverRows.current?.());
   // biome-ignore lint/correctness/useExhaustiveDependencies: effects own the canonical device/peer/route, not transient request state.
   useEffect(() => {
     // Another computer's rows never show; a reconnect keeps what is on screen.
@@ -221,13 +240,23 @@ export function useConversationsState() {
         } else void touch(keys);
       }, 800);
     };
-    const row = (event: { botId?: string; groupId?: string }) => {
+    recoverRows.current = () => {
+      for (const item of rowsRef.current) {
+        if (runningRef.current[item.key] || item.preview?.status === "streaming")
+          dirty.add(item.key);
+      }
+      if (dirty.size) settle();
+    };
+    const row = (event: { botId?: string; groupId?: string; runId?: string | null }) => {
       const key = event.groupId
         ? conversationKey("group", event.groupId)
         : event.botId
           ? conversationKey("bot", event.botId)
           : undefined;
-      if (key) dirty.add(key);
+      if (key) {
+        dirty.add(key);
+        if (event.runId) finished(key, event.runId);
+      }
       settle();
     };
     const reload = () => {
@@ -239,8 +268,10 @@ export function useConversationsState() {
         const key = event.groupId
           ? conversationKey("group", event.groupId)
           : conversationKey("bot", event.botId);
-        setRunning((state) => ({ ...state, [key]: event.state === "idle" ? null : event.runId }));
-        if (event.state === "idle") row(event);
+        if (event.state === "idle") {
+          if (!event.runId) setRunning((state) => ({ ...state, [key]: null }));
+          row(event);
+        } else setRunning((state) => ({ ...state, [key]: event.runId }));
       }),
       peer.on("chat.done", row),
       peer.on("chat.error", row),
@@ -253,6 +284,7 @@ export function useConversationsState() {
       }),
     ];
     return () => {
+      recoverRows.current = undefined;
       clearTimeout(timer);
       for (const fn of off) fn();
     };

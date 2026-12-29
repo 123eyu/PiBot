@@ -93,6 +93,7 @@ export const ComputerStepActionSchema = z.strictObject({
     "select",
     "scroll",
     "back",
+    "drag",
     "close_tab",
     "screenshot",
     "login",

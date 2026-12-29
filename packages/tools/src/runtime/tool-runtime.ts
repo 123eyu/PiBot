@@ -147,6 +147,7 @@ export type BrowserToolInput =
       };
     }
   | { tool: "browser_snapshot"; args: { tab?: string; maxChars?: number } }
+  | { tool: "browser_drag"; args: import("@pibot/protocol-base").BrowserDrag }
   | { tool: "browser_click"; args: import("@pibot/protocol-base").BrowserClick }
   | {
       tool: "browser_type";

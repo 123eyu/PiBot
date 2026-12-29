@@ -8,11 +8,21 @@ import {
   type ToolCardDescriber,
   type ToolExecutor,
 } from "@pibot/brain/kit";
+import { ConversationsRepo, MessagesRepo } from "@pibot/storage";
 import { PiDispatchesRepo } from "../../store/pi-dispatches.ts";
 import { botCard, groupCard, sendCard } from "./cards.ts";
 import type { RoutingCatalog } from "./catalog.ts";
 import { teamDirectory } from "./directory.ts";
 import { DispatchFollower, dispatchWork } from "./dispatch.ts";
+import { dispatchBatch, registerDispatchControl } from "./dispatch-control.ts";
+import {
+  dispatchAnswer,
+  dispatchCorrection,
+  dispatchFollowUp,
+  dispatchResult,
+  readBackAnswer,
+  readBackRequest,
+} from "./dispatch-guard.ts";
 import { dispatchPolicy } from "./dispatch-policy.ts";
 import { say } from "./lookup.ts";
 import { botManage, groupManage, teamList } from "./manage.ts";
@@ -23,6 +33,62 @@ export function registerPiManager(
   catalog: RoutingCatalog,
 ) {
   const follower = new DispatchFollower(ctx);
+  const reply: NonNullable<typeof ctx.local.dispatchReply> = (botId, topicId, text) => {
+    if (
+      text.length > 240 ||
+      (!readBackRequest(text) &&
+        !/第[一二三两123]|句|what about|how about|怎么说|算出来|进度|进展|任务|结果|回复|完成|做完|怎么样|如何|哪一步|哪步|到哪|等什么|呢|status|progress|result|done|update|ready/iu.test(
+          text,
+        ))
+    )
+      return;
+    const conversationId = topicId ?? new ConversationsRepo(ctx.db).currentDmIfPresent(botId)?.id;
+    if (!conversationId) return;
+    const items = dispatchBatch(ctx, follower, { botId, conversationId });
+    if (!items.length) return;
+    if (readBackRequest(text)) {
+      const last = new MessagesRepo(ctx.db).list(conversationId, { limit: 1 })[0];
+      const body = readBackAnswer(last, items, ctx.chat.currentLanguage());
+      return body ? { topicId: conversationId, body } : undefined;
+    }
+    // If the scoped voice handler did not run, never let a model invent a successful
+    // action or turn a correction into a new assignment.
+    const body =
+      dispatchFollowUp(text) === "control" || dispatchCorrection(text, items)
+        ? say(
+            ctx.chat.currentLanguage(),
+            "还没有修改或停止任务。请在原任务回执里操作，或在语音对话中说完整的序号和指令。",
+            "No task was changed or stopped. Use the original receipt or say the task number and full instruction in voice mode.",
+          )
+        : dispatchAnswer(text, items, ctx.chat.currentLanguage());
+    return body ? { topicId: conversationId, body } : undefined;
+  };
+  ctx.local.dispatchReply = reply;
+  const reference: NonNullable<typeof ctx.local.dispatchReference> = (
+    botId,
+    conversationId,
+    text,
+  ) => {
+    if (
+      !/(?:刚才|上次|前面|上面|刚刚|接着|上一个|这个结果|这些结果|这份结果|返回的|算出的|给出的|派发的|委派的|previous result|those results|that result)/iu.test(
+        text,
+      ) ||
+      /(?:交给|派给|再派|重新派|新话题|换个话题)/u.test(text)
+    )
+      return;
+    const items = dispatchBatch(ctx, follower, { botId, conversationId });
+    const named = items.filter((item) => text.includes(item.targetName));
+    if (!named.length && !/(?:结果|回复|回执|日均|总计|销量|派发|委派|result)/iu.test(text)) return;
+    if (!named.length && items.length > 1 && !/(?:这些|所有|两项|全部|both|all)/iu.test(text))
+      return;
+    const answers = (named.length ? named : items).flatMap((item) => {
+      if (!item.runId || item.status !== "done" || !item.finishedAt) return [];
+      const line = dispatchResult(item, ctx.chat.currentLanguage());
+      return line ? [line] : [];
+    });
+    return answers.length ? answers.join("\n").slice(0, 2000) : undefined;
+  };
+  ctx.local.dispatchReference = reference;
   // The kernel only offers and allows these in Pi's own direct chat; each executor checks it
   // again so a future routing change can never run them for anyone else.
   const onlyPi =
@@ -102,7 +168,7 @@ export function registerPiManager(
       const tool = kind === "bot" ? "send_to_bot" : "send_to_group";
       return [
         ctx.local.provideToolPolicyFor(tool, (context, _call, _name, input, signal) =>
-          dispatchPolicy(ctx, kind, context, input, signal),
+          dispatchPolicy(ctx, follower, kind, context, input, signal),
         ),
         ctx.tools.executor(
           tool,
@@ -116,8 +182,11 @@ export function registerPiManager(
     ctx.tools.card("bot_manage", withAcpSource("bot_manage", botCard(ctx.db))),
     ctx.tools.card("group_manage", withAcpSource("group_manage", groupCard(ctx.db))),
   ];
+  registerDispatchControl(ctx, handle, follower);
   const repo = new PiDispatchesRepo(ctx.db);
-  handle("teams.dispatches", ({ messageId }: { messageId: string }) => repo.forMessage(messageId));
+  handle("teams.dispatches", ({ messageId }: { messageId: string }) =>
+    repo.forMessage(messageId).map((item) => follower.verified(item)),
+  );
   return {
     /** Receipts left open by a restart catch up with what happened meanwhile. */
     start() {
@@ -126,6 +195,8 @@ export function registerPiManager(
     },
     groupChanged: (groupId: string) => follower.groupChanged(groupId),
     stop() {
+      if (ctx.local.dispatchReply === reply) ctx.local.dispatchReply = undefined;
+      if (ctx.local.dispatchReference === reference) ctx.local.dispatchReference = undefined;
       follower.stop();
       for (const release of releases) release();
     },

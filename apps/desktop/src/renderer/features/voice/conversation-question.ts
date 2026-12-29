@@ -102,6 +102,8 @@ const LABEL_MAX_CHARS = 25;
 /** The question and the names of its options, in one short line. */
 export function questionLine({ question }: OpenQuestion, t: ReturnType<typeof useT>) {
   const prompt = speakable(question.prompt, QUESTION_MAX_CHARS);
+  const choices = binaryHint(question, t);
+  if (choices) return prompt ? `${prompt} ${choices}` : choices;
   const options = question.options.map(({ label }, index) => {
     const number = String(index + 1);
     return safeToSay(label)
@@ -284,6 +286,68 @@ export type QuestionReply =
   /** Yes or no is no choice between several things, and some words fit two: it is asked again. */
   | { kind: "again" };
 
+// Only an explicit pair of opposites makes a short answer unambiguous. Never infer polarity
+// from the order, option ids, recommendation, descriptions or a partial match ("不同意" / "同意").
+const POSITIVE = /^(?:同意|是|yes)$/;
+const NEGATIVE = /^(?:不同意|否|不行|no)$/;
+const SENSITIVE =
+  /授权|权限|批准|审批|许可|允许|执行命令|操作电脑|\b(?:approve|approval|allow|grant|authorize|permission|execute)\b/i;
+
+// Only shorten the spoken menu when this pair accounts for every option.
+function namedPair(question: UserQuestion) {
+  if (question.options.length !== 2) return;
+  const accept = question.options.find((o) => /^(?:允许|allow)$/.test(bare(o.label)));
+  const decline = question.options.find((o) => /^(?:拒绝|不允许|deny|reject)$/.test(bare(o.label)));
+  if (accept && decline) return { accept, decline };
+}
+
+export function binaryHint(question: UserQuestion, t: ReturnType<typeof useT>) {
+  const pair = namedPair(question);
+  if (pair)
+    return t("voice.conversation.say.namedPair", {
+      yes: pair.accept.label.trim(),
+      no: pair.decline.label.trim(),
+    });
+  if (question.options.length !== 2) return;
+  const yes = question.options.find((o) => POSITIVE.test(bare(o.label)));
+  const no = question.options.find((o) => NEGATIVE.test(bare(o.label)));
+  if (
+    yes &&
+    no &&
+    binaryReply(yes.label, question)?.kind === "choose" &&
+    binaryReply(no.label, question)?.kind === "choose"
+  )
+    return t("voice.conversation.say.namedPair", { yes: yes.label.trim(), no: no.label.trim() });
+}
+
+function binaryReply(spoken: string, question: UserQuestion): QuestionReply | undefined {
+  const words = bare(spoken);
+  // Naming an ask_user option is distinct from inferring yes/no. A third option
+  // does not make a unique label ambiguous. Real approvals have their own handler.
+  if (/^(?:允许|拒绝|不允许|allow|deny|reject)$/.test(words)) {
+    if (!/^[\p{L}]+[。.!！\s]*$/u.test(spoken)) return { kind: "again" };
+    const matches = question.options.filter(({ label }) => bare(label) === words);
+    if (matches.length > 1) return { kind: "again" };
+    if (matches[0]) return { kind: "choose", optionId: matches[0].id };
+  }
+  const yes = /^(?:同意(?:继续吧?)?|是的?|yes(?:goahead)?)$/.test(words);
+  const no = /^(?:不同意|不行|不可以|否|no)$/.test(words) || /^拒绝[。！!.\s]*$/u.test(spoken);
+  const again = { kind: "again" } as const;
+  if (/^(?:不?同意不?同意|好不好|行不行|是不是|yes(?:or)?no|no(?:or)?yes)$/.test(words))
+    return again;
+  if (!yes && !no && !bareAnswer(spoken)) return undefined;
+  if ((!yes && !no) || question.options.length !== 2 || /[?？"'“”‘’「」『』]/u.test(spoken))
+    return again;
+  const accept = question.options.find(({ label }) => POSITIVE.test(bare(label)));
+  const decline = question.options.find(({ label }) => NEGATIVE.test(bare(label)));
+  if (!accept || !decline) return again;
+  // Even a negative answer can mean "delete" on a card asking whether to keep something.
+  const context = [question.prompt, accept.description, decline.description].join(" ");
+  if (deeds(context).length || SENSITIVE.test(context)) return again;
+  if (words.includes("继续") && !/继续|接着|跟进/.test(accept.description)) return again;
+  return { kind: "choose", optionId: (yes ? accept : decline).id };
+}
+
 /** What `text` means to the open card; undefined: it is about something else. */
 export function questionReply(
   text: string,
@@ -291,8 +355,11 @@ export function questionReply(
   botName = "",
 ): QuestionReply | undefined {
   const { question } = open;
-  if (bareAnswer(text)) return { kind: "again" };
   const spoken = withoutName(text, botName).trim();
+  if (/[?？"'“”‘’「」『』]/u.test(spoken) && /^(?:取消|cancel)$/.test(bare(spoken)))
+    return { kind: "again" };
+  const answer = binaryReply(spoken, question);
+  if (answer) return answer;
   const rest = spoken.replace(DISMISSED_FIRST, "");
   if (rest !== spoken) {
     const reply = questionReply(rest, open);
