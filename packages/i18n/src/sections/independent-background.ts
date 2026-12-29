@@ -9,6 +9,10 @@ export const independentBackgroundZh = {
   "background.startupWindowsListenerUnverified":
     "Windows 无法确认本机后台服务的监听端口属于 Pi Bot。可以在 Windows 更新中检查累积更新，安装后再试。如果仍然失败，请将下方目录中的启动日志片段脱敏后，连同 Windows 内部版本号发给开发者。\n{logsFolder}",
   "background.startupOldVersion": "旧版本的 Pi Bot 还在运行。请先完全退出旧版本，再重试。",
+  "background.startupWindowsUnsafeAncestor":
+    "其他账户可能替换子文件夹、更改权限或取得所有权。为保护数据，Pi Bot 未启动后台服务。请让管理员检查这个文件夹的「属性 → 安全 → 高级」并收紧权限，然后重试。\n{folder}",
+  "background.startupWindowsUnverifiedAncestor":
+    "Pi Bot 无法验证数据文件夹或其上级目录的安全性，未启动后台服务。请让管理员检查目录所有者、权限和链接，然后重试。\n{folder}",
   "background.startupDataFolderUnsafe":
     "Pi Bot 的数据文件夹可以被这台电脑上的其他账户修改，为了安全没有启动后台服务。请使用默认数据位置（你自己的用户文件夹），或收紧这个文件夹的权限后重试。",
   "background.startupDataFolderPathTooLong":
@@ -107,6 +111,10 @@ export const independentBackgroundEn = {
     "Windows couldn’t verify that Pi Bot owns the local listener for its background service. Check Windows Update for a cumulative update and retry after installing it. If it still fails, send the developer a redacted excerpt from the startup logs below and your Windows build number.\n{logsFolder}",
   "background.startupOldVersion":
     "An older version of Pi Bot is still running. Quit it completely, then retry.",
+  "background.startupWindowsUnsafeAncestor":
+    "Another account may be able to replace subfolders, change permissions or take ownership. To protect your data, Pi Bot did not start its background service. Ask your administrator to review Properties → Security → Advanced for this folder and restrict access, then retry.\n{folder}",
+  "background.startupWindowsUnverifiedAncestor":
+    "Pi Bot could not start because it could not verify the data folder or its parents. Ask your administrator to check ownership, permissions and links, then retry.\n{folder}",
   "background.startupDataFolderUnsafe":
     "Other accounts on this computer can change Pi Bot’s data folder, so the background service was not started, for safety. Use the default data location (your own user folder), or restrict the folder’s permissions, then retry.",
   "background.startupDataFolderPathTooLong":
