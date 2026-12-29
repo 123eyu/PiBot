@@ -1,7 +1,7 @@
 {
   "name": "@pibot/desktop",
   "desktopName": "pi-bot.desktop",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "homepage": "https://pibot.space",
   "license": "Apache-2.0",

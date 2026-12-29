@@ -37,11 +37,11 @@
 
 ## 最近更新
 
-**v0.4.0** · [查看 GitHub Releases](https://github.com/pibotspace/PiBot/releases)
+**v0.4.1** · [查看 GitHub Releases](https://github.com/pibotspace/PiBot/releases)
 
-- **后台操作电脑。** 在 macOS、Windows 和 Linux X11 上，Bot 会尽量在后台操作应用，少占用你的鼠标和键盘。
-- **本机语音与对话模式。** 语音在本机转写，切到其他应用也能说「等一下」「继续」或「停」。
-- **手机审批与消息排队。** 你可以在 Android 或 iOS 上远程审批，外部 Agent 忙时，后续消息会排队按顺序处理。
+- **语音分工。** 一次交代几件事，按序号暂停其中一项，再在原对话里追问结果。
+- **浏览器拖放。** 可以让 Bot 在内置浏览器里拖动页面元素。
+- **首次设置与待办。** 修复模型和权限设置页反复刷新的问题。新增任务时，「进行中」列表按正常间隔更新。
 
 <details>
 <summary>展开 v0.4.0 完整更新与已知限制</summary>
