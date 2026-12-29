@@ -151,6 +151,23 @@ export async function launchBackground(options: {
   // up to WINDOWS_SECURITY_TIMEOUT_MS), so a real ACL refusal still surfaces promptly.
   let securityRetryUntil = 0;
   const SECURITY_RETRY_MS = 60_000;
+  // Directory trust is required even when there is no owner.json yet. Only a
+  // timeout is inconclusive. Never spawn on an unchecked or rejected directory.
+  const prepareDirectory = async () => {
+    for (;;) {
+      options.signal?.throwIfAborted();
+      try {
+        return await secureDirectory(options.dataDir, windows, options.signal);
+      } catch (error) {
+        if (!windows || !(error instanceof WindowsSecurityError) || error.reason !== "timeout")
+          throw error;
+        securityRetryUntil ||= Date.now() + SECURITY_RETRY_MS;
+        if (Date.now() >= securityRetryUntil) throw error;
+        options.progress?.("retry");
+        await delay(100, undefined, { signal: options.signal });
+      }
+    }
+  };
   const extendForLiveChild = () => {
     if (!child || childExit !== undefined || Date.now() >= childCeiling) return false;
     deadline = Math.min(Date.now() + CONNECT_BUDGET_MS, childCeiling);
@@ -190,6 +207,8 @@ export async function launchBackground(options: {
     // observable. Give the next owner a chance within the bounded launch ceiling; the descriptor
     // read below remains the authority for whether another writer is still alive.
     await delay(respawnDelay, undefined, { signal: options.signal });
+    // The previous owner may have exited before publication because the ACL changed.
+    if (windows) await prepareDirectory();
     respawnDelay = Math.min(respawnDelay * 2, 1000);
     spawnOwner();
   };
@@ -292,12 +311,11 @@ export async function launchBackground(options: {
     retired();
   };
   const wake = createStartupWake();
+  const directory = await prepareDirectory();
   let watcher: FSWatcher | undefined;
   try {
     // Install before the first descriptor read, so publication cannot fall between read and wait.
-    watcher = watch(await secureDirectory(options.dataDir, windows, options.signal), () =>
-      wake.notify(),
-    );
+    watcher = watch(directory, () => wake.notify());
     watcher.on("error", () => {
       watcher?.close();
       watcher = undefined;
@@ -339,6 +357,10 @@ export async function launchBackground(options: {
         );
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code;
+        // A partial descriptor can race publication. An unsafe parent cannot be
+        // explained by publication or a retiring owner, even while a child lives.
+        if (error instanceof WindowsSecurityError && error.check?.startsWith("ancestor_"))
+          throw error;
         // An installed update starts while the previous version's owner may still be running
         // (its stop before the update could not be confirmed). Ask that owner to stop through its
         // own protocol, once, and wait for its exit; its claim is never taken over. Development
@@ -469,7 +491,7 @@ export async function launchBackground(options: {
         // Our own spawned owner may also be between claims (replacing a dead predecessor's file
         // took 6 s on the Windows test machine), so an unreadable descriptor is not a stop either.
         // While it swaps the claim file, the private-file check of a half-written descriptor can
-        // fail too (seen as check "unknown" at 10:06:42 on the test machine): any Windows security
+        // fail too (seen as check "unknown" at 10:06:42 on the test machine): a Windows file security
         // rejection is "still starting" while our own child lives, and nothing is trusted from it.
         const liveClaimMissingListener =
           windows && missingWindowsListener(error) && descriptor && !(await ownerDead(descriptor));
