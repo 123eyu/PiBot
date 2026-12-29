@@ -20,10 +20,11 @@ const permissionsResponse: ComputerPermissions = {
 };
 
 const fixture = {
+  permissions: permissionsResponse,
   peer: {
     on: () => () => {},
     call: async (method: string) => {
-      if (method === "computer.permissions") return permissionsResponse;
+      if (method === "computer.permissions") return structuredClone(fixture.permissions);
       throw new Error(`Unexpected RPC: ${method}`);
     },
   },
@@ -50,30 +51,48 @@ it("does not loop when onItemsChange writes directly to parent state", async () 
   const root = createRoot(container);
   let renders = 0;
   let itemCalls = 0;
+  const ready = vi.fn<(value: boolean) => void>();
   let latestItems: ComputerPermissions["items"] = [];
 
   function Host() {
-    renders += 1;
+    if (++renders > 20) throw new Error("Parent state did not settle");
     const [, setItems] = useState<ComputerPermissions["items"]>([]);
     const handleItemsChange = useCallback((next: ComputerPermissions["items"]) => {
       itemCalls += 1;
       latestItems = next;
       setItems(next);
     }, []);
-    return <SystemPermissionsStep onReady={() => {}} onItemsChange={handleItemsChange} />;
+    return <SystemPermissionsStep onReady={ready} onItemsChange={handleItemsChange} />;
   }
 
   try {
     await act(async () => {
       root.render(<Host />);
     });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    });
     expect(latestItems.map((item) => item.kind)).toEqual(["accessibility", "screen", "automation"]);
     expect(itemCalls).toBeLessThanOrEqual(3);
     expect(renders).toBeLessThanOrEqual(10);
+    expect(ready).toHaveBeenLastCalledWith(false);
+    for (const granted of [true, true, false]) {
+      fixture.permissions = granted
+        ? {
+            ...permissionsResponse,
+            available: true,
+            unavailableReason: null,
+            items: permissionsResponse.items.map(({ kind }) => ({ kind, status: "granted" })),
+          }
+        : permissionsResponse;
+      await act(async () => {
+        window.dispatchEvent(new window.Event("focus"));
+      });
+      expect(ready).toHaveBeenLastCalledWith(granted);
+      expect(latestItems.find(({ kind }) => kind === "screen")?.status).toBe(
+        granted ? "granted" : "denied",
+      );
+    }
+    expect(ready.mock.calls.map(([value]) => value)).toEqual([false, true, false]);
   } finally {
+    fixture.permissions = permissionsResponse;
     await act(async () => root.unmount());
     vi.unstubAllGlobals();
   }
