@@ -347,7 +347,7 @@ jobs:
             echo "::error::INPUT_GUARD_TOKEN and INPUT_GUARD_REPO are required to fetch the native input engine."
             exit 1
           fi
-          commit=$(node -p 'JSON.parse(require("node:fs").readFileSync("apps/desktop/scripts/package/input-guard.json", "utf8")).commit')
+          commit=$(node -p 'const pin = require("./apps/desktop/scripts/package/input-guard.json"); pin.targets[process.env.TARGET].commit ?? pin.commit')
           folder=".cache/pibot-input-guard/$commit/$TARGET"
           mkdir -p "$folder"
           fetch() {
@@ -491,7 +491,7 @@ jobs:
             echo "::error::INPUT_GUARD_TOKEN and INPUT_GUARD_REPO are required to fetch the native input engine."
             exit 1
           fi
-          commit=$(node -p 'JSON.parse(require("node:fs").readFileSync("apps/desktop/scripts/package/input-guard.json", "utf8")).commit')
+          commit=$(node -p 'const pin = require("./apps/desktop/scripts/package/input-guard.json"); pin.targets[process.env.TARGET].commit ?? pin.commit')
           folder=".cache/pibot-input-guard/$commit/$TARGET"
           mkdir -p "$folder"
           fetch() {
@@ -565,7 +565,7 @@ jobs:
             echo "::error::INPUT_GUARD_TOKEN and INPUT_GUARD_REPO are required to fetch the native input engine."
             exit 1
           fi
-          commit=$(node -p 'JSON.parse(require("node:fs").readFileSync("apps/desktop/scripts/package/input-guard.json", "utf8")).commit')
+          commit=$(node -p 'const pin = require("./apps/desktop/scripts/package/input-guard.json"); pin.targets[process.env.TARGET].commit ?? pin.commit')
           folder=".cache/pibot-input-guard/$commit/$TARGET"
           mkdir -p "$folder"
           fetch() {
@@ -637,7 +637,7 @@ jobs:
             echo "::error::INPUT_GUARD_TOKEN and INPUT_GUARD_REPO are required to fetch the native input engine."
             exit 1
           fi
-          commit=$(node -p 'JSON.parse(require("node:fs").readFileSync("apps/desktop/scripts/package/input-guard.json", "utf8")).commit')
+          commit=$(node -p 'const pin = require("./apps/desktop/scripts/package/input-guard.json"); pin.targets[process.env.TARGET].commit ?? pin.commit')
           folder=".cache/pibot-input-guard/$commit/$TARGET"
           mkdir -p "$folder"
           fetch() {
