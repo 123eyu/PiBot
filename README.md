@@ -247,6 +247,10 @@ Thank you to everyone who has contributed to Pi Bot. See the
       <td align="center" valign="top"><a href="https://github.com/zangjietutu"><img src="https://github.com/zangjietutu.png?size=96" width="64" height="64" alt="@zangjietutu" /><br /><sub><b>@zangjietutu</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/peJoJo"><img src="https://github.com/peJoJo.png?size=96" width="64" height="64" alt="@peJoJo" /><br /><sub><b>@peJoJo</b></sub></a></td>
       <td align="center" valign="top"><a href="https://github.com/KGKallasmaa"><img src="https://github.com/KGKallasmaa.png?size=96" width="64" height="64" alt="@KGKallasmaa" /><br /><sub><b>@KGKallasmaa</b></sub></a></td>
+      <td align="center" valign="top"><a href="https://github.com/xsong11"><img src="https://github.com/xsong11.png?size=96" width="64" height="64" alt="@xsong11" /><br /><sub><b>@xsong11</b></sub></a></td>
+    </tr>
+    <tr>
+      <td align="center" valign="top"><a href="https://github.com/wuhaihua123"><img src="https://github.com/wuhaihua123.png?size=96" width="64" height="64" alt="@wuhaihua123" /><br /><sub><b>@wuhaihua123</b></sub></a></td>
     </tr>
   </tbody>
 </table>
