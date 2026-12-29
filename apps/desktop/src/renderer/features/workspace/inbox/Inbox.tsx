@@ -121,10 +121,10 @@ export function Inbox({ close }: { close(): void }) {
   const count = (value: InboxKind | undefined) =>
     value ? inboxGroupCount(value, list.counts) : total;
 
-  // Lightweight live snapshot of running Bots for the "In progress" tab badge and empty-state bar.
+  // While open, NowView owns the snapshot. A late, shorter preview must not replace it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: list.revision re-fetches running preview on inbox changes.
   useEffect(() => {
-    if (!peer) return;
+    if (!peer || now) return;
     const abort = new AbortController();
     void peer.call("inbox.now", { limit: 5 }, { signal: abort.signal, timeoutMs: 8000 }).then(
       (res) => {
@@ -135,7 +135,7 @@ export function Inbox({ close }: { close(): void }) {
       },
     );
     return () => abort.abort();
-  }, [peer, list.revision]);
+  }, [peer, list.revision, now]);
 
   const emptySelection =
     !now &&
@@ -243,15 +243,7 @@ export function Inbox({ close }: { close(): void }) {
           aria-label={t(now ? "nowView.tab" : "workspace.inbox")}
         >
           {now ? (
-            <NowView
-              close={close}
-              openHandled={openHandled}
-              onRunningCount={(n) => {
-                if (n !== runningPreview.length) {
-                  setRunningPreview((old) => old.slice(0, n));
-                }
-              }}
-            />
+            <NowView close={close} openHandled={openHandled} onRunningChange={setRunningPreview} />
           ) : handledOpen ? (
             <InboxHandledHistory back={() => setHandledOpen(false)} />
           ) : kind === "personal_todo" ? (

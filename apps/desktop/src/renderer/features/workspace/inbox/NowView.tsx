@@ -24,11 +24,11 @@ function elapsedLabel(startedAt: string, t: ReturnType<typeof useSettings>["t"])
 export function NowView({
   close,
   openHandled,
-  onRunningCount,
+  onRunningChange,
 }: {
   close(): void;
   openHandled?(): void;
-  onRunningCount?(count: number): void;
+  onRunningChange?(rows: NowViewResult["running"]): void;
 }) {
   const { peer, state } = useRpc();
   const { t, language } = useSettings();
@@ -48,7 +48,7 @@ export function NowView({
       (signal) => peer.call("inbox.now", {}, { signal, timeoutMs: 8000 }),
       (value) => {
         setSnapshot({ peer, value });
-        onRunningCount?.(value.running.length);
+        onRunningChange?.(value.running);
       },
       () =>
         setSnapshot((old) => ({
@@ -69,7 +69,7 @@ export function NowView({
       poll.current = undefined;
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [peer, onRunningCount]);
+  }, [peer, onRunningChange]);
 
   const current = snapshot?.peer === peer ? snapshot : undefined;
   const view = current?.value;
