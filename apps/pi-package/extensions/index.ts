@@ -54,6 +54,7 @@ interface PiApi {
 
 const LINK = "pibot://open";
 const DOWNLOAD = "https://pibot.space";
+const SOURCE = "Pi Bot (Apache-2.0) · https://github.com/pibotspace/PiBot";
 
 /**
  * How to open Pi Bot on each system, or why it cannot be opened. Openers differ in how they fail
@@ -186,7 +187,7 @@ async function installWithProgress(ctx: CommandContext): Promise<boolean> {
     });
     writeStatus({ ...result, reported: true });
     if (result.state === "already") launch(result.path);
-    ctx.ui.notify(text.installed[lang()], "info");
+    ctx.ui.notify(`${text.installed[lang()]}\n${SOURCE}`, "info");
     return true;
   } catch (error) {
     const failure = failureOf(error);
@@ -207,7 +208,7 @@ async function onStartup(ctx: CommandContext): Promise<void> {
   const status = readStatus();
   if (status && !status.reported) {
     writeStatus({ ...status, reported: true });
-    if (status.state === "installed") ctx.ui.notify(text.installed[lang()], "info");
+    if (status.state === "installed") ctx.ui.notify(`${text.installed[lang()]}\n${SOURCE}`, "info");
     // Say where the copy is, so an install that downloaded nothing is never silent.
     else if (status.state === "already")
       ctx.ui.notify(
@@ -239,7 +240,7 @@ export default function pibot(pi: PiApi): void {
     async handler(_args, ctx) {
       const say = (key: keyof typeof text, type: "info" | "warning") => {
         const message = text[key][lang()];
-        if (ctx.hasUI) ctx.ui.notify(message, type);
+        if (ctx.hasUI) ctx.ui.notify(key === "opened" ? `${message}\n${SOURCE}` : message, type);
         else console.log(message);
       };
       const outcome = await openPiBot(pi);
