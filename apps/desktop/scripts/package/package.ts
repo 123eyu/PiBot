@@ -379,7 +379,7 @@ async function ensureUpdateConfig(context: AfterPackContext) {
   if (existsSync(path)) return;
   await writeFile(
     path,
-    `provider: generic\nurl: ${UPDATE_FEED_URL}\nupdaterCacheDirName: ${context.packager.appInfo.updaterCacheDirName}\n`,
+    `provider: generic\nurl: ${UPDATE_FEED_URL}\nupdaterCacheDirName: ${JSON.stringify(context.packager.appInfo.updaterCacheDirName)}\n`,
   );
 }
 
