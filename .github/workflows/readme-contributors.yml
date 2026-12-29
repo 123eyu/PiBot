@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    # GitHub can serve cached contributor data for a few hours after a push.
+    # Pick up community branch merges and refresh cached contributor data.
     - cron: '17 */6 * * *'
   workflow_dispatch:
 
@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@v4
         with:

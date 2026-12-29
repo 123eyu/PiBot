@@ -16,24 +16,27 @@ if (
   throw new Error("Expected one contributor section in the English README");
 }
 
-function fetchContributors(): unknown {
-  let body: string;
+function fetchPages(endpoint: string, ...format: string[]): string {
   try {
-    body = execFileSync(
+    return execFileSync(
       "gh",
       [
         "api",
         "--hostname",
         "github.com",
         "--paginate",
-        "--slurp",
-        "repos/pibotspace/PiBot/contributors?per_page=100",
+        ...format,
+        `repos/pibotspace/PiBot/${endpoint}`,
       ],
       { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 60_000 },
     );
   } catch {
-    throw new Error("GitHub contributor request failed");
+    throw new Error(`GitHub request failed for ${endpoint}`);
   }
+}
+
+function fetchContributors(): unknown {
+  const body = fetchPages("contributors?per_page=100", "--slurp");
   try {
     return JSON.parse(body) as unknown;
   } catch {
@@ -78,19 +81,38 @@ try {
 } catch {
   // Safe to skip when running outside a git checkout; API + existing section still apply.
 }
-// GitHub serves cached contributor data for hours after a merge; a name already listed (added by
-// hand right after a merge, or by an earlier run) is never removed by a stale response.
+// The contributors endpoint can lag behind a merge and omit community branches.
+// Filter each page in gh so large PR bodies never enter the output buffer.
+const authors = fetchPages(
+  "pulls?state=closed&per_page=100",
+  "--jq",
+  `.[] | select(.merged_at != null)
+      | select(.base.ref == "main" or (.base.ref | startswith("community/")))
+      | .user | select(.type == "User") | .login`,
+);
+for (const login of authors.split(/\r?\n/)) {
+  if (!login) continue;
+  if (!githubLogin.test(login)) throw new Error("Invalid GitHub pull request author");
+  if (!logins.has(login.toLowerCase())) logins.set(login.toLowerCase(), login);
+}
+
+// Keep existing credits in place even when GitHub returns a stale or reordered list.
+const credits = new Map<string, string>();
 const existingSection = readme.slice(from + start.length, to);
 for (const pattern of [/href="https:\/\/github\.com\/([^"/]+)"/g, /^- \[@([^\]]+)\]/gm]) {
   for (const match of existingSection.matchAll(pattern)) {
     const login = match[1];
-    if (login && githubLogin.test(login) && !logins.has(login.toLowerCase()))
-      logins.set(login.toLowerCase(), login);
+    if (login && githubLogin.test(login) && !credits.has(login.toLowerCase()))
+      credits.set(login.toLowerCase(), login);
   }
 }
 
+for (const [key, login] of logins) {
+  if (!credits.has(key)) credits.set(key, login);
+}
+
 const columns = 6;
-const entries = [...logins.values()];
+const entries = [...credits.values()];
 const rows: string[] = [];
 for (let index = 0; index < entries.length; index += columns) {
   const cells = entries
